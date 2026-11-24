@@ -107,6 +107,7 @@ final class FastutilProbe {
         maps();
         references();
         arrayMaps();
+        ints();
         p("set bad", () -> new ObjectOpenHashSet<String>(4, 1.5f));
         p("set bad size", () -> new ObjectOpenHashSet<String>(-1));
         p("set big", () -> {
@@ -336,6 +337,72 @@ final class FastutilProbe {
                     })).append(' ').append(e.clone() == e).append(it.unimi.dsi.fastutil.objects.ObjectIterators.emptyIterator() == e);
             return b;
         });
+    }
+
+    /** fastutil's int set and int-keyed array map: orders, 0 and the ints' bounds, growth, removals while iterating, views. */
+    static void ints() {
+        int[][] inputs = {{}, {7}, {0, 5, -5, 5}, {Integer.MIN_VALUE, Integer.MAX_VALUE, 0, 1, -1, 1 << 20, -(1 << 13)}, java.util.stream.IntStream.range(0, 40).map(i -> i * 0x9E3779B9).toArray(),
+            java.util.stream.IntStream.range(0, 300).map(i -> i * 7 - 1000).toArray()};
+        for (int n = 0; n < inputs.length; n++) {
+            int[] in = inputs[n];
+            p("int set " + n, () -> {
+                it.unimi.dsi.fastutil.ints.IntOpenHashSet s = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
+                for (int v : in) s.add(v);
+                StringBuilder b = new StringBuilder().append(s).append(' ').append(s.size()).append(' ').append(s.hashCode()).append(' ').append(s.contains(5)).append(s.contains(0))
+                        .append(s.contains((Object) 7)).append(s.contains((Object) null)).append(' ');
+                s.remove(5);
+                s.add(99);
+                b.append(s).append(' ').append(s.add(99)).append(' ').append(s.remove((Object) 99)).append(s.remove((Object) null)).append(' ').append(s);
+                java.util.Set<Integer> boxed = new java.util.HashSet<>();
+                for (int v : in) boxed.add(v);
+                it.unimi.dsi.fastutil.ints.IntOpenHashSet again = new it.unimi.dsi.fastutil.ints.IntOpenHashSet(4);
+                again.addAll(boxed);
+                b.append(' ').append(again).append(' ').append(again.equals(boxed)).append(' ').append(boxed.equals(again)).append(' ').append(new it.unimi.dsi.fastutil.ints.IntOpenHashSet(in));
+                it.unimi.dsi.fastutil.ints.IntIterator i = again.iterator();
+                StringBuilder seen = new StringBuilder();
+                while (i.hasNext()) {
+                    int v = i.nextInt();
+                    seen.append(v).append(',');
+                    if ((v & 3) != 0) i.remove();
+                }
+                StringBuilder each = new StringBuilder();
+                again.forEach((int v) -> each.append(v).append(';'));
+                return b.append(' ').append(seen).append(' ').append(again).append(' ').append(again.size()).append(' ').append(each).append(' ').append(again.clone()).append(again.isEmpty());
+            });
+            p("int array map " + n, () -> {
+                it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap<String> m = new it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap<>();
+                for (int i = 0; i < in.length; i++) m.put(in[i], "v" + i);
+                StringBuilder b = new StringBuilder().append(m).append(' ').append(m.size()).append(' ').append(m.hashCode()).append(' ').append(m.get(5)).append(' ').append(m.get(12345))
+                        .append(' ').append(m.containsKey(0)).append(' ').append(m.keySet()).append(' ').append(m.values()).append(' ').append(m.keySet().hashCode()).append(' ')
+                        .append(m.get((Object) 7)).append(' ').append(m.get((Object) null)).append(' ').append(m.getOrDefault(12345, "d")).append(' ').append(m.put((Integer) 7, "x"))
+                        .append(' ').append(m.putIfAbsent(8, "p")).append(' ').append(m.putIfAbsent(8, "q")).append(' ').append(m.remove(5)).append(' ').append(m.remove(12345))
+                        .append(' ').append(m.computeIfAbsent(9, k -> "c" + k)).append(' ').append(m.merge(8, "m", (a, c) -> a + c)).append(' ').append(m.compute(10, (k, v) -> v == null ? "n" : null))
+                        .append(' ').append(m);
+                java.util.Map<Integer, String> h = new java.util.HashMap<>(m);
+                b.append(' ').append(m.equals(h)).append(' ').append(h.equals(m)).append(' ').append(m.hashCode() == h.hashCode());
+                var entries = m.int2ObjectEntrySet();
+                b.append(' ').append(entries.contains(java.util.Map.entry(8, "pm"))).append(entries.contains(java.util.Map.entry("8", "pm"))).append(entries.contains("x"))
+                        .append(entries.remove(java.util.Map.entry(8, "zz"))).append(entries.remove(java.util.Map.entry(8, "pm"))).append(' ').append(m);
+                for (var it = m.int2ObjectEntrySet().iterator(); it.hasNext();) {
+                    var e = it.next();
+                    if ((e.getIntKey() & 1) == 0) it.remove();
+                }
+                var keys = m.keySet().iterator();
+                if (keys.hasNext()) {
+                    keys.nextInt();
+                    keys.remove();
+                }
+                var fast = m.int2ObjectEntrySet().fastIterator();
+                String same = fast.hasNext() ? (fast.next() == (fast.hasNext() ? fast.next() : null)) + "" : "-";
+                return b.append(' ').append(m).append(' ').append(m.size()).append(' ').append(same).append(' ').append(m.keySet() == m.keySet()).append(m.clone()).append(m.isEmpty());
+            });
+        }
+        p("int array map made", () -> new it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap<String>(new int[] {3, 1, 2}, new Object[] {"c", "a", "b"}) + " "
+                + new it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap<String>(new int[] {3, 1, 2}, new Object[] {"c", "a", "b"}, 2) + " "
+                + new it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap<String>(new java.util.TreeMap<>(java.util.Map.of(2, "b", 1, "a"))) + " "
+                + t(() -> new it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap<String>(new int[] {1}, new Object[] {"a", "b"})) + " "
+                + t(() -> new it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap<String>(new int[] {1}, new Object[] {"a"}, 2)) + " "
+                + t(() -> new it.unimi.dsi.fastutil.ints.IntOpenHashSet(4, 1.5f)) + " " + t(() -> new it.unimi.dsi.fastutil.ints.IntOpenHashSet(-1)));
     }
 
     /** The object map's key for a reference map's: null as it is. */

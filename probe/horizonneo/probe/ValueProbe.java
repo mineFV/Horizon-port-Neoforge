@@ -68,6 +68,49 @@ final class ValueProbe {
                     .append(a.equals(new ChunkPos(3, -4))).append(a.equals(new ChunkPos(-4, 3))).append(a.equals("[3, -4]")).append(a.equals(null)).append(' ')
                     .append(new ChunkPos(-1L)).append(new ChunkPos(Long.MIN_VALUE)).append(new ChunkPos(0x0000000100000002L));
         });
+        p("lazy", () -> {
+            int[] runs = {0, 0};
+            net.neoforged.neoforge.common.util.Lazy<String> lazy = net.neoforged.neoforge.common.util.Lazy.of(() -> "made" + ++runs[0]);
+            net.neoforged.neoforge.common.util.Lazy<String> nothing = net.neoforged.neoforge.common.util.Lazy.of(() -> {
+                runs[1]++;
+                return null;
+            });
+            StringBuilder b = new StringBuilder().append(runs[0]).append(lazy.get()).append(lazy.get()).append(runs[0]).append(' ');
+            lazy.invalidate();
+            b.append(lazy.get()).append(runs[0]).append(' ');
+            for (int i = 0; i < 2; i++) {
+                try {
+                    b.append(nothing.get());
+                } catch (IllegalStateException e) {
+                    // Its message ends with the supplier's text, a lambda's, which changes from run to run.
+                    b.append(e.getMessage(), 0, e.getMessage().indexOf(':') + 1);
+                }
+            }
+            b.append(runs[1]).append(' ').append(lazy instanceof java.util.function.Supplier);
+            String ofNull;
+            try {
+                net.neoforged.neoforge.common.util.Lazy<String> broken = net.neoforged.neoforge.common.util.Lazy.of(null);
+                try {
+                    broken.get();
+                    ofNull = "gets";
+                } catch (NullPointerException e) {
+                    ofNull = "npe on get";
+                }
+            } catch (NullPointerException e) {
+                ofNull = "npe on of";
+            }
+            return b.append(' ').append(ofNull);
+        });
+        p("nbt ops", () -> net.minecraft.nbt.NbtOps.INSTANCE + " " + (net.minecraft.nbt.NbtOps.INSTANCE == net.minecraft.nbt.NbtOps.INSTANCE) + " "
+                + (net.minecraft.nbt.NbtOps.INSTANCE instanceof com.mojang.serialization.DynamicOps) + " " + net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES);
+        p("neoforge registry keys", () -> net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ENTITY_DATA_SERIALIZERS + " "
+                + net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS + " " + net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS
+                + " " + net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.STRUCTURE_MODIFIER_SERIALIZERS + " " + net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.FLUID_TYPES
+                + " " + net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.HOLDER_SET_TYPES + " " + net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.INGREDIENT_TYPES
+                + " " + net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.FLUID_INGREDIENT_TYPES + " " + net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.CONDITION_CODECS
+                + " " + net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.BIOME_MODIFIERS + " " + net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS);
+        p("dispense behaviours", () -> net.minecraft.core.dispenser.DispenseItemBehavior.NOOP.dispense(null, null) + " "
+                + (new net.minecraft.core.dispenser.DefaultDispenseItemBehavior() instanceof net.minecraft.core.dispenser.DispenseItemBehavior));
         p("interaction results", () -> {
             StringBuilder b = new StringBuilder();
             for (InteractionResult r : InteractionResult.values()) b.append(r).append(r.ordinal()).append(r.consumesAction()).append(r.shouldSwing()).append(r.indicateItemUse()).append(' ');

@@ -53,6 +53,29 @@ public abstract class BlockEntity extends AttachmentHolder implements IBlockEnti
         return tag;
     }
 
+    /** What it saves, with its type's id (observed in a server, probe/BlockItemProbe.java, saves). */
+    public final CompoundTag saveWithId(HolderLookup.Provider registries) {
+        CompoundTag tag = saveWithoutMetadata(registries);
+        saveId(tag);
+        return tag;
+    }
+
+    /** What it saves, with its type's id and its position (observed in a server). */
+    public final CompoundTag saveWithFullMetadata(HolderLookup.Provider registries) {
+        CompoundTag tag = saveWithoutMetadata(registries);
+        saveId(tag);
+        tag.putInt("x", worldPosition.getX());
+        tag.putInt("y", worldPosition.getY());
+        tag.putInt("z", worldPosition.getZ());
+        return tag;
+    }
+
+    private void saveId(CompoundTag tag) {
+        net.minecraft.resources.ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type);
+        if (id == null) throw new RuntimeException(getClass() + " is missing a mapping! This is a bug!");
+        tag.putString("id", id.toString());
+    }
+
     /** Horizon saves the compound HorizonBridge writes after each tick: nothing more to mark. */
     public void setChanged() {}
 

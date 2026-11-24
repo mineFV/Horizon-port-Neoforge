@@ -30,6 +30,7 @@ public final class InServer {
         EntityTypeProbe.ENTITIES.register(bus);
         BlockItemProbe.BLOCKS.register(bus);
         BlockItemProbe.ITEMS.register(bus);
+        BlockItemProbe.BLOCK_ENTITIES.register(bus);
         IntrusiveProbe.ENTRIES.register(bus);
         CapabilityProbe.BLOCKS.register(bus);
         BuiltInProbe.WORD_ENTRIES.register(bus);

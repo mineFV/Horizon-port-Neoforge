@@ -122,6 +122,10 @@ changes refused) and empty iterator. Observed against fastutil, the arrays' grow
 clone refuses (Object.clone of an object isn't translated); the views' spliterators are Java's defaults (their
 characteristics aren't fastutil's).
 
+IntOpenHashSet and Int2ObjectArrayMap (2026-11-25), with IntSet, AbstractIntSet and Int2ObjectMap's family: the long set's
+open table and the object array map's arrays for ints (0 kept apart in the set), their orders, removals while
+iterating, views, texts, hashes and errors, observed against fastutil.
+
 Its other collections (other primitive keys, linked and sorted ones) aren't here yet.
 
 Random numbers (net/minecraft/util/RandomSource, net/minecraft/world/level/levelgen, 2026-11-22): the Java generator
@@ -219,6 +223,14 @@ gives the default, and nothing else); what NeoForge does with one (the ids of sa
 Refused, as world questions are until Horizon answers them: the biome at a position (LevelReader.getBiome; Biome a type,
 its getTemperature public as Mekanism's access transformer makes it), whether a block passes weak redstone power on
 (IBlockExtension.shouldCheckWeakPower; a block's own override runs).
+
+NeoForge's Lazy (2026-11-25): a value its supplier makes when first asked, kept until invalidated; a supplier giving null
+is an IllegalStateException, each time (observed). NbtOps.INSTANCE, the object a codec writes NBT with, its text "NBT"
+(what it does for a codec isn't here: codecs don't encode nor decode yet), and NeoForgeRegistries.Keys.ATTACHMENT_TYPES
+(the data attachments' registry's key; attachments themselves aren't here): observed. A dispenser's behaviours: NOOP
+(gives the stack back) and DefaultDispenseItemBehavior made as a mod makes one, dispensing refusing (a dispenser at work
+is Horizon's world's); BlockSource a type. A block entity's saveWithId and saveWithFullMetadata: what it saves, with its
+type's id, and with its position (x, y, z), observed in a server with a block entity of the probe's.
 
 A capability's cache at a position (2026-11-23): BlockCapabilityCache made as NeoForge makes it, what it is given kept
 (the position as an immutable copy), null refused; observed in a server's overworld. Asking it refuses: a level's

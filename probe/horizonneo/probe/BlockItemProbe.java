@@ -21,6 +21,22 @@ final class BlockItemProbe {
 
     static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks("horizonprobe");
     static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, "horizonprobe");
+    static final DeferredRegister<net.minecraft.world.level.block.entity.BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, "horizonprobe");
+
+    /** A block entity of the probe's, saving one number of its own: what its saves add to it. */
+    static final class Saved extends net.minecraft.world.level.block.entity.BlockEntity {
+        Saved(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
+            super(SAVED.get(), pos, state);
+        }
+
+        @Override
+        protected void saveAdditional(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+            tag.putInt("count", 7);
+        }
+    }
+
+    static final DeferredHolder<net.minecraft.world.level.block.entity.BlockEntityType<?>, net.minecraft.world.level.block.entity.BlockEntityType<Saved>> SAVED = BLOCK_ENTITIES.register("saved",
+            () -> net.minecraft.world.level.block.entity.BlockEntityType.Builder.of(Saved::new, BlockItemProbe.WITH.get()).build(null));
 
     /** Old ids for the items' registry (NeoForge's aliases): one, again to another, to itself, through another, to nothing. */
     static {
@@ -123,6 +139,7 @@ final class BlockItemProbe {
         neighbours();
         progress();
         aliases();
+        saves();
         p("block item", () -> WITH.get().asItem() + " " + (WITH.get().asItem() == ITEM.get()) + " " + ITEM.get().getBlock() + " " + ITEM.get().getDescriptionId()
                 + " " + ITEM.get().getDescription() + " " + WITH.asItem() + " " + WITHOUT.get().asItem() + " " + Item.byBlock(WITHOUT.get()) + " " + Block.byItem(ITEM.get())
                 + " " + Block.byItem(Items.DIAMOND) + " " + Item.BY_BLOCK.get(WITH.get()) + " " + Item.BY_BLOCK.get(WITHOUT.get()));
@@ -148,6 +165,14 @@ final class BlockItemProbe {
                         + " " + items.getHolder(id).map(h -> ((net.minecraft.core.Holder.Reference) h).key()).orElse(null) + " " + items.getKey(found);
             });
         }
+    }
+
+    /** A block entity's saves: what it saves alone, with its type's id, with its position too. */
+    static void saves() {
+        p("block entity saves", () -> {
+            Saved saved = new Saved(new net.minecraft.core.BlockPos(-3, 70, 12), WITH.get().defaultBlockState());
+            return saved.saveWithoutMetadata(GameProbe.REGISTRIES) + " " + saved.saveWithId(GameProbe.REGISTRIES) + " " + saved.saveWithFullMetadata(GameProbe.REGISTRIES);
+        });
     }
 
     /** A state's getDestroyProgress: its block's, a block's own (the game's needs a player in a world: not asked). */
