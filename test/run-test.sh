@@ -1052,6 +1052,9 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.heavier()I` as 
 # A constructor's reference to a class that can't be made here (its superclass the game's): made, refusing when run.
 says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.spotMaker()Ljava/lang/String;` as `tagged__spot_maker`'
 says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged$Spot.<init>()V`'
+# A constructor's reference whose constructor isn't translated makes no object: the class's methods aren't asked for.
+says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.stuckMaker()Ljava/lang/String;` as `tagged__stuck_maker`'
+says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.supplied(Ljava/util/function/Supplier;)Ljava/lang/String;` as `tagged__supplied`'
 exits 2 tool translate "$B/jars/gamey.jar" --server "$TR/game"
 says "$ERR" "isn't a NeoForge server: it has no libraries/ folder"
 exits 2 tool translate "$B/jars/fabric.jar"

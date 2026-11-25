@@ -409,7 +409,7 @@ final class JarRust {
          */
         boolean has(Need n, JavaWorld world) {
             return switch (n.kind()) {
-                case "new" -> (n.type().startsWith("[") ? arrays : classes).contains(n.type());
+                case "new", "newvia" -> (n.type().startsWith("[") ? arrays : classes).contains(n.type());
                 case "lambda" -> lambdas.contains(n.type());
                 case "class" -> !world.enumClass(n.type()) || enums(world).contains(n.type());
                 default -> true;
@@ -437,6 +437,8 @@ final class JarRust {
         for (List<Need> list : needs.values()) {
             for (Need n : list) {
                 if (n.kind().equals("new")) (n.type().startsWith("[") ? arrays : classes).add(n.type());
+                // A constructor's reference makes its object only where the constructor is translated (MethodRust).
+                if (n.kind().equals("newvia") && needs.containsKey(n.id())) classes.add(n.type());
                 if (n.kind().equals("lambda")) lambdas.add(n.type());
                 if (n.kind().equals("class")) constants.add(n.type());
                 if (n.kind().equals("services")) services = true;
@@ -473,7 +475,9 @@ final class JarRust {
             for (Id id : List.copyOf(needs.keySet())) {
                 for (Need n : needs.get(id)) {
                     if (objectsAside && OVER_OBJECTS.contains(n.kind())) continue;
-                    if (frozen != null && !frozen.has(n, world)) {
+                    // A constructor's reference whose constructor isn't translated makes nothing.
+                    boolean makesNothing = n.kind().equals("newvia") && !needs.containsKey(n.id());
+                    if (frozen != null && !makesNothing && !frozen.has(n, world)) {
                         why.putIfAbsent(id, "it makes an object no other translated method makes");
                         needs.remove(id);
                         changed = true;
@@ -500,8 +504,9 @@ final class JarRust {
                             break;
                         }
                     }
-                    if (!(n.kind().equals("new") || n.kind().equals("lambda")) || !poison.containsKey(n.type())) continue;
-                    String made = n.kind().equals("new") ? "an object of " + n.type().replace('/', '.') : "a lambda of " + world.lambdaInterface(n.type()).replace('/', '.');
+                    boolean makes = n.kind().equals("new") || n.kind().equals("lambda") || n.kind().equals("newvia") && needs.containsKey(n.id());
+                    if (!makes || !poison.containsKey(n.type())) continue;
+                    String made = n.kind().equals("lambda") ? "a lambda of " + world.lambdaInterface(n.type()).replace('/', '.') : "an object of " + n.type().replace('/', '.');
                     why.put(id, "it makes " + made + " that a virtual call may reach, and " + poison.get(n.type()));
                     needs.remove(id);
                     changed = true;

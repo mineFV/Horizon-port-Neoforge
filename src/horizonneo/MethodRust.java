@@ -40,10 +40,10 @@ final class MethodRust {
     /**
      * What a method needs of the rest of the translation. kind: "call" (id is called directly), "dispatch" (a
      * virtual or interface call: type, name, descriptor), "new" (an object of type is made: a class or an array
-     * descriptor), "init" (class type is initialized first), "lambda" (the site type, running id), "body" and "bodyinit"
+     * descriptor), "newvia" (an object of type is made by a constructor's reference, only where its constructor id is
+     * translated), "init" (class type is initialized first), "lambda" (the site type, running id), "body" and "bodyinit"
      * (what a lambda runs and initializes when it runs: made all the same where they aren't translated, it refuses then),
-     * "test" (a cast
-     * or instanceof against type).
+     * "test" (a cast or instanceof against type).
      */
     record Need(String kind, JarRust.Id id, String type, String name, String descriptor) {}
 
@@ -429,7 +429,9 @@ final class MethodRust {
                             needs.add(new Need("body", impl, null, null, null));
                             return null;
                         }
-                        needs.add(new Need("new", null, site.owner(), null, null));
+                        // It makes an object only where its constructor is translated: one that isn't refuses when the
+                        // lambda runs (the lever above), and makes none, so its class's methods aren't asked for then.
+                        needs.add(new Need("newvia", impl, site.owner(), null, null));
                         // What the lambda runs, when it runs: made all the same where it isn't translated, it refuses then.
                         needs.add(new Need("bodyinit", null, site.owner(), null, null));
                         needs.add(new Need("body", impl, null, null, null));

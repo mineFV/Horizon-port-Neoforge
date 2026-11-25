@@ -126,4 +126,28 @@ public final class Tagged {
         java.util.function.Supplier<Spot> make = Spot::new;
         return make != null ? "made" : "none";
     }
+
+    /** A class of the mod whose constructor calls the game (outside the jar): it can't be translated, so none is made. */
+    static final class Unfinished implements java.util.function.Supplier<String> {
+        Unfinished() {
+            Light.level();
+        }
+
+        /** Not translated either: a virtual call that may reach an Unfinished would be uncertain, were one made. */
+        @Override
+        public String get() {
+            return "light " + Light.level();
+        }
+    }
+
+    /** A reference to Unfinished's constructor, made all the same: it makes no Unfinished, so Supplier.get stays certain. */
+    public static String stuckMaker() {
+        java.util.function.Supplier<Unfinished> make = Unfinished::new;
+        return make != null ? "made" : "none";
+    }
+
+    /** A virtual call on a Supplier: it may reach every Supplier there is. */
+    public static String supplied(java.util.function.Supplier<String> s) {
+        return s.get();
+    }
 }
