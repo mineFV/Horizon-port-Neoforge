@@ -108,6 +108,11 @@ public abstract class BlockEntity extends AttachmentHolder implements IBlockEnti
     /** Horizon saves the compound HorizonBridge writes after each tick: nothing more to mark. */
     public void setChanged() {}
 
+    /** Observed: a block event (a level's blockEvent) a block entity doesn't take, by default. */
+    public boolean triggerEvent(int id, int type) {
+        return false;
+    }
+
     public BlockPos getBlockPos() {
         return worldPosition;
     }

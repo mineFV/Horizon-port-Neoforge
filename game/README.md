@@ -252,7 +252,7 @@ them with their codec). NeoForge's item abilities (ItemAbility, one for each nam
 ItemAbilities and each kind of tool's default ones, sets by identity whose order is their identity hashes'), and the 21
 more of the game's sounds Mekanism names (their ids and ranges).
 
-Refusing stand-ins (2026-11-25): 155 classes of the game and its libraries that a mod names in code the machines
+Refusing stand-ins (2026-11-25): about 160 classes of the game and its libraries that a mod names in code the machines
 observed never run (Mekanism's energy cube run in a NeoForge server under the JDK's debugger, every method of the mod's
 that ran recorded with the event it ran under: `essais/mekanism/trace-v98`), made from the real classes' signatures alone
 (their API, never their code) by a helper kept with the trace: their real supertypes, the members the mod names of them
@@ -263,8 +263,22 @@ does a static field's initializer, so the class's initializer; an enum's constan
 (observed); a record's canonical constructor refuses; a class none of whose real constructors names only types made
 here has a protected one, refusing, for its subclasses made here. None stands for a class what the bridge runs names
 (AttributeModifier, MenuType and CreativeModeTab run at registration: they need stand-ins that work): what names one is
-left out. Left to stand-ins that work as well: fastutil's primitive families (doubles, Object2Int, Object2Long), whose
+left out; but for a value only a registry's supplier makes (LiquidBlock), which Horizon makes when it is first asked
+for, and the machines don't ask. Left to stand-ins that work as well: fastutil's primitive families (doubles, Object2Int, Object2Long), whose
 interfaces mix with the JDK's generic ones.
+
+What the energy cube's chain ran next (2026-11-25), observed in a server: Netty's codec exceptions (their messages and
+causes as given); the registries' keys a mod names and the game's three levels' keys; an item's default stack (a new
+stack of one); a block entity's block events (taken by none), what loading it and a model's refresh do on a server's
+level (nothing), and its capabilities invalidated at its position; a level's capability listeners (each told of an
+invalidation at its position until it says it no longer listens; a capability's cache tells its own listener nothing,
+holding no capability, as the game's doesn't before it was asked); Nameable's defaults (no custom name, the display
+name its name); lists of stacks (listMatches, and hashStackList as a relation to hashItemAndComponents); components set
+on a stack from a map; GlobalPos (a record, its text the key's and the position's); the fluids' pickup sounds (none for
+the empty fluid, the buckets' for water and lava); NeoForge's BaseFlowingFluid.Properties, kept as given (each setter
+giving them back), its fluids, made by a registry's supplier, refusing. A level's key and its game time are asked of
+Horizon's world ("dimension", "time", the bridge's tick answering from the level it runs in), setBlockAndUpdate is
+setBlock with flags 3.
 
 A capability's cache at a position (2026-11-23): BlockCapabilityCache made as NeoForge makes it, what it is given kept
 (the position as an immutable copy), null refused; observed in a server's overworld. Asking it refuses: a level's

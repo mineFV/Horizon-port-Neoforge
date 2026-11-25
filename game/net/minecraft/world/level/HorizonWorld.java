@@ -48,6 +48,25 @@ public final class HorizonWorld {
     }
 
     /** Whether the chunk at chunk coordinates is in Horizon's world ("loaded x z": "true" or "false"). */
+    /**
+     * The key of the level Horizon runs the block entity in ("dimension": its id, as Horizon's level keys write it),
+     * one object for each id, as the game's are.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static net.minecraft.resources.ResourceKey<Level> dimension() {
+        String answer = ask("dimension");
+        if (answer == null) throw new IllegalStateException("no world answers for its dimension");
+        return (net.minecraft.resources.ResourceKey) net.minecraft.resources.ResourceKey.create((net.minecraft.resources.ResourceKey) net.minecraft.core.registries.Registries.DIMENSION,
+                net.minecraft.resources.ResourceLocation.parse(answer));
+    }
+
+    /** The game time of Horizon's world ("time": its ticks, as Horizon counts the game's). */
+    public static long gameTime() {
+        String answer = ask("time");
+        if (answer == null) throw new IllegalStateException("no world answers for the time");
+        return Long.parseLong(answer);
+    }
+
     public static boolean hasChunk(int x, int z) {
         String answer = ask("loaded " + x + " " + z);
         if (answer == null) throw new IllegalStateException("no world answers for the chunk " + x + " " + z);

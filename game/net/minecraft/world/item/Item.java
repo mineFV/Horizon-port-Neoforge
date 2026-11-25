@@ -184,4 +184,9 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
             return m;
         }
     }
+
+    /** Observed: a new stack of one of it, with its own components. */
+    public ItemStack getDefaultInstance() {
+        return new ItemStack(this);
+    }
 }

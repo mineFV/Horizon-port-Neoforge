@@ -10,6 +10,11 @@ public interface HolderLookup<T> extends HolderGetter<T> {
         default <V> net.minecraft.resources.RegistryOps<V> createSerializationContext(com.mojang.serialization.DynamicOps<V> ops) {
             return net.minecraft.resources.RegistryOps.create(ops, this);
         }
+
+        /** Not modelled: a registry's lookup (the registries a block entity's load and save are given aren't read). */
+        default net.minecraft.core.HolderLookup.RegistryLookup lookupOrThrow(net.minecraft.resources.ResourceKey<?> key) {
+            throw new UnsupportedOperationException("the lookup of the registry " + key + " isn't modelled (horizon-port-neoforge)");
+        }
     }
 
     /** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */

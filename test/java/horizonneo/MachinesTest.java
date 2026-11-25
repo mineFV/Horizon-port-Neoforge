@@ -64,6 +64,11 @@ final class MachinesTest {
                         new EventTable.Binding("on", "&mut bool", "&mut *on")), null);
         c.yes("a hook point without the parameter a helper sets isn't used", String.valueOf(Machines.unusable(hook, ticks.uses())).contains("no parameter `ticks`"));
 
+        // The bridged tick answers the mod's world questions from the level: its key and its game time too.
+        String bridged = Machines.bridgedTick(Map.of("m:press_type", "m:press"), "port_m_bridge", blocks).text();
+        c.yes("the bridged tick answers a level's key", bridged.contains("[\"dimension\"] => game.dim.id().to_string(),"));
+        c.yes("the bridged tick answers the game time", bridged.contains("[\"time\"] => game.world.game_time.to_string(),"));
+
         c.same("Rust strings are quoted", "\"a\\\"b\"", Machines.rust("a\"b"));
         // The game's ids dump read (the facts' items, the machines file's game_ids) are what the bridge gives the
         // stand-ins before the mod loads; the fluids observed are given when the machines file has none.

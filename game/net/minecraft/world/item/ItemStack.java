@@ -92,6 +92,11 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
         components.applyPatch(patch);
     }
 
+    /** Observed: each component of the map set on it, in the map's order, as set does. */
+    public void applyComponents(net.minecraft.core.component.DataComponentMap map) {
+        components.setAll(map);
+    }
+
     public boolean is(Item item) {
         return getItem() == item;
     }
@@ -186,6 +191,20 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
         ItemStack c = copy();
         c.setCount(n);
         return c;
+    }
+
+    /** Observed: as many stacks in both, each matching the other's at the same place. */
+    public static boolean listMatches(java.util.List<ItemStack> a, java.util.List<ItemStack> b) {
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) if (!matches(a.get(i), b.get(i))) return false;
+        return true;
+    }
+
+    /** Observed as a relation: the stacks' hashItemAndComponents, each added to 31 times the sum before (from 0). */
+    public static int hashStackList(java.util.List<ItemStack> list) {
+        int h = 0;
+        for (ItemStack s : list) h = h * 31 + hashItemAndComponents(s);
+        return h;
     }
 
     public static boolean matches(ItemStack a, ItemStack b) {

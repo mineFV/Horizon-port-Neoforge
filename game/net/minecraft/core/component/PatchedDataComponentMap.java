@@ -63,6 +63,12 @@ public final class PatchedDataComponentMap implements DataComponentMap {
         return (T) (replaced != null ? replaced.map(v -> (Object) v).orElse(original) : original);
     }
 
+    /** Each component of the map set, in the map's order (observed through ItemStack.applyComponents). */
+    @SuppressWarnings("unchecked")
+    public void setAll(DataComponentMap map) {
+        for (DataComponentType<?> type : map.keySet()) set((DataComponentType<Object>) type, map.get(type));
+    }
+
     public void applyPatch(DataComponentPatch changes) {
         for (Map.Entry<DataComponentType<?>, Optional<?>> e : changes.map.entrySet()) {
             DataComponentType<?> type = e.getKey();

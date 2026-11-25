@@ -92,6 +92,12 @@ public final class HorizonRegistries {
                         return fluid("minecraft:" + kind);
                     }
 
+                    /** Observed: a bucket's fill sound, lava's its own, still and flowing alike. */
+                    @Override
+                    public java.util.Optional<net.minecraft.sounds.SoundEvent> getPickupSound() {
+                        return java.util.Optional.of(kind.equals("water") ? net.minecraft.sounds.SoundEvents.BUCKET_FILL : net.minecraft.sounds.SoundEvents.BUCKET_FILL_LAVA);
+                    }
+
                     @Override
                     public net.minecraft.world.level.material.Fluid getFlowing() {
                         return fluid("minecraft:flowing_" + kind);
@@ -133,6 +139,11 @@ public final class HorizonRegistries {
                     @Override
                     public net.neoforged.neoforge.fluids.FluidType getFluidType() {
                         return fluidType(horizonId());
+                    }
+
+                    @Override
+                    public java.util.Optional<net.minecraft.sounds.SoundEvent> getPickupSound() {
+                        throw new UnsupportedOperationException("the pickup sound of " + this + " isn't modelled (horizon-port-neoforge)");
                     }
 
                     @Override

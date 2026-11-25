@@ -18,6 +18,11 @@ public abstract class Fluid implements IFluidExtension {
 
     protected void createFluidStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<Fluid, FluidState> builder) {}
 
+    /** Observed: none, the empty fluid's (water's and lava's are their buckets' fill sounds: HorizonRegistries). */
+    public java.util.Optional<net.minecraft.sounds.SoundEvent> getPickupSound() {
+        return java.util.Optional.empty();
+    }
+
     protected final void registerDefaultState(FluidState state) {
         this.defaultFluidState = state;
     }

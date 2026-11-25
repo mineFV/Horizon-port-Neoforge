@@ -9,7 +9,8 @@ import net.minecraft.server.level.ServerLevel;
  * The stand-in for NeoForge's BlockCapabilityCache: a block's capability at a position of a level, which NeoForge asks
  * again when the level says it may have changed. Made as NeoForge makes it (null refused, the position kept as an
  * immutable copy, observed in a server); asking it refuses, since a level's capabilities at a position (its block
- * entities) aren't modelled, nor when they change.
+ * entities) aren't modelled. It listens to its level's invalidations at its position (ServerLevel) while valid, but
+ * holding no capability (asking refuses), it never tells its own listener: the game's doesn't either before it was asked.
  */
 public final class BlockCapabilityCache<T, C> {
     private final BlockCapability<T, C> capability;
@@ -36,7 +37,11 @@ public final class BlockCapabilityCache<T, C> {
         Objects.requireNonNull(invalidationListener);
         BlockPos at = pos.immutable();
         Objects.requireNonNull(level);
-        return new BlockCapabilityCache<>(capability, level, at, context);
+        BlockCapabilityCache<T, C> cache = new BlockCapabilityCache<>(capability, level, at, context);
+        // Observed: an invalidation tells its listener nothing while it holds no capability yet, and here it never holds
+        // one (asking refuses); it listens on while valid, as NeoForge's does.
+        level.registerCapabilityListener(at, isValid::getAsBoolean);
+        return cache;
     }
 
     public ServerLevel level() {

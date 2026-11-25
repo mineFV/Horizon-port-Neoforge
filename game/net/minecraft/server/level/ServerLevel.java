@@ -22,4 +22,47 @@ public class ServerLevel extends Level implements WorldGenLevel {
     public String toString() {
         return "ServerLevel[world]";
     }
+
+    /** The capability listeners registered at each position, in their order. */
+    private final java.util.Map<net.minecraft.core.BlockPos, java.util.List<net.neoforged.neoforge.capabilities.ICapabilityInvalidationListener>> capabilityListeners = new java.util.HashMap<>();
+
+    /**
+     * Observed: a listener told of each invalidation at its position until it says it no longer listens. NeoForge keeps
+     * them by weak reference (a listener nothing else holds goes with the collector); here they stay until they say so.
+     */
+    public synchronized void registerCapabilityListener(net.minecraft.core.BlockPos pos, net.neoforged.neoforge.capabilities.ICapabilityInvalidationListener listener) {
+        capabilityListeners.computeIfAbsent(pos.immutable(), k -> new java.util.ArrayList<>()).add(listener);
+    }
+
+    /** Observed: each listener at the position told, in its order, those that no longer listen let go. */
+    @Override
+    public void invalidateCapabilities(net.minecraft.core.BlockPos pos) {
+        java.util.List<net.neoforged.neoforge.capabilities.ICapabilityInvalidationListener> at;
+        synchronized (this) {
+            at = capabilityListeners.get(pos);
+            if (at == null) return;
+            at = new java.util.ArrayList<>(at);
+        }
+        for (net.neoforged.neoforge.capabilities.ICapabilityInvalidationListener l : at) {
+            if (!l.onInvalidate()) {
+                synchronized (this) {
+                    java.util.List<net.neoforged.neoforge.capabilities.ICapabilityInvalidationListener> now = capabilityListeners.get(pos);
+                    if (now != null) {
+                        now.remove(l);
+                        if (now.isEmpty()) capabilityListeners.remove(pos);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Every position of the chunk with listeners, as invalidateCapabilities(BlockPos) does each. */
+    @Override
+    public void invalidateCapabilities(net.minecraft.world.level.ChunkPos chunk) {
+        java.util.List<net.minecraft.core.BlockPos> at = new java.util.ArrayList<>();
+        synchronized (this) {
+            for (net.minecraft.core.BlockPos p : capabilityListeners.keySet()) if (p.getX() >> 4 == chunk.x && p.getZ() >> 4 == chunk.z) at.add(p);
+        }
+        for (net.minecraft.core.BlockPos p : at) invalidateCapabilities(p);
+    }
 }

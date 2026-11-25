@@ -1,9 +1,20 @@
 package io.netty.handler.codec;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class DecoderException extends io.netty.handler.codec.CodecException {
-    public DecoderException(java.lang.String p0) {
-        super();
-        throw net.minecraft.HorizonRefused.of("io.netty.handler.codec.DecoderException.<init>");
+/** The stand-in for Netty's DecoderException: a CodecException whose message and cause are those it is given (observed). */
+public class DecoderException extends CodecException {
+    private static final long serialVersionUID = 1L;
+
+    public DecoderException() {}
+
+    public DecoderException(String message, Throwable cause) {
+        super(message, cause);
+    }
+
+    public DecoderException(String message) {
+        super(message);
+    }
+
+    public DecoderException(Throwable cause) {
+        super(cause);
     }
 }

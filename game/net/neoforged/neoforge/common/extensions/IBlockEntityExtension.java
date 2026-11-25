@@ -1,5 +1,20 @@
 package net.neoforged.neoforge.common.extensions;
 
-/** The stand-in for the game's IBlockEntityExtension: its supertypes alone (game/README.md, "What isn't here"). */
+/**
+ * The stand-in for NeoForge's IBlockEntityExtension: on a server's level (the only kind the translation sees), what
+ * loading and a model's refresh do (nothing), and its capabilities invalidated at its position (observed).
+ */
 public interface IBlockEntityExtension {
+    /** Observed: nothing on a server's level, a block entity's own aside. */
+    default void onLoad() {}
+
+    /** Observed: nothing on a server's level (a model's data is the client's). */
+    default void requestModelDataUpdate() {}
+
+    /** Observed: its level's capabilities at its position invalidated, when it has a level. */
+    default void invalidateCapabilities() {
+        net.minecraft.world.level.block.entity.BlockEntity self = (net.minecraft.world.level.block.entity.BlockEntity) this;
+        net.minecraft.world.level.Level level = self.getLevel();
+        if (level != null) level.invalidateCapabilities(self.getBlockPos());
+    }
 }

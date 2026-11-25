@@ -16,6 +16,19 @@ public class Registries {
     public static final ResourceKey<?> ENTITY_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("entity_type"));
     public static final ResourceKey<?> MENU = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("menu"));
     public static final ResourceKey<?> RECIPE_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("recipe_type"));
+    public static final ResourceKey<?> CREATIVE_MODE_TAB = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("creative_mode_tab"));
+    public static final ResourceKey<?> DAMAGE_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("damage_type"));
+    public static final ResourceKey<?> FEATURE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("worldgen/feature"));
+    public static final ResourceKey<?> GAME_EVENT = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("game_event"));
+    public static final ResourceKey<?> HEIGHT_PROVIDER_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("height_provider_type"));
+    public static final ResourceKey<?> INT_PROVIDER_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("int_provider_type"));
+    public static final ResourceKey<?> ITEM_SUB_PREDICATE_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("item_sub_predicate_type"));
+    public static final ResourceKey<?> LOOT_FUNCTION_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("loot_function_type"));
+    public static final ResourceKey<?> PARTICLE_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("particle_type"));
+    public static final ResourceKey<?> PLACEMENT_MODIFIER_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("worldgen/placement_modifier_type"));
+    public static final ResourceKey<?> RECIPE_SERIALIZER = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("recipe_serializer"));
+    public static final ResourceKey<?> TRIGGER_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("trigger_type"));
+    public static final ResourceKey<?> DIMENSION = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("dimension"));
     public static final ResourceKey<?> BLOCK_ENTITY_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("block_entity_type"));
     public static final ResourceKey<?> ENCHANTMENT = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("enchantment"));
 

@@ -28,4 +28,7 @@ public class Inventory implements net.minecraft.world.Container, net.minecraft.w
     public int getContainerSize() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.entity.player.Inventory.getContainerSize");
     }
+    public net.minecraft.network.chat.Component getName() {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.entity.player.Inventory.getName");
+    }
 }

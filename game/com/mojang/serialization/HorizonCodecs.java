@@ -18,6 +18,11 @@ public final class HorizonCodecs {
         return new Derived<>(null, "game", name);
     }
 
+    /** A map codec of the game's (GlobalPos.MAP_CODEC...): its name. Not the game's API. */
+    public static <A> MapCodec<A> gameMap(String name) {
+        return new DerivedMap<>(null, "game", name);
+    }
+
     /** A primitive codec: its text is its name (observed). */
     public static final class Primitive<A> implements PrimitiveCodec<A> {
         private final String name;

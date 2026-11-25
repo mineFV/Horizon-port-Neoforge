@@ -20,4 +20,10 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
     public int hashCode() {
         throw new UnsupportedOperationException("entities aren't modelled");
     }
+
+    /** Not modelled: an entity's name (its type's, or the one it was given). */
+    @Override
+    public net.minecraft.network.chat.Component getName() {
+        throw new UnsupportedOperationException("an entity's name isn't modelled (horizon-port-neoforge)");
+    }
 }

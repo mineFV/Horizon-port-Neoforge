@@ -38,6 +38,7 @@ public class SoundEvents {
     public static final SoundEvent CHEST_OPEN = sound("block.chest.open");
     public static final SoundEvent CHEST_CLOSE = sound("block.chest.close");
     public static final SoundEvent BUCKET_FILL = sound("item.bucket.fill");
+    public static final SoundEvent BUCKET_FILL_LAVA = sound("item.bucket.fill_lava");
     public static final SoundEvent BUCKET_EMPTY = sound("item.bucket.empty");
     public static final SoundEvent BARREL_OPEN = sound("block.barrel.open");
     public static final SoundEvent BARREL_CLOSE = sound("block.barrel.close");

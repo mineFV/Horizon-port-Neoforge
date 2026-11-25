@@ -9,6 +9,14 @@ import net.neoforged.neoforge.common.extensions.ILevelExtension;
  * (MethodRust.sides). The world itself is Horizon's, reached through the hook points.
  */
 public abstract class Level extends AttachmentHolder implements LevelAccessor, AutoCloseable, ILevelExtension {
+    /** The game's three levels' keys (observed). */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static final net.minecraft.resources.ResourceKey<Level> OVERWORLD = (net.minecraft.resources.ResourceKey) net.minecraft.resources.ResourceKey.create((net.minecraft.resources.ResourceKey) net.minecraft.core.registries.Registries.DIMENSION, net.minecraft.resources.ResourceLocation.withDefaultNamespace("overworld"));
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static final net.minecraft.resources.ResourceKey<Level> NETHER = (net.minecraft.resources.ResourceKey) net.minecraft.resources.ResourceKey.create((net.minecraft.resources.ResourceKey) net.minecraft.core.registries.Registries.DIMENSION, net.minecraft.resources.ResourceLocation.withDefaultNamespace("the_nether"));
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static final net.minecraft.resources.ResourceKey<Level> END = (net.minecraft.resources.ResourceKey) net.minecraft.resources.ResourceKey.create((net.minecraft.resources.ResourceKey) net.minecraft.core.registries.Registries.DIMENSION, net.minecraft.resources.ResourceLocation.withDefaultNamespace("the_end"));
+
     public final boolean isClientSide;
 
     protected Level() {
@@ -55,6 +63,21 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     public net.minecraft.world.level.chunk.ChunkAccess getChunk(int x, int z, net.minecraft.world.level.chunk.status.ChunkStatus status, boolean create) {
         if (status == net.minecraft.world.level.chunk.status.ChunkStatus.FULL && !create && !hasChunk(x, z)) return null;
         throw new UnsupportedOperationException("a level's chunks as objects aren't modelled (horizon-port-neoforge): getChunk(" + x + ", " + z + ", " + status + ", " + create + ")");
+    }
+
+    /** The key of the level Horizon runs this in (HorizonWorld: "dimension"). */
+    public net.minecraft.resources.ResourceKey<Level> dimension() {
+        return HorizonWorld.dimension();
+    }
+
+    /** The game time of Horizon's world (HorizonWorld: "time"). */
+    public long getGameTime() {
+        return HorizonWorld.gameTime();
+    }
+
+    /** setBlock with flags 3 (update neighbours and clients), as the API documents it. */
+    public boolean setBlockAndUpdate(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
+        return setBlock(pos, state, 3);
     }
 
     /** Not modelled: what closing a level does is the game's. */
