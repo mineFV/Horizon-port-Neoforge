@@ -11,4 +11,11 @@ public interface HolderLookup<T> extends HolderGetter<T> {
             return net.minecraft.resources.RegistryOps.create(ops, this);
         }
     }
+
+    /** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+    public static interface RegistryLookup extends net.minecraft.core.HolderLookup, net.minecraft.core.HolderOwner {
+        default net.minecraft.core.HolderLookup.RegistryLookup filterElements(java.util.function.Predicate p0) {
+            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderLookup$RegistryLookup.filterElements");
+        }
+    }
 }

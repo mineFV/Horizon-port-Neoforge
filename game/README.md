@@ -252,6 +252,20 @@ them with their codec). NeoForge's item abilities (ItemAbility, one for each nam
 ItemAbilities and each kind of tool's default ones, sets by identity whose order is their identity hashes'), and the 21
 more of the game's sounds Mekanism names (their ids and ranges).
 
+Refusing stand-ins (2026-11-25): 155 classes of the game and its libraries that a mod names in code the machines
+observed never run (Mekanism's energy cube run in a NeoForge server under the JDK's debugger, every method of the mod's
+that ran recorded with the event it ran under: `essais/mekanism/trace-v98`), made from the real classes' signatures alone
+(their API, never their code) by a helper kept with the trace: their real supertypes, the members the mod names of them
+(resolved as the JVM resolves a member; one the mod's access transformer opened is public), the methods the stand-in
+checker asks for, the abstract methods Java needs implemented, and every type their signatures name, made the same way.
+Each method and constructor throws an UnsupportedOperationException naming it (`net.minecraft.HorizonRefused`), and so
+does a static field's initializer, so the class's initializer; an enum's constants are the game's, in their order
+(observed); a record's canonical constructor refuses; a class none of whose real constructors names only types made
+here has a protected one, refusing, for its subclasses made here. None stands for a class what the bridge runs names
+(AttributeModifier, MenuType and CreativeModeTab run at registration: they need stand-ins that work): what names one is
+left out. Left to stand-ins that work as well: fastutil's primitive families (doubles, Object2Int, Object2Long), whose
+interfaces mix with the JDK's generic ones.
+
 A capability's cache at a position (2026-11-23): BlockCapabilityCache made as NeoForge makes it, what it is given kept
 (the position as an immutable copy), null refused; observed in a server's overworld. Asking it refuses: a level's
 capabilities at a position (its block entities) aren't modelled, nor when they change.

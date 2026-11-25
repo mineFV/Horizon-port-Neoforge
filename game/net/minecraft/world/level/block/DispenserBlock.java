@@ -1,0 +1,22 @@
+package net.minecraft.world.level.block;
+
+/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+public class DispenserBlock extends net.minecraft.world.level.block.BaseEntityBlock {
+    public static final net.minecraft.world.level.block.state.properties.DirectionProperty FACING = net.minecraft.HorizonRefused.<net.minecraft.world.level.block.state.properties.DirectionProperty>value("net.minecraft.world.level.block.DispenserBlock.FACING");
+    protected DispenserBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
+        super(net.minecraft.HorizonRefused.<net.minecraft.world.level.block.state.BlockBehaviour.Properties>value("net.minecraft.world.level.block.DispenserBlock.<init>"));
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.<init>");
+    }
+    protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder p0) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.createBlockStateDefinition");
+    }
+    protected void neighborChanged(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.Block p3, net.minecraft.core.BlockPos p4, boolean p5) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.neighborChanged");
+    }
+    public static void registerBehavior(net.minecraft.world.level.ItemLike p0, net.minecraft.core.dispenser.DispenseItemBehavior p1) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.registerBehavior");
+    }
+    public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(net.minecraft.core.BlockPos p0, net.minecraft.world.level.block.state.BlockState p1) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.newBlockEntity");
+    }
+}
