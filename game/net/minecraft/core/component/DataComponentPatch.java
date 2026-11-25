@@ -1,25 +1,61 @@
 package net.minecraft.core.component;
 
-import java.util.LinkedHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectSets;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 /**
  * The stand-in for the game's DataComponentPatch: what a stack changed of its item's components, a value set or a
- * type taken out (an empty Optional), in the order they were changed. Its text is observed.
+ * type taken out (an empty Optional), in the order they were changed, in fastutil's Reference2ObjectArrayMap. It holds
+ * the map of what gave it (a builder, a stack and the stack's copies), so a change through its entries is theirs too,
+ * until they change themselves (observed). Its text is observed.
  */
 public final class DataComponentPatch {
-    public static final DataComponentPatch EMPTY = new DataComponentPatch(new LinkedHashMap<>());
+    public static final DataComponentPatch EMPTY = new DataComponentPatch(new Reference2ObjectArrayMap<>());
     // The game's codecs: built as objects that don't run yet (HorizonCodecs, HorizonStreamCodecs).
     public static final com.mojang.serialization.Codec<DataComponentPatch> CODEC = com.mojang.serialization.HorizonCodecs.game("DataComponentPatch.CODEC");
     public static final net.minecraft.network.codec.StreamCodec<Object, DataComponentPatch> STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("DataComponentPatch.STREAM_CODEC");
 
 
-    final Map<DataComponentType<?>, Optional<?>> map;
+    final Reference2ObjectArrayMap<DataComponentType<?>, Optional<?>> map;
 
-    DataComponentPatch(Map<DataComponentType<?>, Optional<?>> map) {
+    DataComponentPatch(Reference2ObjectArrayMap<DataComponentType<?>, Optional<?>> map) {
         this.map = map;
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /** The stand-in for DataComponentPatch.Builder: values set and types removed, in their order (observed). */
+    public static class Builder {
+        private final Reference2ObjectArrayMap<DataComponentType<?>, Optional<?>> map = new Reference2ObjectArrayMap<>();
+
+        Builder() {}
+
+        public <T> Builder set(DataComponentType<T> type, T value) {
+            map.put(type, Optional.of(value));
+            return this;
+        }
+
+        public <T> Builder remove(DataComponentType<T> type) {
+            map.put(type, Optional.empty());
+            return this;
+        }
+
+        public <T> Builder set(TypedDataComponent<T> component) {
+            return set(component.type(), component.value());
+        }
+
+        /**
+         * Observed: EMPTY when nothing was set nor removed, else a new patch over this builder's own map, which what the
+         * builder is given afterwards changes.
+         */
+        public DataComponentPatch build() {
+            return map.isEmpty() ? EMPTY : new DataComponentPatch(map);
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -27,8 +63,10 @@ public final class DataComponentPatch {
         return (Optional<? extends T>) map.get(type);
     }
 
+    /** Its map's entries, which change it (observed); EMPTY's are fastutil's empty set, as the game's empty map gives. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
     public Set<Map.Entry<DataComponentType<?>, Optional<?>>> entrySet() {
-        return java.util.Collections.unmodifiableSet(map.entrySet());
+        return this == EMPTY ? (Set) ObjectSets.emptySet() : map.entrySet();
     }
 
     public int size() {

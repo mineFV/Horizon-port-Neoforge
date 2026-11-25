@@ -23,6 +23,18 @@ public final class GameProbe {
     /** The server's overworld (InServer); null for the stand-ins', whose ServerLevel the bridge makes (see level()). */
     static net.minecraft.server.level.ServerLevel LEVEL;
 
+    /** The game's registries: the server's (InServer), or what the stand-ins' bridge gives a block entity (its own Provider). */
+    static net.minecraft.core.HolderLookup.Provider registries() {
+        if (REGISTRIES != null) return REGISTRIES;
+        try {
+            java.lang.reflect.Constructor<?> made = Class.forName("net.minecraft.world.level.block.entity.HorizonBridge$HorizonLookup").getDeclaredConstructor();
+            made.setAccessible(true);
+            return (net.minecraft.core.HolderLookup.Provider) made.newInstance();
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("no registries to ask: " + e);
+        }
+    }
+
     /** A server's level: the server's overworld, or the stand-ins' own (made as HorizonBridge makes it, by its constructor). */
     static net.minecraft.server.level.ServerLevel level() {
         if (LEVEL != null) return LEVEL;
@@ -76,6 +88,7 @@ public final class GameProbe {
         ListProbe.run();
         IntListProbe.run();
         ValueProbe.run();
+        AbilityProbe.run();
         // What needs the game started: in a server only (InServer gives "server").
         if (args.length > 0 && args[0].equals("server")) {
             ItemProbe.run();
@@ -97,6 +110,7 @@ public final class GameProbe {
             ArmorProbe.run();
             ChunkProbe.run();
             ValueProbe.properties();
+            OpsProbe.run();
         }
     }
 

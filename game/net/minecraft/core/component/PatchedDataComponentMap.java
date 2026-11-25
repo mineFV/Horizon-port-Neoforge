@@ -1,6 +1,6 @@
 package net.minecraft.core.component;
 
-import java.util.LinkedHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -8,19 +8,31 @@ import java.util.Set;
 
 /**
  * The stand-in for the game's PatchedDataComponentMap: a prototype (an item's components) and what was changed of it.
- * Setting a type back to its prototype's value takes the change out (observed, `standins --horizon-src`).
+ * Setting a type back to its prototype's value takes the change out (observed, `standins --horizon-src`). Its changes'
+ * map is shared with the patches it gives and the copies it makes, and copied before it next changes (observed: a
+ * change through a patch's entries is the stack's and its copies', until each changes in turn).
  */
 public final class PatchedDataComponentMap implements DataComponentMap {
     private final DataComponentMap prototype;
-    private Map<DataComponentType<?>, Optional<?>> patch;
+    private Reference2ObjectArrayMap<DataComponentType<?>, Optional<?>> patch;
+    private boolean copyOnWrite;
 
     public PatchedDataComponentMap(DataComponentMap prototype) {
-        this(prototype, new LinkedHashMap<>());
+        this(prototype, new Reference2ObjectArrayMap<>(), false);
     }
 
-    private PatchedDataComponentMap(DataComponentMap prototype, Map<DataComponentType<?>, Optional<?>> patch) {
+    private PatchedDataComponentMap(DataComponentMap prototype, Reference2ObjectArrayMap<DataComponentType<?>, Optional<?>> patch, boolean copyOnWrite) {
         this.prototype = prototype;
         this.patch = patch;
+        this.copyOnWrite = copyOnWrite;
+    }
+
+    /** Its changes' map its own before it changes: a copy, when a patch or a copy shares it. */
+    private void ensureMapOwnership() {
+        if (copyOnWrite) {
+            patch = new Reference2ObjectArrayMap<>(patch);
+            copyOnWrite = false;
+        }
     }
 
     @Override
@@ -36,6 +48,7 @@ public final class PatchedDataComponentMap implements DataComponentMap {
      */
     @SuppressWarnings("unchecked")
     public <T> T set(DataComponentType<? super T> type, T value) {
+        ensureMapOwnership();
         Object original = prototype.get(type);
         Optional<?> replaced = Objects.equals(original, value) ? patch.remove(type) : patch.put(type, Optional.ofNullable(value));
         return (T) (replaced != null ? replaced.map(v -> (Object) v).orElse(original) : original);
@@ -44,6 +57,7 @@ public final class PatchedDataComponentMap implements DataComponentMap {
     /** As set: the change it replaces, else the prototype's value (observed). */
     @SuppressWarnings("unchecked")
     public <T> T remove(DataComponentType<? extends T> type) {
+        ensureMapOwnership();
         Object original = prototype.get(type);
         Optional<?> replaced = original != null ? patch.put(type, Optional.empty()) : patch.remove(type);
         return (T) (replaced != null ? replaced.map(v -> (Object) v).orElse(original) : original);
@@ -73,12 +87,17 @@ public final class PatchedDataComponentMap implements DataComponentMap {
         return keys;
     }
 
+    /** EMPTY when nothing is changed, else a new patch over its changes' map, shared until it next changes (observed). */
     public DataComponentPatch asPatch() {
-        return patch.isEmpty() ? DataComponentPatch.EMPTY : new DataComponentPatch(new LinkedHashMap<>(patch));
+        if (patch.isEmpty()) return DataComponentPatch.EMPTY;
+        copyOnWrite = true;
+        return new DataComponentPatch(patch);
     }
 
+    /** A copy sharing its changes' map, which each copies before it next changes (observed). */
     public PatchedDataComponentMap copy() {
-        return new PatchedDataComponentMap(prototype, new LinkedHashMap<>(patch));
+        copyOnWrite = true;
+        return new PatchedDataComponentMap(prototype, patch, true);
     }
 
     @Override

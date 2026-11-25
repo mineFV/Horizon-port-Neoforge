@@ -35,7 +35,8 @@ final class StandIns {
             "probe/horizonneo/probe/ModProbe.java",
             "probe/horizonneo/probe/ItemProbe.java", "probe/horizonneo/probe/AbsentProbe.java", "probe/horizonneo/probe/RegisterProbe.java", "probe/horizonneo/probe/ListProbe.java",
             "probe/horizonneo/probe/IntListProbe.java",
-            "probe/horizonneo/probe/ValueProbe.java");
+            "probe/horizonneo/probe/ValueProbe.java", "probe/horizonneo/probe/AbilityProbe.java",
+            "probe/horizonneo/probe/OpsProbe.java");
 
     /** A class of the probe deleted once it is compiled (AbsentProbe): what naming a class that isn't there does. */
     static final String ABSENT = "horizonneo/probe/HorizonProbeAbsent.class";

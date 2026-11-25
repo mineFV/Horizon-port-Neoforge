@@ -35,6 +35,19 @@ final class BlockItemProbe {
         }
     }
 
+    /** A block entity of the probe's adding components of its own to those it holds (collectComponents). */
+    static final class Collected extends net.minecraft.world.level.block.entity.BlockEntity {
+        Collected(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
+            super(SAVED.get(), pos, state);
+        }
+
+        @Override
+        protected void collectImplicitComponents(net.minecraft.core.component.DataComponentMap.Builder components) {
+            components.set(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 9);
+            components.set(net.minecraft.core.component.DataComponents.REPAIR_COST, 3);
+        }
+    }
+
     static final DeferredHolder<net.minecraft.world.level.block.entity.BlockEntityType<?>, net.minecraft.world.level.block.entity.BlockEntityType<Saved>> SAVED = BLOCK_ENTITIES.register("saved",
             () -> net.minecraft.world.level.block.entity.BlockEntityType.Builder.of(Saved::new, BlockItemProbe.WITH.get()).build(null));
 
@@ -140,6 +153,7 @@ final class BlockItemProbe {
         progress();
         aliases();
         saves();
+        components();
         p("block item", () -> WITH.get().asItem() + " " + (WITH.get().asItem() == ITEM.get()) + " " + ITEM.get().getBlock() + " " + ITEM.get().getDescriptionId()
                 + " " + ITEM.get().getDescription() + " " + WITH.asItem() + " " + WITHOUT.get().asItem() + " " + Item.byBlock(WITHOUT.get()) + " " + Block.byItem(ITEM.get())
                 + " " + Block.byItem(Items.DIAMOND) + " " + Item.BY_BLOCK.get(WITH.get()) + " " + Item.BY_BLOCK.get(WITHOUT.get()));
@@ -172,6 +186,35 @@ final class BlockItemProbe {
         p("block entity saves", () -> {
             Saved saved = new Saved(new net.minecraft.core.BlockPos(-3, 70, 12), WITH.get().defaultBlockState());
             return saved.saveWithoutMetadata(GameProbe.REGISTRIES) + " " + saved.saveWithId(GameProbe.REGISTRIES) + " " + saved.saveWithFullMetadata(GameProbe.REGISTRIES);
+        });
+    }
+
+    /** A block entity's components: those it holds, those it adds (collectComponents), and what loading leaves of them. */
+    static void components() {
+        p("block entity components", () -> {
+            net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(1, 2, 3);
+            Saved saved = new Saved(at, WITH.get().defaultBlockState());
+            Collected collected = new Collected(at, WITH.get().defaultBlockState());
+            net.minecraft.core.component.DataComponentMap empty = net.minecraft.core.component.DataComponentMap.EMPTY;
+            net.minecraft.core.component.DataComponentMap held = net.minecraft.core.component.DataComponentMap.builder().set(net.minecraft.core.component.DataComponents.DAMAGE, 1)
+                    .set(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 4).build();
+            StringBuilder b = new StringBuilder();
+            b.append(saved.components() == empty).append(' ').append(saved.collectComponents() == empty).append(' ').append(collected.collectComponents()).append(' ')
+                    .append(collected.collectComponents().getClass().getName()).append(' ').append(collected.components() == empty).append(" | ");
+            collected.setComponents(held);
+            b.append(collected.components() == held).append(' ').append(collected.collectComponents()).append(' ').append(collected.collectComponents() == collected.collectComponents())
+                    .append(' ').append(collected.collectComponents().equals(collected.collectComponents())).append(' ').append(held).append(" | ");
+            saved.setComponents(held);
+            b.append(saved.collectComponents() == held).append(' ').append(saved.collectComponents().equals(held)).append(' ').append(saved.collectComponents());
+            return b;
+        });
+        p("block entity components loaded", () -> {
+            Saved saved = new Saved(new net.minecraft.core.BlockPos(1, 2, 3), WITH.get().defaultBlockState());
+            saved.setComponents(net.minecraft.core.component.DataComponentMap.builder().set(net.minecraft.core.component.DataComponents.DAMAGE, 1).build());
+            net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+            tag.putInt("count", 7);
+            saved.loadWithComponents(tag, GameProbe.REGISTRIES);
+            return (saved.components() == net.minecraft.core.component.DataComponentMap.EMPTY) + " " + tag;
         });
     }
 

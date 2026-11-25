@@ -56,6 +56,10 @@ final class IntrusiveProbe {
                     + " " + (THINGS.wrapAsHolder(one) == one.holder) + " " + (THINGS.getHolder(ONE.getKey()).orElseThrow() == one.holder) + " " + two.holder.key()
                     + " " + one.holder.is(ResourceLocation.parse("horizonprobe:one")) + " " + one.holder.equals(two.holder) + " " + (one.holder.hashCode() == ONE.getKey().hashCode());
         });
+        p("holder kinds", () -> java.util.Arrays.toString(Holder.Kind.values()) + " " + Holder.Kind.valueOf("DIRECT").ordinal() + " " + Holder.Kind.REFERENCE.getClass().getName()
+                + " " + ONE.kind() + " " + ONE.get().holder.kind() + " " + net.minecraft.world.item.Items.STONE.builtInRegistryHolder().kind() + " "
+                + net.minecraft.core.registries.BuiltInRegistries.ITEM.wrapAsHolder(net.minecraft.world.item.Items.STONE).kind() + " " + BlockItemProbe.SAVED.kind()
+                + " " + ComponentProbe.PLAIN.kind());
         p("intrusive refused", () -> {
             try {
                 return BuiltInProbe.WORDS.createIntrusiveHolder("stray");

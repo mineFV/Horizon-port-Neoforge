@@ -6,6 +6,15 @@ import net.neoforged.neoforge.common.extensions.IHolderExtension;
 public interface Holder<T> extends IHolderExtension<T> {
     T value();
 
+    /** Whether it holds a registry's value by its key (REFERENCE) or a value alone (DIRECT): observed. */
+    Kind kind();
+
+    /** The stand-in for Holder.Kind. */
+    enum Kind {
+        REFERENCE,
+        DIRECT
+    }
+
     boolean isBound();
 
     boolean is(net.minecraft.resources.ResourceLocation id);
@@ -53,6 +62,11 @@ public interface Holder<T> extends IHolderExtension<T> {
         public net.minecraft.resources.ResourceKey<T> key() {
             if (key == null) throw new IllegalStateException("Trying to access unbound value '" + value + "' from registry " + net.neoforged.neoforge.registries.HorizonRegistries.intrusiveOwner(value));
             return key;
+        }
+
+        @Override
+        public Kind kind() {
+            return Kind.REFERENCE;
         }
 
         @Override

@@ -107,6 +107,7 @@ final class FastutilProbe {
         maps();
         references();
         arrayMaps();
+        referenceArrayMaps();
         ints();
         p("set bad", () -> new ObjectOpenHashSet<String>(4, 1.5f));
         p("set bad size", () -> new ObjectOpenHashSet<String>(-1));
@@ -335,6 +336,88 @@ final class FastutilProbe {
                         e.set("x");
                         return "no";
                     })).append(' ').append(e.clone() == e).append(it.unimi.dsi.fastutil.objects.ObjectIterators.emptyIterator() == e);
+            return b;
+        });
+    }
+
+    /** fastutil's array map by identity: an equal text is another key; its order, removals, views, their iterators and entries. */
+    static void referenceArrayMaps() {
+        p("reference array map ops", () -> {
+            var m = new it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap<Object, String>();
+            m.defaultReturnValue("none");
+            String a = "a", other = new String("a");
+            StringBuilder b = new StringBuilder();
+            b.append(m.put(a, "1")).append(m.put(null, "n")).append(m.put("b", null)).append(m.put(other, "2")).append(m.put(a, "3")).append(' ').append(m).append(' ');
+            b.append(m.get(a)).append(m.get(other)).append(m.get(new String("a"))).append(m.get(null)).append(m.get("b")).append(m.containsKey(other)).append(m.containsKey(new String("b")))
+                    .append(m.containsValue(null)).append(m.containsValue(new String("2")));
+            b.append(' ').append(m.remove(new String("a"))).append(m.remove(a)).append(m.remove(a)).append(' ').append(m).append(m.size()).append(' ').append(m.getOrDefault("z", "d"))
+                    .append(m.putIfAbsent("c", "3")).append(m.putIfAbsent("c", "4"));
+            b.append(' ').append(m.equals(new java.util.HashMap<>(m))).append(new java.util.HashMap<>(m).equals(m)).append(m.equals(java.util.Map.of(new String("c"), "3")))
+                    .append(m.hashCode() == new java.util.HashMap<>(m).hashCode()).append(' ').append(m.keySet() == m.keySet()).append(m.values() == m.values())
+                    .append(m.reference2ObjectEntrySet() == m.reference2ObjectEntrySet()).append(m.entrySet() == (Object) m.reference2ObjectEntrySet()).append(' ').append(m.keySet())
+                    .append(m.values()).append(m.reference2ObjectEntrySet()).append(m.entrySet()).append(' ').append(m.keySet().getClass().getName()).append(' ')
+                    .append(m.reference2ObjectEntrySet().getClass().getName()).append(' ').append(m.values().getClass().getName()).append(' ')
+                    .append(m.reference2ObjectEntrySet().iterator().next().getClass().getName()).append(' ').append(m.reference2ObjectEntrySet().iterator().getClass().getName());
+            m.clear();
+            b.append(' ').append(m).append(m.size()).append(m.isEmpty()).append(m.keySet()).append(' ').append(new it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap<Object, String>(new Object[] {"x", "y"}, new Object[] {"1", "2"}))
+                    .append(new it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap<Object, String>(new Object[] {"x", "y", "z"}, new Object[] {"1", "2", "3"}, 2))
+                    .append(new it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap<Object, String>(java.util.Map.of("q", "1"))).append(' ')
+                    .append(t(() -> new it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap<Object, String>(new Object[] {"x"}, new Object[] {"1", "2"}))).append(' ')
+                    .append(t(() -> new it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap<Object, String>(-1)));
+            return b;
+        });
+        p("reference array map views", () -> {
+            var m = new it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap<Object, String>();
+            String[] keys = new String[12];
+            for (int i = 0; i < 12; i++) m.put(keys[i] = "k" + i, "v" + i);
+            StringBuilder b = new StringBuilder();
+            var entries = m.reference2ObjectEntrySet().iterator();
+            int k = 0;
+            while (entries.hasNext()) {
+                var e = entries.next();
+                if (k++ % 3 == 0) entries.remove();
+                b.append(e.getKey());
+            }
+            b.append(' ').append(t(() -> {
+                var it = m.reference2ObjectEntrySet().iterator();
+                it.next();
+                it.remove();
+                it.remove();
+                return "no";
+            })).append(' ').append(m).append(' ');
+            var names = m.keySet().iterator();
+            names.next();
+            names.next();
+            names.remove();
+            b.append(m.keySet()).append(' ');
+            var values = m.values().iterator();
+            values.next();
+            values.remove();
+            b.append(m.values()).append(' ').append(m.keySet().remove(new String("k5"))).append(m.keySet().remove(keys[5])).append(m.keySet().remove(keys[5]))
+                    .append(m.reference2ObjectEntrySet().remove(java.util.Map.entry(keys[7], "v7"))).append(m.reference2ObjectEntrySet().remove(java.util.Map.entry(new String("k8"), "v8")))
+                    .append(m.reference2ObjectEntrySet().contains(java.util.Map.entry(keys[8], new String("v8")))).append(m.reference2ObjectEntrySet().contains(java.util.Map.entry(new String("k8"), "v8")))
+                    .append(m.keySet().contains(keys[8])).append(m.keySet().contains(new String("k8"))).append(m.values().contains(new String("v8"))).append(' ').append(m).append(' ');
+            var first = m.reference2ObjectEntrySet().iterator().next();
+            b.append(first.equals(java.util.Map.entry(first.getKey(), "v" + first.getKey().toString().substring(1)))).append(first.equals(java.util.Map.entry(new String((String) first.getKey()), first.getValue())))
+                    .append(java.util.Map.entry(new String((String) first.getKey()), first.getValue()).equals(first)).append(first.hashCode() == (System.identityHashCode(first.getKey()) ^ first.getValue().hashCode()))
+                    .append(t(() -> first.setValue("x"))).append(' ');
+            var fast = m.reference2ObjectEntrySet().fastIterator();
+            var one = fast.next();
+            var two = fast.next();
+            b.append(one == two).append(one).append(' ');
+            StringBuilder each = new StringBuilder();
+            m.reference2ObjectEntrySet().fastForEach(e -> each.append(e.getKey()).append(e.getValue()));
+            m.reference2ObjectEntrySet().forEach(e -> each.append(e));
+            m.keySet().forEach(each::append);
+            m.values().forEach(each::append);
+            m.forEach((x, y) -> each.append(x).append(y));
+            b.append(each).append(' ').append(m.keySet().equals(java.util.Set.copyOf(m.keySet()))).append(m.keySet().equals(java.util.Set.of("k1", "k2")))
+                    .append(m.keySet().hashCode() == System.identityHashCode(keys[8]) + System.identityHashCode(keys[10]) + System.identityHashCode(keys[11]));
+            var c = m.clone();
+            c.put("new", "n");
+            b.append(' ').append(m.size()).append(c.size()).append(c.getClass().getName()).append(c.keySet() != m.keySet()).append(c.equals(m)).append(' ').append(m.keySet());
+            m.keySet().clear();
+            b.append(' ').append(m).append(m.isEmpty());
             return b;
         });
     }

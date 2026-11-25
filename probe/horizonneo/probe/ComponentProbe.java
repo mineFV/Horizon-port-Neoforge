@@ -77,6 +77,64 @@ final class ComponentProbe {
         });
         p("component map copied", () -> DataComponentMap.builder().addAll(DataComponents.COMMON_ITEM_COMPONENTS).set(DataComponents.REPAIR_COST, 4).build());
 
+        p("component patch builder", () -> {
+            net.minecraft.core.component.DataComponentPatch.Builder b = net.minecraft.core.component.DataComponentPatch.builder();
+            String empty = (net.minecraft.core.component.DataComponentPatch.builder().build() == net.minecraft.core.component.DataComponentPatch.EMPTY) + " "
+                    + (b.build() == net.minecraft.core.component.DataComponentPatch.EMPTY);
+            net.minecraft.core.component.DataComponentPatch made = b.set(DataComponents.DAMAGE, 3).remove(DataComponents.MAX_DAMAGE).set(DataComponents.DAMAGE, 5)
+                    .set(new net.minecraft.core.component.TypedDataComponent<>(DataComponents.RARITY, Rarity.EPIC)).build();
+            String first = made + " " + made.size() + " " + made.isEmpty() + " " + made.get(DataComponents.DAMAGE) + " " + made.get(DataComponents.MAX_DAMAGE)
+                    + " " + made.get(DataComponents.REPAIR_COST) + " " + made.entrySet();
+            b.set(DataComponents.REPAIR_COST, 2).remove(DataComponents.DAMAGE);
+            net.minecraft.core.component.DataComponentPatch again = b.build();
+            return empty + " | " + first + " | " + made + " " + again + " " + (made == again) + " " + made.equals(again) + " " + (b.build() == again) + " " + b.build().equals(again);
+        });
+        p("component patch removed", () -> net.minecraft.core.component.DataComponentPatch.builder().remove(DataComponents.DAMAGE).build() + " "
+                + net.minecraft.core.component.DataComponentPatch.builder().set(DataComponents.DAMAGE, 0).remove(DataComponents.DAMAGE).build().get(DataComponents.DAMAGE) + " "
+                + net.minecraft.core.component.DataComponentPatch.builder().remove(DataComponents.DAMAGE).set(DataComponents.LORE, ItemLore.EMPTY).build());
+        p("component patch entries", () -> {
+            StringBuilder b = new StringBuilder();
+            b.append(net.minecraft.core.component.DataComponentPatch.EMPTY.entrySet().getClass().getName()).append(' ').append(net.minecraft.core.component.DataComponentPatch.EMPTY.entrySet()).append(' ');
+            net.minecraft.core.component.DataComponentPatch made = net.minecraft.core.component.DataComponentPatch.builder().set(DataComponents.DAMAGE, 3).remove(DataComponents.MAX_DAMAGE).build();
+            java.util.Set<?> entries = made.entrySet();
+            b.append(entries.getClass().getName()).append(' ').append(entries.iterator().next().getClass().getName()).append(' ').append(entries == made.entrySet()).append(' ');
+            try {
+                java.util.Iterator<?> it = entries.iterator();
+                it.next();
+                it.remove();
+                b.append("removed ").append(made);
+            } catch (UnsupportedOperationException e) {
+                b.append("unmodifiable");
+            }
+            ItemStack s = new ItemStack(Items.DIAMOND);
+            s.set(DataComponents.DAMAGE, 2);
+            s.set(DataComponents.REPAIR_COST, 1);
+            ItemStack copied = s.copy();
+            net.minecraft.core.component.DataComponentPatch patch = s.getComponentsPatch();
+            b.append(' ').append(patch.entrySet().getClass().getName()).append(' ').append(patch.entrySet());
+            try {
+                java.util.Iterator<?> it = patch.entrySet().iterator();
+                it.next();
+                it.remove();
+                b.append(" removed ").append(patch).append(' ').append(s.getComponentsPatch()).append(' ').append(s.get(DataComponents.DAMAGE)).append(' ').append(copied.getComponentsPatch());
+            } catch (UnsupportedOperationException e) {
+                b.append(" unmodifiable");
+            }
+            s.set(DataComponents.REPAIR_COST, 5);
+            b.append(' ').append(patch).append(' ').append(s.getComponentsPatch()).append(' ').append(s.getComponentsPatch() == s.getComponentsPatch()).append(' ').append(copied.getComponentsPatch());
+            // A copy's patch, emptied through its entries: the stack it was copied from, and a copy of the copy.
+            ItemStack u = new ItemStack(Items.DIAMOND);
+            u.set(DataComponents.DAMAGE, 4);
+            ItemStack v = u.copy();
+            ItemStack w = v.copyWithCount(3);
+            v.getComponentsPatch().entrySet().clear();
+            b.append(" | ").append(u.getComponentsPatch()).append(' ').append(v.getComponentsPatch()).append(' ').append(w.getComponentsPatch()).append(' ').append(v.get(DataComponents.DAMAGE));
+            v.set(DataComponents.REPAIR_COST, 7);
+            u.set(DataComponents.DAMAGE, 6);
+            b.append(' ').append(u.getComponentsPatch()).append(' ').append(v.getComponentsPatch()).append(' ').append(w.getComponentsPatch());
+            return b;
+        });
+        p("component patch null", () -> net.minecraft.core.component.DataComponentPatch.builder().set(DataComponents.DAMAGE, null).build());
         p("component levels", () -> ItemEnchantments.EMPTY.getLevel(null) + " " + (Items.DIAMOND.asItem() == Items.DIAMOND) + " " + (PLAIN.get().asItem() == PLAIN.get()));
         p("component repair", () -> TOUGH.get().isRepairable(new ItemStack(TOUGH.get())) + " " + DURABLE.get().isRepairable(new ItemStack(DURABLE.get())) + " "
                 + PLAIN.get().isRepairable(new ItemStack(PLAIN.get())) + " " + new ItemStack(TOUGH.get()).has(DataComponents.FIRE_RESISTANT) + " " + new ItemStack(TOUGH.get()).get(DataComponents.FIRE_RESISTANT)

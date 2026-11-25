@@ -50,6 +50,21 @@ final class ChunkProbe {
                     .append(net.minecraft.stats.Stats.OPEN_CHEST).append(' ').append(net.minecraft.stats.Stats.OPEN_BARREL);
             return b;
         });
+        // The game's sounds a mod names: each one's id and range.
+        p("sound events", () -> {
+            StringBuilder b = new StringBuilder();
+            for (net.minecraft.sounds.SoundEvent e : new net.minecraft.sounds.SoundEvent[] {net.minecraft.sounds.SoundEvents.PLAYER_TELEPORT,
+                net.minecraft.sounds.SoundEvents.ITEM_PICKUP, net.minecraft.sounds.SoundEvents.FIRE_EXTINGUISH, net.minecraft.sounds.SoundEvents.STONE_PRESSURE_PLATE_CLICK_ON,
+                net.minecraft.sounds.SoundEvents.STONE_PRESSURE_PLATE_CLICK_OFF, net.minecraft.sounds.SoundEvents.SHULKER_TELEPORT, net.minecraft.sounds.SoundEvents.SHOVEL_FLATTEN,
+                net.minecraft.sounds.SoundEvents.HOE_TILL, net.minecraft.sounds.SoundEvents.GOAT_MILK, net.minecraft.sounds.SoundEvents.FOX_TELEPORT,
+                net.minecraft.sounds.SoundEvents.ENDERMAN_TELEPORT, net.minecraft.sounds.SoundEvents.COW_MILK, net.minecraft.sounds.SoundEvents.CHEST_OPEN,
+                net.minecraft.sounds.SoundEvents.CHEST_CLOSE, net.minecraft.sounds.SoundEvents.BUCKET_FILL, net.minecraft.sounds.SoundEvents.BUCKET_EMPTY,
+                net.minecraft.sounds.SoundEvents.BARREL_OPEN, net.minecraft.sounds.SoundEvents.BARREL_CLOSE, net.minecraft.sounds.SoundEvents.AXE_WAX_OFF,
+                net.minecraft.sounds.SoundEvents.AXE_STRIP, net.minecraft.sounds.SoundEvents.AXE_SCRAPE}) {
+                b.append(e.getLocation()).append('/').append(e.getRange(1.0F)).append('/').append(e.getRange(2.0F)).append('/').append(e.getClass().getName()).append(' ');
+            }
+            return b;
+        });
         p("block box", () -> ShapeProbe.describe(net.minecraft.world.level.block.Block.box(2, 0, 2, 14, 13, 14)) + " | "
                 + ShapeProbe.describe(net.minecraft.world.level.block.Block.box(0, 0, 0, 16, 16, 16)) + " | " + ShapeProbe.describe(net.minecraft.world.level.block.Block.box(1, 1, 1, 15, 3, 15)));
         // The game's folders: under the folder it runs in, in a server and here alike.

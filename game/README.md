@@ -126,6 +126,10 @@ IntOpenHashSet and Int2ObjectArrayMap (2026-11-25), with IntSet, AbstractIntSet 
 open table and the object array map's arrays for ints (0 kept apart in the set), their orders, removals while
 iterating, views, texts, hashes and errors, observed against fastutil.
 
+Reference2ObjectArrayMap (2026-11-25): Object2ObjectArrayMap's arrays with its keys found by identity (an equal text is
+another key), its key set one by identity, its entries AbstractReference2ObjectMap's (their text `key->value`), observed
+against fastutil. The game's DataComponentPatch holds one.
+
 Its other collections (other primitive keys, linked and sorted ones) aren't here yet.
 
 Random numbers (net/minecraft/util/RandomSource, net/minecraft/world/level/levelgen, 2026-11-22): the Java generator
@@ -231,6 +235,22 @@ is an IllegalStateException, each time (observed). NbtOps.INSTANCE, the object a
 (gives the stack back) and DefaultDispenseItemBehavior made as a mod makes one, dispensing refusing (a dispenser at work
 is Horizon's world's); BlockSource a type. A block entity's saveWithId and saveWithFullMetadata: what it saves, with its
 type's id, and with its position (x, y, z), observed in a server with a block entity of the probe's.
+
+What the energy cube's chain stopped at next (2026-11-25), observed in a server: HolderLookup.Provider's
+createSerializationContext, a new RegistryOps over the ops and the registries each time, equal to the others of the same
+ops and registries (its hash the ops' times 31 plus the registries', through RegistryOps.HolderLookupAdapter, which is
+equal when its registries are the same), its text Object's (what it does for a codec isn't here: codecs don't encode
+nor decode yet); a holder's kind (Holder.Kind: a registry's, an intrusive one's and a DeferredHolder are REFERENCE).
+DataComponentPatch.Builder: values set and types taken out in the order they were first given, in fastutil's
+Reference2ObjectArrayMap; the patch it builds is new each time and holds the builder's own map, so what the builder is
+given afterwards changes the patches it built. A patch's entries are its map's (fastutil's, their text `{type->Optional[...]}`,
+EMPTY's fastutil's empty set), and changing them changes what gave the patch: a stack's patch shares the stack's map, and
+so do the stack's copies (copy, copyWithCount), each copying it before it next changes. A block entity's components:
+those it holds (components, setComponents), collectComponents those and its own (collectImplicitComponents, after them),
+loading without a "components" entry leaving none; saving those it holds, or loading saved ones, refuses (the game writes
+them with their codec). NeoForge's item abilities (ItemAbility, one for each name, its text `ItemAbility[name]`; the 24 of
+ItemAbilities and each kind of tool's default ones, sets by identity whose order is their identity hashes'), and the 21
+more of the game's sounds Mekanism names (their ids and ranges).
 
 A capability's cache at a position (2026-11-23): BlockCapabilityCache made as NeoForge makes it, what it is given kept
 (the position as an immutable copy), null refused; observed in a server's overworld. Asking it refuses: a level's

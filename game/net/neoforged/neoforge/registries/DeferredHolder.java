@@ -30,6 +30,12 @@ public class DeferredHolder<R, T extends R> implements Holder<R>, Supplier<T> {
         return (T) value;
     }
 
+    /** Observed: a reference to the registry's value. */
+    @Override
+    public Kind kind() {
+        return Kind.REFERENCE;
+    }
+
     @Override
     public R value() {
         return get();

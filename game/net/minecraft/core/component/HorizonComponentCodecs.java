@@ -1,6 +1,5 @@
 package net.minecraft.core.component;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.nbt.CompoundTag;
@@ -55,7 +54,7 @@ public final class HorizonComponentCodecs {
      */
     public static DataComponentPatch decode(Tag tag) {
         if (!(tag instanceof CompoundTag c)) return DataComponentPatch.EMPTY;
-        Map<DataComponentType<?>, Optional<?>> map = new LinkedHashMap<>();
+        it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap<DataComponentType<?>, Optional<?>> map = new it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap<>();
         for (String key : c.getAllKeys()) {
             boolean removed = key.startsWith("!");
             net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.tryParse(removed ? key.substring(1) : key);
