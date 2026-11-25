@@ -98,7 +98,9 @@ Thread ids count from 1 for the first thread asked about (a JVM's own threads ta
 
 Executors' fixed pools (the single-thread one among them) start a thread for each task until they have their size,
 then queue, as the JDK's; their threads are named "pool-N-thread-M". A task that throws by execute ends its thread,
-and the next task gets a new one.
+and the next task gets a new one. A single-thread scheduled executor (newSingleThreadScheduledExecutor) is made, shut
+down and asked as the JDK's, which starts no thread before a task comes (terminated once shut down); a task given to
+it refuses, now or later, and so does waiting on one that isn't shut down (2026-11-25, for Mekanism's HolidayManager).
 
 Unicode's tables (case, categories, digits, what is cased) are the JDK's that builds the tool: build.sh runs
 `tools/UnicodeTables.java`, which writes them as Rust statics (data of its Unicode version, no code), and the
@@ -126,7 +128,7 @@ the call. Regular expressions aren't modelled.
 
 Not modelled: toArray's runtime types beyond copying an array's own class, Class.getComponentType, limit, skip,
 takeWhile, dropWhile, iterate, generate, DoubleStream, list iterators, reversed views, the views of sorted maps
-and sets (headMap, subSet, descendingMap...), the other concurrent collections, interrupts, scheduled and cached thread pools,
+and sets (headMap, subSet, descendingMap...), the other concurrent collections, interrupts, scheduled tasks, cached thread pools,
 CompletableFuture's Async stages, timeouts and either stages.
 
 

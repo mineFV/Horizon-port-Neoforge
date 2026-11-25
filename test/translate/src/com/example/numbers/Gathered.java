@@ -967,6 +967,19 @@ public final class Gathered {
             b.append(single.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)).append(single.isTerminated()).append(single.isShutdown());
             pool.shutdown();
             b.append(pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)).append(" ");
+            // A single-thread scheduled executor made, asked and shut down (its tasks aren't modelled: none is given).
+            java.util.concurrent.ScheduledExecutorService timer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+            java.util.concurrent.ScheduledExecutorService named = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "timer" + n));
+            b.append(timer.getClass().getName()).append(timer.isShutdown()).append(timer.isTerminated());
+            timer.shutdown();
+            b.append(timer.isShutdown()).append(timer.isTerminated()).append(timer.awaitTermination(1, java.util.concurrent.TimeUnit.SECONDS))
+                    .append(named.shutdownNow()).append(named.isTerminated()).append(named.isShutdown());
+            try {
+                java.util.concurrent.Executors.newSingleThreadScheduledExecutor(null);
+            } catch (NullPointerException e) {
+                b.append("npe");
+            }
+            b.append(" ");
             b.append(java.util.concurrent.TimeUnit.SECONDS.toMillis(n)).append(java.util.concurrent.TimeUnit.MILLISECONDS.toSeconds(n * 1500L))
                     .append(java.util.concurrent.TimeUnit.DAYS.toNanos(Long.MAX_VALUE / 2)).append(java.util.concurrent.TimeUnit.HOURS.convert(n * 120L, java.util.concurrent.TimeUnit.MINUTES));
         } catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
