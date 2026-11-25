@@ -1047,6 +1047,9 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.size(I)I` as `t
 says "$TR/gamey-out/translation.md" '`com.example.gamey.Tagged.weight()I`: it makes an object of com.example.gamey.Tagged$Badge that a virtual call may reach, and a virtual call isn'"'"'t certain: com.example.gamey.Tagged$Badge.weight on com.example.gamey.Tagged$Badge it is a default method of net.minecraft.world.Named, outside the jar'
 # The mod's interface overriding that default: the mod's runs, not the game's it hides.
 says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.heavier()I` as `tagged__heavier`'
+# A constructor's reference to a class that can't be made here (its superclass the game's): made, refusing when run.
+says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.spotMaker()Ljava/lang/String;` as `tagged__spot_maker`'
+says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged$Spot.<init>()V`'
 exits 2 tool translate "$B/jars/gamey.jar" --server "$TR/game"
 says "$ERR" "isn't a NeoForge server: it has no libraries/ folder"
 exits 2 tool translate "$B/jars/fabric.jar"

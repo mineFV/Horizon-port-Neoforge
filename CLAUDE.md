@@ -219,7 +219,10 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   initializer most often (Mekanism's blocks make their loot tables' lambdas in theirs, which only the game runs),
   and with it every static method of the class. Its call throws an UnsupportedOperationException naming the method,
   as a method left out refuses; a constructor's reference refuses the same way while its class's initializer isn't
-  translated. `translation.md` lists them under their own heading.
+  translated, and so does one to a class that can't be made here, its superclass outside the jar or a supertype
+  unknown (2026-11-25): Mekanism makes its menu types with their menus' constructors (ModuleTweakerContainer's, a
+  menu of the game's AbstractContainerMenu), and MekanismContainerTypes' initializer held its items and the mod's
+  constructor back. `translation.md` lists them under their own heading.
 - **The runtime makes the JVM's own exceptions without a constructor**: their fields are the class's layout
   (`jthrown_layout`), not message and cause alone, or a field Throwable gained (the suppressed exceptions) would
   be read past the object's slots.

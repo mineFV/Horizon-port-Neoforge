@@ -116,4 +116,14 @@ public final class Tagged {
     public static int sounds() {
         return new Sound[3].length;
     }
+
+    /** A class of the mod whose superclass is the game's (BlockPos, read from the server): it can't be made here. */
+    static final class Spot extends net.minecraft.core.BlockPos {
+    }
+
+    /** A reference to its constructor, made all the same: it refuses when run, as a lambda whose method isn't translated. */
+    public static String spotMaker() {
+        java.util.function.Supplier<Spot> make = Spot::new;
+        return make != null ? "made" : "none";
+    }
 }

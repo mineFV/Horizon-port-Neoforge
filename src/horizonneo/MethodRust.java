@@ -421,10 +421,14 @@ final class MethodRust {
                 switch (direct && (site.kind() == 5 || site.kind() == 9) ? 7 : site.kind()) {
                     case 5, 9 -> needs.add(new Need("dispatch", null, site.owner(), site.name(), site.descriptor()));
                     case 8 -> {
-                        // A constructor reference makes objects as `new` does, and is refused where `new` is.
-                        if (!world.concrete(site.owner())) return "it makes an object whose superclass is outside the jar: " + site.owner().replace('/', '.');
-                        String hidden = world.unknownSupertype(site.owner());
-                        if (hidden != null) return unknownWhy(site.owner(), hidden);
+                        // A constructor reference makes objects as `new` does. One of a class that can't be made here (its
+                        // superclass outside the jar, a supertype unknown) is made all the same, and refuses when run, as a
+                        // lambda whose method isn't translated does (the maintainer's choice, 2026-11-23): making it makes no
+                        // object of that class.
+                        if (!world.concrete(site.owner()) || world.unknownSupertype(site.owner()) != null) {
+                            needs.add(new Need("body", impl, null, null, null));
+                            return null;
+                        }
                         needs.add(new Need("new", null, site.owner(), null, null));
                         // What the lambda runs, when it runs: made all the same where it isn't translated, it refuses then.
                         needs.add(new Need("bodyinit", null, site.owner(), null, null));
