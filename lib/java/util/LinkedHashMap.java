@@ -6,7 +6,8 @@ import java.util.function.BiFunction;
 /**
  * The model of java.util.LinkedHashMap: a HashMap whose entries are also in a list, in the order they were put (or,
  * made with accessOrder, last used last), which is the order it iterates in. removeEldestEntry is asked after each
- * put, as the API specifies. SequencedMap's own methods aren't modelled.
+ * put, as the API specifies. Of SequencedMap's own methods, the first and last entries (copies, as its defaults give
+ * them) and their removal; not reversed, putFirst, putLast nor the sequenced views.
  */
 public class LinkedHashMap<K, V> extends HashMap<K, V> implements SequencedMap<K, V> {
     static class Entry<K, V> extends HashMap.Node<K, V> {
@@ -219,5 +220,20 @@ public class LinkedHashMap<K, V> extends HashMap<K, V> implements SequencedMap<K
     @Override
     <X> Spliterator<X> viewSpliterator(Collection<X> view, int kind) {
         return Spliterators.spliterator(view, Spliterator.SIZED | Spliterator.ORDERED | (kind == VALUES ? 0 : Spliterator.DISTINCT));
+    }
+
+    /** As SequencedMap's default gives it through the reversed view: a copy of the last entry, unmodifiable; null when empty. */
+    public Map.Entry<K, V> lastEntry() {
+        LinkedHashMap.Entry<K, V> last = tail;
+        return last == null ? null : new jdk.internal.util.NullableKeyValueHolder<>(last.key, last.value);
+    }
+
+    /** The same copy of the last entry, which is removed. */
+    public Map.Entry<K, V> pollLastEntry() {
+        LinkedHashMap.Entry<K, V> last = tail;
+        if (last == null) return null;
+        Map.Entry<K, V> copy = new jdk.internal.util.NullableKeyValueHolder<>(last.key, last.value);
+        remove(last.key);
+        return copy;
     }
 }

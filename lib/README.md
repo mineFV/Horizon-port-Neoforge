@@ -102,6 +102,9 @@ and the next task gets a new one. A single-thread scheduled executor (newSingleT
 down and asked as the JDK's, which starts no thread before a task comes (terminated once shut down); a task given to
 it refuses, now or later, and so does waiting on one that isn't shut down (2026-11-25, for Mekanism's HolidayManager).
 
+A SequencedMap's first entry and a LinkedHashMap's last, taken or removed, are copies that can't be set
+(jdk.internal.util.NullableKeyValueHolder, "not supported"), as the JDK's defaults give them on Java 21 and 25 alike.
+
 Unicode's tables (case, categories, digits, what is cased) are the JDK's that builds the tool: build.sh runs
 `tools/UnicodeTables.java`, which writes them as Rust statics (data of its Unicode version, no code), and the
 tests compare with that same JDK. String's case conversions are the root locale's, the only rules the model's

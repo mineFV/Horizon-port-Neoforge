@@ -157,6 +157,19 @@ public final class Gathered {
         s += " " + recent;
         SequencedMap<String, Integer> seq = new LinkedHashMap<>(linked);
         s += " " + seq.size() + " " + seq.get("k0") + " " + seq.entrySet().iterator().next();
+        // The first and last entries: copies (a later put doesn't show in them), unmodifiable, null keys and values too.
+        LinkedHashMap<String, Integer> ends = new LinkedHashMap<>();
+        s += " " + ends.firstEntry() + ends.lastEntry() + ends.pollFirstEntry() + ends.pollLastEntry();
+        for (int k = 0; k < n % 5 + 1; k++) ends.put(k % 3 == 2 ? null : "e" + k, k % 2 == 1 ? null : k * n);
+        Map.Entry<String, Integer> first = seq.firstEntry() == null ? ends.firstEntry() : ends.firstEntry(), last = ends.lastEntry();
+        ends.put(first.getKey(), -1);
+        s += " " + first + " " + last + " " + first.getClass().getName() + " " + first.equals(Map.entry("e0", 0)) + " " + first.hashCode() + " " + last.hashCode();
+        try {
+            first.setValue(3);
+        } catch (UnsupportedOperationException e) {
+            s += " " + e.getMessage();
+        }
+        s += " " + ends.pollFirstEntry() + " " + ends + " " + ends.pollLastEntry() + " " + ends + " " + seq.firstEntry();
         return s;
     }
 
