@@ -10,7 +10,8 @@ import net.minecraft.world.item.Items;
  * What the energy cube's chain runs, as GameProbe observes the rest (see there): Netty's codec exceptions (no server
  * needed); in a server, the registries' keys a mod names, an item's default stack, a block entity's block events and
  * capabilities' invalidation (a cache's listener), a name's defaults, lists of stacks, components set from a map,
- * GlobalPos, fluids' pickup sounds and NeoForge's fluid properties.
+ * GlobalPos, fluids' pickup sounds and NeoForge's fluid properties; registered names, emptying buckets, a stack's
+ * slots (its item's say), and advancements' player triggers, made.
  */
 final class CubeProbe {
     private CubeProbe() {}
@@ -138,6 +139,34 @@ final class CubeProbe {
             net.neoforged.neoforge.fluids.BaseFlowingFluid.Properties p = new net.neoforged.neoforge.fluids.BaseFlowingFluid.Properties(() -> null, () -> null, () -> null);
             return (p.bucket(() -> null) == p) + " " + (p.block(() -> null) == p) + " " + (p.slopeFindDistance(2) == p) + " " + (p.levelDecreasePerBlock(2) == p) + " "
                     + (p.explosionResistance(100F) == p) + " " + (p.tickRate(10) == p) + " " + p.getClass().getName();
+        });
+        p("registered names", () -> net.minecraft.Util.getRegisteredName(net.minecraft.core.registries.BuiltInRegistries.BLOCK, BlockItemProbe.WITH.get())
+                + " " + net.minecraft.Util.getRegisteredName(net.minecraft.core.registries.BuiltInRegistries.ITEM, Items.DIAMOND) + " "
+                + net.minecraft.Util.getRegisteredName(net.minecraft.core.registries.BuiltInRegistries.ITEM, ComponentProbe.PLAIN.get()) + " "
+                + net.minecraft.Util.getRegisteredName(net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE, DataComponents.DAMAGE) + " "
+                + net.minecraft.Util.getRegisteredName(net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+                        net.minecraft.core.component.DataComponentType.<Integer>builder().persistent(com.mojang.serialization.Codec.INT).build()));
+        p("buckets emptied", () -> {
+            ComponentProbe.EMPTIED.clear();
+            BlockPos at = new BlockPos(1, -2, 3);
+            net.minecraft.world.item.BucketItem bucket = ComponentProbe.WATCHED_BUCKET.get();
+            StringBuilder b = new StringBuilder();
+            b.append(bucket.emptyContents(null, null, at, null)).append(' ');
+            bucket.checkExtraContent(null, null, ItemStack.EMPTY, at);
+            net.minecraft.world.item.DispensibleContainerItem d = (net.minecraft.world.item.DispensibleContainerItem) ComponentProbe.DISPENSIBLE.get();
+            b.append(d.emptyContents(null, null, at, null, new ItemStack(Items.DIAMOND))).append(' ');
+            d.checkExtraContent(null, null, ItemStack.EMPTY, at);
+            return b.append(ComponentProbe.EMPTIED);
+        });
+        p("stack slots", () -> {
+            ItemStack hat = new ItemStack(ComponentProbe.HAT.get());
+            return hat.canEquip(net.minecraft.world.entity.EquipmentSlot.HEAD, null) + " " + hat.canEquip(net.minecraft.world.entity.EquipmentSlot.FEET, null);
+        });
+        p("stack slots of a plain item", () -> new ItemStack(Items.DIAMOND).canEquip(net.minecraft.world.entity.EquipmentSlot.HEAD, null));
+        p("player trigger", () -> {
+            net.minecraft.advancements.critereon.PlayerTrigger t = new net.minecraft.advancements.critereon.PlayerTrigger();
+            return t.getClass().getName() + " " + t.getClass().getSuperclass().getName() + " " + (t instanceof net.minecraft.advancements.CriterionTrigger)
+                    + " " + (new net.minecraft.advancements.critereon.PlayerTrigger() == t);
         });
     }
 

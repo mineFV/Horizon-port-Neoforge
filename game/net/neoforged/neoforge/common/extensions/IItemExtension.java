@@ -58,4 +58,9 @@ public interface IItemExtension {
             throw new UnsupportedOperationException("the mod that made a changed stack of " + stack.getItem() + " isn't modelled (horizon-port-neoforge)");
         return namespace;
     }
+
+    /** Observed: whether the entity puts the stack in that slot (which entities decide, refusing here). */
+    default boolean canEquip(ItemStack stack, net.minecraft.world.entity.EquipmentSlot armorType, net.minecraft.world.entity.LivingEntity entity) {
+        return entity.getEquipmentSlotForItem(stack) == armorType;
+    }
 }

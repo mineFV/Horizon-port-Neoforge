@@ -23,6 +23,11 @@ public interface Registry<T> extends com.mojang.serialization.Keyable, IdMap<T>,
 
     Optional<ResourceKey<T>> getResourceKey(T value);
 
+    /** A tag's holders: refusing (the server's tags aren't modelled). */
+    default Optional<HolderSet.Named> getTag(net.minecraft.tags.TagKey<T> key) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.core.Registry.getTag");
+    }
+
     T get(ResourceKey<T> key);
 
     T get(ResourceLocation id);

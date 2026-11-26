@@ -40,6 +40,41 @@ final class ComponentProbe {
     static final DeferredHolder<Item, net.minecraft.world.item.BucketItem> BUCKET = ITEMS.register("probe_bucket",
             () -> new net.minecraft.world.item.BucketItem(net.minecraft.world.level.material.Fluids.WATER, new Item.Properties().stacksTo(1)));
     static final DeferredHolder<Item, Item> NOT_BUCKET = ITEMS.register("probe_not_bucket", () -> new Item(new Item.Properties().stacksTo(1)));
+    /** What the bucket and the dispensible item below were asked to empty, in order (CubeProbe). */
+    static final java.util.List<String> EMPTIED = new java.util.ArrayList<>();
+    /** A bucket that says when it is emptied with the stack: where emptying it without one goes. */
+    static final DeferredHolder<Item, net.minecraft.world.item.BucketItem> WATCHED_BUCKET = ITEMS.register("probe_watched_bucket",
+            () -> new net.minecraft.world.item.BucketItem(net.minecraft.world.level.material.Fluids.WATER, new Item.Properties().stacksTo(1)) {
+                @Override
+                public boolean emptyContents(net.minecraft.world.entity.player.Player player, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos,
+                        net.minecraft.world.phys.BlockHitResult result, ItemStack container) {
+                    EMPTIED.add("bucket " + pos + " " + container);
+                    return true;
+                }
+            });
+    /** An item emptied as a bucket is, but no bucket: where NeoForge's emptying with the stack goes. */
+    static final DeferredHolder<Item, Item> DISPENSIBLE = ITEMS.register("probe_dispensible", () -> new Dispensible(new Item.Properties()));
+    /** An item that goes only on the head: a stack's canEquip asks it. */
+    static final DeferredHolder<Item, Item> HAT = ITEMS.register("probe_hat", () -> new Item(new Item.Properties()) {
+        @Override
+        public boolean canEquip(ItemStack stack, net.minecraft.world.entity.EquipmentSlot armorType, net.minecraft.world.entity.LivingEntity entity) {
+            return armorType == net.minecraft.world.entity.EquipmentSlot.HEAD;
+        }
+    });
+
+    static final class Dispensible extends Item implements net.minecraft.world.item.DispensibleContainerItem {
+        Dispensible(Item.Properties properties) {
+            super(properties);
+        }
+
+        @Override
+        public boolean emptyContents(net.minecraft.world.entity.player.Player player, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos,
+                net.minecraft.world.phys.BlockHitResult result) {
+            EMPTIED.add("dispensible " + pos);
+            return false;
+        }
+    }
+
     static final DeferredHolder<Item, Item> CUSTOM = ITEMS.register("custom", () -> new Item(new Item.Properties().durability(60)) {
         @Override
         public int getMaxStackSize(ItemStack stack) {

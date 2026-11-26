@@ -68,4 +68,20 @@ public interface Component extends com.mojang.brigadier.Message, FormattedText {
     static Component translationArg(java.util.UUID id) {
         return literal(id.toString());
     }
+
+    /**
+     * The stand-in for the game's Component.Serializer: a text as JSON and back, refusing (the game writes it with its
+     * codecs and Gson, not modelled; a block entity's custom name is saved so).
+     */
+    class Serializer {
+        private Serializer() {}
+
+        public static String toJson(Component text, net.minecraft.core.HolderLookup.Provider registries) {
+            throw net.minecraft.HorizonRefused.of("net.minecraft.network.chat.Component$Serializer.toJson");
+        }
+
+        public static MutableComponent fromJson(String json, net.minecraft.core.HolderLookup.Provider registries) {
+            throw net.minecraft.HorizonRefused.of("net.minecraft.network.chat.Component$Serializer.fromJson");
+        }
+    }
 }

@@ -38,4 +38,10 @@ public interface IItemStackExtension {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event);
         return event.getBurnTime();
     }
+
+    /** Its item's say (observed). */
+    default boolean canEquip(net.minecraft.world.entity.EquipmentSlot armorType, net.minecraft.world.entity.LivingEntity entity) {
+        net.minecraft.world.item.ItemStack stack = (net.minecraft.world.item.ItemStack) this;
+        return stack.getItem().canEquip(stack, armorType, entity);
+    }
 }

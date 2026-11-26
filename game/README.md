@@ -280,6 +280,17 @@ giving them back), its fluids, made by a registry's supplier, refusing. A level'
 Horizon's world ("dimension", "time", the bridge's tick answering from the level it runs in), setBlockAndUpdate is
 setBlock with flags 3.
 
+And next (2026-11-26), observed in a server: Util.getRegisteredName (a value's id in its registry, else
+"[unregistered]"); a stack's canEquip, its item's say (NeoForge's default: whether the entity would put the stack in
+that slot, which LivingEntity.getEquipmentSlotForItem decides, refusing: entities aren't modelled); emptying a bucket
+(DispensibleContainerItem's extra content is nothing, a bucket emptied without the stack is emptied with none, and
+NeoForge's emptying with the stack is emptying without it; a bucket's emptying in the world refuses); the
+advancements' PlayerTrigger and SimpleCriterionTrigger, made as the game makes them (Mekanism's triggers are such),
+triggering them refusing, players' advancements not being modelled. Refusing stand-ins for CriteriaTriggers, the
+triggers Mekanism names and what their signatures name (Criterion, PlayerAdvancements...). Refusing as well:
+Registry.getTag (the server's tags aren't modelled) and Component.Serializer's JSON, with which a block entity's custom
+name is saved and loaded (a renamed machine can't be saved yet).
+
 A capability's cache at a position (2026-11-23): BlockCapabilityCache made as NeoForge makes it, what it is given kept
 (the position as an immutable copy), null refused; observed in a server's overworld. Asking it refuses: a level's
 capabilities at a position (its block entities) aren't modelled, nor when they change.
