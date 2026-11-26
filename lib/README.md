@@ -105,6 +105,11 @@ it refuses, now or later, and so does waiting on one that isn't shut down (2026-
 A SequencedMap's first entry and a LinkedHashMap's last, taken or removed, are copies that can't be set
 (jdk.internal.util.NullableKeyValueHolder, "not supported"), as the JDK's defaults give them on Java 21 and 25 alike.
 
+java.time (2026-11-26, for Mekanism's holidays): Month's twelve constants and their numbers; LocalDate's year, month
+and day of the month. Today's date (LocalDate.now) refuses: it is the date in the system's time zone, which the JDK
+finds from TZ and /etc/localtime and reads with rules of its own, not modelled; nothing else makes a date. Not
+modelled: the rest of java.time (LocalTime, ChronoUnit, durations, zones, formats).
+
 Unicode's tables (case, categories, digits, what is cased) are the JDK's that builds the tool: build.sh runs
 `tools/UnicodeTables.java`, which writes them as Rust statics (data of its Unicode version, no code), and the
 tests compare with that same JDK. String's case conversions are the root locale's, the only rules the model's

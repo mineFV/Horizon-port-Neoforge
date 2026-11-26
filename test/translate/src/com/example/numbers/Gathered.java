@@ -399,8 +399,19 @@ public final class Gathered {
         many.remove(Many.M68);
         many.add(Many.M1);
         s += " | " + many.size() + " " + many.contains(Many.M69) + " " + many.getClass().getName() + " " + EnumSet.complementOf(many) + " " + EnumSet.allOf(Many.class).size();
+        // java.time's months, as Mekanism's holidays name them: in a record of a date, in sets and maps.
+        java.time.Month[] months = java.time.Month.values();
+        java.time.Month month = months[n % 12];
+        Dated dated = new Dated(month, n);
+        s += " | " + month + " " + month.getValue() + " " + month.ordinal() + " " + months.length + " " + month.name() + " " + java.time.Month.valueOf("DECEMBER").getValue()
+                + " " + (java.time.Month.valueOf("JUNE") == java.time.Month.JUNE) + " " + month.compareTo(java.time.Month.JUNE) + " " + month.getClass().getName() + " "
+                + EnumSet.range(java.time.Month.APRIL, java.time.Month.JUNE) + " " + new EnumMap<>(Map.of(month, n)) + " " + dated + " " + dated.equals(new Dated(months[n % 12], n))
+                + " " + dated.equals(new Dated(java.time.Month.DECEMBER, n)) + " " + new Dated(java.time.Month.DECEMBER, 25) + " " + attempt(() -> java.time.Month.valueOf("Smarch"));
         return s;
     }
+
+    /** A date of a year, as Mekanism's YearlyDate. */
+    record Dated(java.time.Month month, int day) {}
 
     static <T> String collect(Collection<T> from, Collection<T> into) {
         into.addAll(from);
