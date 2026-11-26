@@ -3,7 +3,9 @@ package horizonneo.probe;
 /**
  * What naming a class that isn't there does, as another mod's class that isn't installed: StandIns deletes
  * HorizonProbeAbsent once the probe is compiled (StandIns.ABSENT). The JVM resolves a class the first time an
- * instruction naming it runs, so each throws there, and only there; a type test on null resolves nothing.
+ * instruction naming it runs, so each throws there, and only there; a type test on null resolves nothing. So for a
+ * class that is there but implements another mod's interface that isn't (HorizonProbeOrphan, as Mekanism's
+ * GPIntegration implements GrandPower's ILongEnergyStorage), and for a class extending it.
  */
 final class AbsentProbe {
     private AbsentProbe() {}
@@ -24,6 +26,21 @@ final class AbsentProbe {
         p("absent class cast", () -> thrown(() -> (HorizonProbeAbsent) something()));
         p("absent class test", () -> thrown(() -> something() instanceof HorizonProbeAbsent));
         p("absent class not run", () -> thrown(() -> guarded(false)));
+        p("orphan class call", () -> thrown(() -> HorizonProbeOrphan.value()));
+        p("orphan class call again", () -> thrown(() -> HorizonProbeOrphan.value()));
+        p("orphan class new", () -> thrown(() -> new HorizonProbeOrphan().amount()));
+        p("orphan class new again", () -> thrown(() -> new HorizonProbeOrphan().amount()));
+        p("orphan class static field", () -> thrown(() -> HorizonProbeOrphan.count));
+        p("orphan class array", () -> thrown(() -> new HorizonProbeOrphan[2]));
+        p("orphan class constant", () -> thrown(() -> HorizonProbeOrphan.class));
+        p("orphan class array constant", () -> thrown(() -> HorizonProbeOrphan[].class));
+        p("orphan class cast of null", () -> thrown(() -> (HorizonProbeOrphan) nothing()));
+        p("orphan class test of null", () -> thrown(() -> nothing() instanceof HorizonProbeOrphan));
+        p("orphan class cast", () -> thrown(() -> (HorizonProbeOrphan) something()));
+        p("orphan class test", () -> thrown(() -> something() instanceof HorizonProbeOrphan));
+        p("orphan class child new", () -> thrown(() -> new HorizonProbeOrphanChild()));
+        p("orphan of a class new", () -> thrown(() -> new HorizonProbeOrphanOfClass()));
+        p("orphan of a class array", () -> thrown(() -> new HorizonProbeOrphanOfClass[1]));
     }
 
     static Object nothing() {
@@ -64,4 +81,35 @@ final class HorizonProbeAbsent {
     static int value() {
         return 2;
     }
+}
+
+/** Another mod's interface the probe names, deleted once it is compiled: it isn't there when the probe runs. */
+interface HorizonProbeAbsentFace {
+    long amount();
+}
+
+/** A class of the probe implementing that interface: it is there, but can't be loaded. */
+class HorizonProbeOrphan implements HorizonProbeAbsentFace {
+    static int count = 1;
+
+    @Override
+    public long amount() {
+        return 7;
+    }
+
+    static int value() {
+        return 2;
+    }
+}
+
+/** A class of the probe extending that one: neither can it be loaded. */
+class HorizonProbeOrphanChild extends HorizonProbeOrphan {
+}
+
+/** Another mod's class the probe names, deleted once it is compiled: it isn't there when the probe runs. */
+class HorizonProbeAbsentBase {
+}
+
+/** A class of the probe extending that class (as a mod's class may extend the client's): it can't be loaded. */
+class HorizonProbeOrphanOfClass extends HorizonProbeAbsentBase {
 }

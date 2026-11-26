@@ -3,6 +3,7 @@ package horizonneo;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -501,6 +502,32 @@ final class JavaWorld {
     boolean absent(String c) {
         if (!outside.containsKey("net/minecraft/server/MinecraftServer") || c.startsWith("[") || Library.library(c)) return false;
         return !classes.containsKey(c) && !outside.containsKey(c) && !carried.contains(c) && jdkClass(c) == null;
+    }
+
+    private final Map<String, String> absentSupertypes = new HashMap<>();
+
+    /**
+     * The class that isn't there (absent) on which loading class c fails, c itself being there: as the JVM loads a
+     * class's supertypes, its interfaces first, in their order, then its superclass, each of them failing on its own
+     * supertypes alike (observed on Java 21 and 25); null when c loads, or isn't there itself. A class of the mod
+     * implementing another mod's interface, such as Mekanism's GPIntegration (GrandPower's ILongEnergyStorage), so
+     * can't be loaded: naming it throws as naming that interface does. Known only with --server, as absent is.
+     */
+    String absentSupertype(String c) {
+        if (absentSupertypes.containsKey(c)) return absentSupertypes.get(c);
+        absentSupertypes.put(c, null);
+        String found = null;
+        ClassData data = c.startsWith("[") || Library.library(c) || absent(c) ? null : known(c);
+        if (data != null) {
+            List<String> supertypes = new ArrayList<>(data.interfaces);
+            if (data.superName != null) supertypes.add(data.superName);
+            for (String s : supertypes) {
+                found = absent(s) ? s : absentSupertype(s);
+                if (found != null) break;
+            }
+        }
+        absentSupertypes.put(c, found);
+        return found;
     }
 
     /**

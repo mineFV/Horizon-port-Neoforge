@@ -178,7 +178,8 @@ final class MethodRust {
 
     /**
      * The instructions that always throw because they name a class that isn't there when the mod runs (JavaWorld.absent:
-     * another mod's, the client's) or that a dedicated server won't load (@OnlyIn(Dist.CLIENT), JavaWorld.clientMarked),
+     * another mod's, the client's), one that can't be loaded because one of its supertypes isn't there
+     * (JavaWorld.absentSupertype), or one that a dedicated server won't load (@OnlyIn(Dist.CLIENT), JavaWorld.clientMarked),
      * by pc. The JVM resolves a class the first time an instruction naming it runs, so each throws there, and only there
      * (observed in a server, the probe's AbsentProbe): a mod names another mod's classes behind a test that it is
      * loaded, and its common code the client's behind tests of its side. A cast or an instanceof resolves its class
@@ -203,7 +204,7 @@ final class MethodRust {
 
     /**
      * The class an instruction resolves (an array's element's: an array's class resolves it first) that isn't there
-     * when the mod runs or that a dedicated server won't load; null for any other.
+     * when the mod runs, can't be loaded, or that a dedicated server won't load; null for any other.
      */
     static String absentClass(Insn i, ClassData.Pool pool, JavaWorld world) {
         String c = resolved(i, pool);
@@ -211,17 +212,20 @@ final class MethodRust {
         while (c.startsWith("[")) c = c.substring(1);
         if (c.length() == 1) return null;
         if (c.startsWith("L") && c.endsWith(";")) c = c.substring(1, c.length() - 1);
-        return world.absent(c) || world.clientMarked(c) ? c : null;
+        return world.absent(c) || world.clientMarked(c) || world.absentSupertype(c) != null ? c : null;
     }
 
     /**
      * What instruction i throws, naming class c that isn't there or won't load (absentClass), as an `Err`: NeoForge's
      * refusal of a class marked for the client; else the JVM's, observed in a server: NoClassDefFoundError with the
      * name the instruction gives (an array's descriptor for an array's class), caused by the class loader's
-     * ClassNotFoundException with the binary name of the class.
+     * ClassNotFoundException with the binary name of the class. For a class that is there but whose supertype isn't,
+     * what loading that supertype throws, whatever the instruction (an array's class too).
      */
     static String absentError(Insn i, ClassData.Pool pool, String c, JavaWorld world) {
         if (world.clientMarked(c)) return "Err(jexception(JID_RUNTIME, Some(" + rustText("Attempted to load class " + c + " for invalid dist DEDICATED_SERVER") + ")))";
+        String missing = world.absentSupertype(c);
+        if (missing != null) return "Err(jno_class(" + rustText(missing) + ", " + rustText(missing.replace('/', '.')) + "))";
         return "Err(jno_class(" + rustText(resolved(i, pool)) + ", " + rustText(c.replace('/', '.')) + "))";
     }
 
@@ -464,7 +468,8 @@ final class MethodRust {
                 while (element.startsWith("[")) element = element.substring(1);
                 if (element.startsWith("L") && element.endsWith(";")) element = element.substring(1, element.length() - 1);
                 String client = element.length() > 1 ? world.clientSupertype(element) : null;
-                // What loading a class whose supertype is the client's does on a dedicated server isn't observed.
+                // A class whose supertype isn't there at all can't be loaded, and the array's making throws (absentAt);
+                // what loading one whose supertype is there but marked for the client does on a dedicated server isn't observed.
                 if (client != null) return "it makes an array of a class whose supertype is the client's, which a dedicated server doesn't load: " + element.replace('/', '.') + " (" + client.replace('/', '.') + ")";
                 needs.add(new Need("new", null, "[" + (c.startsWith("[") ? c : "L" + c + ";"), null, null));
                 return null;

@@ -337,10 +337,14 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   gives (an array's descriptor for `new X[2][3]` and `X[].class`), caused by the class loader's ClassNotFoundException
   with the binary name; a cast or an instanceof of null resolves nothing (observed in a server: the probe's
   AbsentProbe names a class deleted once compiled). Mekanism names ComputerCraft's classes behind
-  `Mekanism.hooks.computerCraft.isLoaded()`, which held MekanismTileEntityTypes' initializer back. Not modelled: the
-  JVM's verifier may load such a class to check a type, and then the whole class naming it fails to link, earlier
-  than the translation throws; and a class of the jar whose supertype isn't there (another mod's plugin) still isn't
-  made.
+  `Mekanism.hooks.computerCraft.isLoaded()`, which held MekanismTileEntityTypes' initializer back. A class of the jar
+  whose supertype isn't there (another mod's plugin: Mekanism's GPIntegration implements GrandPower's
+  ILongEnergyStorage) can't be loaded (2026-11-26): each instruction naming it throws what loading that supertype
+  throws, NoClassDefFoundError with the supertype's name caused by ClassNotFoundException, whatever the instruction (an
+  array's class too); the JVM loads a class's interfaces first, in their order, then its superclass, each failing on
+  its own supertypes alike (`JavaWorld.absentSupertype`; observed on Java 21 and 25, and in a server: AbsentProbe's
+  classes implementing and extending ones deleted once compiled). Not modelled: the JVM's verifier may load such a
+  class to check a type, and then the whole class naming it fails to link, earlier than the translation throws.
 
 - **A default method of the game's that a mod's interface overrides isn't the one a call selects** (2026-11-24): the
   translator stopped at the first interface read from outside declaring the default (NeoForge's

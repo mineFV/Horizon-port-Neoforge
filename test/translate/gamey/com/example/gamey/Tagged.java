@@ -112,7 +112,10 @@ public final class Tagged {
     static final class Sound extends net.minecraft.client.Soundish {
     }
 
-    /** An array of it: what loading Sound does on a dedicated server isn't observed, so this isn't translated. */
+    /**
+     * An array of it: a dedicated server can't load Sound, its superclass being the client's, so making the array throws
+     * as naming that class does (JavaWorld.absentSupertype).
+     */
     public static int sounds() {
         return new Sound[3].length;
     }

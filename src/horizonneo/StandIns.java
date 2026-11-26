@@ -40,8 +40,12 @@ final class StandIns {
             "probe/horizonneo/probe/RefusedProbe.java",
             "probe/horizonneo/probe/CubeProbe.java");
 
-    /** A class of the probe deleted once it is compiled (AbsentProbe): what naming a class that isn't there does. */
-    static final String ABSENT = "horizonneo/probe/HorizonProbeAbsent.class";
+    /**
+     * Classes of the probe deleted once it is compiled (AbsentProbe): what naming a class that isn't there does, and
+     * a class whose interface or superclass isn't.
+     */
+    static final List<String> ABSENT = List.of("horizonneo/probe/HorizonProbeAbsent.class", "horizonneo/probe/HorizonProbeAbsentFace.class",
+            "horizonneo/probe/HorizonProbeAbsentBase.class");
 
     /** A run of the probe: what it printed, or why it couldn't run. */
     record Run(List<String> lines, String problem) {}
@@ -153,7 +157,7 @@ final class StandIns {
             out.println("problem: the probe doesn't compile as a mod against the server's jars: " + firstLine(said.toString(StandardCharsets.UTF_8)));
             return 1;
         }
-        Files.delete(classes.resolve(ABSENT));
+        for (String absent : ABSENT) Files.delete(classes.resolve(absent));
         Path jar = dir.resolve("horizonprobe.jar");
         try (java.io.OutputStream file = Files.newOutputStream(jar); java.util.jar.JarOutputStream j = new java.util.jar.JarOutputStream(file);
              Stream<Path> s = Files.walk(classes)) {
@@ -243,7 +247,7 @@ final class StandIns {
         if (javac.run(null, said, said, args.toArray(String[]::new)) != 0) {
             return new Run(List.of(), "it doesn't compile: " + firstLine(said.toString(StandardCharsets.UTF_8)));
         }
-        Files.delete(classes.resolve(ABSENT));
+        for (String absent : ABSENT) Files.delete(classes.resolve(absent));
         String jvm = ProcessHandle.current().info().command().orElse("java");
         Path printed = dir.resolve("out.txt"), errors = dir.resolve("err.txt");
         List<String> command = new ArrayList<>(List.of(jvm, "-cp", classes + java.io.File.pathSeparator + cp, "horizonneo.probe.GameProbe"));

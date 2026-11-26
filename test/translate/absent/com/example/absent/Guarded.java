@@ -5,7 +5,8 @@ import com.othermod.Gadget;
 /**
  * Names another mod's class that isn't there when it runs (com.othermod.Gadget: compiled against, left out): each
  * instruction naming it throws when it runs, and only then, as the JVM resolves it (observed by the probe's
- * AbsentProbe, in a server too); a cast or an instanceof of null resolves nothing.
+ * AbsentProbe, in a server too); a cast or an instanceof of null resolves nothing. So does naming a class of the mod
+ * that implements that mod's interface (Adapter) or extends such a class (Adapted): neither can be loaded.
  */
 public final class Guarded {
     private Guarded() {}
@@ -88,6 +89,58 @@ public final class Guarded {
         }
     }
 
+    static Object adapterCall() {
+        return Adapter.value();
+    }
+
+    static Object adapterMake() {
+        return new Adapter().amount();
+    }
+
+    static Object adapterRead() {
+        return Adapter.count;
+    }
+
+    static Object adapterArray() {
+        return new Adapter[2];
+    }
+
+    static Object adapterConstant() {
+        return Adapter.class;
+    }
+
+    static Object adapterArrayConstant() {
+        return Adapter[].class;
+    }
+
+    static Object adapterCastNull() {
+        return (Adapter) nothing();
+    }
+
+    static Object adapterTestNull() {
+        return nothing() instanceof Adapter;
+    }
+
+    static Object adapterCast() {
+        return (Adapter) something();
+    }
+
+    static Object adapterTest() {
+        return something() instanceof Adapter;
+    }
+
+    static Object adaptedMake() {
+        return new Adapted();
+    }
+
+    static Object mixedMake() {
+        return new Mixed();
+    }
+
+    static Object adapterGuarded() {
+        return loaded() ? new Adapter() : "not run";
+    }
+
     static String show(int k) {
         try {
             Object v = switch (k) {
@@ -105,7 +158,20 @@ public final class Guarded {
                 case 11 -> cast();
                 case 12 -> test();
                 case 13 -> guarded();
-                default -> caught();
+                case 14 -> caught();
+                case 15 -> adapterCall();
+                case 16 -> adapterMake();
+                case 17 -> adapterRead();
+                case 18 -> adapterArray();
+                case 19 -> adapterConstant();
+                case 20 -> adapterCastNull();
+                case 21 -> adapterTestNull();
+                case 22 -> adapterCast();
+                case 23 -> adapterTest();
+                case 24 -> adaptedMake();
+                case 25 -> adapterGuarded();
+                case 26 -> adapterArrayConstant();
+                default -> mixedMake();
             };
             return "gives " + v;
         } catch (Throwable e) {
@@ -117,10 +183,14 @@ public final class Guarded {
 
     /** Each way of naming the class, and what it gives or throws, a line each (twice the call: the second throws alike). */
     public static String all() {
-        String[] names = {"call", "make", "read", "write", "field", "array", "arrays", "constant", "arrayConstant", "castNull", "testNull", "cast", "test", "guarded", "caught"};
+        String[] names = {"call", "make", "read", "write", "field", "array", "arrays", "constant", "arrayConstant", "castNull", "testNull", "cast", "test", "guarded", "caught",
+            "adapterCall", "adapterMake", "adapterRead", "adapterArray", "adapterConstant", "adapterCastNull", "adapterTestNull", "adapterCast", "adapterTest", "adaptedMake",
+            "adapterGuarded", "adapterArrayConstant", "mixedMake"};
         StringBuilder b = new StringBuilder();
         for (int k = 0; k < names.length; k++) b.append(names[k]).append(" -> ").append(show(k)).append('\n');
         b.append("call again -> ").append(show(0)).append('\n');
+        b.append("adapterCall again -> ").append(show(15)).append('\n');
+        b.append("adapterMake again -> ").append(show(16)).append('\n');
         return b.toString();
     }
 }

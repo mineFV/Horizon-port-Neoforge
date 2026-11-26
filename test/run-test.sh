@@ -1021,7 +1021,9 @@ says "$OUT" "Read: the supertypes of 5 classes of the game, NeoForge and their l
 says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.screens(Z)I` as `tagged__screens`'
 says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Screenish", "net.minecraft.client.Screenish"));'
 says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.screenArray(Z)I` as `tagged__screen_array`'
-says "$TR/gamey-out/translation.md" '`com.example.gamey.Tagged.sounds()I`: it makes an array of a class whose supertype is the client'"'"'s, which a dedicated server doesn'"'"'t load: com.example.gamey.Tagged$Sound (net.minecraft.client.Soundish)' 
+# A class of the mod extending the client's can't be loaded there: making an array of it throws as naming the client's does.
+says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.sounds()I` as `tagged__sounds`'
+says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Soundish", "net.minecraft.client.Soundish"));'
 # Each stand-in checked against the server's class: one whose interfaces differ, one that would inherit a method the
 # game's declares, are left out.
 says "$OUT" "Stand-ins for the game: 813 classes, checked against the game's."
@@ -1063,18 +1065,22 @@ says "$ERR" '`translate` takes a NeoForge mod'
 # the jar and of Java's run. Each instruction naming it throws when it runs, and only then, as the JVM resolves it.
 rm -rf "$TR/absent" "$TR/othermod" "$TR/absent-check-classes"
 mkdir -p "$TR/absent/META-INF" "$TR/othermod" "$TR/absent-check-classes"
-javac --release 21 -d "$TR/othermod" test/translate/absent/com/othermod/Gadget.java
-javac --release 21 -cp "$TR/othermod" -d "$TR/absent" test/translate/absent/com/example/absent/Guarded.java
+javac --release 21 -d "$TR/othermod" test/translate/absent/com/othermod/*.java
+javac --release 21 -cp "$TR/othermod" -d "$TR/absent" test/translate/absent/com/example/absent/*.java
 javac --release 21 -cp "$TR/absent" -d "$TR/absent-check-classes" test/translate/AbsentCheck.java
 sed 's/numbers/absent/g; s/Numbers/Absent/' "$TR/jar/META-INF/neoforge.mods.toml" > "$TR/absent/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/absent.jar" -C "$TR/absent" .
 exits 0 tool translate "$B/jars/absent.jar" --server "$TR/server" --out "$TR/absent-out"
-says "$OUT" "absent.jar: 21 of 21 methods translated from their bytecode"
+says "$OUT" "absent.jar: 41 of 41 methods translated from their bytecode"
 says "$TR/absent-out/translated.rs" 'return Err(jno_class("com/othermod/Gadget", "com.othermod.Gadget"));'
 says "$TR/absent-out/translated.rs" 'return Err(jno_class("[[Lcom/othermod/Gadget;", "com.othermod.Gadget"));'
+# A class of the mod whose interface is another mod's can't be loaded: naming it throws as naming the interface does.
+says "$TR/absent-out/translated.rs" 'return Err(jno_class("com/othermod/Face", "com.othermod.Face"));'
 # Without --server, what the mod runs with isn't known: another mod's class isn't taken for absent.
 exits 0 tool translate "$B/jars/absent.jar" --out "$TR/absent-plain"
+says "$OUT" "absent.jar: 26 of 41 methods translated from their bytecode"
 says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;`: it calls another library or mod: com.othermod.Gadget.value()I'
+says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.adapterMake()Ljava/lang/Object;`: it makes an object whose supertypes aren'"'"'t all known: com.example.absent.Adapter is a com.othermod.Face, which isn'"'"'t read (another mod'"'"'s, or the game'"'"'s without --server)'
 if command -v rustc > /dev/null; then
   # Debug build: an overflow the translation didn't mean to wrap panics.
   if TRANSLATED_DIR="$PWD/$TR/out" rustc --edition 2021 -o "$TR/check" test/translate/numbers_check.rs > "$TR/rustc.txt" 2>&1; then
@@ -1102,6 +1108,10 @@ if command -v rustc > /dev/null; then
       says "$TR/absent-java.txt" "call -> java.lang.NoClassDefFoundError: com/othermod/Gadget | cause java.lang.ClassNotFoundException: com.othermod.Gadget | its cause null"
       says "$TR/absent-java.txt" "castNull -> gives null"
       says "$TR/absent-java.txt" "guarded -> gives not run"
+      says "$TR/absent-java.txt" "adapterMake -> java.lang.NoClassDefFoundError: com/othermod/Face | cause java.lang.ClassNotFoundException: com.othermod.Face | its cause null"
+      says "$TR/absent-java.txt" "adapterArrayConstant -> java.lang.NoClassDefFoundError: com/othermod/Face | cause java.lang.ClassNotFoundException: com.othermod.Face | its cause null"
+      says "$TR/absent-java.txt" "mixedMake -> java.lang.NoClassDefFoundError: com/othermod/Face | cause java.lang.ClassNotFoundException: com.othermod.Face | its cause null"
+      says "$TR/absent-java.txt" "adapterCastNull -> gives null"
     else
       echo "  FAIL: the translation naming a class that isn't there doesn't compile:"; head -30 "$TR/absent-rustc.txt"; failures=$((failures + 1))
     fi
@@ -1160,7 +1170,7 @@ for v in same upper; do
 done
 exits 0 tool standins --server "$SI/same"
 says "$OUT" "ok: the 816 stand-ins have the supertypes and the methods of the server's classes"
-says "$OUT" "ok: the game and the stand-ins give the same 23524 answers to the probe"
+says "$OUT" "ok: the game and the stand-ins give the same 23539 answers to the probe"
 says "$OUT" "no server, no world, no mod"
 no_file logs
 exits 1 tool standins --server "$SI/upper"
