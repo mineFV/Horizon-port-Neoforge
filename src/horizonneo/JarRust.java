@@ -44,9 +44,16 @@ final class JarRust {
      * What came out. methods: how many methods have a body. translated: the Rust name of each one translated.
      * why: why each other one isn't. rust: the module's text. functions: every method written (the model's too), by
      * its function's name in rust. refusing: the methods of lambdas made whose method isn't translated (they refuse
-     * when run), with why.
+     * when run), with why. With JavaWorld.refuseWhenRun: whole, the mod's methods written all the same though they
+     * can't be translated (they refuse when called), with why; at, the instructions of the mod's translated methods
+     * that refuse when they run, by pc, with why.
      */
-    record Result(int methods, Map<Id, String> translated, Map<Id, String> why, String rust, Map<Id, String> functions, Map<Id, String> refusing) {
+    record Result(int methods, Map<Id, String> translated, Map<Id, String> why, String rust, Map<Id, String> functions, Map<Id, String> refusing,
+            Map<Id, String> whole, Map<Id, Map<Integer, String>> at) {
+        Result(int methods, Map<Id, String> translated, Map<Id, String> why, String rust, Map<Id, String> functions, Map<Id, String> refusing) {
+            this(methods, translated, why, rust, functions, refusing, Map.of(), Map.of());
+        }
+
         /** How many methods each reason keeps out, the most first. */
         Map<String, Integer> reasons() {
             Map<String, Integer> counts = new HashMap<>();
@@ -78,7 +85,12 @@ final class JarRust {
 
     /** model: the library model's classes and the game's stand-ins, as `Library.checkStandIns` left them. */
     static Result translate(ModJar jar, Map<String, ClassData> model, Map<String, ClassData> outside) throws IOException {
-        return translate(classes(jar), model, outside, services(jar), carried(jar));
+        return translate(jar, model, outside, false);
+    }
+
+    /** refuseWhenRun: what can't be translated refuses when it runs, rather than keeping out what needs it (JavaWorld). */
+    static Result translate(ModJar jar, Map<String, ClassData> model, Map<String, ClassData> outside, boolean refuseWhenRun) throws IOException {
+        return translate(classes(jar), model, outside, services(jar), carried(jar), refuseWhenRun);
     }
 
     /**
@@ -171,9 +183,19 @@ final class JarRust {
     /** carried: the classes in the jars the mod carries (`carried`), never taken for absent. */
     static Result translate(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside, Map<String, List<String>> services,
             Set<String> carried) {
+        return translate(jar, model, outside, services, carried, false);
+    }
+
+    static Result translate(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside, Map<String, List<String>> services,
+            Set<String> carried, boolean refuseWhenRun) {
         JavaWorld world = new JavaWorld(jar, model, outside);
         world.services.putAll(services);
         world.carried.addAll(carried);
+        world.refuseWhenRun = refuseWhenRun;
+        // With refuseWhenRun: the methods written though they can't be translated (refusing when called), and the
+        // instructions of the others that refuse when they run.
+        Map<Id, String> whole = new TreeMap<>();
+        Map<Id, Map<Integer, String>> at = new TreeMap<>();
         int methods = 0;
         Map<Id, String> why = new TreeMap<>();
         Map<Id, List<Need>> needs = new TreeMap<>();
@@ -193,8 +215,16 @@ final class JarRust {
                 }
                 if (check.why() != null) {
                     why.put(id, check.why());
+                    if (refuseWhenRun) {
+                        // Written all the same: a call to it refuses.
+                        whole.put(id, check.why());
+                        needs.put(id, new ArrayList<>());
+                        owners.put(id, c);
+                        bodies.put(id, m);
+                    }
                 } else {
                     needs.put(id, check.needs());
+                    if (!check.refusing().isEmpty()) at.put(id, check.refusing());
                     owners.put(id, c);
                     bodies.put(id, m);
                 }
@@ -209,6 +239,9 @@ final class JarRust {
         Map<Id, List<Need>> pool = new TreeMap<>(needs);
         // Written until every method written has what it needs written too: one whose flow can't be followed drops out.
         while (true) {
+            if (refuseWhenRun) {
+                settleWhenRun(world, needs, why, whole, at);
+            } else {
             // Two ways, each leaving methods that have what they need; the one that leaves more of the mod's is kept.
             // The other first drops what drops whatever objects there are (a call, a class initializer): the objects
             // are then only those of the methods that may stay, and fewer objects ask less of the type tests and
@@ -224,12 +257,14 @@ final class JarRust {
                 why.clear();
                 why.putAll(whyFirst);
             }
+            }
             Set<Id> reached = reached(world, needs);
             Map<Id, List<Need>> written = new TreeMap<>();
             for (Id id : reached) if (needs.containsKey(id)) written.put(id, needs.get(id));
             Map<Id, String> names = names(written.keySet());
             functionNames = names;
             Writing w = new Writing(world, written, names);
+            w.at.putAll(at);
             translated.clear();
             StringBuilder functions = new StringBuilder();
             Set<String> helpers = new TreeSet<>();
@@ -237,15 +272,27 @@ final class JarRust {
             int fromModel = 0;
             for (Id id : List.copyOf(written.keySet())) {
                 try {
-                    MethodRust.Done done = MethodRust.write(id.owner(), bodies.get(id), owners.get(id).pool, names.get(id), world, w);
+                    boolean refusesWhole = whole.containsKey(id);
+                    MethodRust.Done done = refusesWhole ? MethodRust.writeRefusing(id.owner(), bodies.get(id), names.get(id), whole.get(id), world, w)
+                            : MethodRust.write(id.owner(), bodies.get(id), owners.get(id).pool, names.get(id), world, w);
                     functions.append('\n').append(done.rust());
                     helpers.addAll(done.helpers());
-                    if (world.jar.contains(id.owner())) translated.put(id, names.get(id));
-                    else fromModel++;
+                    if (world.jar.contains(id.owner())) {
+                        if (!refusesWhole) translated.put(id, names.get(id));
+                    } else {
+                        fromModel++;
+                    }
                 } catch (RuntimeException e) {
                     why.put(id, "its flow couldn't be followed: " + e.getMessage());
-                    needs.remove(id);
-                    pool.remove(id);
+                    if (refuseWhenRun) {
+                        // Written all the same, refusing when called.
+                        whole.put(id, why.get(id));
+                        needs.put(id, new ArrayList<>());
+                        at.remove(id);
+                    } else {
+                        needs.remove(id);
+                        pool.remove(id);
+                    }
                     again = true;
                 }
             }
@@ -258,7 +305,39 @@ final class JarRust {
         // The model's own methods aren't the mod's: only the mod's are reported.
         // HORIZONNEO_ALL_REASONS (a diagnostic): keep the reasons of the model's and the bridge's methods too.
         if (System.getenv("HORIZONNEO_ALL_REASONS") == null) why.keySet().removeIf(id -> !world.jar.contains(id.owner()));
-        return new Result(methods, translated, why, rust, functionNames, refusing);
+        Map<Id, String> wholeOwn = new TreeMap<>();
+        Map<Id, Map<Integer, String>> atOwn = new TreeMap<>();
+        for (Map.Entry<Id, String> e : whole.entrySet()) if (world.jar.contains(e.getKey().owner()) && functionNames.containsKey(e.getKey())) wholeOwn.put(e.getKey(), e.getValue());
+        for (Map.Entry<Id, Map<Integer, String>> e : at.entrySet()) if (translated.containsKey(e.getKey())) atOwn.put(e.getKey(), e.getValue());
+        return new Result(methods, translated, why, rust, functionNames, refusing, wholeOwn, atOwn);
+    }
+
+    /**
+     * settle with JavaWorld.refuseWhenRun: nothing is kept out for what it calls, initializes or makes, since every
+     * method is written (one that can't be translated refusing when called), and a virtual call that can't select a
+     * method on a class refuses there (Writing.dispatch). What a method can't do at all yet, it refuses whole: a type
+     * test that can't be told over the objects there are, a class initialized whose superclass is outside the jar.
+     * Until none is left to change: what a method refusing whole made, it no longer makes.
+     */
+    private static void settleWhenRun(JavaWorld world, Map<Id, List<Need>> needs, Map<Id, String> why, Map<Id, String> whole, Map<Id, Map<Integer, String>> at) {
+        for (boolean changed = true; changed; ) {
+            changed = false;
+            Instances inst = instances(world, needs);
+            for (Id id : List.copyOf(needs.keySet())) {
+                if (whole.containsKey(id)) continue;
+                for (Need n : needs.get(id)) {
+                    if (n.kind().equals("dispatch")) continue;
+                    String reason = unmet(n, world, needs, why, inst, null);
+                    if (reason == null) continue;
+                    why.put(id, reason);
+                    whole.put(id, reason);
+                    needs.put(id, new ArrayList<>());
+                    at.remove(id);
+                    changed = true;
+                    break;
+                }
+            }
+        }
     }
 
     static final String MOD = "Lnet/neoforged/fml/common/Mod;", BUS = "Lnet/neoforged/bus/api/IEventBus;";
@@ -734,6 +813,14 @@ final class JarRust {
         final Set<String> inits = new TreeSet<>(), statics = new TreeSet<>(), lambdaNews = new TreeSet<>();
         /** The methods of the lambdas written whose method (or its class's initializer) isn't: they refuse when run. */
         final Set<Id> refusing = new TreeSet<>();
+        /** With JavaWorld.refuseWhenRun: each method's instructions that refuse when they run, by pc, with why. */
+        final Map<Id, Map<Integer, String>> at = new TreeMap<>();
+
+        @Override
+        public String refusal(Id method, int pc) {
+            Map<Integer, String> of = at.get(method);
+            return of == null ? null : of.get(pc);
+        }
 
         Writing(JavaWorld world, Map<Id, List<Need>> needs, Map<Id, String> functions) {
             this.world = world;
@@ -1359,19 +1446,41 @@ final class JarRust {
                 args.append(", a").append(k);
             }
             Map<String, List<Integer>> arms = new TreeMap<>();
+            // With JavaWorld.refuseWhenRun: the classes on which the call selects no method written, refusing there.
+            Map<String, List<Integer>> refused = new TreeMap<>();
+            String called = owner.replace('/', '.') + "." + method + descriptor;
             for (String a : inst.arrays()) {
                 if (!Boolean.TRUE.equals(world.subtype(a, owner))) continue;
-                arms.computeIfAbsent(function(arraySelects(world, method, descriptor).id()), x -> new ArrayList<>()).add(world.id(a));
+                JavaWorld.Selected sel = arraySelects(world, method, descriptor);
+                if (world.refuseWhenRun && !written(sel.id())) {
+                    refused.computeIfAbsent(called + " on an array: " + (sel.why() != null ? sel.why() : "the method isn't written"), x -> new ArrayList<>()).add(world.id(a));
+                    continue;
+                }
+                arms.computeIfAbsent(function(sel.id()), x -> new ArrayList<>()).add(world.id(a));
             }
             for (String c : inst.classes()) {
                 if (!Boolean.TRUE.equals(world.subtype(c, owner))) continue;
-                arms.computeIfAbsent(function(world.select(c, method, descriptor).id()), x -> new ArrayList<>()).add(world.id(c));
+                JavaWorld.Selected sel = world.select(c, method, descriptor);
+                if (world.refuseWhenRun && !written(sel.id())) {
+                    refused.computeIfAbsent(called + " on " + c.replace('/', '.') + ": " + (sel.why() != null ? sel.why() : "the method isn't written"), x -> new ArrayList<>()).add(world.id(c));
+                    continue;
+                }
+                arms.computeIfAbsent(function(sel.id()), x -> new ArrayList<>()).add(world.id(c));
             }
             for (String l : inst.lambdas()) {
                 if (!Boolean.TRUE.equals(world.subtype(l, owner))) continue;
                 ClassData.LambdaSite site = world.lambdas.get(l);
-                String target = site.samName().equals(method) && site.erased().equals(descriptor) ? "jlambda_" + world.id(l) + "_call"
-                        : function(world.selectOnLambda(l, method, descriptor).id());
+                String target;
+                if (site.samName().equals(method) && site.erased().equals(descriptor)) {
+                    target = "jlambda_" + world.id(l) + "_call";
+                } else {
+                    JavaWorld.Selected sel = world.selectOnLambda(l, method, descriptor);
+                    if (world.refuseWhenRun && !written(sel.id())) {
+                        refused.computeIfAbsent(called + " on a lambda: " + (sel.why() != null ? sel.why() : "the method isn't written"), x -> new ArrayList<>()).add(world.id(l));
+                        continue;
+                    }
+                    target = function(sel.id());
+                }
                 arms.computeIfAbsent(target, x -> new ArrayList<>()).add(world.id(l));
             }
             StringBuilder b = new StringBuilder("\n/// `" + owner.replace('/', '.') + "." + method + descriptor + "`, called virtually: the method each class selects.\n");
@@ -1379,8 +1488,16 @@ final class JarRust {
             b.append("    match jclass(&this)? {\n");
             arms.forEach((target, ids) -> b.append("        ").append(String.join(" | ", ids.stream().sorted().map(String::valueOf).toList())).append(" => ")
                     .append(target).append('(').append(args).append("),\n"));
+            refused.forEach((why, ids) -> b.append("        ").append(String.join(" | ", ids.stream().sorted().map(String::valueOf).toList()))
+                    .append(" => Err(jexception(JID_UNSUPPORTED, Some(").append(MethodRust.rustText("a virtual call selects no translated method: " + why + " (horizon-port-neoforge)"))
+                    .append("))),\n"));
             b.append("        _ => unreachable!(),\n    }\n}\n");
             return b.toString();
+        }
+
+        /** Whether a method selected is written (or is a native of the model's), so a dispatcher's arm can call it. */
+        boolean written(Id id) {
+            return id != null && (functions.containsKey(id) || Library.nativeOf(id) != null || id.owner().equals("["));
         }
 
         /** A record's equals, hashCode or toString, as ObjectMethods.bootstrap makes it. */
@@ -1984,6 +2101,12 @@ final class JarRust {
         r.why().forEach((id, w) -> b.append("- `").append(id.display()).append("`: ").append(w).append('\n'));
         b.append("\n## Lambdas made whose method isn't translated\n\nEach is made all the same, and refuses when run (an UnsupportedOperationException naming its method).\n\n");
         r.refusing().forEach((id, w) -> b.append("- `").append(id.display()).append("`: ").append(w).append('\n'));
+        if (!r.whole().isEmpty() || !r.at().isEmpty()) {
+            b.append("\n## Methods written all the same, refusing when called\n\nWhat can't be translated refuses when it runs (`--refuse-when-run`): each of these, called, throws an UnsupportedOperationException saying why.\n\n");
+            r.whole().forEach((id, w) -> b.append("- `").append(id.display()).append("`: ").append(w).append('\n'));
+            b.append("\n## Instructions refusing when they run\n\nIn methods translated otherwise: each instruction here throws an UnsupportedOperationException saying why when it runs, and only then.\n\n");
+            r.at().forEach((id, places) -> places.forEach((pc, w) -> b.append("- `").append(id.display()).append("` at ").append(pc).append(": ").append(w).append('\n')));
+        }
         return b.toString();
     }
 }

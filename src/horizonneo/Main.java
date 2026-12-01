@@ -74,7 +74,7 @@ public final class Main {
                 return check(Line.read(args, Set.of("--horizon-src", "--translator", "--horizon-tools"), Set.of("--compile")), out, err);
             }
             case "translate" -> {
-                return translate(Line.read(args, Set.of("--out", "--server", "--bridge", "--blockers-for"), Set.of("--blockers")), out, err);
+                return translate(Line.read(args, Set.of("--out", "--server", "--bridge", "--blockers-for"), Set.of("--blockers", "--refuse-when-run")), out, err);
             }
             case "standins" -> {
                 Line line = Line.read(args, Set.of("--server", "--horizon-src", "--python"), Set.of());
@@ -129,7 +129,7 @@ public final class Main {
                 ? "Stand-ins for the game: " + standIns + " classes, not checked against the game's (no --server)."
                 : "Stand-ins for the game: " + standIns + " classes, checked against the game's.");
         for (var e : leftOut.entrySet()) game.append("\n- left out: ").append(e.getKey().replace('/', '.')).append(": ").append(e.getValue());
-        JarRust.Result r = JarRust.translate(jar, model, outside);
+        JarRust.Result r = JarRust.translate(jar, model, outside, line.has("--refuse-when-run"));
         java.nio.file.Files.createDirectories(dir);
         java.nio.file.Files.writeString(dir.resolve("translated.rs"), r.rust(), java.nio.charset.StandardCharsets.UTF_8);
         java.nio.file.Files.writeString(dir.resolve("translation.md"), JarRust.report(r, -1).replaceFirst("\n\n", "\n\nRead: " + java.util.regex.Matcher.quoteReplacement(read) + ".\n\n" + java.util.regex.Matcher.quoteReplacement(game.toString()) + "\n\n"),
@@ -137,6 +137,11 @@ public final class Main {
         out.println("Read: " + read + ".");
         out.println(game);
         out.println(jar.path().getFileName() + ": " + r.translated().size() + " of " + r.methods() + " methods translated from their bytecode, by this tool's own translator");
+        if (line.has("--refuse-when-run")) {
+            int places = r.at().values().stream().mapToInt(Map::size).sum();
+            out.println("  refusing when run: " + r.whole().size() + " methods written all the same, refusing when called; " + places + " instructions in " + r.at().size()
+                    + " translated methods (translation.md lists them)");
+        }
         int shown = 0;
         for (var e : r.reasons().entrySet()) {
             if (shown++ == 8) break;
@@ -510,7 +515,7 @@ public final class Main {
                   `RESULT: failed (...)`; exit code 0 or 1.
 
               translate <mod.jar> [--out DIR] [--server FOLDER] [--bridge PATH] [--blockers]
-                        [--blockers-for CLASS.METHOD,...]
+                        [--blockers-for CLASS.METHOD,...] [--refuse-when-run]
                   This tool's own translator, from the mod's bytecode to Rust (no decompiling):
                   numbers with Java's exact semantics (wrapping arithmetic, NaN, casts),
                   branches, loops and switches, Math's methods with an exact counterpart;
@@ -541,7 +546,13 @@ public final class Main {
                   also writes DIR/blockers-for.md: for the methods named (a.b.Class.method,
                   comma-separated, every overload), whether each is translated, and every
                   piece that keeps it out, followed through what it calls (what a machine
-                  needs: its constructor, tick, load and save).
+                  needs: its constructor, tick, load and save). --refuse-when-run: what
+                  can't be translated refuses when it runs, and only then, rather than
+                  keeping out every method that needs it: such an instruction throws an
+                  UnsupportedOperationException saying why; a method none of whose body
+                  can be translated is written all the same, refusing when called; a
+                  virtual call that selects no translated method on a class refuses on an
+                  object of that class. translation.md lists each.
 
               standins --server FOLDER [--horizon-src FOLDER [--python PROGRAM]]
                   The translator's stand-ins for the game (game/ in this tool's source) against

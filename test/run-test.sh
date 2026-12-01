@@ -1081,6 +1081,15 @@ exits 0 tool translate "$B/jars/absent.jar" --out "$TR/absent-plain"
 says "$OUT" "absent.jar: 26 of 41 methods translated from their bytecode"
 says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;`: it calls another library or mod: com.othermod.Gadget.value()I'
 says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.adapterMake()Ljava/lang/Object;`: it makes an object whose supertypes aren'"'"'t all known: com.example.absent.Adapter is a com.othermod.Face, which isn'"'"'t read (another mod'"'"'s, or the game'"'"'s without --server)'
+# --refuse-when-run: what can't be translated refuses when it runs, and only then; the rest is translated as ever.
+exits 0 tool translate "$B/jars/absent.jar" --refuse-when-run --out "$TR/absent-refusing"
+says "$OUT" "absent.jar: 41 of 41 methods translated from their bytecode"
+says "$OUT" "  refusing when run: 0 methods written all the same, refusing when called; 14 instructions in 13 translated methods (translation.md lists them)"
+says "$TR/absent-refusing/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;` at 0: it calls another library or mod: com.othermod.Gadget.value()I'
+exits 0 tool translate "$B/jars/numbers.jar" --refuse-when-run --out "$TR/out-refusing"
+says "$OUT" "numbers.jar: 545 of 547 methods translated from their bytecode"
+says "$OUT" "  refusing when run: 2 methods written all the same, refusing when called; 0 instructions in 0 translated methods (translation.md lists them)"
+says "$TR/out-refusing/translation.md" '## Methods written all the same, refusing when called'
 if command -v rustc > /dev/null; then
   # Debug build: an overflow the translation didn't mean to wrap panics.
   if TRANSLATED_DIR="$PWD/$TR/out" rustc --edition 2021 -o "$TR/check" test/translate/numbers_check.rs > "$TR/rustc.txt" 2>&1; then
@@ -1118,6 +1127,30 @@ if command -v rustc > /dev/null; then
     # What the translation alone runs (Java runs the lambda): a lambda whose method isn't translated refuses, saying so.
     "$TR/check" refusals > "$TR/rust-refusals.txt"
     says "$TR/rust-refusals.txt" 'lazyRun  -> refused: a lambda'"'"'s method isn'"'"'t translated: com.example.numbers.Lazy.lambda$static$0()Ljava/lang/String; (horizon-port-neoforge)'
+    # Refusing when run (--refuse-when-run): what is translated gives Java's results; what isn't refuses when it runs.
+    if TRANSLATED_DIR="$PWD/$TR/out-refusing" rustc --edition 2021 -o "$TR/check-refusing" test/translate/numbers_check.rs > "$TR/rustc-refusing.txt" 2>&1; then
+      lacks "$TR/rustc-refusing.txt" "warning"
+      rm -rf "$TR/made-refusing"
+      if HORIZONNEO_MADE="$PWD/$TR/made-refusing" "$TR/check-refusing" > "$TR/rust-refusing.txt" && cmp -s "$TR/java.txt" "$TR/rust-refusing.txt"; then
+        echo "  ok: refusing when run, Java and the translation give the same $(wc -l < "$TR/java.txt") results"
+      else
+        echo "  FAIL: refusing when run, Java and the translation differ:"; diff "$TR/java.txt" "$TR/rust-refusing.txt" | head -20; failures=$((failures + 1))
+      fi
+      "$TR/check-refusing" refusals > "$TR/rust-refusing-refusals.txt"
+      says "$TR/rust-refusing-refusals.txt" 'lazyRun  -> refused: com.example.numbers.Lazy.lambda$static$0()Ljava/lang/String; isn'"'"'t translated there: it splits a text by a regular expression (only a constant separator of one plain character is translated) (horizon-port-neoforge)'
+    else
+      echo "  FAIL: the translation refusing when run doesn't compile:"; head -30 "$TR/rustc-refusing.txt"; failures=$((failures + 1))
+    fi
+    if TRANSLATED_DIR="$PWD/$TR/absent-refusing" rustc --edition 2021 -o "$TR/absent-refusing-check" test/translate/absent_check.rs > "$TR/absent-refusing-rustc.txt" 2>&1; then
+      lacks "$TR/absent-refusing-rustc.txt" "warning"
+      "$TR/absent-refusing-check" > "$TR/absent-refusing.txt"
+      says "$TR/absent-refusing.txt" "call -> java.lang.UnsupportedOperationException: com.example.absent.Guarded.call()Ljava/lang/Object; isn't translated there: it calls another library or mod: com.othermod.Gadget.value()I (horizon-port-neoforge) | cause null"
+      says "$TR/absent-refusing.txt" "guarded -> gives not run"
+      says "$TR/absent-refusing.txt" "adapterGuarded -> gives not run"
+      says "$TR/absent-refusing.txt" "castNull -> gives null"
+    else
+      echo "  FAIL: the absent test refusing when run doesn't compile:"; head -30 "$TR/absent-refusing-rustc.txt"; failures=$((failures + 1))
+    fi
     # NumberFormat's default locale (lib/README.md), in several environments: the JDK's texts and the model's alike,
     # or the model refusing, which a machine's own setup may make it do (skipped then, saying why).
     # And paths that aren't ASCII, which depend on the system's charset (LC_CTYPE's).

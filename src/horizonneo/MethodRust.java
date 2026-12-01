@@ -47,8 +47,15 @@ final class MethodRust {
      */
     record Need(String kind, JarRust.Id id, String type, String name, String descriptor) {}
 
-    /** What the check found: why the method can't be translated (null when it can), and what it needs. */
-    record Check(String why, List<Need> needs) {}
+    /**
+     * What the check found: why the method can't be translated (null when it can), and what it needs; refusing: with
+     * JavaWorld.refuseWhenRun, the instructions whose need can't be met, by pc, with why: they refuse when they run.
+     */
+    record Check(String why, List<Need> needs, Map<Integer, String> refusing) {
+        Check(String why, List<Need> needs) {
+            this(why, needs, Map.of());
+        }
+    }
 
     /** The translation: the function's text, and the helpers of this tool's own it uses (`jcmpl_f32`...). */
     record Done(String rust, Set<String> helpers) {}
@@ -56,6 +63,11 @@ final class MethodRust {
     /** The names of the rest of the translation, given while writing (each asked for is written by `JarRust`). */
     interface Names {
         String function(JarRust.Id id);
+
+        /** Why the instruction at pc of the method refuses when it runs (JavaWorld.refuseWhenRun); null when it doesn't. */
+        default String refusal(JarRust.Id method, int pc) {
+            return null;
+        }
 
         String dispatcher(String owner, String name, String descriptor);
 
@@ -113,6 +125,7 @@ final class MethodRust {
         String first = null;
         // What runs only on a client's side is never reached: the translation's levels are all a server's.
         Set<Integer> absent = absentAt(code, pool, world);
+        if (world.refuseWhenRun && all == null) return refusingWhenRun(owner, code, pool, world, absent, m.body().handlers(), needs);
         boolean[] live = live(code, sides(code, m.body().handlers(), pool, world), absent, m.body().handlers());
         for (int k = 0; k < code.size(); k++) {
             if (!live[k]) continue;
@@ -125,6 +138,38 @@ final class MethodRust {
             if (first == null) first = why;
         }
         return new Check(first, needs);
+    }
+
+    /**
+     * The check with JavaWorld.refuseWhenRun: an instruction whose need can't be met refuses when it runs, and what
+     * only it leads to isn't run (as an instruction naming a class that isn't there, absentAt), so needs nothing; the
+     * others' needs are the method's. Until no new one refuses: each one taken out may leave code no longer run.
+     */
+    private static Check refusingWhenRun(String owner, List<Insn> code, ClassData.Pool pool, JavaWorld world, Set<Integer> absent,
+            List<ClassData.Handler> handlers, List<Need> before) {
+        Map<Integer, Boolean> sides = sides(code, handlers, pool, world);
+        Map<Integer, String> refusing = new TreeMap<>();
+        while (true) {
+            Set<Integer> stopping = new java.util.HashSet<>(absent);
+            stopping.addAll(refusing.keySet());
+            boolean[] live = live(code, sides, stopping, handlers);
+            List<Need> found = new ArrayList<>(before);
+            boolean more = false;
+            for (int k = 0; k < code.size(); k++) {
+                if (!live[k]) continue;
+                Insn i = code.get(k);
+                if (stopping.contains(i.pc())) continue;
+                List<Need> its = new ArrayList<>();
+                String why = need(owner, i, pool, world, its);
+                if (why == null) {
+                    found.addAll(its);
+                } else {
+                    refusing.put(i.pc(), why);
+                    more = true;
+                }
+            }
+            if (!more) return new Check(null, found, refusing);
+        }
     }
 
     static final String LEVEL = "net/minecraft/world/level/Level", FML_ENVIRONMENT = "net/neoforged/fml/loading/FMLEnvironment",
@@ -1038,6 +1083,31 @@ final class MethodRust {
         return new Writer(owner, m, pool, function, world, names).write();
     }
 
+    /** What an instruction or a method that refuses when run says: the method, and why. */
+    static String refusalText(String owner, ClassData.Method m, String why) {
+        return owner.replace('/', '.') + "." + m.name() + m.descriptor() + " isn't translated there: " + why + " (horizon-port-neoforge)";
+    }
+
+    /**
+     * A method that can't be translated, written all the same (JavaWorld.refuseWhenRun): called, it refuses, once its
+     * class is initialized where a call would initialize it.
+     */
+    static Done writeRefusing(String owner, ClassData.Method m, String function, String why, JavaWorld world, Names names) {
+        List<String> params = new ArrayList<>();
+        if (!m.isStatic()) params.add("L" + owner + ";");
+        params.addAll(ClassData.parameters(m.descriptor()));
+        StringBuilder out = new StringBuilder();
+        out.append("/// `").append(owner.replace('/', '.')).append('.').append(m.name()).append(m.descriptor()).append("`, which isn't translated: it refuses when run.\n");
+        out.append("#[allow(non_snake_case, unused_variables)]\n");
+        out.append("pub fn ").append(function).append('(');
+        for (int k = 0; k < params.size(); k++) out.append(k == 0 ? "" : ", ").append('p').append(k).append(": ").append(rust(params.get(k)));
+        String r = ClassData.returns(m.descriptor());
+        out.append(") -> JR<").append(r.equals("V") ? "()" : rust(r)).append("> {\n");
+        if (initsOnEntry(owner, m, world)) out.append("    ").append(names.init(owner)).append("()?;\n");
+        out.append("    Err(jexception(JID_UNSUPPORTED, Some(").append(rustText(refusalText(owner, m, why))).append(")))\n}\n");
+        return new Done(out.toString(), Set.of());
+    }
+
     private static final class Writer {
         final String owner;
         final ClassData.Method m;
@@ -1278,6 +1348,12 @@ final class MethodRust {
             boolean step(Insn i) {
                 int op = i.op();
                 if (op == NOP) return false;
+                String refusal = names.refusal(new JarRust.Id(owner, m.name(), m.descriptor()), i.pc());
+                if (refusal != null) {
+                    // An instruction whose need can't be met (JavaWorld.refuseWhenRun): it refuses when it runs.
+                    lines.add("return Err(jexception(JID_UNSUPPORTED, Some(" + rustText(refusalText(owner, m, refusal)) + ")));");
+                    return true;
+                }
                 String absent = absentClass(i, pool, world);
                 if (absent != null && op != CHECKCAST && op != INSTANCEOF) {
                     // A class that isn't there when the mod runs, or won't load on a dedicated server (MethodRust.absentAt).

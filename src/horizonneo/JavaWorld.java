@@ -493,6 +493,15 @@ final class JavaWorld {
     final Set<String> carried = new HashSet<>();
 
     /**
+     * Whether what can't be translated refuses when it runs rather than keeping out what needs it (the maintainer's
+     * plan for the first working block, 2026-12-01): an instruction whose need can't be met throws an
+     * UnsupportedOperationException naming it, when it runs, and a method none of whose body can be (its bytecode, a
+     * type test over the objects there are, a class it initializes outside the jar) is written all the same, its call
+     * refusing; a virtual call that can't select a method on a class refuses there. See JarRust.
+     */
+    boolean refuseWhenRun;
+
+    /**
      * Whether class c isn't there when the mod runs, known only with --server: not the jar's, the model's, one of the
      * server's libraries (the game's and NeoForge's among them), one the jar carries, nor the JDK's. Another mod's most
      * often: a mod's translation runs alone on Horizon, so another mod's classes aren't there, even where a modpack

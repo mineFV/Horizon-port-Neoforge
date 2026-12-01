@@ -346,6 +346,21 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   classes implementing and extending ones deleted once compiled). Not modelled: the JVM's verifier may load such a
   class to check a type, and then the whole class naming it fails to link, earlier than the translation throws.
 
+- **What can't be translated refuses when it runs, with `--refuse-when-run`** (`translate`, `port`; the first working
+  block's plan, 2026-12-01, the maintainer having asked to measure first): under the translation's own rule (a method is
+  translated only if all it may reach is), 1079 of the 1304 refused methods that Mekanism's cube ran in NeoForge waited
+  on 17 pieces that no code it ran names (ItemStack.canPerformAction alone: 700), and each series of stand-ins showed
+  the next layer (`essais/mekanism/trace-v98/measure-v102.md`). With the option, an instruction whose need can't be met
+  throws an UnsupportedOperationException saying why when it runs, and only then; what only it leads to isn't needed
+  (`MethodRust.refusingWhenRun`, as `absentAt` does). A method none of whose body can be (its bytecode, catching another
+  library's exception, a type test that can't be told over the objects there are, initializing a class whose
+  superclass is outside the jar) is written all the same, refusing when called (`MethodRust.writeRefusing`); a virtual
+  call that selects no translated method on a class refuses on an object of that class (`Writing.dispatch`). Nothing
+  is dropped for what it calls, initializes or makes (`JarRust.settleWhenRun`): no poison. Mekanism: 23846 of 24149
+  methods translated, 303 refusing whole, 3176 instructions refusing in 1356 methods, type-checked by rustc; of what
+  the cube ran, its construction (1011 methods), configs, capabilities and own steps (220) have none left, registration
+  has (76 methods, 8 whole), which Horizon runs only for the entries asked for. Without the option, as before.
+
 - **A default method of the game's that a mod's interface overrides isn't the one a call selects** (2026-11-24): the
   translator stopped at the first interface read from outside declaring the default (NeoForge's
   TranslatableEnum.getTranslatedName) and refused the call, though Mekanism's IHasEnumNameTranslationKey, a
