@@ -299,7 +299,9 @@ fastutil's Object2BooleanOpenHashMap, made (Mekanism's TransmitterNetworkRegistr
 which its construction runs), using them refusing; a server level's chunk cache and chunk map, whose players' map knows
 none: players aren't modelled, so no player tracks a chunk (a server without players gives none, observed), and
 Mekanism's machines build no update payload, which would be dropped anyway (payloads to clients, 2026-11-19). Each made
-from the real classes' signatures by the helper (their supertypes the game's), the rest refusing.
+from the real classes' signatures by the helper (their supertypes the game's), the rest refusing. When the mod's items are all
+made (a block's item looked up: the game has made them all by then), one whose making throws (refusing what the
+translation lacks, with `--refuse-when-run`) is left unmade, the others made; asked for, it throws again.
 
 A capability's cache at a position (2026-11-23): BlockCapabilityCache made as NeoForge makes it, what it is given kept
 (the position as an immutable copy), null refused; observed in a server's overworld. Asking it refuses: a level's

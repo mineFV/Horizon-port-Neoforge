@@ -446,7 +446,8 @@ public final class HorizonRegistries {
     /**
      * Item.byBlock's: a block's item, else air. The mod's BlockItems fill Item.BY_BLOCK when they are made, and the
      * game makes all of them when it registers them: so the mod's items are all made first (once; not while they are
-     * being made). The game's blocks' items are given; another mod's block's isn't known: refused. Not the game's API.
+     * being made), but for one whose making throws (refusing: what the translation lacks), which is left unmade. The
+     * game's blocks' items are given; another mod's block's isn't known: refused. Not the game's API.
      */
     public static net.minecraft.world.item.Item itemOf(net.minecraft.world.level.block.Block block) {
         synchronized (HorizonRegistries.class) {
@@ -478,7 +479,15 @@ public final class HorizonRegistries {
                 synchronized (HorizonRegistries.class) {
                     keys = new java.util.ArrayList<>(SUPPLIERS.keySet());
                 }
-                for (ResourceKey<?> key : keys) if (key.registry().equals(net.minecraft.core.registries.Registries.ITEM.location())) get(key);
+                for (ResourceKey<?> key : keys) {
+                    if (!key.registry().equals(net.minecraft.core.registries.Registries.ITEM.location())) continue;
+                    try {
+                        get(key);
+                    } catch (RuntimeException | LinkageError e) {
+                        // An item whose making refuses here (what the translation lacks refusing when it runs) isn't made
+                        // with the others: asked for, it refuses again; the others are made, as the game made them all.
+                    }
+                }
             } finally {
                 synchronized (HorizonRegistries.class) {
                     makingItems = false;
