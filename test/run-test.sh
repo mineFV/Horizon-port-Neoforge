@@ -1227,14 +1227,16 @@ echo; echo "== bridge"
 # as Horizon's block-entity tick runs it: the mod's own Java counts the ticks and saves them.
 BR=$B/bridge
 rm -rf "$BR" && mkdir -p "$BR/stubs" "$BR/classes" "$BR/jar"
-javac --release 21 -d "$BR/stubs" test/bridge/stubs/net/neoforged/fml/common/Mod.java
+javac --release 21 -cp build/model -d "$BR/stubs" test/bridge/stubs/net/neoforged/fml/common/Mod.java
 javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/counter/src -name '*.java')
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
-says "$OUT" "counter.jar: 19 of 19 methods translated from their bytecode"
+says "$OUT" "counter.jar: 20 of 20 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
+# The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
+says "$BR/out/translated.rs" "/// The mod's object (com.example.counter.Counter), made as NeoForge makes it when it loads the mod: its class"
 says "$BR/out/bridge.rs" "use super::java as j;"
 # The game's fluid ids, observed in a server, are given to the stand-ins before the mod loads (ItemStack.parse needs the items', from the facts).
 says "$BR/out/bridge.rs" 'text("minecraft:empty,minecraft:flowing_lava,minecraft:flowing_water,minecraft:lava,minecraft:water")'

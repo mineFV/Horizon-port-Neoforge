@@ -114,6 +114,14 @@ public final class HorizonBridge {
         return made;
     }
 
+    /**
+     * What NeoForge does once a block entity is in a loaded chunk, at the level's next tick, before it ticks: its
+     * onLoad (Mekanism's machines set up their sides there).
+     */
+    public static void onLoad(BlockEntity entity) {
+        entity.onLoad();
+    }
+
     /** The block's ticker for its block entity on the server (EntityBlock.getTicker), asked once; null when none. */
     public static BlockEntityTicker<?> ticker(BlockEntity entity) {
         BlockState state = entity.getBlockState();

@@ -361,6 +361,11 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   the cube ran, its construction (1011 methods), configs, capabilities and own steps (220) have none left, registration
   has (76 methods, 8 whole), which Horizon runs only for the entries asked for. Without the option, as before.
 
+- **A mod may have a @Mod class for the client alone** (Mekanism's MekanismClient, `dist = CLIENT`): NeoForge doesn't
+  make it on a dedicated server, so the mod's object the bridge makes first (`jexport_mod`) is the other one. Counting
+  both, the translation found no single mod class and wrote no bridge for Mekanism (2026-12-02). The Counter test mod
+  has one such class too.
+
 - **A default method of the game's that a mod's interface overrides isn't the one a call selects** (2026-11-24): the
   translator stopped at the first interface read from outside declaring the default (NeoForge's
   TranslatableEnum.getTranslatedName) and refused the call, though Mekanism's IHasEnumNameTranslationKey, a

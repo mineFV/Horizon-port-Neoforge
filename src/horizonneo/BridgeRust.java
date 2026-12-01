@@ -32,6 +32,7 @@ final class BridgeRust {
             new String[] {"configText", "(I)Ljava/lang/String;"},
             new String[] {"configLoad", "(Ljava/lang/String;Ljava/lang/String;Z)Z"},
             new String[] {"make", "(Ljava/lang/String;III)Lnet/minecraft/world/level/block/entity/BlockEntity;"},
+            new String[] {"onLoad", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)V"},
             new String[] {"ticker", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)Lnet/minecraft/world/level/block/entity/BlockEntityTicker;"},
             new String[] {"tickWith", "(Lnet/minecraft/world/level/block/entity/BlockEntityTicker;Lnet/minecraft/world/level/block/entity/BlockEntity;)V"},
             new String[] {"load", "(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/nbt/CompoundTag;)V"},
@@ -373,7 +374,7 @@ final class BridgeRust {
             }
 
             /// The mod's block entity for this place, loaded from Horizon's compound (with its id and position, as the
-            /// game's saved one has them), and the ticker its block gives it on the server.
+            /// game's saved one has them), told it is loaded (onLoad), and the ticker its block gives it on the server.
             fn make(block: &str, id: &str, pos: [i32; 3], nbt: &Compound) -> j::JR<Option<Kept>> {
                 let object = {make}(text(block), pos[0], pos[1], pos[2])?;
                 if object.is_none() {
@@ -385,6 +386,8 @@ final class BridgeRust {
                 whole.insert(JavaString::from("y"), Tag::Int(pos[1]));
                 whole.insert(JavaString::from("z"), Tag::Int(pos[2]));
                 {load}(object.clone(), to_java(&Tag::Compound(whole))?)?;
+                // In a loaded chunk, before its first tick: NeoForge's onLoad.
+                {onLoad}(object.clone())?;
                 let ticker = {ticker}(object.clone())?;
                 Ok(Some(Kept { id: id.to_string(), object, ticker, saved: nbt.clone(), keys: BTreeSet::new() }))
             }

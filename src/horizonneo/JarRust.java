@@ -351,7 +351,11 @@ final class JarRust {
         List<ClassData> mods = new ArrayList<>();
         for (String c : world.jar) {
             ClassData data = world.cls(c);
-            if (data.annotation(MOD) != null) mods.add(data);
+            ClassData.Annotation mod = data.annotation(MOD);
+            // A @Mod class whose dist doesn't hold the dedicated server isn't made on a server (Mekanism's MekanismClient,
+            // dist = CLIENT): NeoForge makes only the others.
+            if (mod != null && (mod.values().get("dist") == null || mod.list("dist").stream()
+                    .anyMatch(d -> d instanceof ClassData.EnumConstant e && e.name().equals("DEDICATED_SERVER")))) mods.add(data);
         }
         if (mods.size() != 1) return "";
         ClassData mod = mods.get(0);

@@ -10,4 +10,7 @@ import java.lang.annotation.Target;
 @Target(ElementType.TYPE)
 public @interface Mod {
     String value();
+
+    /** The sides the class is made on (NeoForge's: both, unless said). */
+    net.neoforged.api.distmarker.Dist[] dist() default {net.neoforged.api.distmarker.Dist.CLIENT, net.neoforged.api.distmarker.Dist.DEDICATED_SERVER};
 }
