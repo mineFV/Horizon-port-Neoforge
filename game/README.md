@@ -291,6 +291,16 @@ triggers Mekanism names and what their signatures name (Criterion, PlayerAdvance
 Registry.getTag (the server's tags aren't modelled) and Component.Serializer's JSON, with which a block entity's custom
 name is saved and loaded (a renamed machine can't be saved yet).
 
+What the energy cube's run still named (2026-12-02), observed: Guava's Preconditions.checkState and checkArgument (an
+exception whose message is String.valueOf the one given); NeoForge's DatagenModLoader (a server doesn't generate
+data); LootContextParams.BLOCK_ENTITY ("<parameter minecraft:block_entity>"); RegistryFileCodec.create and
+RegistryCodecs.homogeneousList, made, as the game's codecs are here (running them refuses); Guava's HashMultimap and
+fastutil's Object2BooleanOpenHashMap, made (Mekanism's TransmitterNetworkRegistry makes one of each in its initializer,
+which its construction runs), using them refusing; a server level's chunk cache and chunk map, whose players' map knows
+none: players aren't modelled, so no player tracks a chunk (a server without players gives none, observed), and
+Mekanism's machines build no update payload, which would be dropped anyway (payloads to clients, 2026-11-19). Each made
+from the real classes' signatures by the helper (their supertypes the game's), the rest refusing.
+
 A capability's cache at a position (2026-11-23): BlockCapabilityCache made as NeoForge makes it, what it is given kept
 (the position as an immutable copy), null refused; observed in a server's overworld. Asking it refuses: a level's
 capabilities at a position (its block entities) aren't modelled, nor when they change.

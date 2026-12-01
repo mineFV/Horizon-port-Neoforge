@@ -28,6 +28,34 @@ final class CubeProbe {
             }
             return b;
         });
+        p("guava preconditions", () -> {
+            StringBuilder b = new StringBuilder();
+            com.google.common.base.Preconditions.checkState(true, "never");
+            com.google.common.base.Preconditions.checkArgument(true, "never");
+            for (Object message : new Object[] {"state", null, 3}) {
+                try {
+                    com.google.common.base.Preconditions.checkState(false, message);
+                } catch (IllegalStateException e) {
+                    b.append(e.getMessage()).append(' ');
+                }
+                try {
+                    com.google.common.base.Preconditions.checkArgument(false, message);
+                } catch (IllegalArgumentException e) {
+                    b.append(e.getMessage()).append(' ');
+                }
+            }
+            return b;
+        });
+        p("loot block entity parameter", () -> {
+            net.minecraft.world.level.storage.loot.parameters.LootContextParam<?> p = net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_ENTITY;
+            return p + " " + p.getName() + " " + (p == net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_ENTITY) + " "
+                    + new net.minecraft.world.level.storage.loot.parameters.LootContextParam<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("horizonprobe", "x"));
+        });
+        p("maps made", () -> com.google.common.collect.HashMultimap.create().getClass().getName() + " " + new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap().getClass().getName()
+                + " " + (com.google.common.collect.HashMultimap.create() != com.google.common.collect.HashMultimap.create()));
+        p("datagen", () -> net.neoforged.neoforge.data.loading.DatagenModLoader.isRunningDataGen());
+        p("registry file codec", () -> net.minecraft.resources.RegistryFileCodec.create((net.minecraft.resources.ResourceKey) net.minecraft.core.registries.Registries.ITEM,
+                (com.mojang.serialization.Codec) com.mojang.serialization.Codec.INT).getClass().getName());
     }
 
     static void server() {

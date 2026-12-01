@@ -10,6 +10,13 @@ public class ServerLevel extends Level implements WorldGenLevel {
         super();
     }
 
+    private final ServerChunkCache chunkSource = new ServerChunkCache();
+
+    /** The level's chunk cache, one for the level, with its chunk map (whose players are none: PlayerMap). */
+    public ServerChunkCache getChunkSource() {
+        return chunkSource;
+    }
+
     /** Not modelled: what closing a level does is the game's. */
     @Override
     public native void close();
