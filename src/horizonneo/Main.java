@@ -68,7 +68,7 @@ public final class Main {
             }
             case "port" -> {
                 return port(Line.read(args, Set.of("--loader", "--out", "--neoforge-jar", "--translator", "--horizon-src", "--horizon-revision",
-                        "--i-am-the-author", "--horizon-tools", "--facts"), Set.of("--allow-approximate")), out, err);
+                        "--i-am-the-author", "--horizon-tools", "--facts", "--server"), Set.of("--allow-approximate", "--refuse-when-run")), out, err);
             }
             case "check" -> {
                 return check(Line.read(args, Set.of("--horizon-src", "--translator", "--horizon-tools"), Set.of("--compile")), out, err);
@@ -220,8 +220,11 @@ public final class Main {
         if (line.has("--facts") && !java.nio.file.Files.isRegularFile(Path.of(line.options().get("--facts")))) {
             throw new Usage("--facts names " + line.options().get("--facts") + ", which isn't a file (`dump` writes it)");
         }
+        Path server = line.has("--server") ? Path.of(line.options().get("--server")) : null;
+        if (server != null && !java.nio.file.Files.isDirectory(server.resolve("libraries"))) throw new Usage(server + " isn't a NeoForge server: it has no libraries/ folder");
         Port.Options options = new Port.Options(Path.of(horizonSrc), revision, author, outDir == null ? null : Path.of(outDir), line.options().get("--translator"),
-                line.options().get("--horizon-tools"), line.has("--allow-approximate"), line.has("--facts") ? Path.of(line.options().get("--facts")) : null);
+                line.options().get("--horizon-tools"), line.has("--allow-approximate"), line.has("--facts") ? Path.of(line.options().get("--facts")) : null,
+                server, line.has("--refuse-when-run"));
         return Port.run(jar, frontend, facts(line), options, out, err);
     }
 
@@ -471,7 +474,7 @@ public final class Main {
 
               port <mod.jar> --horizon-src FOLDER [--horizon-revision SHA] [--i-am-the-author NAME] [--out DIR]
                    [--allow-approximate] [--horizon-tools DIR] [--neoforge-jar JAR[:JAR...]] [--loader auto|neoforge|fabric]
-                   [--facts FILE]
+                   [--facts FILE] [--server FOLDER] [--refuse-when-run]
                   The licence check, then horizon-port's own `port` on a copy of the jar: it
                   decompiles it, matches its Mixins against that Horizon source and translates
                   the Java that doesn't need the game to Rust. Writes a Horizon native-mod bundle
@@ -496,7 +499,11 @@ public final class Main {
                   facts, the mod's block entities are put on Horizon's block-entity hook points
                   with what NeoForge gave of them (type, ticking, item slots and their faces,
                   energy, fluid tanks); what they do is a TODO, and report/machines.md lists
-                  what isn't carried over. Nothing of the mod is compiled or run. The Horizon commit is
+                  what isn't carried over; the mod's own Java, translated by this tool, runs
+                  them where its bridge can (java.rs, bridge.rs). --server: the translation
+                  reads that NeoForge server's libraries, as translate --server does.
+                  --refuse-when-run: what can't be translated refuses when it runs, as
+                  translate --refuse-when-run. Nothing of the mod is compiled or run. The Horizon commit is
                   --horizon-revision, else the source's .horizon-revision, else git's HEAD there.
                   A Fabric jar goes to horizon-port as it is.
 

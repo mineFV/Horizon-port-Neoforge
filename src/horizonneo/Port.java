@@ -27,8 +27,15 @@ final class Port {
     private Port() {}
 
     /** horizonSrc: Horizon's source. revision, author, out: null when not given. tools: the folder of Horizon's content tools, null to look
-     * in the source. approximate: also switch on listeners whose hook point comes with a note, and pack content whose declarations are guesses. */
-    record Options(Path horizonSrc, String revision, String author, Path out, String translator, String tools, boolean approximate, Path facts) {}
+     * in the source. approximate: also switch on listeners whose hook point comes with a note, and pack content whose declarations are guesses.
+     * server: a NeoForge server's folder, whose libraries the translation reads for the game's supertypes (as translate --server), or null;
+     * refuseWhenRun: what can't be translated refuses when it runs (translate --refuse-when-run). */
+    record Options(Path horizonSrc, String revision, String author, Path out, String translator, String tools, boolean approximate, Path facts,
+            Path server, boolean refuseWhenRun) {
+        Options(Path horizonSrc, String revision, String author, Path out, String translator, String tools, boolean approximate, Path facts) {
+            this(horizonSrc, revision, author, out, translator, tools, approximate, facts, null, false);
+        }
+    }
 
     /** How long horizon-port may take: it decompiles the jar and indexes Horizon's source. */
     private static final int SECONDS = 30 * 60;
@@ -94,7 +101,7 @@ final class Port {
             Path carrying = Files.createDirectory(work.resolve("content"));
             Map<String, Object> machines = machines(o.facts(), jar);
             // This tool's own translator, for the machines' bridge (Machines, BridgeRust): only with the machines file.
-            JarRust.Result java = machines == null ? null : JarRust.translate(JarRust.classes(jar), Library.classes(), Map.of());
+            JarRust.Result java = machines == null ? null : translation(jar, o);
             Bundle.Outcome outcome = Bundle.finish(bundle, decompiled, o.horizonSrc(), info, analysis, table, o.approximate(),
                     into -> Content.carry(jar, analysis, tools, carrying, into, o.approximate(), o.facts()), machines, java);
             Report.write(bundle.resolve("report"), jar, frontend, analysis, outcome);
@@ -141,6 +148,18 @@ final class Port {
         }
         out.println("The decompiled source and the copy of the jar have been deleted. Nothing was compiled or run.");
         return Main.DONE;
+    }
+
+    /**
+     * This tool's translation of the jar for the bridge: with the server's libraries read (the game's supertypes, the
+     * stand-ins checked against its classes, as translate --server does) when the options give a server.
+     */
+    static JarRust.Result translation(ModJar jar, Options o) throws IOException {
+        if (o.server() == null && !o.refuseWhenRun()) return JarRust.translate(JarRust.classes(jar), Library.classes(), Map.of());
+        Map<String, ClassData> outside = o.server() == null ? Map.of() : JavaWorld.outside(Dump.classpath(o.server()));
+        Map<String, ClassData> model = new java.util.TreeMap<>(Library.classes());
+        model.keySet().removeAll(Library.checkStandIns(model, outside).keySet());
+        return JarRust.translate(jar, model, outside, o.refuseWhenRun());
     }
 
     /**

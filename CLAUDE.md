@@ -443,7 +443,10 @@ Say so rather than assume it works:
   (HorizonWorld.ask: a position's state as "id[key=value,...]" for Level.getBlockState; a property set for
   Level.setBlock; since 2026-11-25 the level's key and the game time) goes to the ticking thread, which answers from
   `game` (no `unsafe`, which Horizon forbids). Only
-  properties of the block already there can be set: Horizon's hook points don't write whole blocks;
+  properties of the block already there can be set: Horizon's hook points don't write whole blocks. Since 2026-12-02 a
+  block entity is told it is loaded (onLoad) once loaded, before its first tick, as NeoForge does; Mekanism's bundle
+  with its cube on the bridge (`essais/mekanism/bundle-v7`: dump, `port --facts --server --refuse-when-run`, pack) hasn't
+  been built nor played;
 - the exporter's `ticker` and `ticker_class` ran in `dump` on Mekanism once (2026-11-16, facts-v3): all 143 ticking blocks
   certain, 121 on TileEntityMekanism.tickServer and 22 on TileEntityTransmitter.tickServer. Neither method is
   translated yet, and no tick is wired;
