@@ -439,6 +439,15 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   it as `Compound`'s key type. Its `nbt` holds no `Items`: a saved list of slots is moved into the item slots when a
   world loads, so a machine's items aren't seen by the bridge after a reload (no container is declared yet, and no
   menu lets a player put any in).
+- **The game stops on a recipe whose serializer no one registered** (observed 2026-12-02 on 2b77287, Mekanism's
+  first package built: "Fatal error: recipe data/mekanism/recipe/atomic_disassembler.json, unregistered recipe
+  serializer mekanism:mek_data", while it loads the world's resources), where vanilla would skip the recipe. `pack
+  --sdk` registers each serializer of the mod's raw (`register_recipe_type`, `register_raw_recipe_serializer`: the game
+  keeps the recipes as JSON for the mod to read), its recipe type from `dump`'s facts (`port` writes sdk/recipes.json).
+  A serializer whose type is the game's (`mek_data`, `bin_insert`... are `minecraft:crafting`) can't be raw: its
+  recipes are left out, as is every kind of data whose types only NeoForge or the mod registers (worldgen on the mod's
+  features, advancements on its triggers, NeoForge's biome modifiers and data maps, other mods' data) and loot tables
+  naming the mod's types. The package's README.md lists each file left out and why.
 - **horizon-port does things a NeoForge mod doesn't mean**: it converts every `@Mixin` class, listed or not; it
   turns a settings page on when a class extends a game screen; it copies decompiled Java into comments; it
   refuses lenient JSON. `StandIn` and `Bundle` are where each is dealt with.
@@ -455,9 +464,10 @@ Say so rather than assume it works:
 - an SDK package (`pack --sdk`, 2026-12-02) has been type-checked only (`--emit=metadata`, staged as the launcher
   stages it, with the SDK's Rust 1.99.1 against the prebuilt API of nightly-2026-11-22-2b77287): Counter's and
   Mekanism's (`essais/mekanism/bundle-v8/sdk`: 154 block entity types, 143 ticked by the translated Java), no error
-  and no warning. Neither has been built by the launcher nor played; nothing is known yet of how long the launcher
-  takes to compile Mekanism's 44.6 MB at `opt-level=3`. The package's own rules are checked by reading, as Horizon's
-  source at f1bb66f has them; its config files, item slots, energy, tanks and menus aren't wired yet;
+  and no warning. The maintainer built bundle-v8 with the launcher (2026-12-02): Mekanism compiled in 987 s at
+  `opt-level=3` and the game loaded it, then stopped on its recipes (above). bundle-v9 registers the recipe serializers
+  and leaves out what the game can't take; it hasn't been built yet. The package's own rules are checked by reading, as
+  Horizon's source at f1bb66f has them; its config files, item slots, energy, tanks and menus aren't wired yet;
 - a content `.hmod` beside a `.hnmod` of the same id hasn't been tried, and the combined `.hmod` isn't made;
 - `analyze --neoforge-jar` has only seen stand-ins, never NeoForge's own jars;
 - `dump` and `port --facts` have run on one real mod (Mekanism 10.7.19, NeoForge 21.1.266, Java 25, 2026-11-14):
