@@ -166,8 +166,10 @@ final class Machines {
                 else made.forEach(b -> note(notes, b, "its block entity type is made by " + made.size() + " blocks: which one is at a position isn't told by the hook point, so it doesn't tick"));
             });
             bridgeModule = module + "_bridge";
+            ModInfo mi = info != null ? info : ModInfo.minimal(modId);
             Files.writeString(mod.resolve("java.rs"), java.rust(), StandardCharsets.UTF_8);
-            Files.writeString(mod.resolve("bridge.rs"), BridgeRust.module("super::" + module + "_java", info != null ? info : ModInfo.minimal(modId), functions, given(machines), configHooks(table, taken, modId, module + "_bridge")), StandardCharsets.UTF_8);
+            Files.writeString(mod.resolve("bridge.rs"), BridgeRust.module("super::" + module + "_java", mi, functions, given(machines), configHooks(table, taken, modId, module + "_bridge")), StandardCharsets.UTF_8);
+            writeSdk(mod.getParent().getParent().resolve(SDK_FOLDER), BridgeRust.module("crate::java", mi, functions, given(machines), false, BridgeRust.SDK_NBT), sdkTypes(blocks, bridged));
         }
         for (String name : HOOKS) {
             Body body = name.equals("block_entity_tick") && !bridged.isEmpty() ? bridgedTick(bridged, bridgeModule, blocks) : body(name, blocks, notes);
@@ -241,6 +243,47 @@ final class Machines {
         if (api > 0) Wiring.needs(mod.getParent().getParent().resolve("compatibility.json"), api);
         return new Made(on, off, counts, notes, blocks.size(), Json.object(machines.get("block_entity_types")).size(), Json.array(machines.get("menu_types")).size(),
                 bridged, bridgeProblem);
+    }
+
+    /**
+     * The bundle's folder for an SDK package's code (`pack --sdk` makes the package): Horizon's side of the bridge for a
+     * crate on `mod_api` (its configs loaded new, each value its default: no config hook is wired there yet), and the
+     * block entity types (`types.json`), which `pack` checks against the content and writes as `types.rs`. The
+     * translation stays in mixins/<id>/java.rs.
+     */
+    static final String SDK_FOLDER = "sdk";
+
+    /** Writes the SDK package's code into `folder`: bridge.rs and types.json. */
+    static void writeSdk(Path folder, String bridge, List<SdkRust.Type> types) throws IOException {
+        Files.createDirectories(folder);
+        Files.writeString(folder.resolve("bridge.rs"), bridge, StandardCharsets.UTF_8);
+        List<Object> list = new ArrayList<>();
+        for (SdkRust.Type t : types) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", t.id());
+            m.put("blocks", new ArrayList<Object>(t.blocks()));
+            m.put("ticker", t.ticker());
+            list.add(m);
+        }
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("schema", 1);
+        root.put("types", list);
+        Files.writeString(folder.resolve("types.json"), Json.write(root) + "\n", StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Each block entity type the machines file gives a block of, with all the blocks that make it, in id order; its
+     * ticker is the block the bridge runs it with (`bridged`: it ticks on the server, made by that one block).
+     */
+    static List<SdkRust.Type> sdkTypes(Map<String, Map<String, Object>> blocks, Map<String, String> bridged) {
+        Map<String, List<String>> byType = new TreeMap<>();
+        blocks.forEach((id, m) -> {
+            String type = Json.text(m, "block_entity");
+            if (type != null) byType.computeIfAbsent(type, k -> new ArrayList<>()).add(id);
+        });
+        List<SdkRust.Type> out = new ArrayList<>();
+        byType.forEach((type, made) -> out.add(new SdkRust.Type(type, made, bridged.get(type))));
+        return out;
     }
 
     /** The hook points of a mod's config files (Horizon's API 397). */

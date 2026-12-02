@@ -137,7 +137,7 @@ jar --create --file "$B/jars/tidy.jar" -C "$B/tidy" . -C test/fixture/tidy/resou
 
 echo; echo "== unit tests"
 javac --release 21 -Xlint:all -Werror -cp build/classes -d "$B/classes" test/java/horizonneo/*.java
-for t in TomlTest JsonTest MetadataTest LicenceCheckTest ClassDataTest AnalyzerTest ReportTest StandInTest BundleTest EventTableTest WiringTest ContentTest RustTextTest PackTest DumpTest DeclarationsTest MachinesTest TranslatorTest BlockersTest; do
+for t in TomlTest JsonTest MetadataTest LicenceCheckTest ClassDataTest AnalyzerTest ReportTest StandInTest BundleTest EventTableTest WiringTest ContentTest RustTextTest PackTest DumpTest DeclarationsTest MachinesTest TranslatorTest BlockersTest SdkTest; do
   # Their arguments, for the tests that read them: the first mod's classes, its jar, the stand-ins' jar, the second mod's jar.
   java -cp "build/classes:$B/classes" "horizonneo.$t" "$B/mod" "$J" "$B/jars/neoforge-stubs.jar" "$B/jars/oddities.jar" || failures=$((failures + 1))
 done
@@ -916,6 +916,78 @@ if [ -f "${HORIZON_PORT_JAR:-}" ]; then
   fi
 fi
 
+echo; echo "== pack --sdk"
+# An SDK package (SdkPack): a bundle made by hand, as `port` writes one with the bridge (content/, sdk/bridge.rs and
+# types.json, mixins/<id>/java.rs), and a stand-in for an SDK's folder (sdk.json). Nothing is compiled.
+K2=$B/sdkpack
+rm -rf "$K2" && mkdir -p "$K2/b/content/data/m/horizon/block" "$K2/b/content/assets/m/lang" "$K2/b/content/data/c/tags/item" "$K2/b/sdk" "$K2/b/mixins/m" "$K2/sdk"
+printf '# Carried over by hand\nid = "m"\nname = "Machines"\nversion = "1.2.3"\napi = "0.2"\nside = "both"\ncapabilities = ["registries"]\n' > "$K2/b/content/horizon-mod.toml"
+echo '{}' > "$K2/b/content/data/m/horizon/block/cube.json"
+echo '{}' > "$K2/b/content/data/m/horizon/block/press.json"
+echo '{"block.m.cube": "Cube"}' > "$K2/b/content/assets/m/lang/en_us.json"
+echo '{"values": []}' > "$K2/b/content/data/c/tags/item/ingots.json"
+echo '// the bridge' > "$K2/b/sdk/bridge.rs"
+printf '{"schema": 1, "types": [\n {"id": "m:cube", "blocks": ["m:cube"], "ticker": "m:cube"},\n {"id": "m:press", "blocks": ["m:big_press", "m:press"], "ticker": null},\n {"id": "m:stolen", "blocks": ["minecraft:furnace"], "ticker": null}\n]}\n' > "$K2/b/sdk/types.json"
+echo '// the translation' > "$K2/b/mixins/m/java.rs"
+SDKC=0123456789abcdef0123456789abcdef01234567 SDKM=89abcdef0123456789abcdef0123456789abcdef
+printf '{"schema": 1, "build": {"commit": "%s", "game": "26.3", "date": "2026-11-22"}, "mixins": {"rev": "%s", "patch": "x"}, "content_api": "0.2"}\n' "$SDKC" "$SDKM" > "$K2/sdk/sdk.json"
+exits 0 tool pack "$K2/b" --sdk "$K2/sdk"
+says "$OUT" "Packed $PWD/$K2/b/sdk/m.hmod and its folder $PWD/$K2/b/sdk/m: an SDK package for Horizon $SDKC (game 26.3)."
+says "$OUT" "1 block entity type declared, 1 ticked by the mod's own Java, translated; 2 left out (src/types.rs says why); 4 content files."
+says "$OUT" "note: m:press left out: its block m:big_press isn't declared in the content."
+says "$OUT" "note: m:stolen left out: its block minecraft:furnace isn't the mod's, and the game refuses a type that claims another's block."
+says "$OUT" "horizon-launcher native-build \"$PWD/$K2/b/sdk/m\" --instance <name> --trust-native-code"
+says "$OUT" "Nothing was compiled or installed here."
+for f in horizon-mod.toml Cargo.toml src/lib.rs src/bridge.rs src/types.rs src/java.rs assets/m/lang/en_us.json data/m/horizon/block/cube.json data/c/tags/item/ingots.json; do is_file "$K2/b/sdk/m/$f"; done
+no_file "$K2/b/sdk/m.part"
+no_file "$K2/b/sdk/m.hmod.part"
+says "$K2/b/sdk/m/horizon-mod.toml" 'api = "0.2"'
+says "$K2/b/sdk/m/horizon-mod.toml" "[native]"
+says "$K2/b/sdk/m/horizon-mod.toml" 'game = "26.3"'
+says "$K2/b/sdk/m/horizon-mod.toml" "horizon = \"$SDKC\""
+says "$K2/b/sdk/m/horizon-mod.toml" "mixins = \"$SDKM\""
+says "$K2/b/sdk/m/Cargo.toml" 'horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }'
+says "$K2/b/sdk/m/Cargo.toml" 'version = "1.2.3"'
+says "$K2/b/sdk/m/src/types.rs" '("m:cube", &["m:cube"], Some("m:cube")),'
+says "$K2/b/sdk/m/src/types.rs" "//   m:press: its block m:big_press isn't declared in the content"
+lacks "$K2/b/sdk/m/src/types.rs" '("m:press"'
+says "$K2/b/sdk/m/src/lib.rs" "//! Machines 1.2.3 for Horizon"
+says "$K2/b/sdk/m/src/java.rs" "// the translation"
+# The file: the same entries, the manifest first and the crate's next; the bundle's own content left as it was.
+jar tf "$K2/b/sdk/m.hmod" > "$B/out/sdk-hmod.txt"
+if [ "$(head -2 "$B/out/sdk-hmod.txt" | tr '\n' ' ')" = "horizon-mod.toml Cargo.toml " ]; then echo "  ok: the manifest first, the crate's next"; else echo "  FAIL: the entries begin otherwise"; failures=$((failures + 1)); fi
+for f in src/lib.rs src/java.rs data/m/horizon/block/press.json assets/m/lang/en_us.json; do says "$B/out/sdk-hmod.txt" "$f"; done
+unzip -p "$K2/b/sdk/m.hmod" horizon-mod.toml > "$B/out/sdk-manifest.toml"
+if cmp -s "$B/out/sdk-manifest.toml" "$K2/b/sdk/m/horizon-mod.toml"; then echo "  ok: the file's manifest is the folder's"; else echo "  FAIL: the file's manifest isn't the folder's"; failures=$((failures + 1)); fi
+lacks "$K2/b/content/horizon-mod.toml" "[native]"
+# Packed again: the same file, the folder it wrote replaced.
+cp "$K2/b/sdk/m.hmod" "$B/out/sdk-first.hmod"
+exits 0 tool pack "$K2/b" --sdk "$K2/sdk"
+if cmp -s "$K2/b/sdk/m.hmod" "$B/out/sdk-first.hmod"; then echo "  ok: packed twice, the same file"; else echo "  FAIL: packed twice, two different files"; failures=$((failures + 1)); fi
+exits 0 tool pack "$K2/b" --sdk "$K2/sdk" --out "$K2/elsewhere"
+is_file "$K2/elsewhere/m.hmod"
+is_file "$K2/elsewhere/m/src/lib.rs"
+# Not packed: a folder there that isn't one it wrote, no sdk.json, another content API, no code from `port`, a content
+# file Horizon refuses; and the options of the other pack.
+mkdir -p "$K2/mine/m" && echo "mine" > "$K2/mine/m/notes.txt"
+exits 1 tool pack "$K2/b" --sdk "$K2/sdk" --out "$K2/mine"
+says "$OUT" "is there and isn't a package this tool wrote"
+says "$K2/mine/m/notes.txt" "mine"
+exits 1 tool pack "$K2/b" --sdk "$K2/b"
+says "$OUT" "has no sdk.json: give the SDK's folder"
+mkdir -p "$K2/sdk3" && sed 's/"content_api": "0.2"/"content_api": "0.3"/' "$K2/sdk/sdk.json" > "$K2/sdk3/sdk.json"
+exits 1 tool pack "$K2/b" --sdk "$K2/sdk3"
+says "$OUT" "the content is for the content API 0.2 and this SDK's is 0.3"
+rm -rf "$K2/nocode" && cp -r "$K2/b" "$K2/nocode" && rm -rf "$K2/nocode/sdk"
+exits 1 tool pack "$K2/nocode" --sdk "$K2/sdk"
+says "$OUT" "the bundle has no sdk/bridge.rs and types.json"
+rm -rf "$K2/bad" && cp -r "$K2/b" "$K2/bad" && rm -rf "$K2/bad/sdk/m" "$K2/bad/sdk/m.hmod" && echo '{}' > "$K2/bad/content/data/m/Bad.json"
+exits 1 tool pack "$K2/bad" --sdk "$K2/sdk"
+says "$OUT" "data/m/Bad.json is not a plain assets/ or data/ path"
+no_file "$K2/bad/sdk/m.hmod"
+exits 2 tool pack "$K2/b" --sdk "$K2/sdk" --horizon-src "$H"
+says "$ERR" "\`pack --sdk\` reads the SDK's folder alone"
+
 echo; echo "== translate"
 # This tool's own translator on a made-up class (test/translate/): what it translates, what it refuses and why,
 # and, where rustc is, the translation run on the same inputs as the Java: the outputs must be the same.
@@ -1266,6 +1338,23 @@ if command -v rustc > /dev/null; then
     no_text "$BR/said.txt"
   else
     echo "  FAIL: the bridge doesn't compile:"; head -30 "$BR/rustc.txt"; failures=$((failures + 1))
+  fi
+  # The same bridge for an SDK package (--sdk-bridge): its NBT from mod_api (here a stand-in re-exporting the stand-in
+  # Horizon's), JavaString reached as Compound's key type. It runs the same, to the byte.
+  exits 0 tool translate "$B/jars/counter.jar" --out "$BR/sdk-out" --bridge crate::java --sdk-bridge
+  says "$OUT" "which reaches the translation as crate::java, for an SDK package (its NBT from mod_api)."
+  says "$BR/sdk-out/bridge.rs" "use mod_api::{Compound, Tag};"
+  lacks "$BR/sdk-out/bridge.rs" "horizon_world"
+  if rustc --edition 2024 --crate-type lib --crate-name mod_api --extern horizon_world="$BR/libhorizon_world.rlib" -o "$BR/libmod_api.rlib" test/bridge/mod_api.rs > "$BR/rustc-sdk.txt" 2>&1 \
+     && TRANSLATED_DIR="$PWD/$BR/sdk-out" rustc --edition 2024 --extern horizon_world="$BR/libhorizon_world.rlib" --extern mod_api="$BR/libmod_api.rlib" -L "$BR" \
+          -o "$BR/check-sdk" test/bridge/bridge_check.rs >> "$BR/rustc-sdk.txt" 2>&1; then
+    echo "  ok: the SDK package's bridge compiles"
+    lacks "$BR/rustc-sdk.txt" "warning"
+    "$BR/check-sdk" > "$BR/ran-sdk.txt" 2> "$BR/said-sdk.txt"
+    if cmp -s "$BR/ran.txt" "$BR/ran-sdk.txt"; then echo "  ok: it runs as the other bridge does, to the byte"; else echo "  FAIL: the SDK package's bridge runs otherwise:"; diff "$BR/ran.txt" "$BR/ran-sdk.txt" | head -10; failures=$((failures + 1)); fi
+    no_text "$BR/said-sdk.txt"
+  else
+    echo "  FAIL: the SDK package's bridge doesn't compile:"; head -30 "$BR/rustc-sdk.txt"; failures=$((failures + 1))
   fi
 else
   echo "  (skipped: running the bridge: there is no rustc here)"

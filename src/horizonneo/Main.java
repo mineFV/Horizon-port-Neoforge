@@ -74,7 +74,7 @@ public final class Main {
                 return check(Line.read(args, Set.of("--horizon-src", "--translator", "--horizon-tools"), Set.of("--compile")), out, err);
             }
             case "translate" -> {
-                return translate(Line.read(args, Set.of("--out", "--server", "--bridge", "--blockers-for"), Set.of("--blockers", "--refuse-when-run")), out, err);
+                return translate(Line.read(args, Set.of("--out", "--server", "--bridge", "--blockers-for"), Set.of("--blockers", "--refuse-when-run", "--sdk-bridge")), out, err);
             }
             case "standins" -> {
                 Line line = Line.read(args, Set.of("--server", "--horizon-src", "--python"), Set.of());
@@ -88,7 +88,7 @@ public final class Main {
                 return dump(Line.read(args, Set.of("--server", "--horizon-src", "--out", "--python"), Set.of()), out, err);
             }
             case "pack" -> {
-                return pack(Line.read(args, Set.of("--horizon-src", "--translator", "--horizon-tools", "--out"), Set.of()), out, err);
+                return pack(Line.read(args, Set.of("--horizon-src", "--translator", "--horizon-tools", "--out", "--sdk"), Set.of()), out, err);
             }
             default -> throw new Usage("unknown command `" + args[0] + "`");
         }
@@ -163,8 +163,11 @@ public final class Main {
             if (functions == null) {
                 out.println("problem: no bridge: the translation lacks " + String.join(", ", missing));
             } else {
-                java.nio.file.Files.writeString(dir.resolve("bridge.rs"), BridgeRust.module(line.options().get("--bridge"), NeoForgeFrontend.read(jar).info(), functions), java.nio.charset.StandardCharsets.UTF_8);
-                out.println("Written: " + dir.resolve("bridge.rs") + ", Horizon's side of the bridge, which reaches the translation as " + line.options().get("--bridge") + ".");
+                String nbt = line.has("--sdk-bridge") ? BridgeRust.SDK_NBT : BridgeRust.GAME_NBT;
+                java.nio.file.Files.writeString(dir.resolve("bridge.rs"), BridgeRust.module(line.options().get("--bridge"), NeoForgeFrontend.read(jar).info(), functions, Map.of(), false, nbt),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                out.println("Written: " + dir.resolve("bridge.rs") + ", Horizon's side of the bridge, which reaches the translation as " + line.options().get("--bridge")
+                        + (line.has("--sdk-bridge") ? ", for an SDK package (its NBT from mod_api)." : "."));
             }
         }
         out.println("Written: " + dir.resolve("translated.rs") + " and " + dir.resolve("translation.md") + ". Nothing was compiled or run.");
@@ -188,7 +191,14 @@ public final class Main {
     private static int pack(Line line, PrintStream out, PrintStream err) throws Usage, IOException {
         Path bundle = line.only("bundle folder");
         String horizonSrc = line.options().get("--horizon-src"), file = line.options().get("--out");
-        if (horizonSrc == null) throw new Usage("`pack` needs --horizon-src <Horizon's source folder>");
+        if (line.options().get("--sdk") != null) {
+            // An SDK package: its pins are the SDK's, and nothing of Horizon's source is read.
+            if (horizonSrc != null || line.options().get("--horizon-tools") != null || line.options().get("--translator") != null) {
+                throw new Usage("`pack --sdk` reads the SDK's folder alone: it takes no --horizon-src, --horizon-tools or --translator");
+            }
+            return SdkPack.run(bundle, new SdkPack.Options(Path.of(line.options().get("--sdk")), file == null ? null : Path.of(file)), out);
+        }
+        if (horizonSrc == null) throw new Usage("`pack` needs --horizon-src <Horizon's source folder>, or --sdk <an SDK's folder>");
         return Pack.run(bundle, new Pack.Options(Path.of(horizonSrc), line.options().get("--translator"), line.options().get("--horizon-tools"),
                 file == null ? null : Path.of(file)), out, err);
     }
@@ -521,7 +531,7 @@ public final class Main {
                   mod is run). The last line is `RESULT: ok`, `RESULT: ok, not compiled` or
                   `RESULT: failed (...)`; exit code 0 or 1.
 
-              translate <mod.jar> [--out DIR] [--server FOLDER] [--bridge PATH] [--blockers]
+              translate <mod.jar> [--out DIR] [--server FOLDER] [--bridge PATH [--sdk-bridge]] [--blockers]
                         [--blockers-for CLASS.METHOD,...] [--refuse-when-run]
                   This tool's own translator, from the mod's bytecode to Rust (no decompiling):
                   numbers with Java's exact semantics (wrapping arithmetic, NaN, casts),
@@ -546,7 +556,8 @@ public final class Main {
                   does, and only then. --bridge: also writes
                   DIR/bridge.rs, Horizon's side of the bridge to the translation (which
                   it reaches as PATH, a Rust path such as super::port_mymod_java): it
-                  keeps the mod's block entities and ticks them. --blockers: also writes
+                  keeps the mod's block entities and ticks them; with --sdk-bridge, as an
+                  SDK package's crate has it, its NBT types from mod_api. --blockers: also writes
                   DIR/blockers.md, an estimate of what keeps the mod's methods out: every
                   reason of each, followed through the methods it calls, and which
                   missing pieces alone would bring the most of them in. --blockers-for:
@@ -603,6 +614,23 @@ public final class Main {
                   packed as it is, TODOs and all: built, it changes nothing in the game yet, and
                   the build tells whether Horizon takes it and compiles it. Nothing is compiled
                   and nothing is installed here: building native code is yours to start.
+
+              pack <bundle-folder> --sdk FOLDER [--out DIR]
+                  Packs a bundle as an SDK package, the native mod format Horizon's launcher
+                  builds since about 2026-11-18 (it leaves a .hnmod out): the folder <id>/ and
+                  the file <id>.hmod, in DIR (default: the bundle's sdk/). FOLDER is the SDK of
+                  the build to pin, as the launcher keeps it (native/sdk/<commit>/, holding
+                  sdk.json): [native] names its commit, game and mixins revision, and its
+                  content API must be the content's. It holds the content (content/), a Cargo
+                  crate on horizon-mod-api, and the code: the translation (mixins/<id>/java.rs),
+                  Horizon's side of the bridge and the block entity types that `port` wrote
+                  in sdk/ (it does with the bridge: --facts with dump's machines file), and
+                  lib.rs, whose Hooks declare each type with a Part that ticks it through the
+                  mod's own Java. A type whose id or blocks the package can't claim is left
+                  out, with why; Horizon's package rules are checked by reading. It says
+                  nothing of what it uses (no uses.json): it builds on that build alone. Not
+                  yet in it: config files (each value its default), item slots, energy, tanks
+                  and menus. Nothing is compiled and nothing is installed.
 
             horizon-port.jar is Horizon-Translator's converter, built in its clone
             (bash mod-converter/build.sh). It is found through --translator, else the

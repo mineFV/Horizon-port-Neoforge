@@ -1,0 +1,367 @@
+package horizonneo;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * `pack --sdk <folder>`: a bundle as an SDK package, the native mod format Horizon's launcher builds since about
+ * 2026-11-18 (it leaves a `.hnmod` out: "Made for the old native mod format"). One folder, and the same files as
+ * `<mod id>.hmod`, flat (docs/modding/src/how-to/native-mods/02-the-package.md at f1bb66f): the content's manifest with
+ * `[native]` pinned to the SDK's build, its assets/ and data/, a Cargo crate on `horizon-mod-api`, and the code
+ * (`port`'s sdk/bridge.rs and sdk/types.json, the translation from mixins/<id>/java.rs, lib.rs and types.rs written
+ * here, SdkRust).
+ *
+ * The pins are the SDK's own (`sdk.json`, as the launcher keeps it: `native/sdk/<commit>/` in its folder): the build's
+ * commit and game, the mixins' revision; its content API must be the content's. A type whose id or blocks the package
+ * can't claim is left out, with why: the game refuses such a declaration and then doesn't start. Horizon's package rules
+ * (crates/horizon-mod-package at f1bb66f) are checked here, by reading. No `uses.json` is written: the package says
+ * nothing of what it uses, so the launcher builds it on its pinned build alone. Nothing is compiled or installed.
+ */
+final class SdkPack {
+    /** sdk: the SDK's folder (its sdk.json). out: where the package's folder and file go, null for the bundle's sdk/. */
+    record Options(Path sdk, Path out) {}
+
+    /** Horizon's limits (crates/horizon-mod-package at f1bb66f): the sources, and the content's files. */
+    static final int MAX_SOURCES = 511, MAX_CONTENT_FILES = 65_536;
+    static final long MAX_SOURCE_BYTES = 64L << 20, MAX_CONTENT_FILE = 16L << 20, MAX_CONTENT_BYTES = 512L << 20;
+
+    /** The dependency the launcher recognizes as its own SDK (launcher/src/native_mods/api.rs, E_SDK_SOURCE). */
+    static final String SDK_DEPENDENCY = "horizon-mod-api = { path = \".horizon/sdk/api/crates/horizon-mod-api\" }";
+
+    private static final Pattern COMMIT = Pattern.compile("[0-9a-f]{40}");
+    private static final Pattern ID = Pattern.compile("[a-z0-9_]{1,64}");
+    private static final Pattern SEMVER = Pattern.compile("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)");
+
+    private SdkPack() {}
+
+    static int run(Path bundle, Options o, PrintStream out) throws IOException {
+        List<String> why = new ArrayList<>();
+
+        // The SDK: the build the package is pinned to.
+        Path sdkFile = o.sdk().resolve("sdk.json");
+        Map<String, Object> sdk = null;
+        if (!Files.isRegularFile(sdkFile)) {
+            why.add(o.sdk() + " has no sdk.json: give the SDK's folder, as the launcher keeps it (native/sdk/<commit>/ in its folder)");
+        } else {
+            try {
+                sdk = Json.object(Json.parse(Files.readString(sdkFile, StandardCharsets.UTF_8)));
+            } catch (Json.Invalid e) {
+                why.add(sdkFile + " can't be read: " + e.getMessage());
+            }
+        }
+        String commit = null, game = null, mixins = null, contentApi = null;
+        if (sdk != null) {
+            Map<String, Object> build = Json.object(sdk.get("build")), mixin = Json.object(sdk.get("mixins"));
+            commit = Json.text(build, "commit");
+            game = Json.text(build, "game");
+            mixins = Json.text(mixin, "rev");
+            contentApi = Json.text(sdk, "content_api");
+            if (!(sdk.get("schema") instanceof Number n) || n.intValue() != 1) why.add("sdk.json isn't of schema 1, the one this tool reads");
+            if (commit == null || !COMMIT.matcher(commit).matches()) why.add("sdk.json names no build commit (`build.commit`)");
+            if (game == null || game.isEmpty()) why.add("sdk.json names no game version (`build.game`)");
+            if (mixins == null || !COMMIT.matcher(mixins).matches()) why.add("sdk.json names no mixins revision (`mixins.rev`)");
+            if (contentApi == null) why.add("sdk.json names no content API (`content_api`)");
+        }
+
+        // The content, and the code `port` wrote.
+        Path content = bundle.resolve(Content.FOLDER);
+        Path manifestFile = content.resolve("horizon-mod.toml");
+        String manifest = null, id = null, name = null, version = null;
+        Set<String> owned = new TreeSet<>();
+        if (!Files.isRegularFile(manifestFile)) {
+            why.add("the bundle has no " + Content.FOLDER + "/horizon-mod.toml: `port` writes the content there when it is packed (a content mod left in "
+                    + Content.TODO_FOLDER + "/ isn't)");
+        } else {
+            manifest = Files.readString(manifestFile, StandardCharsets.UTF_8);
+            try {
+                Map<String, Object> root = Toml.parse(manifest).root();
+                id = Toml.text(root, "id");
+                name = Toml.text(root, "name");
+                version = Toml.text(root, "version");
+                String api = Toml.text(root, "api");
+                if (id == null || !ID.matcher(id).matches()) why.add("the content's id isn't one Horizon takes: a-z, 0-9 and _, 64 characters at most");
+                if (version == null || version.isEmpty()) why.add("the content's manifest has no version");
+                if (contentApi != null && !contentApi.equals(api)) why.add("the content is for the content API " + api + " and this SDK's is " + contentApi);
+                if (root.containsKey("native") || root.containsKey("wasm")) why.add("the content's manifest already has a [native] or [wasm] table");
+                if (id != null) owned.add(id);
+                if (root.get("namespaces") != null) owned.addAll(Toml.texts(root.get("namespaces")));
+            } catch (Toml.Problem e) {
+                why.add(manifestFile + " can't be read: " + e.getMessage());
+            }
+        }
+        Path code = bundle.resolve(Machines.SDK_FOLDER);
+        Path bridge = code.resolve("bridge.rs"), typesFile = code.resolve("types.json");
+        if (!Files.isRegularFile(bridge) || !Files.isRegularFile(typesFile)) {
+            why.add("the bundle has no " + Machines.SDK_FOLDER + "/bridge.rs and types.json: `port` writes them with the bridge, which needs --facts with dump's "
+                    + "machines file and the mod's own object translated");
+        }
+        Path translation = id == null ? null : bundle.resolve("mixins").resolve(id).resolve("java.rs");
+        if (translation != null && !Files.isRegularFile(translation)) why.add("the bundle has no mixins/" + id + "/java.rs, the translation the bridge runs");
+        if (!why.isEmpty()) return refused(why, out);
+
+        // The types the package can claim: its own namespaces, and blocks its content declares.
+        Set<String> declared = declaredBlocks(content);
+        List<SdkRust.Type> types = new ArrayList<>();
+        List<SdkRust.LeftOut> leftOut = new ArrayList<>();
+        try {
+            for (Object t : Json.array(Json.object(Json.parse(Files.readString(typesFile, StandardCharsets.UTF_8))).get("types"))) {
+                Map<String, Object> m = Json.object(t);
+                String type = Json.text(m, "id");
+                List<String> blocks = new ArrayList<>();
+                for (Object b : Json.array(m.get("blocks"))) if (b instanceof String s) blocks.add(s);
+                String problem = claim(type, blocks, owned, declared);
+                if (problem == null) types.add(new SdkRust.Type(type, blocks, Json.text(m, "ticker")));
+                else leftOut.add(new SdkRust.LeftOut(type, problem));
+            }
+        } catch (Json.Invalid e) {
+            throw new IOException(typesFile + " can't be read: " + e.getMessage());
+        }
+
+        // The package's files, by their path in it.
+        Map<String, byte[]> sources = new TreeMap<>();
+        String pinned = manifest.stripTrailing() + "\n\n# The code: the mod's Java, translated, and Horizon's side of the bridge, pinned to the SDK of this build\n"
+                + "# (horizon-port-neoforge's pack --sdk).\n[native]\ngame = \"" + game + "\"\nhorizon = \"" + commit + "\"\nmixins = \"" + mixins + "\"\n";
+        sources.put("Cargo.toml", cargo(id, version).getBytes(StandardCharsets.UTF_8));
+        sources.put(SdkRust.LIB, SdkRust.lib(id, oneLine(name == null ? id : name), oneLine(version)).getBytes(StandardCharsets.UTF_8));
+        sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut).getBytes(StandardCharsets.UTF_8));
+        Map<String, Path> copied = new TreeMap<>();
+        copied.put(SdkRust.BRIDGE, bridge);
+        copied.put(SdkRust.JAVA, translation);
+        Map<String, Path> resources = resources(content, why);
+        long sourceBytes = 0;
+        for (byte[] b : sources.values()) sourceBytes += b.length;
+        for (Path p : copied.values()) sourceBytes += Files.size(p);
+        if (sources.size() + copied.size() > MAX_SOURCES || sourceBytes > MAX_SOURCE_BYTES) {
+            why.add("its sources take " + (sourceBytes >> 20) + " MiB in " + (sources.size() + copied.size()) + " files: Horizon takes 64 MiB in " + MAX_SOURCES + " at most");
+        }
+        why.addAll(contentProblems(resources, owned));
+        Set<String> folded = new HashSet<>();
+        Set<String> names = new LinkedHashSet<>();
+        names.add("horizon-mod.toml");
+        names.addAll(sources.keySet());
+        names.addAll(copied.keySet());
+        names.addAll(resources.keySet());
+        for (String n : names) {
+            String problem = pathProblem(n);
+            if (problem != null) why.add(n + ": " + problem);
+            if (!folded.add(n.toLowerCase(Locale.ROOT))) why.add(n + ": another entry has the same name but for case");
+        }
+        if (!why.isEmpty()) return refused(why, out);
+
+        // Written: the folder, then the file, each first under a name of its own and then put in place.
+        Path dest = (o.out() != null ? o.out() : code).toAbsolutePath();
+        Path folder = dest.resolve(id), file = dest.resolve(id + ".hmod");
+        if (Files.exists(folder) && !ours(folder)) {
+            why.add(folder + " is there and isn't a package this tool wrote: remove it, or name another folder with --out");
+            return refused(why, out);
+        }
+        Files.createDirectories(dest);
+        Path partFolder = dest.resolve(id + ".part"), partFile = dest.resolve(id + ".hmod.part");
+        try {
+            Port.delete(partFolder);
+            Files.createDirectories(partFolder);
+            Map<String, byte[]> entries = new LinkedHashMap<>();
+            entries.put("horizon-mod.toml", pinned.getBytes(StandardCharsets.UTF_8));
+            entries.putAll(sources);
+            for (Map.Entry<String, Path> e : copied.entrySet()) entries.put(e.getKey(), null);
+            for (Map.Entry<String, Path> e : resources.entrySet()) entries.put(e.getKey(), null);
+            try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(partFile))) {
+                for (String n : entries.keySet().stream().sorted(SdkPack::order).toList()) {
+                    byte[] bytes = entries.get(n);
+                    Path from = copied.containsKey(n) ? copied.get(n) : resources.get(n);
+                    if (bytes == null) bytes = Files.readAllBytes(from);
+                    Path to = partFolder.resolve(n);
+                    Files.createDirectories(to.getParent());
+                    Files.write(to, bytes);
+                    ZipEntry entry = new ZipEntry(n);
+                    // The same bundle gives the same file, whenever it is packed.
+                    entry.setTime(315_619_200_000L);
+                    zip.putNextEntry(entry);
+                    zip.write(bytes);
+                    zip.closeEntry();
+                }
+            }
+            Port.delete(folder);
+            Files.move(partFolder, folder);
+            Files.move(partFile, file, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Port.delete(partFolder);
+            Files.deleteIfExists(partFile);
+        }
+
+        long ticking = types.stream().filter(t -> t.ticker() != null).count();
+        out.println("Packed " + file + " and its folder " + folder + ": an SDK package for Horizon " + commit + " (game " + game + ").");
+        out.println("  " + types.size() + " block entity type" + (types.size() == 1 ? "" : "s") + " declared, " + ticking + " ticked by the mod's own Java, translated"
+                + (leftOut.isEmpty() ? "" : "; " + leftOut.size() + " left out (src/types.rs says why)") + "; " + resources.size() + " content files.");
+        for (SdkRust.LeftOut l : leftOut) out.println("  note: " + l.id() + " left out: " + l.why() + ".");
+        out.println("  It says nothing of what it uses (no uses.json): the launcher builds it on that build alone.");
+        out.println("  Its configs are loaded new, each value its default; no item slots, energy, tanks or menus are declared yet.");
+        out.println("To try it: an instance on that build, with no other " + id + ".hmod (this one carries the content too): put the file in its");
+        out.println("horizon-native-mods/ folder and press Build on the launcher's Mods page, or build the folder itself:");
+        out.println("  horizon-launcher native-build \"" + folder + "\" --instance <name> --trust-native-code");
+        out.println("Native code isn't sandboxed: that build is yours to start, once you have read the code. Nothing was compiled or installed here.");
+        return Main.DONE;
+    }
+
+    /** Why a type can't be declared by the package, or null: its id and blocks in the package's namespaces, its blocks declared. */
+    static String claim(String type, List<String> blocks, Set<String> owned, Set<String> declared) {
+        if (type == null || !owned.contains(namespace(type))) return "its id isn't in a namespace the package owns (" + String.join(", ", owned) + ")";
+        if (blocks.isEmpty()) return "no block makes it";
+        for (String b : blocks) {
+            if (!owned.contains(namespace(b))) return "its block " + b + " isn't the mod's, and the game refuses a type that claims another's block";
+            if (!declared.contains(b)) return "its block " + b + " isn't declared in the content";
+        }
+        return null;
+    }
+
+    private static String namespace(String id) {
+        int colon = id.indexOf(':');
+        return colon < 0 ? "minecraft" : id.substring(0, colon);
+    }
+
+    /** The blocks the content declares: data/<namespace>/horizon/block/<path>.json. */
+    static Set<String> declaredBlocks(Path content) throws IOException {
+        Set<String> out = new TreeSet<>();
+        Path data = content.resolve("data");
+        if (!Files.isDirectory(data)) return out;
+        try (Stream<Path> namespaces = Files.list(data)) {
+            for (Path ns : namespaces.toList()) {
+                Path blocks = ns.resolve("horizon").resolve("block");
+                if (!Files.isDirectory(blocks)) continue;
+                try (Stream<Path> s = Files.walk(blocks)) {
+                    for (Path f : s.filter(Files::isRegularFile).toList()) {
+                        String rest = blocks.relativize(f).toString().replace('\\', '/');
+                        if (rest.endsWith(".json")) out.add(ns.getFileName() + ":" + rest.substring(0, rest.length() - ".json".length()));
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The content's assets/ and data/ files, by their path in the package; anything else of the content's folder goes to `why`. */
+    private static Map<String, Path> resources(Path content, List<String> why) throws IOException {
+        Map<String, Path> out = new TreeMap<>();
+        List<Path> all;
+        try (Stream<Path> s = Files.walk(content)) {
+            all = s.filter(p -> !Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)).sorted().toList();
+        }
+        for (Path f : all) {
+            String rest = content.relativize(f).toString().replace('\\', '/');
+            if (rest.equals("horizon-mod.toml")) continue;
+            if (!Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS) || !(rest.startsWith("assets/") || rest.startsWith("data/"))) {
+                why.add(Content.FOLDER + "/" + rest + " isn't a file of assets/ or data/, the content a package carries");
+                continue;
+            }
+            out.put(rest, f);
+        }
+        return out;
+    }
+
+    /** What Horizon refuses in the content (content.rs at f1bb66f: check_path, check_namespace, the limits). */
+    static List<String> contentProblems(Map<String, Path> resources, Set<String> owned) throws IOException {
+        List<String> why = new ArrayList<>();
+        long total = 0;
+        for (Map.Entry<String, Path> e : resources.entrySet()) {
+            String n = e.getKey();
+            String[] parts = n.split("/", -1);
+            boolean plain = parts.length >= 3;
+            for (int i = 1; i < parts.length; i++) {
+                String p = parts[i];
+                if (p.isEmpty() || p.endsWith(".") || !p.chars().allMatch(c -> (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-')) plain = false;
+            }
+            if (!plain) why.add(n + " is not a plain assets/ or data/ path (a-z, 0-9, _, . and - only)");
+            else if (!allowedNamespace(parts[0], parts[1], n.substring(parts[0].length() + parts[1].length() + 2), owned)) {
+                why.add(n + " is in the namespace " + parts[1] + ", which the package doesn't own");
+            }
+            long size = Files.size(e.getValue());
+            if (size > MAX_CONTENT_FILE) why.add(n + " takes " + (size >> 20) + " MiB: a content file takes 16 MiB at most");
+            total += size;
+        }
+        if (resources.size() > MAX_CONTENT_FILES || total > MAX_CONTENT_BYTES) {
+            why.add("the content takes " + (total >> 20) + " MiB in " + resources.size() + " files: Horizon takes 512 MiB in " + MAX_CONTENT_FILES + " at most");
+        }
+        return why;
+    }
+
+    /** Whether a mod may carry that file: its own namespaces, tags of the shared ones, vanilla's atlases, villagers' work blocks. */
+    static boolean allowedNamespace(String top, String namespace, String rest, Set<String> owned) {
+        if (owned.contains(namespace)) return true;
+        if (top.equals("data") && (namespace.equals("minecraft") || namespace.equals("c")) && rest.startsWith("tags/")) return true;
+        if (top.equals("assets") && namespace.equals("minecraft") && rest.startsWith("atlases/")) return true;
+        if (top.equals("data") && namespace.equals("horizon") && rest.startsWith("tags/block/villager_secondary_poi/") && rest.endsWith(".json")) {
+            String job = rest.substring("tags/block/villager_secondary_poi/".length(), rest.length() - ".json".length());
+            return !job.isEmpty() && job.chars().allMatch(c -> (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_');
+        }
+        return false;
+    }
+
+    /** Why Horizon refuses that entry name (manifest.rs at f1bb66f: path_problem, part_problem), or null. */
+    static String pathProblem(String name) {
+        if (!name.chars().allMatch(c -> c < 128)) return "entry names must be ASCII";
+        if (name.startsWith("/") || name.contains("\\") || name.contains(":")) return "entry names are relative and separated by `/`";
+        for (String part : name.split("/", -1)) {
+            if (part.isEmpty() || part.equals(".") || part.equals("..")) return "entry names have no empty, `.` or `..` parts";
+            String stem = part.split("\\.", -1)[0].replaceAll(" +$", "").toLowerCase(Locale.ROOT);
+            if (part.endsWith(".") || part.endsWith(" ")) return "no part of an entry name may end in a dot or space, which Windows drops";
+            if (part.contains("~")) return "entry names may not hold `~`, which Windows short names use";
+            if (Set.of("con", "prn", "aux", "nul").contains(stem) || (stem.length() == 4 && (stem.startsWith("com") || stem.startsWith("lpt")) && stem.charAt(3) >= '1' && stem.charAt(3) <= '9')) {
+                return "no part of an entry name may be a Windows device name";
+            }
+            if (part.getBytes(StandardCharsets.UTF_8).length > 255) return "no part of an entry name may be longer than 255 bytes";
+        }
+        return null;
+    }
+
+    /** The crate's manifest: the dependency on the SDK, as the launcher wants it, and nothing else. */
+    static String cargo(String id, String version) {
+        return "# The mod's crate. Its id and version are horizon-mod.toml's, not Cargo's. Written by horizon-port-neoforge.\n"
+                + "[package]\nname = \"" + id + "\"\nversion = \"" + (SEMVER.matcher(version).matches() ? version : "0.0.0") + "\"\nedition = \"2024\"\npublish = false\n\n"
+                + "[dependencies]\n# The pinned SDK's API crate: the launcher builds against its own copy of the same build.\n" + SDK_DEPENDENCY + "\n";
+    }
+
+    /** Whether a folder is a package this tool wrote: its manifest pinned by `pack --sdk`, a crate and its code. */
+    private static boolean ours(Path folder) throws IOException {
+        Path manifest = folder.resolve("horizon-mod.toml");
+        return Files.isRegularFile(manifest) && Files.readString(manifest, StandardCharsets.UTF_8).contains("(horizon-port-neoforge's pack --sdk)")
+                && Files.isRegularFile(folder.resolve(SdkRust.LIB));
+    }
+
+    /** The manifest first, then the crate's manifest, the sources, then the content. */
+    private static int order(String a, String b) {
+        return Integer.compare(rank(a), rank(b)) != 0 ? Integer.compare(rank(a), rank(b)) : a.compareTo(b);
+    }
+
+    private static int rank(String name) {
+        return name.equals("horizon-mod.toml") ? 0 : name.equals("Cargo.toml") ? 1 : name.startsWith("src/") ? 2 : 3;
+    }
+
+    private static String oneLine(String text) {
+        return text.replaceAll("[\\r\\n]+", " ");
+    }
+
+    private static int refused(List<String> why, PrintStream out) {
+        out.println("Not packed:");
+        for (String w : why) out.println("  - " + w + ".");
+        return Main.FAILED;
+    }
+}

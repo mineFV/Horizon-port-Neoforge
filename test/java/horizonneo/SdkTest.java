@@ -1,0 +1,109 @@
+package horizonneo;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * An SDK package's code and its packing (SdkRust, SdkPack, Machines.sdkTypes): the block entity types and their Parts,
+ * Horizon's side of the bridge on mod_api, and what Horizon's package rules refuse.
+ */
+final class SdkTest {
+    private SdkTest() {}
+
+    public static void main(String[] args) throws Exception {
+        Checks c = new Checks("SDK packages");
+
+        // The types the machines file gives: every block entity type with the blocks that make it, ticking or not; the
+        // bridge's block, when it runs the type.
+        Map<String, Map<String, Object>> blocks = new TreeMap<>();
+        blocks.put("m:press", Map.of("block_entity", "m:press_type", "ticks_on_server", true));
+        blocks.put("m:big_press", Map.of("block_entity", "m:press_type", "ticks_on_server", true));
+        blocks.put("m:cube", Map.of("block_entity", "m:cube", "ticks_on_server", true));
+        blocks.put("m:sign", Map.of("block_entity", "m:sign", "ticks_on_server", false));
+        blocks.put("m:stone", Map.of());
+        List<SdkRust.Type> types = Machines.sdkTypes(blocks, Map.of("m:cube", "m:cube"));
+        c.same("each type with its blocks, in id order", List.of(new SdkRust.Type("m:cube", List.of("m:cube"), "m:cube"),
+                new SdkRust.Type("m:press_type", List.of("m:big_press", "m:press"), null), new SdkRust.Type("m:sign", List.of("m:sign"), null)), types);
+
+        String table = SdkRust.types(types, List.of(new SdkRust.LeftOut("m:odd", "its block x:y isn't the mod's")));
+        c.yes("a ticking type with its block", table.contains("    (\"m:cube\", &[\"m:cube\"], Some(\"m:cube\")),\n"));
+        c.yes("a type made by two blocks, which doesn't tick here", table.contains("    (\"m:press_type\", &[\"m:big_press\", \"m:press\"], None),\n"));
+        c.yes("one left out, with why", table.contains("//   m:odd: its block x:y isn't the mod's\n"));
+        c.yes("the table's type", table.contains("pub const TYPES: &[(&str, &[&str], Option<&str>)] = &[\n"));
+
+        String lib = SdkRust.lib("m", "Machines", "1.0");
+        c.yes("the mod's name in its doc", lib.startsWith("//! Machines 1.0 for Horizon, made by horizon-port-neoforge"));
+        c.yes("no unsafe code of its own", lib.contains("#![deny(unsafe_code)]"));
+        c.yes("its Hooks declare each type for its blocks, with a Part",
+                lib.contains("let key = registrar.block_entity_type(id).blocks(blocks).build();") && lib.contains("registrar.block_entity_part(&key, Machine { block: ticker })"));
+        c.yes("what goes wrong said with the mod's id", lib.contains("eprintln!(\"[m] {id}: its part couldn't be attached: {e:?}\");"));
+        c.yes("the translation private, so that what nothing reaches isn't built", lib.contains("#[allow(dead_code)]\nmod java;"));
+        c.yes("a Part that ticks only with its block", lib.contains("if self.block.is_some() {\n            event.ticks = true;"));
+        c.yes("the state there as the game serializes it", lib.contains("host.block_state_string(state)?"));
+        c.yes("a property set as Level.setBlock does", lib.contains(".set_block_property_with("));
+        c.yes("a chunk loaded or not, at chunk coordinates", lib.contains(".chunk_ref(&*host, [x.parse().ok()?, z.parse().ok()?])"));
+        c.yes("the level's key and its game time", lib.contains("[\"dimension\"] => host.dimension().to_string(),") && lib.contains("[\"time\"] => level.game_time(&*host)?.to_string(),"));
+        c.yes("what the Java saved written back, else nothing changed",
+                lib.contains("Some(saved) => event.entity.nbt = saved,") && lib.contains("None => *event.reply = BlockEntityTickReply::Unchanged,"));
+
+        // Horizon's side of the bridge, on mod_api: JavaString reached as Compound's key type; the retired format's unchanged.
+        Map<String, String> f = new TreeMap<>();
+        for (String[] m : BridgeRust.NEEDED) f.put(m[0], "f_" + m[0]);
+        String sdk = BridgeRust.module("crate::java", ModInfo.minimal("m"), f, Map.of(), false, BridgeRust.SDK_NBT);
+        c.yes("its NBT from mod_api", sdk.contains("use mod_api::{Compound, Tag};") && !sdk.contains("horizon_world"));
+        c.yes("JavaString as Compound's key type", sdk.contains("type JavaString = <Compound as Keyed>::Key;"));
+        c.yes("and its constructor", sdk.contains("fn JavaString(units: Vec<u16>) -> JavaString {"));
+        c.yes("the translation at crate::java", sdk.contains("use crate::java as j;"));
+        c.yes("its configs loaded new", sdk.contains("const CONFIG_FILES: bool = false;"));
+        c.yes("no placeholder left", !sdk.contains("{NBT}") && !sdk.contains("{JAVA}"));
+        String game = BridgeRust.module("super::java", ModInfo.minimal("m"), f, Map.of(), false);
+        c.yes("the retired format's from the game's crate", game.contains("use horizon_world::nbt::{Compound, JavaString, Tag};") && !game.contains("mod_api"));
+
+        // What the package can claim: its own namespaces, and blocks its content declares.
+        Set<String> owned = Set.of("m"), declared = Set.of("m:press", "m:cube");
+        c.same("a type of its own, its block declared", null, SdkPack.claim("m:cube", List.of("m:cube"), owned, declared));
+        c.yes("a type in another namespace", String.valueOf(SdkPack.claim("x:cube", List.of("m:cube"), owned, declared)).contains("isn't in a namespace the package owns"));
+        c.yes("another's block", String.valueOf(SdkPack.claim("m:cube", List.of("minecraft:furnace"), owned, declared)).contains("isn't the mod's"));
+        c.yes("a block the content doesn't declare", String.valueOf(SdkPack.claim("m:cube", List.of("m:other"), owned, declared)).contains("isn't declared in the content"));
+        c.yes("no block", String.valueOf(SdkPack.claim("m:cube", List.of(), owned, declared)).contains("no block makes it"));
+
+        // Horizon's entry names (manifest.rs at f1bb66f).
+        for (String yes : List.of("src/lib.rs", "assets/m/textures/block/a-b_c.png", "data/m/horizon/block/x.json")) c.same("taken: " + yes, null, SdkPack.pathProblem(yes));
+        Map<String, String> refused = Map.of("assets/m/é.png", "ASCII", "/abs.rs", "relative", "a\\b", "relative", "a//b", "empty", "a/./b", "empty",
+                "a~1/b", "`~`", "data/m/con.json", "device name", "data/m/lpt3", "device name", "data/m/trailing.", "dot or space", "x/" + "a".repeat(256), "255 bytes");
+        refused.forEach((name, part) -> c.yes("refused: " + name + " (" + part + ")", String.valueOf(SdkPack.pathProblem(name)).contains(part)));
+        c.same("com0 isn't a device", null, SdkPack.pathProblem("data/m/com0.json"));
+
+        // The content's namespaces (content.rs at f1bb66f).
+        c.yes("its own", SdkPack.allowedNamespace("data", "m", "recipe/x.json", owned));
+        c.yes("tags of the shared namespaces", SdkPack.allowedNamespace("data", "c", "tags/item/ingots.json", owned) && SdkPack.allowedNamespace("data", "minecraft", "tags/block/x.json", owned));
+        c.yes("vanilla's atlases", SdkPack.allowedNamespace("assets", "minecraft", "atlases/blocks.json", owned));
+        c.yes("not vanilla's other files", !SdkPack.allowedNamespace("data", "minecraft", "recipe/x.json", owned) && !SdkPack.allowedNamespace("assets", "minecraft", "textures/x.png", owned));
+        c.yes("not another mod's", !SdkPack.allowedNamespace("data", "other", "tags/x.json", owned));
+        c.yes("villagers' work blocks", SdkPack.allowedNamespace("data", "horizon", "tags/block/villager_secondary_poi/farmer.json", owned)
+                && !SdkPack.allowedNamespace("data", "horizon", "tags/block/villager_secondary_poi/a/b.json", owned));
+        Path dir = Files.createTempDirectory("sdk-test");
+        try {
+            Path small = Files.writeString(dir.resolve("small.json"), "{}");
+            Map<String, Path> files = new TreeMap<>(Map.of("data/m/recipe/a.json", small, "data/other/recipe/b.json", small, "data/m/Recipe/C.json", small));
+            List<String> why = SdkPack.contentProblems(files, owned);
+            c.yes("another mod's file refused", why.stream().anyMatch(w -> w.contains("data/other/recipe/b.json is in the namespace other")));
+            c.yes("upper case refused", why.stream().anyMatch(w -> w.contains("data/m/Recipe/C.json is not a plain assets/ or data/ path")));
+            c.same("nothing else", 2, why.size());
+        } finally {
+            Port.delete(dir);
+        }
+
+        // The crate: the SDK as the launcher wants it named, a version Cargo takes.
+        String cargo = SdkPack.cargo("m", "10.7.19");
+        c.yes("the SDK's dependency", cargo.contains("\nhorizon-mod-api = { path = \".horizon/sdk/api/crates/horizon-mod-api\" }\n"));
+        c.yes("its name and edition", cargo.contains("name = \"m\"\nversion = \"10.7.19\"\nedition = \"2024\""));
+        c.yes("a version Cargo wouldn't take replaced", SdkPack.cargo("m", "1.21.1-10.7").contains("version = \"0.0.0\""));
+
+        System.exit(c.done());
+    }
+}

@@ -13,7 +13,8 @@ import java.util.TreeMap;
  * reloaded, another block took the place, something else changed it): Horizon's save stays the truth.
  *
  * Everything Java goes through HorizonBridge's functions in the translation (`functions` names them), one value at a
- * time; the NBT types are Horizon's (`horizon_world::nbt`).
+ * time; the NBT types are Horizon's: `horizon_world::nbt` in the game's crate (the retired mixin format), `mod_api`'s
+ * in an SDK package's crate (SDK_NBT).
  */
 final class BridgeRust {
     private BridgeRust() {}
@@ -91,12 +92,46 @@ final class BridgeRust {
         return module(java, info, f, Map.of(), false);
     }
 
+    /** The NBT types of the game's crate, which a bundle of the retired mixin format is a module of. */
+    static final String GAME_NBT = "use horizon_world::nbt::{Compound, JavaString, Tag};";
+
+    /**
+     * The NBT types of an SDK package's crate, which reaches the game through `mod_api` alone: Compound and Tag by
+     * name. horizon-core's JavaString isn't named by the API, so it is reached as Compound's key type, and its tuple
+     * constructor as a function of the same name (its one field is public). Type-checked against the SDK of
+     * nightly-2026-11-22-2b77287 with its Rust, 1.99.1.
+     */
+    static final String SDK_NBT = """
+            use mod_api::{Compound, Tag};
+
+            /// What a map's keys are: how JavaString, horizon-core's NBT text, is reached, the API naming Compound only.
+            pub trait Keyed {
+                type Key;
+            }
+            impl<K, V> Keyed for std::collections::BTreeMap<K, V> {
+                type Key = K;
+            }
+            type JavaString = <Compound as Keyed>::Key;
+
+            /// A JavaString of these UTF-16 units, as its tuple constructor makes one.
+            #[allow(non_snake_case)]
+            fn JavaString(units: Vec<u16>) -> JavaString {
+                let mut text: JavaString = "".into();
+                text.0 = units;
+                text
+            }""";
+
+    /** As module(java, info, f, ids, configFiles), for a module of the game's crate (GAME_NBT). */
+    static String module(String java, ModInfo info, Map<String, String> f, Map<String, String> ids, boolean configFiles) {
+        return module(java, info, f, ids, configFiles, GAME_NBT);
+    }
+
     /**
      * The module's text. java: the translation's module, as the bridge module names it (`super::port_x_java`); info:
      * the mod's metadata; given: the game's ids, by registry, as `dump` read them (Machines.given); its fluids are
-     * these observed (FLUIDS) when not given.
+     * these observed (FLUIDS) when not given. nbt: where its NBT types come from (GAME_NBT or SDK_NBT).
      */
-    static String module(String java, ModInfo info, Map<String, String> f, Map<String, String> ids, boolean configFiles) {
+    static String module(String java, ModInfo info, Map<String, String> f, Map<String, String> ids, boolean configFiles, String nbt) {
         Map<String, String> all = new java.util.LinkedHashMap<>();
         all.put("fluid", FLUIDS);
         all.putAll(ids);
@@ -109,7 +144,8 @@ final class BridgeRust {
                 .replace("{MOD_ID_TEXT}", Machines.rust(info.id())).replace("{MOD_VERSION_TEXT}", Machines.rust(info.version()))
                 .replace("{MOD_NAME_TEXT}", Machines.rust(info.name()));
         for (Map.Entry<String, String> e : f.entrySet()) t = t.replace("{" + e.getKey() + "}", "j::" + e.getValue());
-        return t;
+        // Last, so that nothing in it is taken for a placeholder.
+        return t.replace("{NBT}", nbt);
     }
 
     static final String TEMPLATE = """
@@ -123,7 +159,7 @@ final class BridgeRust {
             use std::sync::mpsc::{Receiver, Sender, channel};
             use std::sync::{LazyLock, Mutex, MutexGuard};
 
-            use horizon_world::nbt::{Compound, JavaString, Tag};
+            {NBT}
 
             use {JAVA} as j;
 
