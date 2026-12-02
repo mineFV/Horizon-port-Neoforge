@@ -929,11 +929,21 @@ echo '{"values": []}' > "$K2/b/content/data/c/tags/item/ingots.json"
 echo '// the bridge' > "$K2/b/sdk/bridge.rs"
 printf '{"schema": 1, "types": [\n {"id": "m:cube", "blocks": ["m:cube"], "ticker": "m:cube"},\n {"id": "m:press", "blocks": ["m:big_press", "m:press"], "ticker": null},\n {"id": "m:stolen", "blocks": ["minecraft:furnace"], "ticker": null}\n]}\n' > "$K2/b/sdk/types.json"
 echo '// the translation' > "$K2/b/mixins/m/java.rs"
+# A recipe of the mod's serializer whose type is the mod's (registered raw), one whose type is the game's crafting, and
+# worldgen of the mod's: the first kept, the others left out; the serializers' types as `port` writes them from the facts.
+mkdir -p "$K2/b/content/data/m/recipe" "$K2/b/content/data/m/worldgen/placed_feature"
+echo '{"type": "m:crushing", "input": {}}' > "$K2/b/content/data/m/recipe/crush.json"
+echo '{"type": "m:mek_data"}' > "$K2/b/content/data/m/recipe/kit.json"
+echo '{}' > "$K2/b/content/data/m/worldgen/placed_feature/ore.json"
+echo '{"schema": 1, "serializers": {"m:crushing": "m:crushing", "m:mek_data": "minecraft:crafting"}}' > "$K2/b/sdk/recipes.json"
 SDKC=0123456789abcdef0123456789abcdef01234567 SDKM=89abcdef0123456789abcdef0123456789abcdef
 printf '{"schema": 1, "build": {"commit": "%s", "game": "26.3", "date": "2026-11-22"}, "mixins": {"rev": "%s", "patch": "x"}, "content_api": "0.2"}\n' "$SDKC" "$SDKM" > "$K2/sdk/sdk.json"
 exits 0 tool pack "$K2/b" --sdk "$K2/sdk"
 says "$OUT" "Packed $PWD/$K2/b/sdk/m.hmod and its folder $PWD/$K2/b/sdk/m: an SDK package for Horizon $SDKC (game 26.3)."
-says "$OUT" "1 block entity type declared, 1 ticked by the mod's own Java, translated; 2 left out (src/types.rs says why); 4 content files."
+says "$OUT" "1 block entity type declared, 1 ticked by the mod's own Java, translated; 2 left out (src/types.rs says why); 5 content files."
+says "$OUT" "1 recipe serializer of the mod's registered raw (their recipes kept as JSON for the mod)."
+says "$OUT" "note: 1 content file left out: recipes of m:mek_data, whose type is minecraft:crafting: a crafting kind of the mod's own, not ported (README.md lists them)."
+says "$OUT" "note: 1 content file left out: data/<namespace>/worldgen/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet (README.md lists them)."
 says "$OUT" "note: m:press left out: its block m:big_press isn't declared in the content."
 says "$OUT" "note: m:stolen left out: its block minecraft:furnace isn't the mod's, and the game refuses a type that claims another's block."
 says "$OUT" "horizon-launcher native-build \"$PWD/$K2/b/sdk/m\" --instance <name> --trust-native-code"
@@ -952,6 +962,12 @@ says "$K2/b/sdk/m/src/types.rs" '("m:cube", &["m:cube"], Some("m:cube")),'
 says "$K2/b/sdk/m/src/types.rs" "//   m:press: its block m:big_press isn't declared in the content"
 lacks "$K2/b/sdk/m/src/types.rs" '("m:press"'
 says "$K2/b/sdk/m/src/lib.rs" "//! Machines 1.2.3 for Horizon"
+says "$K2/b/sdk/m/src/types.rs" '("m:crushing", "m:crushing"),'
+is_file "$K2/b/sdk/m/data/m/recipe/crush.json"
+no_file "$K2/b/sdk/m/data/m/recipe/kit.json"
+no_file "$K2/b/sdk/m/data/m/worldgen/placed_feature/ore.json"
+says "$K2/b/sdk/m/README.md" '  - `data/m/recipe/kit.json`'
+says "$K2/b/sdk/m/README.md" '  - `data/m/worldgen/placed_feature/ore.json`'
 says "$K2/b/sdk/m/src/java.rs" "// the translation"
 # The file: the same entries, the manifest first and the crate's next; the bundle's own content left as it was.
 jar tf "$K2/b/sdk/m.hmod" > "$B/out/sdk-hmod.txt"

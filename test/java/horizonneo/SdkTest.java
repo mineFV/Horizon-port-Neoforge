@@ -29,11 +29,12 @@ final class SdkTest {
         c.same("each type with its blocks, in id order", List.of(new SdkRust.Type("m:cube", List.of("m:cube"), "m:cube"),
                 new SdkRust.Type("m:press_type", List.of("m:big_press", "m:press"), null), new SdkRust.Type("m:sign", List.of("m:sign"), null)), types);
 
-        String table = SdkRust.types(types, List.of(new SdkRust.LeftOut("m:odd", "its block x:y isn't the mod's")));
+        String table = SdkRust.types(types, List.of(new SdkRust.LeftOut("m:odd", "its block x:y isn't the mod's")), List.of(new SdkRust.Serializer("m:crushing", "m:crushing")));
         c.yes("a ticking type with its block", table.contains("    (\"m:cube\", &[\"m:cube\"], Some(\"m:cube\")),\n"));
         c.yes("a type made by two blocks, which doesn't tick here", table.contains("    (\"m:press_type\", &[\"m:big_press\", \"m:press\"], None),\n"));
         c.yes("one left out, with why", table.contains("//   m:odd: its block x:y isn't the mod's\n"));
         c.yes("the table's type", table.contains("pub const TYPES: &[(&str, &[&str], Option<&str>)] = &[\n"));
+        c.yes("each serializer with its recipe type", table.contains("pub const RECIPE_SERIALIZERS: &[(&str, &str)] = &[\n    (\"m:crushing\", \"m:crushing\"),\n];"));
 
         String lib = SdkRust.lib("m", "Machines", "1.0");
         c.yes("the mod's name in its doc", lib.startsWith("//! Machines 1.0 for Horizon, made by horizon-port-neoforge"));
@@ -41,6 +42,8 @@ final class SdkTest {
         c.yes("its Hooks declare each type for its blocks, with a Part",
                 lib.contains("let key = registrar.block_entity_type(id).blocks(blocks).build();") && lib.contains("registrar.block_entity_part(&key, Machine { block: ticker })"));
         c.yes("what goes wrong said with the mod's id", lib.contains("eprintln!(\"[m] {id}: its part couldn't be attached: {e:?}\");"));
+        c.yes("each recipe type declared once, its serializers registered raw",
+                lib.contains("if kinds.insert(kind) {\n                registrar.register_recipe_type(kind);") && lib.contains("registrar.register_raw_recipe_serializer(serializer, kind);"));
         c.yes("the translation private, so that what nothing reaches isn't built", lib.contains("#[allow(dead_code)]\nmod java;"));
         c.yes("a Part that ticks only with its block", lib.contains("if self.block.is_some() {\n            event.ticks = true;"));
         c.yes("the state there as the game serializes it", lib.contains("host.block_state_string(state)?"));
@@ -96,6 +99,56 @@ final class SdkTest {
             c.same("nothing else", 2, why.size());
         } finally {
             Port.delete(dir);
+        }
+
+        // What of the content the package carries: recipes of the game's serializers, and of the mod's when their type is
+        // the mod's (registered raw); not one whose type is the game's, nor kinds of data only NeoForge or the mod registers.
+        Path data = Files.createTempDirectory("sdk-filter");
+        try {
+            Map<String, Path> files = new TreeMap<>();
+            String[][] made = {
+                    {"data/m/recipe/plain.json", "{\"type\": \"minecraft:crafting_shaped\"}"},
+                    {"data/m/recipe/crush.json", "{\"type\": \"m:crushing\", \"input\": {}}"},
+                    {"data/m/recipe/kit.json", "{\"type\": \"m:mek_data\"}"},
+                    {"data/m/recipe/odd.json", "{\"type\": \"m:unknown\"}"},
+                    {"data/m/loot_table/blocks/a.json", "{\"pools\": [{\"entries\": [{\"type\": \"minecraft:item\", \"functions\": [{\"function\": \"minecraft:copy_components\"}]}]}]}"},
+                    {"data/m/loot_table/blocks/b.json", "{\"pools\": [{\"entries\": [{\"type\": \"m:contents\"}]}]}"},
+                    {"data/m/worldgen/placed_feature/ore.json", "{}"},
+                    {"data/m/advancement/x.json", "{}"},
+                    {"data/c/tags/item/ingots.json", "{}"},
+                    {"data/m/horizon/block/cube.json", "{}"},
+                    {"data/m/damage_type/rad.json", "{}"},
+                    {"assets/m/lang/en_us.json", "{}"}};
+            for (String[] one : made) {
+                Path file = data.resolve(one[0]);
+                Files.createDirectories(file.getParent());
+                files.put(one[0], Files.writeString(file, one[1]));
+            }
+            SdkPack.Filtered kept = SdkPack.filter(files, Set.of("m"), Map.of("m:crushing", "m:crushing", "m:mek_data", "minecraft:crafting"));
+            c.same("kept", Set.of("data/m/recipe/plain.json", "data/m/recipe/crush.json", "data/m/loot_table/blocks/a.json", "data/c/tags/item/ingots.json",
+                    "data/m/horizon/block/cube.json", "data/m/damage_type/rad.json", "assets/m/lang/en_us.json"), kept.kept().keySet());
+            c.same("the serializer registered, with its type", List.of(new SdkRust.Serializer("m:crushing", "m:crushing")), kept.serializers());
+            c.same("left out, by why", Map.of(
+                    "recipes of m:mek_data, whose type is minecraft:crafting: a crafting kind of the mod's own, not ported", List.of("data/m/recipe/kit.json"),
+                    "recipes of m:unknown, whose recipe type the facts don't give", List.of("data/m/recipe/odd.json"),
+                    "loot tables naming m:contents, which only the mod registers", List.of("data/m/loot_table/blocks/b.json"),
+                    "data/<namespace>/worldgen/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet", List.of("data/m/worldgen/placed_feature/ore.json"),
+                    "data/<namespace>/advancement/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet", List.of("data/m/advancement/x.json")),
+                    kept.leftOut());
+            String readme = SdkPack.readme("m", kept);
+            c.yes("README.md lists each left out, under why", readme.contains("- 1 file: recipes of m:unknown, whose recipe type the facts don't give.\n  - `data/m/recipe/odd.json`\n"));
+
+            // The serializers' types from the facts: the game's left alone, one with two types not written.
+            Path facts = Files.writeString(data.resolve("facts.json"), "{\"recipes\": {"
+                    + "\"m:a\": {\"type\": \"m:crushing\", \"serializer\": \"m:crushing\"},"
+                    + "\"m:b\": {\"type\": \"minecraft:crafting\", \"serializer\": \"m:mek_data\"},"
+                    + "\"m:c\": {\"type\": \"minecraft:crafting\", \"serializer\": \"minecraft:crafting_shaped\"},"
+                    + "\"m:d\": {\"type\": \"m:one\", \"serializer\": \"m:both\"}, \"m:e\": {\"type\": \"m:two\", \"serializer\": \"m:both\"}}}");
+            SdkPack.writeRecipeTypes(data, facts);
+            c.same("each serializer of the mod's, with its one type", Map.of("m:crushing", "m:crushing", "m:mek_data", "minecraft:crafting"), SdkPack.recipeTypes(data.resolve(SdkPack.RECIPES)));
+            c.same("none without the file", Map.of(), SdkPack.recipeTypes(data.resolve("none.json")));
+        } finally {
+            Port.delete(data);
         }
 
         // The crate: the SDK as the launcher wants it named, a version Cargo takes.

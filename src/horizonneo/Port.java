@@ -105,6 +105,8 @@ final class Port {
             Bundle.Outcome outcome = Bundle.finish(bundle, decompiled, o.horizonSrc(), info, analysis, table, o.approximate(),
                     into -> Content.carry(jar, analysis, tools, carrying, into, o.approximate(), o.facts()), machines, java);
             Report.write(bundle.resolve("report"), jar, frontend, analysis, outcome);
+            // An SDK package's recipe serializers (pack --sdk registers them), with the bridge's code: from the facts.
+            if (o.facts() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeRecipeTypes(bundle.resolve(Machines.SDK_FOLDER), o.facts());
             deliver(bundle, target);
 
             out.println(info.name() + " " + info.version() + ", a NeoForge mod: bundle written to " + target);

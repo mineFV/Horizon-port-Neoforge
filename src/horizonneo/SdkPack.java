@@ -142,11 +142,13 @@ final class SdkPack {
                 + "# (horizon-port-neoforge's pack --sdk).\n[native]\ngame = \"" + game + "\"\nhorizon = \"" + commit + "\"\nmixins = \"" + mixins + "\"\n";
         sources.put("Cargo.toml", cargo(id, version).getBytes(StandardCharsets.UTF_8));
         sources.put(SdkRust.LIB, SdkRust.lib(id, oneLine(name == null ? id : name), oneLine(version)).getBytes(StandardCharsets.UTF_8));
-        sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut).getBytes(StandardCharsets.UTF_8));
         Map<String, Path> copied = new TreeMap<>();
         copied.put(SdkRust.BRIDGE, bridge);
         copied.put(SdkRust.JAVA, translation);
-        Map<String, Path> resources = resources(content, why);
+        Filtered content2 = filter(resources(content, why), owned, recipeTypes(code.resolve(RECIPES)));
+        Map<String, Path> resources = content2.kept();
+        sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers()).getBytes(StandardCharsets.UTF_8));
+        sources.put("README.md", readme(id, content2).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
         for (byte[] b : sources.values()) sourceBytes += b.length;
         for (Path p : copied.values()) sourceBytes += Files.size(p);
@@ -213,6 +215,8 @@ final class SdkPack {
         out.println("  " + types.size() + " block entity type" + (types.size() == 1 ? "" : "s") + " declared, " + ticking + " ticked by the mod's own Java, translated"
                 + (leftOut.isEmpty() ? "" : "; " + leftOut.size() + " left out (src/types.rs says why)") + "; " + resources.size() + " content files.");
         for (SdkRust.LeftOut l : leftOut) out.println("  note: " + l.id() + " left out: " + l.why() + ".");
+        out.println("  " + content2.serializers().size() + " recipe serializer" + (content2.serializers().size() == 1 ? "" : "s") + " of the mod's registered raw (their recipes kept as JSON for the mod).");
+        content2.leftOut().forEach((reason, files) -> out.println("  note: " + files.size() + " content file" + (files.size() == 1 ? "" : "s") + " left out: " + reason + " (README.md lists them)."));
         out.println("  It says nothing of what it uses (no uses.json): the launcher builds it on that build alone.");
         out.println("  Its configs are loaded new, each value its default; no item slots, energy, tanks or menus are declared yet.");
         out.println("To try it: an instance on that build, with no other " + id + ".hmod (this one carries the content too): put the file in its");
@@ -220,6 +224,140 @@ final class SdkPack {
         out.println("  horizon-launcher native-build \"" + folder + "\" --instance <name> --trust-native-code");
         out.println("Native code isn't sandboxed: that build is yours to start, once you have read the code. Nothing was compiled or installed here.");
         return Main.DONE;
+    }
+
+    /** The file, in the bundle's sdk/, that `port` writes: each recipe serializer of the mod's, with its recipe type, from the facts. */
+    static final String RECIPES = "recipes.json";
+
+    /**
+     * Writes sdk/recipes.json from `dump`'s facts: each recipe serializer that isn't the game's, and the recipe type
+     * its recipes have in NeoForge. A serializer whose recipes have two types isn't written (none is certain).
+     */
+    static void writeRecipeTypes(Path folder, Path facts) throws IOException {
+        Map<String, Object> recipes;
+        try {
+            recipes = Json.object(Json.object(Json.parse(Files.readString(facts, StandardCharsets.UTF_8))).get("recipes"));
+        } catch (Json.Invalid e) {
+            throw new IOException(facts + " can't be read: " + e.getMessage());
+        }
+        Map<String, String> types = new TreeMap<>();
+        Set<String> twice = new TreeSet<>();
+        for (Object r : recipes.values()) {
+            Map<String, Object> m = Json.object(r);
+            String serializer = Json.text(m, "serializer"), type = Json.text(m, "type");
+            if (serializer == null || type == null || namespace(serializer).equals("minecraft")) continue;
+            String before = types.putIfAbsent(serializer, type);
+            if (before != null && !before.equals(type)) twice.add(serializer);
+        }
+        types.keySet().removeAll(twice);
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("schema", 1);
+        root.put("serializers", new TreeMap<String, Object>(types));
+        Files.writeString(folder.resolve(RECIPES), Json.write(root) + "\n", StandardCharsets.UTF_8);
+    }
+
+    /** Each serializer's recipe type, from sdk/recipes.json; none when `port` had no facts. */
+    static Map<String, String> recipeTypes(Path file) throws IOException {
+        Map<String, String> out = new TreeMap<>();
+        if (!Files.isRegularFile(file)) return out;
+        try {
+            Json.object(Json.object(Json.parse(Files.readString(file, StandardCharsets.UTF_8))).get("serializers")).forEach((k, v) -> {
+                if (v instanceof String t) out.put(k, t);
+            });
+        } catch (Json.Invalid e) {
+            throw new IOException(file + " can't be read: " + e.getMessage());
+        }
+        return out;
+    }
+
+    /** The content the package carries, what it leaves out (files by reason), and the serializers it registers. */
+    record Filtered(Map<String, Path> kept, Map<String, List<String>> leftOut, List<SdkRust.Serializer> serializers) {}
+
+    /**
+     * What of the content the game takes from a mod, as far as it is known: the game refuses a recipe whose serializer
+     * no one registered, and stops (observed on 2b77287, 2026-12-02). Kept: assets/, and of data/ the declarations
+     * (horizon/), tags, damage types, loot tables naming the game's types only, and recipes of the game's serializers
+     * or of the mod's whose recipe type is the mod's (registered raw). Left out, with why: recipes of the mod's
+     * serializers whose type is the game's (a crafting kind of the mod's own, not ported), and every other kind of data
+     * (worldgen, advancements, NeoForge's biome modifiers and data maps, other mods' data...), whose types only NeoForge
+     * or the mod registers.
+     */
+    static Filtered filter(Map<String, Path> resources, Set<String> owned, Map<String, String> recipeTypes) throws IOException {
+        Map<String, Path> kept = new TreeMap<>();
+        Map<String, List<String>> leftOut = new TreeMap<>();
+        Map<String, String> used = new TreeMap<>();
+        for (Map.Entry<String, Path> e : resources.entrySet()) {
+            String n = e.getKey();
+            String[] parts = n.split("/");
+            if (!parts[0].equals("data") || parts.length < 4) {
+                kept.put(n, e.getValue());
+                continue;
+            }
+            String kind = parts[2];
+            String why = switch (kind) {
+                case "horizon", "tags", "damage_type" -> null;
+                case "loot_table" -> {
+                    String named = modType(read(e.getValue()), Set.of("type", "function", "condition"));
+                    yield named == null ? null : "loot tables naming " + named + ", which only the mod registers";
+                }
+                case "recipe" -> {
+                    Object json = read(e.getValue());
+                    String serializer = json instanceof Map<?, ?> m && m.get("type") instanceof String t ? t : null;
+                    if (serializer == null) yield "recipes that name no serializer";
+                    if (namespace(serializer).equals("minecraft")) yield null;
+                    String type = recipeTypes.get(serializer);
+                    if (type == null) yield "recipes of " + serializer + ", whose recipe type the facts don't give";
+                    if (!owned.contains(namespace(type))) yield "recipes of " + serializer + ", whose type is " + type + ": a crafting kind of the mod's own, not ported";
+                    used.put(serializer, type);
+                    yield null;
+                }
+                default -> "data/<namespace>/" + kind + "/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet";
+            };
+            if (why == null) kept.put(n, e.getValue());
+            else leftOut.computeIfAbsent(why, k -> new ArrayList<>()).add(n);
+        }
+        List<SdkRust.Serializer> serializers = new ArrayList<>();
+        used.forEach((k, v) -> serializers.add(new SdkRust.Serializer(k, v)));
+        return new Filtered(kept, leftOut, serializers);
+    }
+
+    /** The first string value of those keys, anywhere in it, in a namespace other than the game's; null when none. */
+    static String modType(Object json, Set<String> keys) {
+        if (json instanceof Map<?, ?> m) {
+            for (Map.Entry<?, ?> e : m.entrySet()) {
+                if (keys.contains(e.getKey()) && e.getValue() instanceof String v && v.contains(":") && !namespace(v).equals("minecraft")) return v;
+                String inner = modType(e.getValue(), keys);
+                if (inner != null) return inner;
+            }
+        } else if (json instanceof List<?> l) {
+            for (Object o : l) {
+                String inner = modType(o, keys);
+                if (inner != null) return inner;
+            }
+        }
+        return null;
+    }
+
+    private static Object read(Path file) throws IOException {
+        try {
+            return Json.parse(Files.readString(file, StandardCharsets.UTF_8));
+        } catch (Json.Invalid e) {
+            return null;
+        }
+    }
+
+    /** README.md: what of the mod's content the package leaves out, and why. */
+    static String readme(String id, Filtered f) {
+        StringBuilder b = new StringBuilder("# " + id + ", an SDK package written by horizon-port-neoforge\n\n");
+        b.append("The mod's own Java, translated, runs its block entities (src/). Its recipe serializers are registered raw: the game keeps\n");
+        b.append("their recipes as JSON for the mod to read.\n");
+        if (f.leftOut().isEmpty()) return b.append("\nNothing of the mod's content is left out.\n").toString();
+        b.append("\n## Left out of the content\n");
+        f.leftOut().forEach((reason, files) -> {
+            b.append("\n- ").append(files.size()).append(" file").append(files.size() == 1 ? "" : "s").append(": ").append(reason).append(".\n");
+            for (String file : files) b.append("  - `").append(file).append("`\n");
+        });
+        return b.toString();
     }
 
     /** Why a type can't be declared by the package, or null: its id and blocks in the package's namespaces, its blocks declared. */

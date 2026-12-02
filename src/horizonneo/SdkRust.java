@@ -23,8 +23,14 @@ final class SdkRust {
     /** A type left out of the package, and why. */
     record LeftOut(String id, String why) {}
 
-    /** `types.rs`: the types declared, and in a comment the ones left out with why. */
-    static String types(List<Type> types, List<LeftOut> leftOut) {
+    /** A recipe serializer of the mod's that the package registers raw (the game keeps its recipes as JSON), and its recipe type. */
+    record Serializer(String id, String type) {}
+
+    /**
+     * `types.rs`: the block entity types declared, and in a comment the ones left out with why; the recipe serializers
+     * registered raw, each with its recipe type.
+     */
+    static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers) {
         StringBuilder b = new StringBuilder();
         b.append("// Each block entity type of the mod's, as NeoForge made them in a server (`dump`'s machines file): its id, the\n");
         b.append("// blocks whose newBlockEntity makes it, and the block the mod's Java makes it with when it ticks on the server (one\n");
@@ -39,6 +45,11 @@ final class SdkRust {
             for (int i = 0; i < t.blocks().size(); i++) b.append(i == 0 ? "" : ", ").append(Machines.rust(t.blocks().get(i)));
             b.append("], ").append(t.ticker() == null ? "None" : "Some(" + Machines.rust(t.ticker()) + ")").append("),\n");
         }
+        b.append("];\n\n");
+        b.append("/// Each recipe serializer of the mod's whose recipes the package carries, with its recipe type, as NeoForge had them\n");
+        b.append("/// (`dump`'s facts): registered raw, the game keeps their recipes as JSON for the mod to read.\n");
+        b.append("pub const RECIPE_SERIALIZERS: &[(&str, &str)] = &[\n");
+        for (Serializer r : serializers) b.append("    (").append(Machines.rust(r.id())).append(", ").append(Machines.rust(r.type())).append("),\n");
         return b.append("];\n").toString();
     }
 
@@ -53,7 +64,8 @@ final class SdkRust {
             //! Each block entity type of the mod's is declared for the blocks that make it in NeoForge (types.rs, from `dump`),
             //! with a Part: a type whose ticker one block gives ticks on the server, the mod's Java ticking it; the others are
             //! made empty and do nothing yet. No item slots, energy, tanks or menus are declared yet: the mod's Java keeps its
-            //! own in what it saves.
+            //! own in what it saves. The mod's recipes of its own types are kept as JSON (raw serializers); README.md says
+            //! what of its content the package leaves out.
             #![deny(unsafe_code)]
 
             use mod_api::{
@@ -73,8 +85,16 @@ final class SdkRust {
 
             #[mod_api::horizon_mod]
             impl Hooks for Mod {
-                /// Each block entity type, declared for its blocks, with its Part.
+                /// Each block entity type, declared for its blocks, with its Part; each recipe type of the mod's, and its
+                /// serializers registered raw: the game refuses a recipe whose serializer no one registered.
                 fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
+                    let mut kinds = std::collections::BTreeSet::new();
+                    for &(serializer, kind) in types::RECIPE_SERIALIZERS {
+                        if kinds.insert(kind) {
+                            registrar.register_recipe_type(kind);
+                        }
+                        registrar.register_raw_recipe_serializer(serializer, kind);
+                    }
                     for &(id, blocks, ticker) in types::TYPES {
                         let key = registrar.block_entity_type(id).blocks(blocks).build();
                         if let Err(e) = registrar.block_entity_part(&key, Machine { block: ticker }) {
