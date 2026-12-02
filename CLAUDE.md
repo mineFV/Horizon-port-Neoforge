@@ -7,7 +7,9 @@ the figures of trials on real mods are kept in `essais/`, out of git.
 ## What this is
 
 `horizon-port-neoforge` turns a **NeoForge** mod jar into a [Horizon](https://github.com/horizon-rust/horizon)
-native-mod bundle, in the format Horizon-Translator's Fabric converter (`horizon-port`) writes.
+native-mod bundle, in the format Horizon-Translator's Fabric converter (`horizon-port`) writes. Horizon retired that
+format around 2026-11-18 (its launcher leaves a `.hnmod` out, "made for the old native mod format"): `pack --sdk` makes
+the current one from the bundle, an SDK package (below, "Found the hard way").
 
 **The goal is the whole mod** (decided by the maintainer, 2026-11-14): its content with its real properties,
 its machines (block entities, menus, screens) and its logic, not only its wiring. The plan, in order:
@@ -142,6 +144,7 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `BridgeRust`, `game/.../HorizonBridge.java` | The bridge (step d, decision 4): HorizonBridge, translated with the mod, makes, ticks, loads and saves its block entities as the game does; BridgeRust writes Horizon's side, `bridge.rs`, which keeps the objects by position and turns NBT both ways; `jexport_mod` (JarRust) makes the mod's @Mod object first |
 | `testmod/counter/` (not in `src/`) | A made-up NeoForge mod (MIT) whose block entity counts its ticks and saves them: the end-to-end test, built against NeoForge (`build.sh`) or against the stand-ins (the tests) |
 | `Pack` | `pack`: the bundle as a `.hnmod`, written as Horizon's `docs/api/mod-files.md` says |
+| `SdkRust`, `SdkPack` | `pack --sdk`: the bundle as an SDK package (a folder and its `.hmod`): the content, `[native]` pinned to an SDK's build, a crate on `horizon-mod-api` whose `impl Hooks` declares each block entity type with a Part that ticks it through the bridge (`lib.rs`, `types.rs`), the bridge on `mod_api` (BridgeRust.SDK_NBT) and the translation, which `port` leaves in `sdk/` and `mixins/<id>/` |
 | `Report` | `report.md` and `report.json` |
 | `Toml`, `Json`, `Translator` | Small readers, and the one place that starts `horizon-port.jar` |
 
@@ -415,7 +418,27 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 - **horizon-port packs only a finished port** (no `TODO`, nothing commented out), so `Pack` writes the `.hnmod`
   itself, from Horizon's documentation, and has `cargo horizon-mod check` read it.
 - **The launcher's `native-build` takes `<bundle>/mixins/<id>`**, the folder holding `horizon-mixin.toml`, or the
-  folder above it. Not the bundle's root.
+  folder above it. Not the bundle's root. That was the retired format's; an SDK package's folder is built as it is.
+- **Horizon's native mods are SDK packages since about 2026-11-18** (mod-API merge #16941, `[[inject]]` removed in
+  #19576; launcher 0.2.103 and 0.2.108 leave a `.hnmod` out). Read in its source at f1bb66f (the mirror's signed
+  horizon-source.tar.gz, 2026-12-02) and in the SDK the launcher keeps (`native/sdk/<commit>/sdk.json` and
+  `surface.json`, every hook, type and method with its doc and signature; `native/prebuilt/<commit>-<target>/api/`):
+  one flat package, `horizon-mod.toml` (the content's fields, `api = "0.2"`, and `[native]`: `game`, `horizon` the
+  build's commit, `mixins` the SDK's `mixins.rev`; unknown fields refused), `Cargo.toml` whose one dependency is
+  exactly `horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }` (E_SDK_SOURCE otherwise), `src/`,
+  `assets/`, `data/`. At most 511 sources and 64 MiB of them, no limit per source file (Mekanism's 44.6 MB java.rs
+  fits); content files 16 MiB each, 512 MiB in all. No build script, no features, no `#![forbid(unsafe_code)]` at the
+  crate root (the launcher's entry module needs unsafe; `deny` is fine). The launcher compiles each mod alone as a
+  dylib against the prebuilt SDK with its own Rust (1.99.1 for 2b77287) at `opt-level=3`, after appending its entry
+  module to `lib.rs`, which calls `crate::hooks` (made by `#[mod_api::horizon_mod]` on `impl Hooks`). Without a
+  `uses.json` (made by `cargo horizon-mod build` from a parse the 44 MB file wouldn't pass) a package works on its
+  pinned build only. A block entity type is declared in `Hooks::register` (`block_entity_type(id).blocks(..)`) for
+  blocks the package declares in its own namespace (an unknown block or another's stops the game at load), with a
+  `BlockEntityPart` (which needs `BlockPart` too, each impl under `#[mod_api::horizon_part]`); its server tick works
+  on the saved compound `nbt`, as the bridge does. The API doesn't name horizon-core's `JavaString`: the bridge reaches
+  it as `Compound`'s key type. Its `nbt` holds no `Items`: a saved list of slots is moved into the item slots when a
+  world loads, so a machine's items aren't seen by the bridge after a reload (no container is declared yet, and no
+  menu lets a player put any in).
 - **horizon-port does things a NeoForge mod doesn't mean**: it converts every `@Mixin` class, listed or not; it
   turns a settings page on when a class extends a game screen; it copies decompiled Java into comments; it
   refuses lenient JSON. `StandIn` and `Bundle` are where each is dealt with.
@@ -429,6 +452,12 @@ Say so rather than assume it works:
 
 - the listener helpers this tool writes have never been compiled against Horizon itself;
 - no bundle or `.hnmod` it made has been built by the launcher or loaded in the game;
+- an SDK package (`pack --sdk`, 2026-12-02) has been type-checked only (`--emit=metadata`, staged as the launcher
+  stages it, with the SDK's Rust 1.99.1 against the prebuilt API of nightly-2026-11-22-2b77287): Counter's and
+  Mekanism's (`essais/mekanism/bundle-v8/sdk`: 154 block entity types, 143 ticked by the translated Java), no error
+  and no warning. Neither has been built by the launcher nor played; nothing is known yet of how long the launcher
+  takes to compile Mekanism's 44.6 MB at `opt-level=3`. The package's own rules are checked by reading, as Horizon's
+  source at f1bb66f has them; its config files, item slots, energy, tanks and menus aren't wired yet;
 - a content `.hmod` beside a `.hnmod` of the same id hasn't been tried, and the combined `.hmod` isn't made;
 - `analyze --neoforge-jar` has only seen stand-ins, never NeoForge's own jars;
 - `dump` and `port --facts` have run on one real mod (Mekanism 10.7.19, NeoForge 21.1.266, Java 25, 2026-11-14):
