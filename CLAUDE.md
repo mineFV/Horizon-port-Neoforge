@@ -133,7 +133,7 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `Check`, `RustText` | `check`: a bundle against a Horizon source, by reading; `--compile` hands it to horizon-port's check |
 | `Dump` | `dump`: links the maintainer's NeoForge server into Horizon's oracle folder, compiles our machines exporter against its jars, runs Horizon's oracle with it |
 | `Machines` | The block entities in the machines file, on Horizon's block-entity hook points; `report/machines.md` |
-| `exporter/` (not in `src/`) | The NeoForge mod `dump` compiles at run time: places each block with a block entity and writes `<facts>.machines.json`, with the mod's creative tabs as NeoForge builds them for a player who isn't an operator (since 2026-12-04) |
+| `exporter/` (not in `src/`) | The NeoForge mod `dump` compiles at run time: places each block with a block entity and writes `<facts>.machines.json`, with the mod's creative tabs as NeoForge builds them for a player who isn't an operator, and each block's menu, the one it hands a player who uses it when it is no MenuProvider, with the item handler slot each menu slot shows (since 2026-12-04) |
 | `lib/` (not in `src/`), `Library` | The translator's model of Java's library: our own Java, from the API specification, compiled by `build.sh` with `--patch-module java.base=lib` into the jar's `model/`; its `native` methods in Rust |
 | `StandIns`, `probe/` (not in `src/`) | `standins`: the stand-ins' signatures against a server's classes, and one probe compiled against both and run, their answers compared; with `--horizon-src`, the probe also runs as a mod (`probe/server/`) in a NeoForge server through `dump`'s path, the game's registries filled |
 | `game/` (not in `src/`) | The translator's stand-ins for the game's classes (step d): our own Java, from Horizon's code and the game's public API, compiled with `lib/`; checked against the real classes with `--server` (`Library.checkStandIns`). Its README says where each behaviour comes from and what differs |
@@ -147,6 +147,8 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `Pack` | `pack`: the bundle as a `.hnmod`, written as Horizon's `docs/api/mod-files.md` says |
 | `SdkRust`, `SdkPack` | `pack --sdk`: the bundle as an SDK package (a folder and its `.hmod`): the content, `[native]` pinned to an SDK's build, a crate on `horizon-mod-api` whose `impl Hooks` declares each block entity type with a Part that ticks it through the bridge (`lib.rs`, `types.rs`), the bridge on `mod_api` (BridgeRust.SDK_NBT) and the translation, which `port` leaves in `sdk/` and `mixins/<id>/`; the mod's creative tabs (`sdk/creative_tabs.json`, from the machines file) as Horizon's content declares one |
 | `Models` | `pack --sdk`: a block model drawn through a model loader of the mod's that the tool knows (Mekanism's energy cube), written with the elements the loader draws without the block entity's data, and the item the mod draws from that block given its model |
+| `Menus` | `port` writes `sdk/menus.json` from the machines file, `pack --sdk` declares them: each machine's container, its menu type (`data/<ns>/horizon/menu/`), its screen laid out as NeoForge's menu lays it out, and the energy gauge the tool knows (Mekanism's cubes'), drawn as the mod draws it |
+| `apis/` (not in `src/`), `game/.../HorizonMekanism.java` | The glue for Mekanism's own API: what its menu slot takes, its energy; compiled against `apis/` (the API's signatures alone, left out of the model by `build.sh`), in Mekanism's translation alone (`Library.glue`) |
 | `Report` | `report.md` and `report.json` |
 | `Toml`, `Json`, `Translator` | Small readers, and the one place that starts `horizon-port.jar` |
 
@@ -448,8 +450,7 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   `BlockEntityPart` (which needs `BlockPart` too, each impl under `#[mod_api::horizon_part]`); its server tick works
   on the saved compound `nbt`, as the bridge does. The API doesn't name horizon-core's `JavaString`: the bridge reaches
   it as `Compound`'s key type. Its `nbt` holds no `Items`: a saved list of slots is moved into the item slots when a
-  world loads, so a machine's items aren't seen by the bridge after a reload (no container is declared yet, and no
-  menu lets a player put any in).
+  world loads, which the bridge keeps in step with the Java's where the block declares a container (below).
 - **The game stops on a recipe whose serializer no one registered** (observed 2026-12-02 on 2b77287, Mekanism's
   first package built: "Fatal error: recipe data/mekanism/recipe/atomic_disassembler.json, unregistered recipe
   serializer mekanism:mek_data", while it loads the world's resources), where vanilla would skip the recipe. `pack
@@ -472,10 +473,33 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   BuildCreativeModeTabContentsEvent), `port` writes `sdk/creative_tabs.json`, `pack --sdk` the tab with the items the
   content declares. Mekanism's: 489 entries, 380 items, 110 variants carrying components (charged, filled), which a
   tab of ids can't hold.
-- **A mod block's menu in Horizon is a vanilla menu over the block entity's item slots** (SDK: `ModContainer` via
-  `block_container`, its `menu` one of the vanilla ones; `screen`/`screen_draw` move slots and draw over it). The
-  bridge keeps a machine's items in the mod's Java object, so a menu needs both kept in step at each tick, and its slot
-  positions: Mekanism's block entities aren't MenuProviders, so `dump` saw no menu. Not wired yet (2026-12-04).
+- **A mod block's menu in Horizon is a menu type of the package's over the block entity's item slots** (2026-12-04,
+  read in the SDK's surface.json and Horizon's docs at a21f8a3): the block's container (`ModContainer` via
+  `block_container`: its slot count, faces, and `menu`, a vanilla menu or a mod menu type the content declares in
+  `data/<id>/horizon/menu/<name>.json` with as many slots and its data slots); the block entity's tick reads and writes
+  its slots (`event.entity.items`, Horizon's) and its menu's 16-bit data slots (`data`); a `BlockEntityPart` lays the
+  screen out (`screen`: size, each slot's place, the inventory's) and draws on it (`screen_draw`, with the mod's GUI
+  textures from `assets/<ns>/textures/gui/`, named `<ns>:gui/...`); a `MenuPart` says what a slot takes
+  (`menu_slot_rules`, asked on the server and for the client's guess). Mekanism's machines open their menus in their
+  own code, not as MenuProviders: the exporter uses the block with a player of its own that keeps the menu it is
+  handed (NeoForge's FakePlayer opens none), makes it as NeoForge does, and finds which item handler slot each menu
+  slot shows by setting an item in it (Mekanism's menu slots are all index 0 of an empty SimpleContainer). 98 of
+  Mekanism's 154 blocks with a block entity have one; 72 are declared (`Menus`; the others: slots on a side panel
+  outside a screen 176 wide, none of the handler's shown, no item handler with no side), in 40 menu types (a type
+  whose blocks have different slot counts, Mekanism's factories, is one type per count). The bridge keeps Horizon's
+  slots and the Java's in step each tick (`tick_slots`): a slot of Horizon's that changed since they last agreed goes
+  to the Java (IItemHandlerModifiable.setStackInSlot), one the Java changed comes back, Horizon's own form recorded
+  (`wrote`), so nothing goes twice; the Java's "Items" stay out of the compound. What a slot takes is Mekanism's menu
+  slot's answer (`IInventorySlot.createContainerSlot().mayPlace`, through HorizonMekanism, glue compiled against
+  `apis/`): what the Java can't answer it takes none of (its conversion recipes, the game's recipes not modelled).
+  Not there yet: the faces (hoppers), Mekanism's own panel, tabs and buttons, the armour side bar, the slots'
+  overlays, a client's guess on a server of its own (it is corrected), a shift-click's order as Mekanism's menu has it.
+- **Mekanism's GUI textures aren't in `textures/gui/`** but in `assets/mekanism/gui/` (MekanismUtils.ResourceType):
+  the package copies the ones a screen draws where Horizon reads them. Its energy gauge (GuiEnergyGauge, GaugeType.WIDE
+  on the cubes' screen at 55,18, read with javap) is drawn as GuiGauge draws it: gui/gauge/normal.png nine-sliced over
+  66 by 50, the energy texture (liquid/energy, its first frame) tiled up from the bottom as GuiUtils.drawTiledSprite
+  tiles it, gui/gauge/wide.png over it; its level is Java's `(int)` of 48 times MathUtils.divideToLevel, at least 1.
+  The energy and the most go in 8 data slots, 16 bits each.
 - **horizon-port does things a NeoForge mod doesn't mean**: it converts every `@Mixin` class, listed or not; it
   turns a settings page on when a class extends a game screen; it copies decompiled Java into comments; it
   refuses lenient JSON. `StandIn` and `Bundle` are where each is dealt with.
@@ -495,8 +519,8 @@ Say so rather than assume it works:
   and no warning. The maintainer built bundle-v8 with the launcher (2026-12-02): Mekanism compiled in 987 s at
   `opt-level=3` and the game loaded it, then stopped on its recipes (above). bundle-v9 registers the recipe serializers
   and leaves out what the game can't take: built by the maintainer (2026-12-04): the cube placed in a
-  world, without texture (above) and without an interface. bundle-v12 adds the creative tab, the cube's model and six stand-ins (2957 instructions refusing, from 3176), and bundle-v13 Math's transcendental functions as StrictMath's (fdlibm; 2877), both type-checked; not built yet. The package's own rules are checked by reading, as
-  Horizon's source at f1bb66f has them; its config files, item slots, energy, tanks and menus aren't wired yet;
+  world, without texture (above) and without an interface. bundle-v12 adds the creative tab, the cube's model and six stand-ins (2957 instructions refusing, from 3176), and bundle-v13 Math's transcendental functions as StrictMath's (fdlibm; 2877), both type-checked; not built yet. bundle-v14 (facts-v9) adds 72 machines' menus with their slots kept in step and the cubes' energy gauge: not built, and its menus, slots and gauge never seen in the game. The package's own rules are checked by reading, as
+  Horizon's source at f1bb66f has them; its config files, energy, tanks and faces aren't wired yet;
 - a content `.hmod` beside a `.hnmod` of the same id hasn't been tried, and the combined `.hmod` isn't made;
 - `analyze --neoforge-jar` has only seen stand-ins, never NeoForge's own jars;
 - `dump` and `port --facts` have run on one real mod (Mekanism 10.7.19, NeoForge 21.1.266, Java 25, 2026-11-14):
@@ -519,7 +543,7 @@ Say so rather than assume it works:
   certain, 121 on TileEntityMekanism.tickServer and 22 on TileEntityTransmitter.tickServer. Neither method is
   translated yet, and no tick is wired;
 - the machines exporter has run on Mekanism only (2026-11-14): 154 block entity types, 103 with item slots,
-  82 with energy, 16 with tanks, no menu NeoForge could be asked for. The tests run `Machines` on a made-up
+  82 with energy, 16 with tanks; since 2026-12-04 (facts-v9), 98 menus read by using each block. The tests run `Machines` on a made-up
   machines file; the exporter itself only compiles and runs against a real server;
 - the machine helpers passed `check` (by reading) on Mekanism's bundle, never cargo nor the game;
 - the library model leaves out reflection on members, parsing numbers (Character's Unicode tables), case
