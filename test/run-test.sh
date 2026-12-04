@@ -1009,6 +1009,29 @@ no_file "$K2/bad/sdk/m.hmod"
 exits 2 tool pack "$K2/b" --sdk "$K2/sdk" --horizon-src "$H"
 says "$ERR" "\`pack --sdk\` reads the SDK's folder alone"
 
+echo; echo "== fdlibm"
+# Math's and StrictMath's transcendental functions in the translation: fdlibm 5.3 ported (src/horizonneo/fdlibm.rs),
+# run on the inputs FdlibmCheck.java makes, its results compared with this JDK's StrictMath, bit for bit.
+FD=$B/fdlibm
+mkdir -p "$FD/classes"
+javac --release 21 -d "$FD/classes" test/fdlibm/FdlibmCheck.java
+if command -v rustc > /dev/null; then
+  if rustc --edition 2021 -O -o "$FD/check" test/fdlibm/fdlibm_check.rs > "$FD/rustc.txt" 2>&1; then
+    lacks "$FD/rustc.txt" "warning"
+    if java -cp "$FD/classes" FdlibmCheck "$FD/math.txt" | "$FD/check" > "$FD/out.txt"; then
+      echo "  ok: $(cat "$FD/out.txt")"
+    else
+      echo "  FAIL: fdlibm's results differ from StrictMath's:"; head -20 "$FD/out.txt"; failures=$((failures + 1))
+    fi
+    # For information: how often HotSpot's Math differs from StrictMath, whose results the translation gives for both.
+    sed 's/^/  (/; s/$/)/' "$FD/math.txt"
+  else
+    echo "  FAIL: fdlibm.rs doesn't compile:"; head -20 "$FD/rustc.txt"; failures=$((failures + 1))
+  fi
+else
+  echo "  (skipped: fdlibm's results: there is no rustc here)"
+fi
+
 echo; echo "== translate"
 # This tool's own translator on a made-up class (test/translate/): what it translates, what it refuses and why,
 # and, where rustc is, the translation run on the same inputs as the Java: the outputs must be the same.
