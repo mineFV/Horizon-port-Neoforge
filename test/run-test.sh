@@ -936,12 +936,15 @@ echo '{"type": "m:crushing", "input": {}}' > "$K2/b/content/data/m/recipe/crush.
 echo '{"type": "m:mek_data"}' > "$K2/b/content/data/m/recipe/kit.json"
 echo '{}' > "$K2/b/content/data/m/worldgen/placed_feature/ore.json"
 echo '{"schema": 1, "serializers": {"m:crushing": "m:crushing", "m:mek_data": "minecraft:crafting"}}' > "$K2/b/sdk/recipes.json"
+# Its creative tab as NeoForge built it (`port` writes it from the machines file): one item the content doesn't declare.
+echo '{"schema": 1, "tabs": {"m:main": {"title": "Machines", "icon": "m:cube", "items": ["m:cube", "m:odd"], "variants": 2}}}' > "$K2/b/sdk/creative_tabs.json"
 SDKC=0123456789abcdef0123456789abcdef01234567 SDKM=89abcdef0123456789abcdef0123456789abcdef
 printf '{"schema": 1, "build": {"commit": "%s", "game": "26.3", "date": "2026-11-22"}, "mixins": {"rev": "%s", "patch": "x"}, "content_api": "0.2"}\n' "$SDKC" "$SDKM" > "$K2/sdk/sdk.json"
 exits 0 tool pack "$K2/b" --sdk "$K2/sdk"
 says "$OUT" "Packed $PWD/$K2/b/sdk/m.hmod and its folder $PWD/$K2/b/sdk/m: an SDK package for Horizon $SDKC (game 26.3)."
 says "$OUT" "1 block entity type declared, 1 ticked by the mod's own Java, translated; 2 left out (src/types.rs says why); 5 content files."
 says "$OUT" "1 recipe serializer of the mod's registered raw (their recipes kept as JSON for the mod)."
+says "$OUT" "Creative tab data/m/horizon/creative_tab/main.json, as NeoForge builds it; 1 item the content doesn't declare left out; 2 variants with components of their own left out (a tab lists ids)."
 says "$OUT" "note: 1 content file left out: recipes of m:mek_data, whose type is minecraft:crafting: a crafting kind of the mod's own, not ported (README.md lists them)."
 says "$OUT" "note: 1 content file left out: data/<namespace>/worldgen/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet (README.md lists them)."
 says "$OUT" "note: m:press left out: its block m:big_press isn't declared in the content."
@@ -967,6 +970,8 @@ is_file "$K2/b/sdk/m/data/m/recipe/crush.json"
 no_file "$K2/b/sdk/m/data/m/recipe/kit.json"
 no_file "$K2/b/sdk/m/data/m/worldgen/placed_feature/ore.json"
 says "$K2/b/sdk/m/README.md" '  - `data/m/recipe/kit.json`'
+says "$K2/b/sdk/m/data/m/horizon/creative_tab/main.json" '"title": "Machines"'
+says "$K2/b/sdk/m/README.md" "Left out, not declared in the content: m:odd."
 says "$K2/b/sdk/m/README.md" '  - `data/m/worldgen/placed_feature/ore.json`'
 says "$K2/b/sdk/m/src/java.rs" "// the translation"
 # The file: the same entries, the manifest first and the crate's next; the bundle's own content left as it was.

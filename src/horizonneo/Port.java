@@ -107,6 +107,8 @@ final class Port {
             Report.write(bundle.resolve("report"), jar, frontend, analysis, outcome);
             // An SDK package's recipe serializers (pack --sdk registers them), with the bridge's code: from the facts.
             if (o.facts() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeRecipeTypes(bundle.resolve(Machines.SDK_FOLDER), o.facts());
+            // Its creative tabs, as NeoForge built them (the machines file).
+            if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeCreativeTabs(bundle.resolve(Machines.SDK_FOLDER), machines);
             deliver(bundle, target);
 
             out.println(info.name() + " " + info.version() + ", a NeoForge mod: bundle written to " + target);

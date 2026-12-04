@@ -135,7 +135,7 @@ final class SdkTest {
                     "data/<namespace>/worldgen/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet", List.of("data/m/worldgen/placed_feature/ore.json"),
                     "data/<namespace>/advancement/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet", List.of("data/m/advancement/x.json")),
                     kept.leftOut());
-            String readme = SdkPack.readme("m", kept);
+            String readme = SdkPack.readme("m", kept, List.of(), List.of());
             c.yes("README.md lists each left out, under why", readme.contains("- 1 file: recipes of m:unknown, whose recipe type the facts don't give.\n  - `data/m/recipe/odd.json`\n"));
 
             // The serializers' types from the facts: the game's left alone, one with two types not written.
@@ -149,6 +149,65 @@ final class SdkTest {
             c.same("none without the file", Map.of(), SdkPack.recipeTypes(data.resolve("none.json")));
         } finally {
             Port.delete(data);
+        }
+
+        // The mod's creative tabs as NeoForge built them (the machines file): each item once, in order; its variants counted;
+        // in the package, the items the content declares or vanilla's, the others named.
+        Path tabsDir = Files.createTempDirectory("sdk-tabs");
+        try {
+            Map<String, Object> machines = Json.object(Json.parse("{\"creative_tabs\": {\"m:main\": {\"title_key\": \"itemGroup.m\", \"title\": \"Machines\", "
+                    + "\"icon\": \"m:cube\", \"items\": [{\"id\": \"m:cube\"}, {\"id\": \"m:cube\", \"patched\": true}, {\"id\": \"m:odd\"}, {\"id\": \"minecraft:stick\"}]},"
+                    + "\"x:other\": {\"title\": \"x.key\", \"title_key\": \"x.key\", \"icon\": \"x:a\", \"items\": [{\"id\": \"x:a\"}]}}}"));
+            SdkPack.writeCreativeTabs(tabsDir, machines);
+            String written = Files.readString(tabsDir.resolve(SdkPack.TABS));
+            c.yes("each item once, in order, the variants counted", written.contains("\"items\": [\n        \"m:cube\",\n        \"m:odd\",\n        \"minecraft:stick\"\n      ],\n      \"variants\": 1"));
+            c.yes("a title the server had as its key kept as the key", written.contains("\"title\": \"x.key\""));
+            List<SdkPack.Tab> made = SdkPack.creativeTabs(tabsDir.resolve(SdkPack.TABS), Set.of("m"), Set.of("m:cube"));
+            c.same("only the package's own tabs", 1, made.size());
+            c.same("its file", "data/m/horizon/creative_tab/main.json", made.get(0).file());
+            c.yes("its title, icon and known items", made.get(0).text().contains("\"title\": \"Machines\"") && made.get(0).text().contains("\"icon\": \"m:cube\"")
+                    && made.get(0).text().contains("\"m:cube\",\n    \"minecraft:stick\""));
+            c.same("the item the content doesn't declare named", List.of("m:odd"), made.get(0).leftOut());
+            c.same("no tabs without the file", List.of(), SdkPack.creativeTabs(tabsDir.resolve("none.json"), Set.of("m"), Set.of()));
+
+            // The items the content declares: its items, and its blocks but those whose `item` is false.
+            Map<String, Path> declaring = new TreeMap<>();
+            for (String[] one : new String[][] {{"data/m/horizon/item/tool.json", "{}"}, {"data/m/horizon/block/cube.json", "{\"template\": \"minecraft:stone\"}"},
+                    {"data/m/horizon/block/bounding.json", "{\"item\": false}"}, {"data/m/recipe/x.json", "{}"}}) {
+                Path file = tabsDir.resolve(one[0]);
+                Files.createDirectories(file.getParent());
+                declaring.put(one[0], Files.writeString(file, one[1]));
+            }
+            c.same("items declared", Set.of("m:tool", "m:cube"), SdkPack.knownItems(declaring));
+
+            // A model drawn through Mekanism's energy cube loader: its frame and its six sides' unlit LEDs as elements, its
+            // ports and the loader gone; the item drawn by the mod's renderer from that block given its model.
+            Map<String, Path> assets = new TreeMap<>();
+            String[][] files = {
+                    {"assets/m/models/block/cube/base.json", "{\"parent\": \"block/block\", \"loader\": \"mekanism:energy_cube\", \"textures\": {\"1\": \"m:block/x\"}, "
+                            + "\"frame\": [{\"from\": [0, 0, 0], \"to\": [1, 1, 1]}], \"topLEDs\": [{\"from\": [2, 2, 2], \"to\": [3, 3, 3]}], "
+                            + "\"topPort\": [{\"from\": [4, 4, 4], \"to\": [5, 5, 5]}], \"bottomLEDs\": [], \"frontLEDs\": [], \"backLEDs\": [], \"rightLEDs\": [], \"leftLEDs\": []}"},
+                    {"assets/m/models/block/cube/basic.json", "{\"parent\": \"m:block/cube/base\", \"textures\": {\"corner\": \"m:block/c\"}}"},
+                    {"assets/m/blockstates/basic_cube.json", "{\"variants\": {\"facing=north\": {\"model\": \"m:block/cube/basic\"}, \"facing=up\": {\"model\": \"m:block/cube/basic\", \"x\": -90}}}"},
+                    {"assets/m/models/item/basic_cube.json", "{\"parent\": \"builtin/entity\", \"display\": {\"gui\": {\"scale\": [0.6, 0.6, 0.6]}}}"},
+                    {"assets/m/models/item/tank.json", "{\"parent\": \"builtin/entity\"}"},
+                    {"assets/m/models/block/pipe.json", "{\"loader\": \"mekanism:transmitter\"}"}};
+            for (String[] one : files) {
+                Path file = tabsDir.resolve(one[0]);
+                Files.createDirectories(file.getParent());
+                assets.put(one[0], Files.writeString(file, one[1]));
+            }
+            Models.Rewritten rewritten = Models.rewrite(assets);
+            c.same("the cube's base and its item rewritten, nothing else", Set.of("assets/m/models/block/cube/base.json", "assets/m/models/item/basic_cube.json"), rewritten.files().keySet());
+            String base = new String(rewritten.files().get("assets/m/models/block/cube/base.json"));
+            c.yes("its frame and its LEDs as elements", base.contains("\"elements\": [\n    {\n      \"from\": [\n        0,") && base.contains("\"from\": [\n        2,"));
+            c.yes("not its port, nor the loader and the groups", !base.contains("\"from\": [\n        4,") && !base.contains("loader") && !base.contains("topPort") && !base.contains("frame"));
+            c.yes("its textures kept", base.contains("\"1\": \"m:block/x\""));
+            String item = new String(rewritten.files().get("assets/m/models/item/basic_cube.json"));
+            c.yes("the item given its block's model, its display kept", item.contains("\"parent\": \"m:block/cube/basic\"") && item.contains("\"gui\""));
+            c.same("what was done, said", 2, rewritten.notes().size());
+        } finally {
+            Port.delete(tabsDir);
         }
 
         // The crate: the SDK as the launcher wants it named, a version Cargo takes.
