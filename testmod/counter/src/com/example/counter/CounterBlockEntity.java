@@ -3,19 +3,26 @@ package com.example.counter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 
 /**
  * Counts its server ticks; every second (Counter.TICKS_PER_SECOND, 20 by default), adds a second to its total, notes the block below it, and marks itself changed.
  * All are saved, so the count goes on after the world is reloaded: what Horizon's save must carry over. The block
  * below is read from the level, and the block is lit or put out each second: what Horizon's world must answer and do.
+ * It has two item slots, its own item handler's: each second it moves one item from the first to the second, which
+ * takes none from outside; they are saved under "Items" when one holds something. What Horizon's slots must keep in
+ * step with.
  */
-public class CounterBlockEntity extends BlockEntity {
+public class CounterBlockEntity extends BlockEntity implements IItemHandlerModifiable {
     private int ticks;
     private long seconds;
     private String below = "";
+    private final ItemStack[] slots = {ItemStack.EMPTY, ItemStack.EMPTY};
 
     public CounterBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.COUNTER.get(), pos, state);
@@ -27,8 +34,55 @@ public class CounterBlockEntity extends BlockEntity {
             counter.seconds++;
             counter.below = level.getBlockState(pos.below()).getBlock().toString();
             level.setBlock(pos, state.setValue(CounterBlock.LIT, !state.getValue(CounterBlock.LIT)), 3);
+            counter.moveOne();
             counter.setChanged();
         }
+    }
+
+    /** One item from the first slot to the second, when the second has room for it. */
+    private void moveOne() {
+        if (slots[0].isEmpty()) return;
+        if (!slots[1].isEmpty() && (slots[1].getItem() != slots[0].getItem() || slots[1].getCount() >= getSlotLimit(1))) return;
+        if (slots[1].isEmpty()) slots[1] = slots[0].copyWithCount(1);
+        else slots[1].grow(1);
+        slots[0].shrink(1);
+        if (slots[0].isEmpty()) slots[0] = ItemStack.EMPTY;
+    }
+
+    @Override
+    public int getSlots() {
+        return slots.length;
+    }
+
+    @Override
+    public ItemStack getStackInSlot(int slot) {
+        return slots[slot];
+    }
+
+    @Override
+    public void setStackInSlot(int slot, ItemStack stack) {
+        slots[slot] = stack;
+        setChanged();
+    }
+
+    @Override
+    public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+        return stack;
+    }
+
+    @Override
+    public ItemStack extractItem(int slot, int amount, boolean simulate) {
+        return ItemStack.EMPTY;
+    }
+
+    @Override
+    public int getSlotLimit(int slot) {
+        return 64;
+    }
+
+    @Override
+    public boolean isItemValid(int slot, ItemStack stack) {
+        return slot == 0;
     }
 
     @Override
@@ -37,6 +91,14 @@ public class CounterBlockEntity extends BlockEntity {
         ticks = tag.getInt("ticks");
         seconds = tag.getLong("seconds");
         below = tag.getString("below");
+        slots[0] = ItemStack.EMPTY;
+        slots[1] = ItemStack.EMPTY;
+        ListTag items = tag.getList("Items", 10);
+        for (int i = 0; i < items.size(); i++) {
+            CompoundTag item = items.getCompound(i);
+            int slot = item.getByte("Slot");
+            if (slot >= 0 && slot < slots.length) slots[slot] = ItemStack.parseOptional(registries, item);
+        }
     }
 
     @Override
@@ -46,5 +108,13 @@ public class CounterBlockEntity extends BlockEntity {
         tag.putLong("seconds", seconds);
         tag.putString("below", below);
         tag.putInt("capabilities", Counter.capabilities);
+        ListTag items = new ListTag();
+        for (int i = 0; i < slots.length; i++) {
+            if (slots[i].isEmpty()) continue;
+            CompoundTag item = (CompoundTag) slots[i].save(registries);
+            item.putByte("Slot", (byte) i);
+            items.add(item);
+        }
+        if (!items.isEmpty()) tag.put("Items", items);
     }
 }

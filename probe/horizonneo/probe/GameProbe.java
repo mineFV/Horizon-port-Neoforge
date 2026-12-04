@@ -117,6 +117,7 @@ public final class GameProbe {
             ValueProbe.properties();
             OpsProbe.run();
             CubeProbe.server();
+            MenuSlotProbe.run();
         }
     }
 

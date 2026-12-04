@@ -113,4 +113,38 @@ fn main() {
     let mut fast = Compound::new();
     ticks([7, 8, 9], 45, &mut fast);
     println!("reloaded: {} {}; {}", found, missing, shown(&fast));
+    // Its item slots, kept by Horizon: three diamonds put in the first go to its Java, which moves one a second to the
+    // second slot (10 ticks a second now); what it changed comes back, and isn't given to it again. The game's item ids
+    // given first, as `dump`'s facts give them. Its compound saves no items: they are Horizon's slots.
+    let text = |s: &str| java::jbridge_string(&s.encode_utf16().collect::<Vec<u16>>());
+    for (registry, ids) in [("item", "minecraft:diamond"), ("item_blocks", ""), ("block_items", "")] {
+        java::horizon_bridge__known(text(registry), text(ids)).expect("the game's item ids given");
+    }
+    let stone = |n: i32| {
+        let mut c = Compound::new();
+        c.insert(JavaString::from("id"), Tag::String(JavaString::from("minecraft:diamond")));
+        c.insert(JavaString::from("count"), Tag::Int(n));
+        c
+    };
+    let (mut nbt, mut items) = (Compound::new(), vec![Some(stone(3)), None]);
+    for t in 0..45 {
+        let ticked = bridge::tick_slots("counter:counter", "counter:counter", [7, 8, 9], &nbt, items.clone(), false, &mut world);
+        if let Some(next) = ticked.nbt {
+            nbt = next;
+        }
+        for (i, item) in &ticked.items {
+            items[*i] = item.clone();
+        }
+        bridge::wrote([7, 8, 9], &ticked.items);
+        if !ticked.items.is_empty() {
+            println!("slots at {}: {}", t, ticked.items.iter().map(|(i, item)| format!("{}={}", i, item.as_ref().map_or("none".to_string(), shown))).collect::<Vec<_>>().join(" "));
+        }
+        if t == 25 {
+            // A player takes what is in its second slot: given to its Java, which goes on from there.
+            items[1] = None;
+        }
+    }
+    println!("slots: {:?}; saved: {}", items.iter().map(|i| i.as_ref().map(shown)).collect::<Vec<_>>(), shown(&nbt));
+    // What its slots take: no answer without the glue for a mod's own API (Mekanism's alone has one).
+    println!("takes: {:?}", bridge::takes([7, 8, 9], 0, &stone(1)));
 }

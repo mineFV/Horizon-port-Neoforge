@@ -17,7 +17,9 @@ javac --release 21 -Xlint:all -Werror -d "$out/classes" @"$out/sources.txt"
 # stand-ins for the game (game/), compiled against it.
 rm -rf "$out/model"
 mkdir -p "$out/model" "$out/classes/model"
-javac --patch-module java.base=lib -d "$out/model" $(find lib game -name '*.java' | sort)
+# The mods' APIs the bridge's glue calls (apis/: signatures alone) are compiled with them and dropped: never in the model.
+javac --patch-module java.base=lib -d "$out/model" $(find lib game apis -name '*.java' | sort)
+rm -rf "$out/model/mekanism"
 (cd "$out/model" && find . -name '*.class' | sed 's|^\./||' | sort) > "$out/model/index.txt"
 # Unicode's tables for the model's Character and String, from this JDK (data of its Unicode version, no code).
 java --add-opens java.base/java.lang=ALL-UNNAMED tools/UnicodeTables.java "$out/classes/horizonneo/unicode.rs"

@@ -33,6 +33,22 @@ final class Library {
         return out;
     }
 
+    /**
+     * This tool's glue for one mod's own API (game/.../HorizonMekanism, compiled against apis/, which build.sh leaves
+     * out of the model), with the classes of that API it names.
+     */
+    static final Map<String, List<String>> GLUE = Map.of("net/minecraft/world/level/block/entity/HorizonMekanism",
+            List.of("mekanism/api/inventory/IMekanismInventory", "mekanism/api/inventory/IInventorySlot", "mekanism/api/energy/IStrictEnergyHandler"));
+
+    /** The model to translate `jar` with: without the glue for a mod's API that the jar doesn't have, which it would name. */
+    static Map<String, ClassData> glue(Map<String, ClassData> model, Map<String, ClassData> jar) {
+        Map<String, ClassData> out = new TreeMap<>(model);
+        GLUE.forEach((glue, api) -> {
+            if (!jar.keySet().containsAll(api)) out.remove(glue);
+        });
+        return out;
+    }
+
     /** Whether a class of the model stands in for the game's (game/), not for Java's library (lib/). */
     static boolean standIn(String name) {
         return !library(name) && !bridge(name);

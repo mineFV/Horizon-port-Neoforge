@@ -1070,7 +1070,7 @@ else
 fi
 says "$OUT" "Nothing was compiled or run"
 # The game's stand-ins (game/), translated with the mod where it reaches them.
-says "$OUT" "Stand-ins for the game: 858 classes, not checked against the game's (no --server)."
+says "$OUT" "Stand-ins for the game: 862 classes, not checked against the game's (no --server)."
 says "$TR/out/translation.md" '- `com.example.numbers.Places.keys(I)Ljava/lang/String;` as `places__keys`'
 says "$TR/out/translated.rs" '/// `net.minecraft.core.Vec3i.compareTo(Lnet/minecraft/core/Vec3i;)I`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'pub fn numbers__collatz(mut l0: i64) -> JR<i64> {'
@@ -1146,7 +1146,7 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.sounds()I` as `
 says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Soundish", "net.minecraft.client.Soundish"));'
 # Each stand-in checked against the server's class: one whose interfaces differ, one that would inherit a method the
 # game's declares, are left out.
-says "$OUT" "Stand-ins for the game: 855 classes, checked against the game's."
+says "$OUT" "Stand-ins for the game: 859 classes, checked against the game's."
 says "$OUT" "- left out: net.minecraft.core.Vec3i: its superclass or interfaces aren't the game's"
 # The test's own made-up MinecraftServer isn't the refusing stand-in's shape (that one's superclass is the game's loop).
 says "$OUT" "- left out: net.minecraft.server.MinecraftServer: its superclass or interfaces aren't the game's"
@@ -1318,11 +1318,14 @@ for v in same upper; do
 done
 perl -0pi -e 's/(public String toString\(\) \{\n\s*return serializedName)/$1.toUpperCase()/' "$SI/upper-src/net/minecraft/core/Direction.java"
 for v in same upper; do
-  javac --release 21 -d "$SI/$v-classes" $(find "$SI/$v-src" -name '*.java')
+  # The glue for Mekanism's API (HorizonMekanism) compiles against its signatures (apis/), which aren't the game's: they
+  # stay out of the server, as build.sh leaves them out of the model.
+  javac --release 21 -d "$SI/$v-classes" $(find "$SI/$v-src" apis -name '*.java')
+  rm -rf "$SI/$v-classes/mekanism"
   jar --create --file "$SI/$v/libraries/net/neoforged/neoforge/21.1.1/neoforge-21.1.1-server.jar" -C "$SI/$v-classes" .
 done
 exits 0 tool standins --server "$SI/same"
-says "$OUT" "ok: the 858 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the 862 stand-ins have the supertypes and the methods of the server's classes"
 says "$OUT" "ok: the game and the stand-ins give the same 23559 answers to the probe"
 says "$OUT" "no server, no world, no mod"
 no_file logs
@@ -1352,7 +1355,7 @@ javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/c
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
-says "$OUT" "counter.jar: 20 of 20 methods translated from their bytecode"
+says "$OUT" "counter.jar: 28 of 28 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1383,6 +1386,16 @@ if command -v rustc > /dev/null; then
     says "$BR/ran.txt" 'config: common counter-common.toml "#Ticks in a second\n# Default: 20\n# Range: 1 ~ 1000\nticks_per_second = 20\n"'
     says "$BR/ran.txt" "reloaded: true false; "
     says "$BR/ran.txt" "seconds=Long(4) ticks=Int(45)"
+    # Its two item slots, kept by Horizon: three diamonds put in the first go to its Java, which moves one a second to the
+    # second; what it changed comes back (and isn't given to it again), a slot emptied in Horizon is given to it, and
+    # its compound saves no items: they are Horizon's slots.
+    says "$BR/ran.txt" "slots at 9: 0=count=Int(2) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100])) 1=count=Int(1) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100]))"
+    says "$BR/ran.txt" "slots at 19: 0=count=Int(1) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100])) 1=count=Int(2) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100]))"
+    says "$BR/ran.txt" "slots at 29: 0=none 1=count=Int(1) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100]))"
+    says "$BR/ran.txt" 'slots: [None, Some("count=Int(1) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100]))")]; saved: below=String(JavaString([66, 108, 111, 99, 107, 123, 109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 97, 105, 114, 125])) capabilities=Int(1) seconds=Long(4) ticks=Int(45)'
+    lacks "$BR/ran.txt" "slots at 39"
+    # What its slots take: no answer without the glue for a mod's own API (Mekanism's alone has one).
+    says "$BR/ran.txt" "takes: None"
     no_text "$BR/said.txt"
   else
     echo "  FAIL: the bridge doesn't compile:"; head -30 "$BR/rustc.txt"; failures=$((failures + 1))

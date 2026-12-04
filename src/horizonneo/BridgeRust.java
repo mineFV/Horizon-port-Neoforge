@@ -38,6 +38,9 @@ final class BridgeRust {
             new String[] {"tickWith", "(Lnet/minecraft/world/level/block/entity/BlockEntityTicker;Lnet/minecraft/world/level/block/entity/BlockEntity;)V"},
             new String[] {"load", "(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/nbt/CompoundTag;)V"},
             new String[] {"save", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)Lnet/minecraft/nbt/CompoundTag;"},
+            new String[] {"slots", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)I"},
+            new String[] {"slotItem", "(Lnet/minecraft/world/level/block/entity/BlockEntity;I)Lnet/minecraft/nbt/CompoundTag;"},
+            new String[] {"setSlotItem", "(Lnet/minecraft/world/level/block/entity/BlockEntity;ILnet/minecraft/nbt/CompoundTag;)Z"},
             new String[] {"compound", "()Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"put", "(Lnet/minecraft/nbt/CompoundTag;Ljava/lang/String;Lnet/minecraft/nbt/Tag;)V"},
             new String[] {"byteTag", "(I)Lnet/minecraft/nbt/Tag;"},
@@ -69,7 +72,19 @@ final class BridgeRust {
             new String[] {"get", "(Lnet/minecraft/nbt/CompoundTag;Ljava/lang/String;)Lnet/minecraft/nbt/Tag;"},
             new String[] {"at", "(Lnet/minecraft/nbt/Tag;I)Lnet/minecraft/nbt/Tag;"});
 
-    /** The function each needed method is in the translation; null (with `missing` filled) when one isn't translated. */
+    /** The glue for Mekanism's own API (HorizonMekanism, Library.GLUE): in Mekanism's translation alone. */
+    static final String MEKANISM = "net/minecraft/world/level/block/entity/HorizonMekanism";
+
+    /** HorizonMekanism's methods the module calls when the translation has them, by the placeholder each fills. */
+    static final List<String[]> GLUE = List.of(
+            new String[] {"glueSlotTakes", "slotTakes", "(Lnet/minecraft/world/level/block/entity/BlockEntity;ILnet/minecraft/nbt/CompoundTag;)I"},
+            new String[] {"glueEnergy", "energy", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)J"},
+            new String[] {"glueMaxEnergy", "maxEnergy", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)J"});
+
+    /**
+     * The function each needed method is in the translation, and each of the glue's it has; null (with `missing`
+     * filled) when a needed one isn't translated.
+     */
     static Map<String, String> functions(JarRust.Result translation, List<String> missing) {
         Map<String, String> out = new TreeMap<>();
         if (!translation.rust().contains("pub fn jexport_mod(")) missing.add("the mod's own object (its one @Mod class, whose constructor is translated)");
@@ -78,7 +93,45 @@ final class BridgeRust {
             if (f == null) missing.add("HorizonBridge." + m[0]);
             else out.put(m[0], f);
         }
+        for (String[] g : GLUE) {
+            String f = translation.functions().get(new JarRust.Id(MEKANISM, g[1], g[2]));
+            if (f != null) out.put(g[0], f);
+        }
         return missing.isEmpty() ? out : null;
+    }
+
+    /**
+     * What the module asks of the mod's own API: a slot's rule as the mod's menu has it, and an energy container's
+     * energy. Through HorizonMekanism when the translation has all of its functions (`f`); else none answers.
+     */
+    static String glue(Map<String, String> f) {
+        if (GLUE.stream().allMatch(g -> f.containsKey(g[0]))) {
+            return """
+                    /// How many of the stack (the mod's form of it) its slot `slot` takes, as the mod's menu asks the slot
+                    /// (Mekanism's, HorizonMekanism.slotTakes): 0 for none.
+                    fn takes_of(object: &j::Ref, slot: usize, stack: j::Ref) -> j::JR<Option<i32>> {
+                        Ok(Some({glueSlotTakes}(object.clone(), slot as i32, stack)?))
+                    }
+
+                    /// The energy of its first energy container and the most that holds (Mekanism's API, HorizonMekanism):
+                    /// None when it has none.
+                    fn energy_of(object: &j::Ref) -> j::JR<Option<(i64, i64)>> {
+                        let (stored, max) = ({glueEnergy}(object.clone())?, {glueMaxEnergy}(object.clone())?);
+                        Ok(if stored < 0 || max < 0 { None } else { Some((stored, max)) })
+                    }""";
+        }
+        return """
+                /// The mod's menu's rule for a slot: none known (the translation has no glue for the mod's API).
+                fn takes_of(object: &j::Ref, slot: usize, stack: j::Ref) -> j::JR<Option<i32>> {
+                    let _ = (object, slot, stack);
+                    Ok(None)
+                }
+
+                /// An energy container's energy: none known (the translation has no glue for the mod's API).
+                fn energy_of(object: &j::Ref) -> j::JR<Option<(i64, i64)>> {
+                    let _ = object;
+                    Ok(None)
+                }""";
     }
 
     /**
@@ -140,7 +193,7 @@ final class BridgeRust {
             if (given.length() > 0) given.append("\n    ");
             given.append("{known}(text(").append(Machines.rust(e.getKey())).append("), text(").append(Machines.rust(e.getValue())).append(")).map_err(|e| j::jdescribe(&e))?;");
         }
-        String t = TEMPLATE.replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
+        String t = TEMPLATE.replace("{GLUE}", glue(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
                 .replace("{MOD_ID_TEXT}", Machines.rust(info.id())).replace("{MOD_VERSION_TEXT}", Machines.rust(info.version()))
                 .replace("{MOD_NAME_TEXT}", Machines.rust(info.name()));
         for (Map.Entry<String, String> e : f.entrySet()) t = t.replace("{" + e.getKey() + "}", "j::" + e.getValue());
@@ -170,6 +223,22 @@ final class BridgeRust {
                 /// The compound as written here last, and the keys the mod's own save gave.
                 saved: Compound,
                 keys: BTreeSet<JavaString>,
+                /// Horizon's item slots as they stood when they last agreed with the Java's, each in Horizon's own form
+                /// of a saved stack (None: empty), and the Java's in its own: a slot of Horizon's that isn't what it was
+                /// was changed there (a click, a hopper) and goes to the Java before it ticks; one of the Java's that
+                /// isn't, the Java changed, and it goes to Horizon. Horizon's slots stay the truth.
+                horizon: Vec<Option<Compound>>,
+                java: Vec<Option<Compound>>,
+            }
+
+            /// What a tick changed: the compound to save in the block entity's place (None: as it was), the item slots
+            /// the mod's Java changed (each its stack saved as the game saves one, None: empty), and the energy of its
+            /// first energy container and the most that holds, when asked for and the mod has them.
+            #[derive(Default)]
+            pub struct Ticked {
+                pub nbt: Option<Compound>,
+                pub items: Vec<(usize, Option<Compound>)>,
+                pub energy: Option<(i64, i64)>,
             }
 
             static KEPT: LazyLock<Mutex<HashMap<[i32; 3], Kept>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -180,7 +249,7 @@ final class BridgeRust {
             }
 
             /// A problem, said once.
-            fn said(text: String) {
+            pub fn said(text: String) {
                 if lock(&SAID).insert(text.clone()) {
                     eprintln!("[{MOD}] {}", text);
                 }
@@ -261,8 +330,97 @@ final class BridgeRust {
             /// One server tick of the block entity `id` at `pos`, which block `block` makes, saved as `nbt`: the compound
             /// to save in its place when the mod changed it. `world` answers what the mod's Java asks of the world.
             pub fn tick(block: &str, id: &str, pos: [i32; 3], nbt: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Compound> {
+                tick_slots(block, id, pos, nbt, Vec::new(), false, world).nbt
+            }
+
+            /// As tick, with the block entity's item slots in Horizon, `items` (each Horizon's own form of a saved stack,
+            /// None: empty; none when its block has no container): those changed there since they last agreed with the
+            /// Java's go to the Java before it ticks, and those it changed come back in what is returned. `energy`:
+            /// whether to read its energy too.
+            pub fn tick_slots(block: &str, id: &str, pos: [i32; 3], nbt: &Compound, items: Vec<Option<Compound>>, energy: bool,
+                world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Ticked {
                 let (block, id, nbt) = (block.to_string(), id.to_string(), nbt.clone());
-                run(move || tick_here(&block, &id, pos, &nbt), world).flatten()
+                run(move || tick_here(&block, &id, pos, &nbt, &items, energy), world).unwrap_or_default()
+            }
+
+            /// Horizon's item slots of the block entity at `pos`, once the Java's changes were written there, each in
+            /// Horizon's own form: what the next tick compares Horizon's slots with.
+            pub fn wrote(pos: [i32; 3], items: &[(usize, Option<Compound>)]) {
+                let mut kept = lock(&KEPT);
+                if let Some(k) = kept.get_mut(&pos) {
+                    for (i, item) in items {
+                        if let Some(slot) = k.horizon.get_mut(*i) {
+                            *slot = item.clone();
+                        }
+                    }
+                }
+            }
+
+            /// How many of the stack saved as `stack` the item slot `slot` of the block entity at `pos` takes, as the
+            /// mod's menu asks its slot: 0 for none. None when no block entity is kept there or the mod's API gives no
+            /// answer. What the Java can't answer it takes none of.
+            pub fn takes(pos: [i32; 3], slot: usize, stack: &Compound) -> Option<u32> {
+                let stack = stack.clone();
+                run(move || takes_here(pos, slot, &stack), &mut |_| None).flatten()
+            }
+
+            fn takes_here(pos: [i32; 3], slot: usize, stack: &Compound) -> Option<u32> {
+                if LOADED.is_err() {
+                    return None;
+                }
+                let kept = lock(&KEPT);
+                let k = kept.get(&pos)?;
+                let tag = to_java(&Tag::Compound(stack.clone())).ok()?;
+                match takes_of(&k.object, slot, tag) {
+                    Ok(n) => n.map(|n| n.max(0) as u32),
+                    Err(e) => {
+                        said(format!("{} at {:?}: whether its slot {} takes a stack couldn't be answered: {}", k.id, pos, slot, j::jdescribe(&e)));
+                        Some(0)
+                    }
+                }
+            }
+
+            {GLUE}
+
+            /// Horizon's slots changed there since they last agreed with the Java's, given to the Java (its handler's
+            /// setStackInSlot): how many slots the two share.
+            fn sync_in(k: &mut Kept, items: &[Option<Compound>]) -> j::JR<usize> {
+                if items.is_empty() {
+                    return Ok(0);
+                }
+                let n = ({slots}(k.object.clone())?.max(0) as usize).min(items.len());
+                k.horizon.resize(n, None);
+                k.java.resize(n, None);
+                for i in 0..n {
+                    if items[i] != k.horizon[i] {
+                        let tag = to_java(&Tag::Compound(items[i].clone().unwrap_or_default()))?;
+                        {setSlotItem}(k.object.clone(), i as i32, tag)?;
+                        k.horizon[i] = items[i].clone();
+                        k.java[i] = java_item(&k.object, i)?;
+                    }
+                }
+                Ok(n)
+            }
+
+            /// The Java's slots it changed since they last agreed with Horizon's, each its stack as it saves it.
+            fn sync_out(k: &mut Kept, n: usize) -> j::JR<Vec<(usize, Option<Compound>)>> {
+                let mut changed = Vec::new();
+                for i in 0..n {
+                    let now = java_item(&k.object, i)?;
+                    if now != k.java[i] {
+                        k.java[i] = now.clone();
+                        changed.push((i, now));
+                    }
+                }
+                Ok(changed)
+            }
+
+            /// The Java's slot `i`, its stack saved as the game saves one (ItemStack.saveOptional): None when empty.
+            fn java_item(object: &j::Ref, i: usize) -> j::JR<Option<Compound>> {
+                Ok(match from_java(&{slotItem}(object.clone(), i as i32)?)? {
+                    Tag::Compound(c) if !c.is_empty() => Some(c),
+                    _ => None,
+                })
             }
 
             /// The configs the mod registers (ModContainer.registerConfig), each its kind ("common", "client", "server",
@@ -354,10 +512,11 @@ final class BridgeRust {
             }
 
             /// The tick itself, on the Java thread.
-            fn tick_here(block: &str, id: &str, pos: [i32; 3], nbt: &Compound) -> Option<Compound> {
+            fn tick_here(block: &str, id: &str, pos: [i32; 3], nbt: &Compound, items: &[Option<Compound>], energy: bool) -> Ticked {
+                let mut out = Ticked::default();
                 if let Err(e) = &*LOADED {
                     said(format!("the mod couldn't be loaded: {}", e));
-                    return None;
+                    return out;
                 }
                 let mut kept = lock(&KEPT);
                 let fresh = kept.get(&pos).map_or(true, |k| k.id != id || &k.saved != nbt);
@@ -369,30 +528,44 @@ final class BridgeRust {
                         }
                         Ok(None) => {
                             said(format!("{} at {:?}: its block {} made no block entity", id, pos, block));
-                            return None;
+                            return out;
                         }
                         Err(e) => {
                             said(format!("{} at {:?} couldn't be made: {}", id, pos, j::jdescribe(&e)));
-                            return None;
+                            return out;
                         }
                     }
                 }
-                let k = kept.get_mut(&pos)?;
+                let Some(k) = kept.get_mut(&pos) else {
+                    return out;
+                };
                 if k.ticker.is_none() {
-                    return None;
+                    return out;
                 }
+                let n = match sync_in(k, items) {
+                    Ok(n) => n,
+                    Err(e) => {
+                        said(format!("{} at {:?}: its item slots couldn't be given to it: {}", id, pos, j::jdescribe(&e)));
+                        kept.remove(&pos);
+                        return out;
+                    }
+                };
                 let run = {tickWith}(k.ticker.clone(), k.object.clone()).and_then(|()| {save}(k.object.clone())).and_then(|tag| from_java(&tag));
-                let saved = match run {
+                let mut saved = match run {
                     Ok(Tag::Compound(c)) => c,
-                    Ok(_) => return None,
+                    Ok(_) => return out,
                     Err(e) => {
                         // The game would stop the server with a crash report; here the block entity is made again
                         // from its compound at the next tick, and what it threw is said once.
                         said(format!("{} at {:?} threw: {}", id, pos, j::jdescribe(&e)));
                         kept.remove(&pos);
-                        return None;
+                        return out;
                     }
                 };
+                if n > 0 {
+                    // Its items are Horizon's slots: what the mod saves of them stays out of its compound.
+                    saved.remove(&JavaString::from("Items"));
+                }
                 let mut next = nbt.clone();
                 for key in &k.keys {
                     if !saved.contains_key(key) {
@@ -403,10 +576,19 @@ final class BridgeRust {
                 next.extend(saved);
                 k.saved = next.clone();
                 if &next != nbt {
-                    Some(next)
-                } else {
-                    None
+                    out.nbt = Some(next);
                 }
+                match sync_out(k, n) {
+                    Ok(changed) => out.items = changed,
+                    Err(e) => said(format!("{} at {:?}: its item slots couldn't be read: {}", id, pos, j::jdescribe(&e))),
+                }
+                if energy {
+                    match energy_of(&k.object) {
+                        Ok(e) => out.energy = e,
+                        Err(e) => said(format!("{} at {:?}: its energy couldn't be read: {}", id, pos, j::jdescribe(&e))),
+                    }
+                }
+                out
             }
 
             /// The mod's block entity for this place, loaded from Horizon's compound (with its id and position, as the
@@ -425,7 +607,7 @@ final class BridgeRust {
                 // In a loaded chunk, before its first tick: NeoForge's onLoad.
                 {onLoad}(object.clone())?;
                 let ticker = {ticker}(object.clone())?;
-                Ok(Some(Kept { id: id.to_string(), object, ticker, saved: nbt.clone(), keys: BTreeSet::new() }))
+                Ok(Some(Kept { id: id.to_string(), object, ticker, saved: nbt.clone(), keys: BTreeSet::new(), horizon: Vec::new(), java: Vec::new() }))
             }
 
             /// A tag of Horizon's as the mod's.

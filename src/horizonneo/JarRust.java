@@ -188,7 +188,7 @@ final class JarRust {
 
     static Result translate(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside, Map<String, List<String>> services,
             Set<String> carried, boolean refuseWhenRun) {
-        JavaWorld world = new JavaWorld(jar, model, outside);
+        JavaWorld world = new JavaWorld(jar, Library.glue(model, jar), outside);
         world.services.putAll(services);
         world.carried.addAll(carried);
         world.refuseWhenRun = refuseWhenRun;

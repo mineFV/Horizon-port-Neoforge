@@ -314,6 +314,19 @@ from the real classes' signatures by the helper (their supertypes the game's), t
 made (a block's item looked up: the game has made them all by then), one whose making throws (refusing what the
 translation lacks, with `--refuse-when-run`) is left unmade, the others made; asked for, it throws again.
 
+Menus' slots (net/minecraft/world/inventory, net/minecraft/world, 2026-12-04): a Slot made with its container, its
+index there and its place on the screen keeps them (getContainerSlot and NeoForge's getSlotIndex give the index), its
+index in a menu 0 until a menu adds it; a SimpleContainer made with its size gives it, and its text empty ("[]");
+observed in a server (MenuSlotProbe), with a container of none, a null one and indexes and places out of any range.
+What a container holds isn't modelled: putting or reading something in a SimpleContainer refuses, so one stays empty,
+as Mekanism's menu slots' is (they keep their items in the mod's own inventory slots). StackedContentsCompatible and
+StackedContents (a recipe book's) are refusing stand-ins, there for SimpleContainer's supertypes to be the game's.
+NeoForge's IItemHandlerModifiable, an item handler whose slots are set (Mekanism's machines are such handlers
+themselves, with no side): an interface, its one method a mod's. The bridge reads and sets a machine's slots through
+it (HorizonBridge.slots, slotItem, setSlotItem), and asks Mekanism's menu slot what it takes through
+HorizonMekanism, which isn't the game's: this tool's glue for Mekanism's own API (mekanism.api, MIT), compiled against
+its signatures alone (apis/) and in Mekanism's translation alone (Library.glue).
+
 A capability's cache at a position (2026-11-23): BlockCapabilityCache made as NeoForge makes it, what it is given kept
 (the position as an immutable copy), null refused; observed in a server's overworld. Asking it refuses: a level's
 capabilities at a position (its block entities) aren't modelled, nor when they change.

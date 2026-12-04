@@ -66,6 +66,23 @@ final class SdkTest {
         String game = BridgeRust.module("super::java", ModInfo.minimal("m"), f, Map.of(), false);
         c.yes("the retired format's from the game's crate", game.contains("use horizon_world::nbt::{Compound, JavaString, Tag};") && !game.contains("mod_api"));
 
+        // Without Mekanism's API (HorizonMekanism), the bridge knows no slot rule nor energy; with it, it asks them.
+        c.yes("without the glue, no slot rule nor energy known", BridgeRust.glue(Map.of()).contains("Ok(None)"));
+        Map<String, String> g = new TreeMap<>(f);
+        for (String[] x : BridgeRust.GLUE) g.put(x[0], "g_" + x[1]);
+        String withGlue = BridgeRust.module("crate::java", ModInfo.minimal("m"), g, Map.of(), false, BridgeRust.SDK_NBT);
+        c.yes("with it, the mod's menu slot asked", withGlue.contains("Ok(Some(j::g_slotTakes(object.clone(), slot as i32, stack)?))"));
+        c.yes("and its energy", withGlue.contains("let (stored, max) = (j::g_energy(object.clone())?, j::g_maxEnergy(object.clone())?);"));
+        c.yes("no placeholder left in either", !withGlue.contains("{GLUE}") && !sdk.contains("{GLUE}") && !withGlue.contains("{glue"));
+        // The glue is in Mekanism's translation alone: any other mod's model goes without it.
+        Map<String, ClassData> model = new TreeMap<>();
+        model.put(BridgeRust.MEKANISM, null);
+        model.put("java/lang/Object", null);
+        c.same("the glue left out of another mod's model", Set.of("java/lang/Object"), Library.glue(model, Map.of()).keySet());
+        Map<String, ClassData> mekanismJar = new TreeMap<>();
+        for (String api : Library.GLUE.get(BridgeRust.MEKANISM)) mekanismJar.put(api, null);
+        c.same("and kept in Mekanism's", 2, Library.glue(model, mekanismJar).size());
+
         // What the package can claim: its own namespaces, and blocks its content declares.
         Set<String> owned = Set.of("m"), declared = Set.of("m:press", "m:cube");
         c.same("a type of its own, its block declared", null, SdkPack.claim("m:cube", List.of("m:cube"), owned, declared));

@@ -38,7 +38,7 @@ public final class HorizonBridge {
     /** The level a server's block entities tick in: one, a server's (isClientSide false). */
     private static final ServerLevel LEVEL = new ServerLevel();
     /** What a block entity's load and save are given: nothing of it is read by the stand-ins. */
-    private static final HolderLookup.Provider REGISTRIES = new HorizonLookup();
+    static final HolderLookup.Provider REGISTRIES = new HorizonLookup();
 
     private HorizonBridge() {}
 
@@ -146,6 +146,32 @@ public final class HorizonBridge {
 
     public static CompoundTag save(BlockEntity entity) {
         return entity.saveWithoutMetadata(REGISTRIES);
+    }
+
+    // ---- its item slots, which Horizon keeps (the block's container) ----
+
+    /**
+     * How many item slots the block entity has for Horizon's container: those of its own item handler with no side
+     * (NeoForge's IItemHandler, which Mekanism's machines are themselves), else none.
+     */
+    public static int slots(BlockEntity entity) {
+        return entity instanceof net.neoforged.neoforge.items.IItemHandler h ? h.getSlots() : 0;
+    }
+
+    /** What its slot `slot` holds, saved as the game saves a stack (ItemStack.saveOptional): an empty compound for nothing. */
+    public static CompoundTag slotItem(BlockEntity entity, int slot) {
+        net.minecraft.world.item.ItemStack stack = ((net.neoforged.neoforge.items.IItemHandler) entity).getStackInSlot(slot);
+        return (CompoundTag) stack.saveOptional(REGISTRIES);
+    }
+
+    /**
+     * Its slot `slot` set to the stack saved as `tag` (an empty compound: nothing), as its handler sets a slot
+     * (IItemHandlerModifiable.setStackInSlot); false when its handler sets none.
+     */
+    public static boolean setSlotItem(BlockEntity entity, int slot, CompoundTag tag) {
+        if (!(entity instanceof net.neoforged.neoforge.items.IItemHandlerModifiable h)) return false;
+        h.setStackInSlot(slot, net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag));
+        return true;
     }
 
     // ---- tags, one value at a time ----
