@@ -19,6 +19,12 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
 
     public final boolean isClientSide;
 
+    /**
+     * The level's random generator, a LegacyRandomSource from a unique seed: "made by RandomSource.create()", as
+     * Horizon's own code says of vanilla's Level.random (horizon-core/src/random/owner.rs, MIT). One per level object.
+     */
+    public final net.minecraft.util.RandomSource random = net.minecraft.util.RandomSource.create();
+
     protected Level() {
         this.isClientSide = false;
     }
@@ -68,6 +74,11 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     /** The key of the level Horizon runs this in (HorizonWorld: "dimension"). */
     public net.minecraft.resources.ResourceKey<Level> dimension() {
         return HorizonWorld.dimension();
+    }
+
+    /** The level's random generator (`random`). */
+    public net.minecraft.util.RandomSource getRandom() {
+        return random;
     }
 
     /** The game time of Horizon's world (HorizonWorld: "time"). */

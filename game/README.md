@@ -218,6 +218,12 @@ What an interaction came to (InteractionResult), a two-block block's halves (Dou
 registries), fastutil's BooleanConsumer: observed. The game's items a mod names, given from `dump`'s facts as the others
 (the totem, bucket, furnace, fire charge, crafting table, cobblestone): their ids and the registry's objects observed in a
 server, their classes not the game's (a plain item, or a block's).
+Its sound categories (SoundSource: each one's name, ordinal and lookup), what using an item on a block came to
+(ItemInteractionResult: its InteractionResult, whether it consumes the action, sidedSuccess) and what an interaction gives
+back (InteractionResultHolder's factories): observed (InteractionProbe, 2026-12-04). A level's random generator
+(`Level.random`, `getRandom`): "made by RandomSource.create()", as Horizon's own code says of vanilla's
+(horizon-core/src/random/owner.rs, MIT), one per level object; its seed is a unique one, as the game's, so no run gives
+the game's draws.
 
 A bucket (BucketItem, 2026-11-24): an item of a fluid (`content`, public in NeoForge's patched class), its constructor
 adding nothing to its properties (observed in a server); using, emptying or filling it in the world isn't here.

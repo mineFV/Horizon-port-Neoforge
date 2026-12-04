@@ -73,6 +73,7 @@ public final class GameProbe {
         MthProbe.run();
         VecProbe.run();
         EquipProbe.run();
+        InteractionProbe.run();
         RegistryProbe.run();
         ModProbe.run();
         LogProbe.run();
