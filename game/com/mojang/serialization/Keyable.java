@@ -1,8 +1,13 @@
 package com.mojang.serialization;
 
-/** The stand-in for DataFixerUpper's Keyable: a map codec's keys aren't modelled yet, and refused. */
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+
+/** The stand-in for DataFixerUpper's Keyable (MIT): the keys a map codec reads and writes. */
 public interface Keyable {
-    default <T> java.util.stream.Stream<T> keys(DynamicOps<T> ops) {
-        throw new UnsupportedOperationException("a map codec's keys aren't modelled (horizon-port-neoforge)");
+    <T> Stream<T> keys(DynamicOps<T> ops);
+
+    static Keyable forStrings(Supplier<Stream<String>> keys) {
+        return HorizonCodecs.forStrings(keys);
     }
 }

@@ -76,11 +76,22 @@ Holder's members (keys, isBound, the is() of each kind, getRegisteredName, getKe
 their ids' order, where the game's change from run to run. Data maps (getData) say they aren't modelled.
 
 Codecs (com/mojang/serialization, com/mojang/datafixers, 2026-11-18): DataFixerUpper's, built as the game builds them
-and keeping what they are made of (HorizonCodecs: fields, lists, maps, dispatches, records of getters and their
-constructor, which RecordCodecBuilder runs at once as the game does), their texts observed (a lambda's and an identity
-hash's parts change from run to run); DataResult, Lifecycle and Codec.checkRange whole. They don't encode nor decode
-yet: a call to that isn't translated. The network's codecs (StreamCodec, ByteBufCodecs) are objects that say the
-network isn't modelled if run; the game's codec fields (ItemStack.CODEC...) are codecs of no structure, by name.
+(fields, lists, maps, dispatches, records of getters and their constructor, which RecordCodecBuilder runs at once as the
+game does), their texts observed (a lambda's and an identity hash's parts change from run to run); DataResult,
+Lifecycle and Codec.checkRange whole. Since 2026-12-05 they encode and decode, as DataFixerUpper (MIT) does: primitives,
+lists, fields and optional fields, records of one to sixteen fields, xmaps and validations, alternatives and eithers,
+orElse and promotePartial, units, lazy codecs, dispatches and unbounded maps; DynamicOps' defaults, MapLike, and the list
+and record builders; the game's NbtOps (EndTag its empty value; lists of bytes, ints and longs as arrays, mixed kinds
+as compounds wrapping each tag under ""), RegistryOps (its delegate's, but DataFixerUpper's own builders on it) and a
+StringRepresentable's codec (by name). Each observed through NbtOps (CodecRunProbe, OpsProbe in a server): results,
+errors' messages (joined the last first, a record's fields the last first, its writing level by level as
+DataFixerUpper applies them), partial values, lifecycles, keys and texts; ListBuilder.addAll adds nothing, as
+DataFixerUpper's. Not modelled: Dynamic, compressed maps (KeyCompressor), converting between ops, JsonOps, pairs, xor,
+compound lists, simple and dispatched maps, sized strings, and a field's own lifecycles. The compositions of encoders,
+decoders and codecs are in HorizonCodecs (and a record's map codec in HorizonRecords, NbtOps' lists in
+HorizonListCollectors): a stand-in's anonymous class would be named as one of the game's (Codec$3) whose supertypes
+differ. The network's codecs (StreamCodec, ByteBufCodecs) are objects that say the network isn't modelled if run; the
+game's codec fields (ItemStack.CODEC...) are codecs of no structure, by name, which refuse to run.
 
 A mod's config (net/neoforged/neoforge/common/ModConfigSpec, 2026-11-18, decision 3): its values by path, read as
 NeoForge reads them (before loading, an error; once read, the same value until the cache is cleared, set or not), each
@@ -241,7 +252,7 @@ its getTemperature public as Mekanism's access transformer makes it), whether a 
 
 NeoForge's Lazy (2026-11-25): a value its supplier makes when first asked, kept until invalidated; a supplier giving null
 is an IllegalStateException, each time (observed). NbtOps.INSTANCE, the object a codec writes NBT with, its text "NBT"
-(what it does for a codec isn't here: codecs don't encode nor decode yet), and NeoForgeRegistries.Keys.ATTACHMENT_TYPES
+(what it does for a codec: see Codecs above), and NeoForgeRegistries.Keys.ATTACHMENT_TYPES
 (the data attachments' registry's key; attachments themselves aren't here): observed. A dispenser's behaviours: NOOP
 (gives the stack back) and DefaultDispenseItemBehavior made as a mod makes one, dispensing refusing (a dispenser at work
 is Horizon's world's); BlockSource a type. A block entity's saveWithId and saveWithFullMetadata: what it saves, with its
@@ -250,8 +261,7 @@ type's id, and with its position (x, y, z), observed in a server with a block en
 What the energy cube's chain stopped at next (2026-11-25), observed in a server: HolderLookup.Provider's
 createSerializationContext, a new RegistryOps over the ops and the registries each time, equal to the others of the same
 ops and registries (its hash the ops' times 31 plus the registries', through RegistryOps.HolderLookupAdapter, which is
-equal when its registries are the same), its text Object's (what it does for a codec isn't here: codecs don't encode
-nor decode yet); a holder's kind (Holder.Kind: a registry's, an intrusive one's and a DeferredHolder are REFERENCE).
+equal when its registries are the same), its text Object's (what it does for a codec: see Codecs above); a holder's kind (Holder.Kind: a registry's, an intrusive one's and a DeferredHolder are REFERENCE).
 DataComponentPatch.Builder: values set and types taken out in the order they were first given, in fastutil's
 Reference2ObjectArrayMap; the patch it builds is new each time and holds the builder's own map, so what the builder is
 given afterwards changes the patches it built. A patch's entries are its map's (fastutil's, their text `{type->Optional[...]}`,

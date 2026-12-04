@@ -22,6 +22,36 @@ final class OpsProbe {
                     + " " + a.equals(null) + " " + a.equals(NbtOps.INSTANCE) + " " + NbtOps.INSTANCE.equals(a) + " " + (a instanceof net.minecraft.resources.DelegatingOps)
                     + " " + a.toString().startsWith(a.getClass().getName() + "@") + " " + (a.hashCode() == NbtOps.INSTANCE.hashCode() * 31 + r.hashCode());
         });
+        p("serialization context ops", () -> {
+            RegistryOps<Tag> a = r.createSerializationContext(NbtOps.INSTANCE);
+            Object mb = a.mapBuilder(), lb = a.listBuilder();
+            return mb.getClass().getName() + " " + (a.mapBuilder().ops() == NbtOps.INSTANCE) + " " + (a.mapBuilder().ops() == a) + " " + lb.getClass().getName() + " "
+                    + (a.listBuilder().ops() == NbtOps.INSTANCE) + " " + (a.listBuilder().ops() == a)
+                    + " " + a.empty() + " " + a.compressMaps() + " " + a.createNumeric(3) + " " + a.getNumberValue(net.minecraft.nbt.StringTag.valueOf("x")) + " " + a.emptyList()
+                    + " " + a.emptyMap() + " " + a.remove(net.minecraft.nbt.StringTag.valueOf("x"), "a");
+        });
+        p("serialization context codecs", () -> {
+            RegistryOps<Tag> a = r.createSerializationContext(NbtOps.INSTANCE);
+            com.mojang.serialization.Codec<java.util.List<Long>> longs = com.mojang.serialization.Codec.LONG.listOf();
+            com.mojang.serialization.Codec<Integer> field = com.mojang.serialization.Codec.INT.fieldOf("n").codec();
+            return longs.encodeStart(a, java.util.List.of(1L, 2L)) + " " + longs.parse(a, longs.encodeStart(a, java.util.List.of(3L)).getOrThrow()) + " " + field.encodeStart(a, 4)
+                    + " " + field.parse(a, field.encodeStart(a, 5).getOrThrow()) + " " + field.parse(a, net.minecraft.nbt.IntTag.valueOf(1)) + " " + net.minecraft.core.Direction.CODEC.encodeStart(a, net.minecraft.core.Direction.SOUTH);
+        });
+        p("serialization context builders", () -> {
+            RegistryOps<Tag> a = r.createSerializationContext(NbtOps.INSTANCE);
+            net.minecraft.nbt.CompoundTag prefix = new net.minecraft.nbt.CompoundTag();
+            prefix.putInt("z", 9);
+            Object one = a.mapBuilder().add("a", net.minecraft.nbt.IntTag.valueOf(1)).add("b", a.createString("x")).build(a.empty());
+            Object two = a.mapBuilder().add("a", net.minecraft.nbt.IntTag.valueOf(1)).build(prefix);
+            Object errors = a.mapBuilder().add("a", com.mojang.serialization.DataResult.error(() -> "bad a")).add("b", com.mojang.serialization.DataResult.error(() -> "bad b", net.minecraft.nbt.IntTag.valueOf(2))).build(a.empty());
+            Object half = a.mapBuilder().add("a", com.mojang.serialization.DataResult.error(() -> "half", net.minecraft.nbt.IntTag.valueOf(7))).add("b", net.minecraft.nbt.IntTag.valueOf(2)).build(a.empty());
+            Object keys = a.mapBuilder().add(net.minecraft.nbt.IntTag.valueOf(5), net.minecraft.nbt.IntTag.valueOf(1)).add("c", net.minecraft.nbt.IntTag.valueOf(3)).build(a.empty());
+            Object prefixes = a.mapBuilder().add("a", net.minecraft.nbt.IntTag.valueOf(1)).build(net.minecraft.nbt.IntTag.valueOf(3));
+            Object again = a.mapBuilder().add("a", net.minecraft.nbt.IntTag.valueOf(1)).add("a", net.minecraft.nbt.IntTag.valueOf(2)).build(a.empty());
+            Object list = a.listBuilder().add(net.minecraft.nbt.IntTag.valueOf(1)).add(com.mojang.serialization.DataResult.error(() -> "e")).build(a.empty());
+            Object pairs = a.mapBuilder().add(com.mojang.serialization.DataResult.error(() -> "k"), com.mojang.serialization.DataResult.error(() -> "v")).add(com.mojang.serialization.DataResult.success(a.createString("q")), com.mojang.serialization.DataResult.success(net.minecraft.nbt.IntTag.valueOf(4))).build(a.empty());
+            return one + " " + two + " " + prefix + " " + errors + " " + half + " " + keys + " " + prefixes + " " + again + " " + list + " " + pairs;
+        });
         p("serialization context lookup", () -> {
             RegistryOps<Tag> a = r.createSerializationContext(NbtOps.INSTANCE), b = r.createSerializationContext(NbtOps.INSTANCE);
             Object l = a.lookupProvider;

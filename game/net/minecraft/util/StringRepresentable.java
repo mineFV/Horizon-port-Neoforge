@@ -8,7 +8,7 @@ import java.util.function.ToIntFunction;
 
 /**
  * The stand-in for the game's StringRepresentable: a value with the name the game's data files give it, and the
- * lookups and codecs of such values by name (observed, `standins`). The codecs don't encode nor decode yet.
+ * lookups and codecs of such values by name (observed, `standins`).
  */
 public interface StringRepresentable {
     int PRE_BUILT_MAP_THRESHOLD = 16;
@@ -50,14 +50,32 @@ public interface StringRepresentable {
         };
     }
 
-    /** The stand-in for StringRepresentable.StringRepresentableCodec: its values and lookup (encoding isn't modelled yet). */
+    /**
+     * The stand-in for StringRepresentable.StringRepresentableCodec: a value by its name. Observed (`standins`,
+     * CodecRunProbe): written as its serialized name, read by the lookup, an unknown name or a value of no name an
+     * error naming it (Codec.stringResolver's). By index, for ops that compress maps, isn't modelled, and refused.
+     */
     class StringRepresentableCodec<S extends StringRepresentable> implements com.mojang.serialization.Codec<S> {
         final S[] values;
         final Function<String, S> lookup;
+        private final com.mojang.serialization.Codec<S> codec;
 
         public StringRepresentableCodec(S[] values, Function<String, S> lookup, ToIntFunction<S> index) {
             this.values = values;
             this.lookup = lookup;
+            this.codec = com.mojang.serialization.Codec.stringResolver(StringRepresentable::getSerializedName, lookup);
+        }
+
+        @Override
+        public <T> com.mojang.serialization.DataResult<com.mojang.datafixers.util.Pair<S, T>> decode(com.mojang.serialization.DynamicOps<T> ops, T input) {
+            if (ops.compressMaps()) throw new UnsupportedOperationException("a StringRepresentable by its index isn't modelled (horizon-port-neoforge)");
+            return codec.decode(ops, input);
+        }
+
+        @Override
+        public <T> com.mojang.serialization.DataResult<T> encode(S input, com.mojang.serialization.DynamicOps<T> ops, T prefix) {
+            if (ops.compressMaps()) throw new UnsupportedOperationException("a StringRepresentable by its index isn't modelled (horizon-port-neoforge)");
+            return codec.encode(input, ops, prefix);
         }
     }
 

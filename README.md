@@ -1,13 +1,13 @@
 # horizon-port-neoforge
 
-**Mekanism, translated for Horizon: 93.5 %**
+**Mekanism, translated for Horizon: 93.6 %**
 
 ```
-█████████████████████████████████████░░░  93.5 %
+█████████████████████████████████████░░░  93.6 %
 ```
 
-22,577 of the 24,149 methods of Mekanism 10.7.19 (NeoForge 1.21.1) are translated to Rust with nothing left that
-refuses (measured 2026-12-04). What the bar counts and what it doesn't: [below](#what-the-bar-measures).
+22,594 of the 24,149 methods of Mekanism 10.7.19 (NeoForge 1.21.1) are translated to Rust with nothing left that
+refuses (measured 2026-12-05). What the bar counts and what it doesn't: [below](#what-the-bar-measures).
 
 horizon-port-neoforge turns a **NeoForge** mod into a native mod for **Horizon** (playhorizon.dev), the rewrite of
 Minecraft: Java Edition in Rust. The goal is the whole mod, running on Horizon as it runs on NeoForge: its content,
@@ -19,8 +19,8 @@ its machines and their menus, its logic. Mekanism is the mod it is measured on.
 |---|---|
 | Facts | Read in NeoForge itself (`dump`): 200 blocks, 381 items, 1,578 recipes, 154 block entity types, 98 menus |
 | Content | 200 blocks, 199 items, 1,490 recipes, its creative tab, the energy cube's model; left out, each with why: its world generation, advancements, 88 recipes of crafting kinds of its own, and data only NeoForge or Mekanism reads |
-| Code | 23,846 of 24,149 methods translated from their bytecode; 22,577 with nothing that refuses (the bar) |
-| The game's API | 862 classes of the game stood in for by this tool's own; their probe gives the game's 24,128 answers, every one the same |
+| Code | 23,846 of 24,149 methods translated from their bytecode; 22,594 with nothing that refuses (the bar) |
+| The game's API | 880 classes of the game stood in for by this tool's own, DataFixerUpper's codecs and NbtOps running; their probe gives the game's 24,755 answers, every one the same |
 | Machines | 154 block entity types declared, 143 ticked by Mekanism's own Java, translated |
 | Menus | 72 machines with their item slots, kept in step with their Java, and a menu laid out as NeoForge's; the energy cubes' gauge drawn as Mekanism draws it |
 | In the game | The energy cube placed in a world (2026-12-04); its menu and gauge not seen there yet |

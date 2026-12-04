@@ -1,10 +1,230 @@
 package net.minecraft.resources;
 
-/** The stand-in for the game's DelegatingOps: ops handing what they do to others (codecs don't run yet: game/README.md). */
-public abstract class DelegatingOps<T> implements com.mojang.serialization.DynamicOps<T> {
-    protected final com.mojang.serialization.DynamicOps<T> delegate;
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.ListBuilder;
+import com.mojang.serialization.MapLike;
+import com.mojang.serialization.RecordBuilder;
+import java.nio.ByteBuffer;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.stream.IntStream;
+import java.util.stream.LongStream;
+import java.util.stream.Stream;
 
-    protected DelegatingOps(com.mojang.serialization.DynamicOps<T> delegate) {
+/**
+ * The stand-in for the game's DelegatingOps: ops handing all they do to others, but for their builders, DataFixerUpper's
+ * own on these ops (observed through RegistryOps over NbtOps, `standins`, OpsProbe).
+ */
+public abstract class DelegatingOps<T> implements DynamicOps<T> {
+    protected final DynamicOps<T> delegate;
+
+    protected DelegatingOps(DynamicOps<T> delegate) {
         this.delegate = delegate;
+    }
+
+    @Override
+    public T empty() {
+        return delegate.empty();
+    }
+
+    @Override
+    public T emptyMap() {
+        return delegate.emptyMap();
+    }
+
+    @Override
+    public T emptyList() {
+        return delegate.emptyList();
+    }
+
+    @Override
+    public <U> U convertTo(DynamicOps<U> outOps, T input) {
+        return delegate.convertTo(outOps, input);
+    }
+
+    @Override
+    public DataResult<Number> getNumberValue(T input) {
+        return delegate.getNumberValue(input);
+    }
+
+    @Override
+    public T createNumeric(Number i) {
+        return delegate.createNumeric(i);
+    }
+
+    @Override
+    public T createByte(byte value) {
+        return delegate.createByte(value);
+    }
+
+    @Override
+    public T createShort(short value) {
+        return delegate.createShort(value);
+    }
+
+    @Override
+    public T createInt(int value) {
+        return delegate.createInt(value);
+    }
+
+    @Override
+    public T createLong(long value) {
+        return delegate.createLong(value);
+    }
+
+    @Override
+    public T createFloat(float value) {
+        return delegate.createFloat(value);
+    }
+
+    @Override
+    public T createDouble(double value) {
+        return delegate.createDouble(value);
+    }
+
+    @Override
+    public DataResult<Boolean> getBooleanValue(T input) {
+        return delegate.getBooleanValue(input);
+    }
+
+    @Override
+    public T createBoolean(boolean value) {
+        return delegate.createBoolean(value);
+    }
+
+    @Override
+    public DataResult<String> getStringValue(T input) {
+        return delegate.getStringValue(input);
+    }
+
+    @Override
+    public T createString(String value) {
+        return delegate.createString(value);
+    }
+
+    @Override
+    public DataResult<T> mergeToList(T list, T value) {
+        return delegate.mergeToList(list, value);
+    }
+
+    @Override
+    public DataResult<T> mergeToList(T list, List<T> values) {
+        return delegate.mergeToList(list, values);
+    }
+
+    @Override
+    public DataResult<T> mergeToMap(T map, T key, T value) {
+        return delegate.mergeToMap(map, key, value);
+    }
+
+    @Override
+    public DataResult<T> mergeToMap(T map, MapLike<T> values) {
+        return delegate.mergeToMap(map, values);
+    }
+
+    @Override
+    public DataResult<T> mergeToMap(T map, Map<T, T> values) {
+        return delegate.mergeToMap(map, values);
+    }
+
+    @Override
+    public DataResult<T> mergeToPrimitive(T prefix, T value) {
+        return delegate.mergeToPrimitive(prefix, value);
+    }
+
+    @Override
+    public DataResult<Stream<Pair<T, T>>> getMapValues(T input) {
+        return delegate.getMapValues(input);
+    }
+
+    @Override
+    public DataResult<Consumer<BiConsumer<T, T>>> getMapEntries(T input) {
+        return delegate.getMapEntries(input);
+    }
+
+    @Override
+    public T createMap(Map<T, T> map) {
+        return delegate.createMap(map);
+    }
+
+    @Override
+    public T createMap(Stream<Pair<T, T>> map) {
+        return delegate.createMap(map);
+    }
+
+    @Override
+    public DataResult<MapLike<T>> getMap(T input) {
+        return delegate.getMap(input);
+    }
+
+    @Override
+    public DataResult<Stream<T>> getStream(T input) {
+        return delegate.getStream(input);
+    }
+
+    @Override
+    public DataResult<Consumer<Consumer<T>>> getList(T input) {
+        return delegate.getList(input);
+    }
+
+    @Override
+    public T createList(Stream<T> input) {
+        return delegate.createList(input);
+    }
+
+    @Override
+    public DataResult<ByteBuffer> getByteBuffer(T input) {
+        return delegate.getByteBuffer(input);
+    }
+
+    @Override
+    public T createByteList(ByteBuffer input) {
+        return delegate.createByteList(input);
+    }
+
+    @Override
+    public DataResult<IntStream> getIntStream(T input) {
+        return delegate.getIntStream(input);
+    }
+
+    @Override
+    public T createIntList(IntStream input) {
+        return delegate.createIntList(input);
+    }
+
+    @Override
+    public DataResult<LongStream> getLongStream(T input) {
+        return delegate.getLongStream(input);
+    }
+
+    @Override
+    public T createLongList(LongStream input) {
+        return delegate.createLongList(input);
+    }
+
+    @Override
+    public T remove(T input, String key) {
+        return delegate.remove(input, key);
+    }
+
+    @Override
+    public boolean compressMaps() {
+        return delegate.compressMaps();
+    }
+
+    /** Observed: DataFixerUpper's own builder, on these ops (not the delegate's builder). */
+    @Override
+    public ListBuilder<T> listBuilder() {
+        return new ListBuilder.Builder<>(this);
+    }
+
+    /** Observed: DataFixerUpper's own map builder, on these ops (not the delegate's builder): merged by mergeToMap. */
+    @Override
+    public RecordBuilder<T> mapBuilder() {
+        return new RecordBuilder.MapBuilder<>(this);
     }
 }

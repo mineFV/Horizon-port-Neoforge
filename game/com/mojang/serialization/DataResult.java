@@ -121,6 +121,24 @@ public interface DataResult<R> extends App<DataResult.Mu, R> {
         return new Error<>(e.messageSupplier(), next.result(), lifecycle);
     }
 
+    /**
+     * A result of a function applied to this one's value (DataFixerUpper's, MIT), as apply2 and the records' readings
+     * show it (observed, `standins`): both lifecycles added; an error's messages joined, this one's first; the partial
+     * value the function's of this one's, when both have one.
+     */
+    default <R2> DataResult<R2> ap(DataResult<Function<R, R2>> functionResult) {
+        if (this instanceof Success<R> s) {
+            if (functionResult instanceof Success<Function<R, R2>> f) return new Success<>(f.value().apply(s.value()), f.lifecycle().add(s.lifecycle()));
+            Error<Function<R, R2>> fe = (Error<Function<R, R2>>) functionResult;
+            return new Error<>(fe.messageSupplier(), fe.partialValue().map(f -> f.apply(s.value())), fe.lifecycle().add(s.lifecycle()));
+        }
+        Error<R> e = (Error<R>) this;
+        Lifecycle lifecycle = e.lifecycle().add(functionResult.lifecycle());
+        if (functionResult instanceof Success<Function<R, R2>> f) return new Error<>(e.messageSupplier(), e.partialValue().map(f.value()), lifecycle);
+        Error<Function<R, R2>> fe = (Error<Function<R, R2>>) functionResult;
+        return new Error<>(() -> appendMessages(e.message(), fe.message()), e.partialValue().flatMap(a -> fe.partialValue().map(f -> f.apply(a))), lifecycle);
+    }
+
     /** Observed (`standins`): as apply2stable, the function's lifecycle experimental. */
     default <R2, S> DataResult<S> apply2(java.util.function.BiFunction<R, R2, S> function, DataResult<R2> second) {
         return horizonAp2(Lifecycle.experimental(), function, this, second);

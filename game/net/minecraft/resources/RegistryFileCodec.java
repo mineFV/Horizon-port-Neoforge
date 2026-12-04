@@ -20,4 +20,12 @@ public final class RegistryFileCodec implements com.mojang.serialization.Codec {
     public java.lang.String toString() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.resources.RegistryFileCodec.toString");
     }
+
+    public com.mojang.serialization.DataResult encode(Object input, com.mojang.serialization.DynamicOps ops, Object prefix) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.resources.RegistryFileCodec.encode");
+    }
+
+    public com.mojang.serialization.DataResult decode(com.mojang.serialization.DynamicOps ops, Object input) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.resources.RegistryFileCodec.decode");
+    }
 }

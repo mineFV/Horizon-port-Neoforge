@@ -9,6 +9,12 @@ import net.minecraft.resources.ResourceLocation;
  * whole of a registry (its keys, its entries, its size, numbers) isn't modelled.
  */
 public interface Registry<T> extends com.mojang.serialization.Keyable, IdMap<T>, net.neoforged.neoforge.registries.IRegistryExtension<T> {
+    /** A registry's keys as a map codec's (the whole of a registry) aren't modelled, and refused. */
+    @Override
+    default <U> java.util.stream.Stream<U> keys(com.mojang.serialization.DynamicOps<U> ops) {
+        throw new UnsupportedOperationException("a registry's keys aren't modelled (horizon-port-neoforge)");
+    }
+
     ResourceKey<?> key();
 
     default com.mojang.serialization.Codec<T> byNameCodec() {

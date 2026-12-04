@@ -276,6 +276,16 @@ public class CompoundTag implements Tag {
         return tags.hashCode();
     }
 
+    /** A new compound of the same tags, its map a copy of this one's (NbtOps' merges, observed). Not the game's API. */
+    CompoundTag horizonShallowCopy() {
+        return new CompoundTag(new HashMap<>(tags));
+    }
+
+    /** Its entries, in its map's order. Not the game's API. */
+    Set<Map.Entry<String, Tag>> horizonEntries() {
+        return tags.entrySet();
+    }
+
     /** Observed: each of other's tags copied in, a compound into the compound already there; gives this one. */
     public CompoundTag merge(CompoundTag other) {
         for (String key : other.tags.keySet()) {

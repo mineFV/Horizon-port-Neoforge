@@ -303,6 +303,15 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   2026-12-04 (JDK 25, x86-64): HotSpot's Math differs from StrictMath on 3 to 10% of inputs, by one ulp (two for
   log10 and tanh), and on none of the test's inputs for asin, acos, atan, atan2, sinh, cosh, expm1, log1p and hypot.
   Math.random stays refused (its generator's seed is the clock's).
+- **A stand-in's anonymous class is named as one of the game's**: javac numbers them (`Codec$3`), and the game's own
+  `Codec$3` has other supertypes, so `standins` refuses the stand-in (and one numbered past the game's isn't a class
+  of the server's). Codecs run since 2026-12-05 (game/README.md, "Codecs"): their compositions are anonymous classes
+  in DataFixerUpper, made here by HorizonCodecs' factories (a Horizon* class isn't checked against the game), and a
+  helper class of a stand-in's is a Horizon* class of its own (HorizonRecords, HorizonListCollectors), not a nested
+  one. NbtOps keeps its one anonymous class, a MapLike, as the game's `NbtOps$1` is. DataFixerUpper's behaviour is
+  MIT's to read, but each one here is also observed (CodecRunProbe: about 650 answers through NbtOps, records of one
+  to sixteen fields among them); NbtOps' (game code) only observed. Mekanism, measured: 2849 instructions refusing in
+  1252 methods (from 3176 in 1356 with the inert codecs): 22594 of 24149 with nothing that refuses.
 - **The translator's world is closed, and a type outside the jar hides its own supertypes**: a type test or a
   virtual call that would need them isn't translated. A type outside the jar can't be a subtype of one of the
   jar's (the game doesn't know the mod), so questions about the jar's own types stay certain. The fixed point
