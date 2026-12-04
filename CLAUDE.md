@@ -133,7 +133,7 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `Check`, `RustText` | `check`: a bundle against a Horizon source, by reading; `--compile` hands it to horizon-port's check |
 | `Dump` | `dump`: links the maintainer's NeoForge server into Horizon's oracle folder, compiles our machines exporter against its jars, runs Horizon's oracle with it |
 | `Machines` | The block entities in the machines file, on Horizon's block-entity hook points; `report/machines.md` |
-| `exporter/` (not in `src/`) | The NeoForge mod `dump` compiles at run time: places each block with a block entity and writes `<facts>.machines.json` |
+| `exporter/` (not in `src/`) | The NeoForge mod `dump` compiles at run time: places each block with a block entity and writes `<facts>.machines.json`, with the mod's creative tabs as NeoForge builds them for a player who isn't an operator (since 2026-12-04) |
 | `lib/` (not in `src/`), `Library` | The translator's model of Java's library: our own Java, from the API specification, compiled by `build.sh` with `--patch-module java.base=lib` into the jar's `model/`; its `native` methods in Rust |
 | `StandIns`, `probe/` (not in `src/`) | `standins`: the stand-ins' signatures against a server's classes, and one probe compiled against both and run, their answers compared; with `--horizon-src`, the probe also runs as a mod (`probe/server/`) in a NeoForge server through `dump`'s path, the game's registries filled |
 | `game/` (not in `src/`) | The translator's stand-ins for the game's classes (step d): our own Java, from Horizon's code and the game's public API, compiled with `lib/`; checked against the real classes with `--server` (`Library.checkStandIns`). Its README says where each behaviour comes from and what differs |
@@ -144,7 +144,8 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `BridgeRust`, `game/.../HorizonBridge.java` | The bridge (step d, decision 4): HorizonBridge, translated with the mod, makes, ticks, loads and saves its block entities as the game does; BridgeRust writes Horizon's side, `bridge.rs`, which keeps the objects by position and turns NBT both ways; `jexport_mod` (JarRust) makes the mod's @Mod object first |
 | `testmod/counter/` (not in `src/`) | A made-up NeoForge mod (MIT) whose block entity counts its ticks and saves them: the end-to-end test, built against NeoForge (`build.sh`) or against the stand-ins (the tests) |
 | `Pack` | `pack`: the bundle as a `.hnmod`, written as Horizon's `docs/api/mod-files.md` says |
-| `SdkRust`, `SdkPack` | `pack --sdk`: the bundle as an SDK package (a folder and its `.hmod`): the content, `[native]` pinned to an SDK's build, a crate on `horizon-mod-api` whose `impl Hooks` declares each block entity type with a Part that ticks it through the bridge (`lib.rs`, `types.rs`), the bridge on `mod_api` (BridgeRust.SDK_NBT) and the translation, which `port` leaves in `sdk/` and `mixins/<id>/` |
+| `SdkRust`, `SdkPack` | `pack --sdk`: the bundle as an SDK package (a folder and its `.hmod`): the content, `[native]` pinned to an SDK's build, a crate on `horizon-mod-api` whose `impl Hooks` declares each block entity type with a Part that ticks it through the bridge (`lib.rs`, `types.rs`), the bridge on `mod_api` (BridgeRust.SDK_NBT) and the translation, which `port` leaves in `sdk/` and `mixins/<id>/`; the mod's creative tabs (`sdk/creative_tabs.json`, from the machines file) as Horizon's content declares one |
+| `Models` | `pack --sdk`: a block model drawn through a model loader of the mod's that the tool knows (Mekanism's energy cube), written with the elements the loader draws without the block entity's data, and the item the mod draws from that block given its model |
 | `Report` | `report.md` and `report.json` |
 | `Toml`, `Json`, `Translator` | Small readers, and the one place that starts `horizon-port.jar` |
 
@@ -448,6 +449,23 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   recipes are left out, as is every kind of data whose types only NeoForge or the mod registers (worldgen on the mod's
   features, advancements on its triggers, NeoForge's biome modifiers and data maps, other mods' data) and loot tables
   naming the mod's types. The package's README.md lists each file left out and why.
+- **A model drawn through a mod's own model loader is drawn empty** (Horizon: "unknown loader ...; only its elements
+  are drawn", and such a model keeps its parts elsewhere): Mekanism's energy cubes had no texture, block or item
+  (observed 2026-12-04). Its loader (EnergyCubeModelLoader, EnergyCubeBakedModel, read with javap) reads the groups
+  `frame`, `<side>LEDs` and `<side>Port`, and draws the frame, each side's unlit LEDs, its port when the side is
+  configured, its lit LEDs when energy goes out there; without the block entity's model data every side is inactive.
+  `Models` writes that no-data model as plain elements, and gives the mod's `builtin/entity` cube items (drawn by
+  RenderEnergyCubeItem from that block model, with their stored side configuration and an energy core) the block's
+  model. Not done: the transmitters' loader (an OBJ model per side), NeoForge's `fluid_container` buckets.
+- **A mod's creative tab is a content file in Horizon** (`data/<ns>/horizon/creative_tab/<path>.json`: `title`, `icon`,
+  `items` by id): the exporter reads the mod's tabs in NeoForge (`buildContents`, which fires
+  BuildCreativeModeTabContentsEvent), `port` writes `sdk/creative_tabs.json`, `pack --sdk` the tab with the items the
+  content declares. Mekanism's: 489 entries, 380 items, 110 variants carrying components (charged, filled), which a
+  tab of ids can't hold.
+- **A mod block's menu in Horizon is a vanilla menu over the block entity's item slots** (SDK: `ModContainer` via
+  `block_container`, its `menu` one of the vanilla ones; `screen`/`screen_draw` move slots and draw over it). The
+  bridge keeps a machine's items in the mod's Java object, so a menu needs both kept in step at each tick, and its slot
+  positions: Mekanism's block entities aren't MenuProviders, so `dump` saw no menu. Not wired yet (2026-12-04).
 - **horizon-port does things a NeoForge mod doesn't mean**: it converts every `@Mixin` class, listed or not; it
   turns a settings page on when a class extends a game screen; it copies decompiled Java into comments; it
   refuses lenient JSON. `StandIn` and `Bundle` are where each is dealt with.
@@ -466,7 +484,8 @@ Say so rather than assume it works:
   Mekanism's (`essais/mekanism/bundle-v8/sdk`: 154 block entity types, 143 ticked by the translated Java), no error
   and no warning. The maintainer built bundle-v8 with the launcher (2026-12-02): Mekanism compiled in 987 s at
   `opt-level=3` and the game loaded it, then stopped on its recipes (above). bundle-v9 registers the recipe serializers
-  and leaves out what the game can't take; it hasn't been built yet. The package's own rules are checked by reading, as
+  and leaves out what the game can't take: built by the maintainer (2026-12-04): the cube placed in a
+  world, without texture (above) and without an interface. bundle-v10 adds the creative tab and the cube's model; not built yet. The package's own rules are checked by reading, as
   Horizon's source at f1bb66f has them; its config files, item slots, energy, tanks and menus aren't wired yet;
 - a content `.hmod` beside a `.hnmod` of the same id hasn't been tried, and the combined `.hmod` isn't made;
 - `analyze --neoforge-jar` has only seen stand-ins, never NeoForge's own jars;
