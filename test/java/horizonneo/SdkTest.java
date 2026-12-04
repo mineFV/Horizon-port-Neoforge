@@ -58,6 +58,10 @@ final class SdkTest {
         c.yes("each machine's container, with its menu type", lib.contains("let container = ModContainer { slots, menu: Some(menu.to_string()), ..Default::default() };")
                 && lib.contains("registrar.block_container(&key, container);"));
         c.yes("each menu type's Part", lib.contains("registrar.menu_part(menu, Slots);"));
+        c.yes("using the block opens its menu, as the mod's own code does (Horizon's world opens only the game's containers')",
+                lib.contains("match player.open_menu(&mut *host, entity) {") && lib.contains("Ok(true) => Some(InteractionResult::Consume),"));
+        c.yes("not while the player sneaks", lib.contains("if player.is_secondary_use_active(&*host) == Some(true) {\n            return Some(InteractionResult::Pass);"));
+        c.yes("only for a block whose container names a menu type", lib.contains("if !types::CONTAINERS.iter().any(|c| c.0 == block) {"));
         c.yes("a slot that takes none, or as many as the mod's menu slot holds", lib.contains("Some(0) => event.may_place = false,") && lib.contains("Some(n) => event.max_stack = n,"));
         c.yes("its screen as types.rs lays it out", lib.contains("let &(_, size, slots, inventory) = types::SCREENS.iter().find(|s| s.0 == event.block)?;"));
         c.yes("a gauge's energy read back from 8 data slots", lib.contains("if data.len() < 8 {") && lib.contains("Some((read(0), read(4)))"));

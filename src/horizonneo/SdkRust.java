@@ -110,8 +110,8 @@ final class SdkRust {
 
             use mod_api::{
                 BlockEntityPart, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent, BlockPart, ClientHost, Compound,
-                DrawContext, Host, Hooks, ItemStack, MenuContainer, MenuPart, MenuSlotRulesEvent, ModContainer, Registrar,
-                RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ServerHost,
+                DrawContext, Host, Hooks, InteractionResult, ItemStack, MenuContainer, MenuPart, MenuSlotRulesEvent, ModContainer,
+                Registrar, RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ServerHost, UseWithoutItemEvent,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -160,7 +160,34 @@ final class SdkRust {
             }
 
             #[mod_api::horizon_part]
-            impl BlockPart for Machine {}
+            impl BlockPart for Machine {
+                /// Using the block opens its menu, as the mod does in its own code (Mekanism's BlockTile.useWithoutItem
+                /// and TileEntityMekanism.openGui, read with javap): not while the player sneaks (PASS); once opened,
+                /// CONSUME. Horizon's world opens a menu itself only for the game's container blocks. The blocks whose
+                /// container names a menu type (types.rs) alone; what the mod's openGui checks besides (its security, a
+                /// configurator or a configuration card in hand) isn't asked.
+                fn use_without_item(&self, host: &mut dyn ServerHost, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+                    let state = host.block_state_string(event.state)?;
+                    let block = state.split('[').next()?.to_string();
+                    if !types::CONTAINERS.iter().any(|c| c.0 == block) {
+                        return None;
+                    }
+                    let (pos, uuid) = (event.click.pos, event.click.player);
+                    let player = host.player(uuid)?;
+                    if player.is_secondary_use_active(&*host) == Some(true) {
+                        return Some(InteractionResult::Pass);
+                    }
+                    let level = host.level(host.dimension())?;
+                    let entity = host.block_entity(level, pos)?;
+                    match player.open_menu(&mut *host, entity) {
+                        Ok(true) => Some(InteractionResult::Consume),
+                        other => {
+                            bridge::said(format!("{} at {:?}: its menu couldn't be opened: {:?}", block, pos, other));
+                            None
+                        }
+                    }
+                }
+            }
 
             #[mod_api::horizon_part]
             impl BlockEntityPart for Machine {
