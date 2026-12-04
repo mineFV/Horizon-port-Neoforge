@@ -26,6 +26,8 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
@@ -136,7 +138,49 @@ public final class MachinesExporter {
         // What the stand-ins' Object methods must answer for the game's objects (game/README.md): a level's text.
         o.addProperty("level_text", String.valueOf(level));
         o.add("game_ids", gameIds());
+        o.add("creative_tabs", creativeTabs(server, namespaces));
         return o;
+    }
+
+    /**
+     * The creative tabs of the namespaces, as NeoForge builds them for a player who isn't an operator (buildContents
+     * fires BuildCreativeModeTabContentsEvent, so what other mods add is there too): each one's title (its translation
+     * key, and its text as the server has it), its icon's item, and its items in order, each with whether it carries
+     * components beyond its item's own (a filled energy cube) and its count. In registry order.
+     */
+    static JsonObject creativeTabs(MinecraftServer server, Set<String> namespaces) {
+        JsonObject out = new JsonObject();
+        CreativeModeTab.ItemDisplayParameters parameters = new CreativeModeTab.ItemDisplayParameters(server.getWorldData().enabledFeatures(), false, server.registryAccess());
+        for (var entry : BuiltInRegistries.CREATIVE_MODE_TAB.entrySet()) {
+            ResourceLocation id = entry.getKey().location();
+            if (!namespaces.contains(id.getNamespace())) continue;
+            CreativeModeTab tab = entry.getValue();
+            JsonObject t = new JsonObject();
+            try {
+                Component title = tab.getDisplayName();
+                if (title.getContents() instanceof TranslatableContents translatable) t.addProperty("title_key", translatable.getKey());
+                t.addProperty("title", title.getString());
+            } catch (Throwable e) {
+                t.addProperty("unread_title", String.valueOf(e));
+            }
+            try {
+                tab.buildContents(parameters);
+                t.addProperty("icon", BuiltInRegistries.ITEM.getKey(tab.getIconItem().getItem()).toString());
+                JsonArray items = new JsonArray();
+                for (ItemStack stack : tab.getDisplayItems()) {
+                    JsonObject i = new JsonObject();
+                    i.addProperty("id", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+                    if (!stack.getComponentsPatch().isEmpty()) i.addProperty("patched", true);
+                    if (stack.getCount() != 1) i.addProperty("count", stack.getCount());
+                    items.add(i);
+                }
+                t.add("items", items);
+            } catch (Throwable e) {
+                t.addProperty("unread", String.valueOf(e));
+            }
+            out.add(id.toString(), t);
+        }
+        return out;
     }
 
     /**
