@@ -542,8 +542,10 @@ public final class Main {
                   references, casts and null, in one uniform object model; exceptions
                   (try/catch/finally, class initializers that throw); Java's library as a
                   model of this tool's own, translated with the mod: texts, boxes, records,
-                  enums, java.util.function, collections, Optional. Not yet: Class objects,
-                  streams, the game. Writes DIR/translated.rs
+                  enums, Class objects, java.util.function, collections, streams, Optional
+                  (lib/README.md says what isn't modelled); the game's classes as stand-ins
+                  of this tool's own (game/), each behaviour observed against the game by
+                  `standins`. Writes DIR/translated.rs
                   and DIR/translation.md (default: out/<mod id>-translated/), which says
                   why each other method isn't translated. Nothing is compiled or run.
                   --server: a NeoForge server's folder (as for dump): the supertypes of the
@@ -629,9 +631,13 @@ public final class Main {
                   lib.rs, whose Hooks declare each type with a Part that ticks it through the
                   mod's own Java. A type whose id or blocks the package can't claim is left
                   out, with why; Horizon's package rules are checked by reading. It says
-                  nothing of what it uses (no uses.json): it builds on that build alone. Not
-                  yet in it: config files (each value its default), item slots, energy, tanks
-                  and menus. Nothing is compiled and nothing is installed.
+                  nothing of what it uses (no uses.json): it builds on that build alone. A
+                  ticking machine whose use opens a menu in NeoForge (sdk/menus.json, which
+                  `port` writes from the machines file) keeps its item slots in Horizon, in
+                  step with its Java, and gets that menu: its slots where NeoForge's menu
+                  puts them, and the energy gauge the tool knows (Mekanism's cubes'). Not
+                  yet in it: config files (each value its default), energy, tanks and the
+                  slots' faces. Nothing is compiled and nothing is installed.
 
             horizon-port.jar is Horizon-Translator's converter, built in its clone
             (bash mod-converter/build.sh). It is found through --translator, else the
