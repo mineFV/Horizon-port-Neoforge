@@ -497,6 +497,12 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   `apis/`): what the Java can't answer it takes none of (its conversion recipes, the game's recipes not modelled).
   Not there yet: the faces (hoppers), Mekanism's own panel, tabs and buttons, the armour side bar, the slots'
   overlays, a client's guess on a server of its own (it is corrected), a shift-click's order as Mekanism's menu has it.
+- **Using a mod block opens no menu by itself, even when its container names one** (the maintainer's game, 2026-12-04:
+  bundle-v14's machines opened nothing): Horizon's world opens a menu on use only for the game's container classes
+  (`horizon-world`'s `interact.rs`: chest, barrel, furnace, hopper...), and a mod block is on a plain template. The
+  block's own use does it, as Mekanism's own code does: `BlockPart::use_without_item` (the machine's Part) opens its
+  block entity's menu with `PlayerRef::open_menu`, not while the player sneaks, CONSUME once opened (BlockTile.useWithoutItem
+  and TileEntityMekanism.openGui, read with javap); its security and a configurator or card in hand aren't asked.
 - **Mekanism's GUI textures aren't in `textures/gui/`** but in `assets/mekanism/gui/` (MekanismUtils.ResourceType):
   the package copies the ones a screen draws where Horizon reads them. Its energy gauge (GuiEnergyGauge, GaugeType.WIDE
   on the cubes' screen at 55,18, read with javap) is drawn as GuiGauge draws it: gui/gauge/normal.png nine-sliced over
@@ -522,7 +528,7 @@ Say so rather than assume it works:
   and no warning. The maintainer built bundle-v8 with the launcher (2026-12-02): Mekanism compiled in 987 s at
   `opt-level=3` and the game loaded it, then stopped on its recipes (above). bundle-v9 registers the recipe serializers
   and leaves out what the game can't take: built by the maintainer (2026-12-04): the cube placed in a
-  world, without texture (above) and without an interface. bundle-v12 adds the creative tab, the cube's model and six stand-ins (2957 instructions refusing, from 3176), and bundle-v13 Math's transcendental functions as StrictMath's (fdlibm; 2877), both type-checked; not built yet. bundle-v14 (facts-v9) adds 72 machines' menus with their slots kept in step and the cubes' energy gauge: not built, and its menus, slots and gauge never seen in the game. The package's own rules are checked by reading, as
+  world, without texture (above) and without an interface. bundle-v12 adds the creative tab, the cube's model and six stand-ins (2957 instructions refusing, from 3176), and bundle-v13 Math's transcendental functions as StrictMath's (fdlibm; 2877), both type-checked; not built yet. bundle-v14 (facts-v9) adds 72 machines' menus with their slots kept in step and the cubes' energy gauge: built by the maintainer (2026-12-04, 1142 s), its creative tab and textures seen, its menus not opening (above; every block also seen through, "x-ray", not looked into yet: 21 of Mekanism's blocks don't occlude in NeoForge, `can_occlude` in the facts, which the declarations don't pass on). bundle-v15 opens them on use: type-checked, not built yet. The package's own rules are checked by reading, as
   Horizon's source at f1bb66f has them; its config files, energy, tanks and faces aren't wired yet;
 - a content `.hmod` beside a `.hnmod` of the same id hasn't been tried, and the combined `.hmod` isn't made;
 - `analyze --neoforge-jar` has only seen stand-ins, never NeoForge's own jars;
