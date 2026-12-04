@@ -485,7 +485,7 @@ Say so rather than assume it works:
   and no warning. The maintainer built bundle-v8 with the launcher (2026-12-02): Mekanism compiled in 987 s at
   `opt-level=3` and the game loaded it, then stopped on its recipes (above). bundle-v9 registers the recipe serializers
   and leaves out what the game can't take: built by the maintainer (2026-12-04): the cube placed in a
-  world, without texture (above) and without an interface. bundle-v11 adds the creative tab, the cube's model and five stand-ins (2994 instructions refusing, from 3176), type-checked; not built yet. The package's own rules are checked by reading, as
+  world, without texture (above) and without an interface. bundle-v12 adds the creative tab, the cube's model and six stand-ins (2957 instructions refusing, from 3176), type-checked; not built yet. The package's own rules are checked by reading, as
   Horizon's source at f1bb66f has them; its config files, item slots, energy, tanks and menus aren't wired yet;
 - a content `.hmod` beside a `.hnmod` of the same id hasn't been tried, and the combined `.hmod` isn't made;
 - `analyze --neoforge-jar` has only seen stand-ins, never NeoForge's own jars;
