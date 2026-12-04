@@ -23,6 +23,8 @@ javac --patch-module java.base=lib -d "$out/model" $(find lib game -name '*.java
 java --add-opens java.base/java.lang=ALL-UNNAMED tools/UnicodeTables.java "$out/classes/horizonneo/unicode.rs"
 # Each locale's number formats for the model's NumberFormat, from this JDK (data of its CLDR version, no code).
 java tools/NumberFormats.java "$out/classes/horizonneo/numbers.rs"
+# fdlibm 5.3 in Rust, for Math's and StrictMath's transcendental functions (src/horizonneo/fdlibm.rs, ported by hand).
+cp src/horizonneo/fdlibm.rs "$out/classes/horizonneo/fdlibm.rs"
 cp -r "$out/model/." "$out/classes/model/"
 # The machines exporter isn't compiled here (it needs NeoForge's jars): `dump` compiles it against a server's own.
 # The stand-ins' probe (probe/) isn't compiled here either: `standins` compiles it against a server's jars and the stand-ins.

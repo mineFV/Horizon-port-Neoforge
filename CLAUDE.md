@@ -138,6 +138,7 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `StandIns`, `probe/` (not in `src/`) | `standins`: the stand-ins' signatures against a server's classes, and one probe compiled against both and run, their answers compared; with `--horizon-src`, the probe also runs as a mod (`probe/server/`) in a NeoForge server through `dump`'s path, the game's registries filled |
 | `game/` (not in `src/`) | The translator's stand-ins for the game's classes (step d): our own Java, from Horizon's code and the game's public API, compiled with `lib/`; checked against the real classes with `--server` (`Library.checkStandIns`). Its README says where each behaviour comes from and what differs |
 | `tools/UnicodeTables.java` (not in `src/`) | Run by `build.sh`: Unicode's tables from the JDK that builds the tool, as Rust statics (`unicode.rs` in the jar) that the model's Character and String read |
+| `fdlibm.rs` | fdlibm 5.3 in Rust, the module `jfdlibm` (copied into the jar by `build.sh`): StrictMath's results, which the translation gives for Math's and StrictMath's transcendental functions; `test/fdlibm/` compares it with the JDK's |
 | `tools/NumberFormats.java` (not in `src/`) | Run by `build.sh`: each locale's number formats from the JDK that builds the tool (`numbers.rs` in the jar), which the model's NumberFormat reads; the keys Java 21 and 25 disagree on refused |
 | `Bytecode`, `MethodRust`, `JarRust`, `JavaWorld` | `translate`, our own translator: every opcode decoded; a method's bytecode as a Rust function (its blocks as labelled loops and blocks, or as arms of a `match` in a `loop` when the flow is irreducible) and what it needs; the classes as the JVM resolves them (field slots, call selection, subtypes, class ids); the jar's methods, kept until what each needs is translated, as one module with the object model's runtime, dispatchers, type tests, class initializers and lambda classes, and why for the rest |
 | `Tickers` | Which of the mod's methods a block entity's ticker runs: read in the ticker's class as the JVM wrote it during `dump` (else by its class's name), in `report/machines.md` |
@@ -286,8 +287,17 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 - **HotSpot drops the message of a JVM exception it throws often at one place** (OmitStackTraceInFastThrow): the
   Java reference of `test/translate/` runs with it off.
 - **Rust's `as` from a float to an int is Java's cast** (saturating, NaN to 0), but `f64::min`/`max` and `signum`
-  aren't Java's on NaN and negative zero, and `Math.sin` and its kin have no exact counterpart: the translator
-  writes helpers of its own for the first ones and refuses the others.
+  aren't Java's on NaN and negative zero: the translator writes helpers of its own.
+- **`Math.sin` and its kin have no exact counterpart in Rust, and HotSpot's aren't StrictMath's**: Java defines
+  StrictMath's transcendental functions as fdlibm 5.3's results and lets Math's differ by an ulp; HotSpot computes
+  Math's with intrinsics of its own. The translation gives StrictMath's for both (the maintainer's choice,
+  2026-12-04): fdlibm 5.3 ported by hand to `src/horizonneo/fdlibm.rs` (the same double operations in the same
+  order; Sun's notices kept), written once into a translated module whose methods call one. `test/fdlibm/` compares
+  it with the JDK's StrictMath bit for bit on 778362 inputs (NaNs as one, as Java's equality takes them), and it was
+  compared once on 108 million (three seeds of 2 million inputs a function, 2026-12-04): all the same. Measured
+  2026-12-04 (JDK 25, x86-64): HotSpot's Math differs from StrictMath on 3 to 10% of inputs, by one ulp (two for
+  log10 and tanh), and on none of the test's inputs for asin, acos, atan, atan2, sinh, cosh, expm1, log1p and hypot.
+  Math.random stays refused (its generator's seed is the clock's).
 - **The translator's world is closed, and a type outside the jar hides its own supertypes**: a type test or a
   virtual call that would need them isn't translated. A type outside the jar can't be a subtype of one of the
   jar's (the game doesn't know the mod), so questions about the jar's own types stay certain. The fixed point

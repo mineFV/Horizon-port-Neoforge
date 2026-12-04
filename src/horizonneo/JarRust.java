@@ -956,15 +956,17 @@ final class JarRust {
 
             parts.append("// The mod's methods translated from their bytecode by horizon-port-neoforge's own translator, with Java's\n");
             parts.append("// semantics: wrapping int arithmetic, shifts modulo the width, saturating float casts, NaN as each comparison\n");
-            parts.append("// treats it, Math's exact results. Objects follow a uniform model: a reference is an Option<Arc<Obj>>, fields\n");
-            parts.append("// are slots, a virtual call matches on the object's class. A method returns a Result: what Java throws is an Err\n");
-            parts.append("// holding the exception, an object of the library model's (horizon-port-neoforge's lib/, translated here too).\n");
+            parts.append("// treats it, Math's exact results, and StrictMath's (fdlibm's) for its transcendental functions and Math's. Objects\n");
+            parts.append("// follow a uniform model: a reference is an Option<Arc<Obj>>, fields are slots, a virtual call matches on the\n");
+            parts.append("// object's class. A method returns a Result: what Java throws is an Err holding the exception, an object of the\n");
+            parts.append("// library model's (horizon-port-neoforge's lib/, translated here too).\n");
             parts.append("// ").append(translated).append(" of ").append(methods).append(" methods of the mod, and ").append(fromModel)
                     .append(" of the library model; translation.md says why the others aren't.\n");
             parts.append(RUNTIME);
             parts.append(worldText);
             parts.append(accepts());
             for (String h : helpers) parts.append('\n').append("#[allow(dead_code)]\n").append(MethodRust.HELPERS.get(h)).append('\n');
+            if (MethodRust.needsFdlibm(helpers)) parts.append('\n').append(MethodRust.fdlibmText());
             parts.append(staticText).append(initText).append(testText).append(literalText).append(nativeText).append(generated).append(functionText);
             return parts.toString();
         }

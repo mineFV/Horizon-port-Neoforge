@@ -1047,7 +1047,7 @@ cp "$TR/jar/META-INF/services/com.example.numbers.Services\$Greeter" "$TR/classe
 printf 'modLoader = "javafml"\nloaderVersion = "[4,)"\nlicense = "MIT"\n[[mods]]\nmodId = "numbers"\nversion = "1.0"\ndisplayName = "Numbers"\n' > "$TR/jar/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/numbers.jar" -C "$TR/jar" . -C "$TR/classes" com
 exits 0 tool translate "$B/jars/numbers.jar" --out "$TR/out"
-says "$OUT" "numbers.jar: 545 of 547 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 547 of 549 methods translated from their bytecode"
 # A lambda whose method isn't translated is made all the same (its class initializer is translated), and refuses when run.
 says "$TR/out/translation.md" '- `com.example.numbers.Lazy.<clinit>()V` as `lazy__clinit`'
 says "$TR/out/translation.md" '## Lambdas made whose method isn'"'"'t translated'
@@ -1075,6 +1075,10 @@ says "$TR/out/translation.md" '- `com.example.numbers.Places.keys(I)Ljava/lang/S
 says "$TR/out/translated.rs" '/// `net.minecraft.core.Vec3i.compareTo(Lnet/minecraft/core/Vec3i;)I`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'pub fn numbers__collatz(mut l0: i64) -> JR<i64> {'
 says "$TR/out/translated.rs" 'pub fn numbers__is_digit(p0: u16) -> JR<bool> {'
+# Math's and StrictMath's transcendental functions: fdlibm, its module written once beside its helpers.
+says "$TR/out/translated.rs" 'fn jfd_sin(a: f64) -> f64 {'
+says "$TR/out/translated.rs" 'fn jfd_pow(a: f64, b: f64) -> f64 {'
+says "$TR/out/translated.rs" 'mod jfdlibm {'
 says "$TR/out/translated.rs" 'fn jcmpg_f32(a: f32, b: f32) -> i32 {'
 lacks "$TR/out/translated.rs" 'fn jsignum_f32'
 says "$TR/out/translated.rs" 'pub fn numbers__instance(mut l0: Ref) -> JR<i32> {'
@@ -1203,7 +1207,7 @@ says "$OUT" "absent.jar: 41 of 41 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 0 methods written all the same, refusing when called; 14 instructions in 13 translated methods (translation.md lists them)"
 says "$TR/absent-refusing/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;` at 0: it calls another library or mod: com.othermod.Gadget.value()I'
 exits 0 tool translate "$B/jars/numbers.jar" --refuse-when-run --out "$TR/out-refusing"
-says "$OUT" "numbers.jar: 545 of 547 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 547 of 549 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 2 methods written all the same, refusing when called; 0 instructions in 0 translated methods (translation.md lists them)"
 says "$TR/out-refusing/translation.md" '## Methods written all the same, refusing when called'
 if command -v rustc > /dev/null; then

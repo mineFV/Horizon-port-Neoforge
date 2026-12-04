@@ -92,6 +92,20 @@ public final class NumbersCheck {
             p("roundD", d(a), () -> Numbers.roundD(a));
             p("sig", d(a), () -> Double.doubleToLongBits(Numbers.sig(a)));
         }
+        // Math's and StrictMath's transcendental functions, StrictMath's results for both in the translation: the
+        // reference for Math's is StrictMath's (the maintainer's choice; HotSpot's own may differ by an ulp or two).
+        double[] curves = {0.5, -0.75, 1.0, 2.0, 3.0, 10.0, 700.0, 1e-9, 1e22, -1e300};
+        for (int f : range(0, 17)) {
+            double[] ys = f >= 15 ? new double[] {2.0, -0.5, 3.0} : new double[] {0.0};
+            for (double[] xs : new double[][] {DOUBLES, curves}) {
+                for (double a : xs) {
+                    for (double b : ys) {
+                        p("strict", f + " " + d(a) + " " + d(b), () -> Double.doubleToLongBits(Numbers.strict(f, a, b)));
+                        p("math", f + " " + d(a) + " " + d(b), () -> Double.doubleToLongBits(Numbers.strict(f, a, b)));
+                    }
+                }
+            }
+        }
         // Objects: built and answered with numbers inside Shapes.
         for (int n : range(0, 12)) {
             p("areas", n, () -> Shapes.areas(n));

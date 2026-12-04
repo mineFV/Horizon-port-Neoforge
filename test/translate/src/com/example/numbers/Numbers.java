@@ -166,6 +166,54 @@ public final class Numbers {
         return Math.signum(d);
     }
 
+    /** StrictMath's transcendental functions: fdlibm 5.3's results, which the translation computes with fdlibm ported. */
+    public static double strict(int f, double x, double y) {
+        return switch (f) {
+            case 0 -> StrictMath.sin(x);
+            case 1 -> StrictMath.cos(x);
+            case 2 -> StrictMath.tan(x);
+            case 3 -> StrictMath.asin(x);
+            case 4 -> StrictMath.acos(x);
+            case 5 -> StrictMath.atan(x);
+            case 6 -> StrictMath.exp(x);
+            case 7 -> StrictMath.log(x);
+            case 8 -> StrictMath.log10(x);
+            case 9 -> StrictMath.cbrt(x);
+            case 10 -> StrictMath.sinh(x);
+            case 11 -> StrictMath.cosh(x);
+            case 12 -> StrictMath.tanh(x);
+            case 13 -> StrictMath.expm1(x);
+            case 14 -> StrictMath.log1p(x);
+            case 15 -> StrictMath.atan2(x, y);
+            case 16 -> StrictMath.pow(x, y);
+            default -> StrictMath.hypot(x, y);
+        };
+    }
+
+    /** Math's, which the translation gives as StrictMath's (HotSpot's own may differ from them by an ulp or two). */
+    public static double math(int f, double x, double y) {
+        return switch (f) {
+            case 0 -> Math.sin(x);
+            case 1 -> Math.cos(x);
+            case 2 -> Math.tan(x);
+            case 3 -> Math.asin(x);
+            case 4 -> Math.acos(x);
+            case 5 -> Math.atan(x);
+            case 6 -> Math.exp(x);
+            case 7 -> Math.log(x);
+            case 8 -> Math.log10(x);
+            case 9 -> Math.cbrt(x);
+            case 10 -> Math.sinh(x);
+            case 11 -> Math.cosh(x);
+            case 12 -> Math.tanh(x);
+            case 13 -> Math.expm1(x);
+            case 14 -> Math.log1p(x);
+            case 15 -> Math.atan2(x, y);
+            case 16 -> Math.pow(x, y);
+            default -> Math.hypot(x, y);
+        };
+    }
+
     public static int iabs(int a) {
         return Math.abs(a);
     }

@@ -535,7 +535,8 @@ public final class Main {
                         [--blockers-for CLASS.METHOD,...] [--refuse-when-run]
                   This tool's own translator, from the mod's bytecode to Rust (no decompiling):
                   numbers with Java's exact semantics (wrapping arithmetic, NaN, casts),
-                  branches, loops and switches, Math's methods with an exact counterpart;
+                  branches, loops and switches, Math's methods with an exact counterpart
+                  (its sin, pow and their kin as StrictMath's: fdlibm's results);
                   objects, fields, static fields and class initializers, arrays,
                   inheritance, interfaces and default methods, lambdas and method
                   references, casts and null, in one uniform object model; exceptions

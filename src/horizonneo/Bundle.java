@@ -174,10 +174,15 @@ final class Bundle {
             // The content is the mod's own files, carried over: nothing decompiled can be in them.
             if (!text(f) || name.startsWith(Content.FOLDER + "/") || name.startsWith(Content.TODO_FOLDER)) continue;
             for (String line : read(f).split("\n", -1)) {
-                if (line.strip().startsWith("// |")) throw new Unexpected("decompiled Java is still in " + name);
+                if (decompiled(line)) throw new Unexpected("decompiled Java is still in " + name);
             }
         }
         return outcome;
+    }
+
+    /** A line of decompiled Java as horizon-port's bundle carries it, in a comment: none may be left in ours. */
+    static boolean decompiled(String line) {
+        return line.strip().startsWith("// |");
     }
 
     /** mixins/<id>/, the one folder that holds the manifest. */

@@ -994,13 +994,14 @@ final class MethodRust {
         }
     }
 
-    // ---- the library: Math's methods with exact counterparts ----
+    // ---- the library: Math's methods with exact counterparts, and StrictMath's results for its transcendental ones ----
 
-    /** The Rust for a call of Java's library, `$0`, `$1` for its arguments; null when there is none known to be exact. */
+    /**
+     * The Rust for a call of Java's library, `$0`, `$1` for its arguments; null when there is none known to be exact. Math's
+     * transcendental functions give StrictMath's results (fdlibm's), as StrictMath's do.
+     */
     static String library(Call c) {
         if (!c.owner().equals("java/lang/Math") && !c.owner().equals("java/lang/StrictMath")) return null;
-        // Math.log10's own (HotSpot's intrinsic) isn't any library's: only what its specification fixes, else refused.
-        if (c.owner().equals("java/lang/Math") && (c.name() + c.descriptor()).equals("log10(D)D")) return "jlog10($0)?";
         return switch (c.name() + c.descriptor()) {
             case "abs(I)I", "abs(J)J" -> "$0.wrapping_abs()";
             case "abs(F)F", "abs(D)D" -> "$0.abs()";
@@ -1024,6 +1025,27 @@ final class MethodRust {
             // The JDK's own: a product by its constant (the specification only says "approximately").
             case "toRadians(D)D" -> "jto_radians($0)";
             case "toDegrees(D)D" -> "jto_degrees($0)";
+            // StrictMath's transcendental functions, which Java defines as fdlibm 5.3's results: fdlibm ported (fdlibm.rs).
+            // Math's too, which Java lets differ from them by an ulp and HotSpot computes with intrinsics of its own that
+            // aren't any library's (the maintainer's choice, 2026-12-04).
+            case "sin(D)D" -> "jfd_sin($0)";
+            case "cos(D)D" -> "jfd_cos($0)";
+            case "tan(D)D" -> "jfd_tan($0)";
+            case "asin(D)D" -> "jfd_asin($0)";
+            case "acos(D)D" -> "jfd_acos($0)";
+            case "atan(D)D" -> "jfd_atan($0)";
+            case "exp(D)D" -> "jfd_exp($0)";
+            case "log(D)D" -> "jfd_log($0)";
+            case "log10(D)D" -> "jfd_log10($0)";
+            case "cbrt(D)D" -> "jfd_cbrt($0)";
+            case "sinh(D)D" -> "jfd_sinh($0)";
+            case "cosh(D)D" -> "jfd_cosh($0)";
+            case "tanh(D)D" -> "jfd_tanh($0)";
+            case "expm1(D)D" -> "jfd_expm1($0)";
+            case "log1p(D)D" -> "jfd_log1p($0)";
+            case "atan2(DD)D" -> "jfd_atan2($0, $1)";
+            case "pow(DD)D" -> "jfd_pow($0, $1)";
+            case "hypot(DD)D" -> "jfd_hypot($0, $1)";
             case "addExact(II)I" -> "jexact_i32($0.checked_add($1))?";
             case "subtractExact(II)I" -> "jexact_i32($0.checked_sub($1))?";
             case "multiplyExact(II)I" -> "jexact_i32($0.checked_mul($1))?";
@@ -1061,13 +1083,45 @@ final class MethodRust {
             Map.entry("jfloor_div_i32", "fn jfloor_div_i32(a: i32, b: i32) -> JR<i32> {\n    let q = jdiv_i32(a, b)?;\n    Ok(if (a.wrapping_rem(b) != 0) && ((a ^ b) < 0) { q - 1 } else { q })\n}"),
             Map.entry("jfloor_div_i64", "fn jfloor_div_i64(a: i64, b: i64) -> JR<i64> {\n    let q = jdiv_i64(a, b)?;\n    Ok(if (a.wrapping_rem(b) != 0) && ((a ^ b) < 0) { q - 1 } else { q })\n}"),
             Map.entry("jfloor_mod_i32", "fn jfloor_mod_i32(a: i32, b: i32) -> JR<i32> {\n    let m = jrem_i32(a, b)?;\n    Ok(if m != 0 && ((m ^ b) < 0) { m + b } else { m })\n}"),
-            // Math.log10: what its specification fixes (NaN, below zero, zeros, infinity, 10^n is n), else refused at run time.
-            Map.entry("jlog10", "fn jlog10(a: f64) -> JR<f64> {\n    if a.is_nan() || a < 0.0 {\n        return Ok(f64::NAN);\n    }\n    if a == 0.0 {\n        return Ok(f64::NEG_INFINITY);\n    }\n    if a == f64::INFINITY {\n        return Ok(f64::INFINITY);\n    }\n    let mut p = 1.0f64;\n    for n in 0..23 {\n        if a == p {\n            return Ok(n as f64);\n        }\n        p *= 10.0;\n    }\n    Err(jexception(JID_UNSUPPORTED, Some(\"Math.log10 of a value that isn't a power of ten has no exact counterpart (horizon-port-neoforge)\")))\n}"),
             Map.entry("jto_radians", "fn jto_radians(a: f64) -> f64 {\n    a * 0.017453292519943295\n}"),
             Map.entry("jto_degrees", "fn jto_degrees(a: f64) -> f64 {\n    a * 57.29577951308232\n}"),
             Map.entry("jexact_i32", "fn jexact_i32(r: Option<i32>) -> JR<i32> {\n    r.ok_or_else(|| jexception(JID_ARITHMETIC, Some(\"integer overflow\")))\n}"),
             Map.entry("jexact_i64", "fn jexact_i64(r: Option<i64>) -> JR<i64> {\n    r.ok_or_else(|| jexception(JID_ARITHMETIC, Some(\"long overflow\")))\n}"),
-            Map.entry("jfloor_mod_i64", "fn jfloor_mod_i64(a: i64, b: i64) -> JR<i64> {\n    let m = jrem_i64(a, b)?;\n    Ok(if m != 0 && ((m ^ b) < 0) { m + b } else { m })\n}")));
+            Map.entry("jfloor_mod_i64", "fn jfloor_mod_i64(a: i64, b: i64) -> JR<i64> {\n    let m = jrem_i64(a, b)?;\n    Ok(if m != 0 && ((m ^ b) < 0) { m + b } else { m })\n}"),
+            // fdlibm's functions, calling its module (fdlibmText, written once beside them).
+            Map.entry("jfd_sin", "fn jfd_sin(a: f64) -> f64 {\n    jfdlibm::sin(a)\n}"),
+            Map.entry("jfd_cos", "fn jfd_cos(a: f64) -> f64 {\n    jfdlibm::cos(a)\n}"),
+            Map.entry("jfd_tan", "fn jfd_tan(a: f64) -> f64 {\n    jfdlibm::tan(a)\n}"),
+            Map.entry("jfd_asin", "fn jfd_asin(a: f64) -> f64 {\n    jfdlibm::asin(a)\n}"),
+            Map.entry("jfd_acos", "fn jfd_acos(a: f64) -> f64 {\n    jfdlibm::acos(a)\n}"),
+            Map.entry("jfd_atan", "fn jfd_atan(a: f64) -> f64 {\n    jfdlibm::atan(a)\n}"),
+            Map.entry("jfd_exp", "fn jfd_exp(a: f64) -> f64 {\n    jfdlibm::exp(a)\n}"),
+            Map.entry("jfd_log", "fn jfd_log(a: f64) -> f64 {\n    jfdlibm::log(a)\n}"),
+            Map.entry("jfd_log10", "fn jfd_log10(a: f64) -> f64 {\n    jfdlibm::log10(a)\n}"),
+            Map.entry("jfd_cbrt", "fn jfd_cbrt(a: f64) -> f64 {\n    jfdlibm::cbrt(a)\n}"),
+            Map.entry("jfd_sinh", "fn jfd_sinh(a: f64) -> f64 {\n    jfdlibm::sinh(a)\n}"),
+            Map.entry("jfd_cosh", "fn jfd_cosh(a: f64) -> f64 {\n    jfdlibm::cosh(a)\n}"),
+            Map.entry("jfd_tanh", "fn jfd_tanh(a: f64) -> f64 {\n    jfdlibm::tanh(a)\n}"),
+            Map.entry("jfd_expm1", "fn jfd_expm1(a: f64) -> f64 {\n    jfdlibm::expm1(a)\n}"),
+            Map.entry("jfd_log1p", "fn jfd_log1p(a: f64) -> f64 {\n    jfdlibm::log1p(a)\n}"),
+            Map.entry("jfd_atan2", "fn jfd_atan2(a: f64, b: f64) -> f64 {\n    jfdlibm::atan2(a, b)\n}"),
+            Map.entry("jfd_pow", "fn jfd_pow(a: f64, b: f64) -> f64 {\n    jfdlibm::pow(a, b)\n}"),
+            Map.entry("jfd_hypot", "fn jfd_hypot(a: f64, b: f64) -> f64 {\n    jfdlibm::hypot(a, b)\n}")));
+
+    /** The helpers that call fdlibm (`jfd_`), which the module needs then. */
+    static boolean needsFdlibm(java.util.Collection<String> helpers) {
+        return helpers.stream().anyMatch(h -> h.startsWith("jfd_"));
+    }
+
+    /** fdlibm 5.3 in Rust, the module `jfdlibm` (fdlibm.rs, which build.sh puts beside this class). */
+    static String fdlibmText() {
+        try (java.io.InputStream in = MethodRust.class.getResourceAsStream("fdlibm.rs")) {
+            if (in == null) throw new IllegalStateException("the tool was built without its fdlibm (build.sh copies fdlibm.rs)");
+            return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
 
     // ---- writing it ----
 

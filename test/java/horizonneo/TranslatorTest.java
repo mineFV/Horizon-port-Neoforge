@@ -67,7 +67,20 @@ final class TranslatorTest {
 
         // The library: only what has an exact counterpart.
         c.same("Math.abs(int) wraps as Java's does", "$0.wrapping_abs()", MethodRust.library(new MethodRust.Call("java/lang/Math", "abs", "(I)I")));
-        c.same("Math.sin isn't exact in Rust: none", null, MethodRust.library(new MethodRust.Call("java/lang/Math", "sin", "(D)D")));
+        c.same("Math.sin as StrictMath's: fdlibm", "jfd_sin($0)", MethodRust.library(new MethodRust.Call("java/lang/Math", "sin", "(D)D")));
+        c.same("StrictMath.pow: fdlibm", "jfd_pow($0, $1)", MethodRust.library(new MethodRust.Call("java/lang/StrictMath", "pow", "(DD)D")));
+        c.same("Math.log10 as StrictMath's too", "jfd_log10($0)", MethodRust.library(new MethodRust.Call("java/lang/Math", "log10", "(D)D")));
+        c.same("Math.random has no exact counterpart: none", null, MethodRust.library(new MethodRust.Call("java/lang/Math", "random", "()D")));
+        c.same("each fdlibm helper calls the module's function", "fn jfd_hypot(a: f64, b: f64) -> f64 {\n    jfdlibm::hypot(a, b)\n}", MethodRust.HELPERS.get("jfd_hypot"));
+        c.same("the helpers that call fdlibm need its module", true, MethodRust.needsFdlibm(java.util.List.of("jcmp_i64", "jfd_cos")));
+        c.same("the others don't", false, MethodRust.needsFdlibm(java.util.List.of("jcmp_i64", "jround_f64")));
+        // fdlibm's module goes into the bundle with the translation: no line of it may look like decompiled Java (Bundle
+        // refuses the bundle then), and Sun's notice goes with it.
+        String fdlibm = MethodRust.fdlibmText();
+        c.same("no line of fdlibm's module looks like decompiled Java", false, fdlibm.lines().anyMatch(Bundle::decompiled));
+        c.same("Bundle's rule: a comment starting with a bar", true, Bundle.decompiled("    // | public static void main"));
+        c.same("fdlibm's module keeps Sun's notice", true, fdlibm.contains("Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.")
+                && fdlibm.contains("software is freely granted, provided that this notice\n// is preserved."));
         c.same("a reason, without the method's own words", "it takes an object", JarRust.kind("it takes an object (Lfoo/Bar;): objects aren't translated yet"));
         System.exit(c.done());
     }

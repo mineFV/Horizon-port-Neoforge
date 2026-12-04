@@ -172,6 +172,19 @@ fn main() {
         p("roundD", d(a), show(numbers__round_d(a)));
         p("sig", d(a), show(numbers__sig(a).map(db)));
     }
+    // Math's and StrictMath's transcendental functions: StrictMath's results for both (the maintainer's choice).
+    let curves = [0.5, -0.75, 1.0, 2.0, 3.0, 10.0, 700.0, 1e-9, 1e22, -1e300];
+    for f in 0..=17 {
+        let ys: &[f64] = if f >= 15 { &[2.0, -0.5, 3.0] } else { &[0.0] };
+        for xs in [doubles(), curves.to_vec()] {
+            for &a in xs.iter() {
+                for &b in ys {
+                    p("strict", format!("{} {} {}", f, d(a), d(b)), show(numbers__strict(f, a, b).map(db)));
+                    p("math", format!("{} {} {}", f, d(a), d(b)), show(numbers__math(f, a, b).map(db)));
+                }
+            }
+        }
+    }
     // Objects: built and answered with numbers inside Shapes.
     for n in 0..=12 {
         p("areas", n.to_string(), show(shapes__areas(n)));
