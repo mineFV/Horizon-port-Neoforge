@@ -17,6 +17,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
@@ -24,6 +25,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.CreativeModeTab;
@@ -34,6 +36,8 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -54,7 +58,8 @@ import net.neoforged.neoforge.items.IItemHandler;
  * each block of the namespaces (`horizon.oracle.namespaces`) that is an EntityBlock, alone in the overworld,
  * and reads what NeoForge gives of it there: the block entity's type, whether it ticks on the server, its saved
  * keys, and the item, energy and fluid capabilities with no side and through each face; and the menu its block
- * entity provides, with each slot where the menu puts it. Then it takes the block away. The file is
+ * entity or its block provides, or the one it hands a player who uses it (Mekanism's), with each slot where the
+ * menu puts it and which of the item handler's slots it shows. Then it takes the block away. The file is
  * `<oracle out without .json>.machines.json`.
  *
  * Every value is read in its own try: one that throws is named under "unread" with why, so that a value that
@@ -563,13 +568,24 @@ public final class MachinesExporter {
 
     private static JsonElement menu(BlockEntity be, BlockState state, ServerLevel level, FakePlayer player) throws Exception {
         MenuProvider provider = be instanceof MenuProvider p ? p : state.getMenuProvider(level, AT);
+        String from = be instanceof MenuProvider ? "block_entity" : "block";
+        Opener opener = new Opener(level);
+        if (provider == null) {
+            // A block that opens its menu when a player uses it (Mekanism's): used by a player who keeps the menu
+            // it is handed, as ServerPlayer.openMenu gets it, and opens none (NeoForge's FakePlayer opens none either).
+            opener.setPos(Vec3.atCenterOf(AT.above()));
+            state.useWithoutItem(level, opener, new BlockHitResult(Vec3.atCenterOf(AT), Direction.UP, AT, false));
+            provider = opener.provider;
+            from = "use";
+        }
         if (provider == null) return NONE;
+        Player maker = from.equals("use") ? opener : player;
         JsonObject o = new JsonObject();
-        o.addProperty("from", be instanceof MenuProvider ? "block_entity" : "block");
+        o.addProperty("from", from);
         Component title = provider.getDisplayName();
         o.addProperty("title", title.getString());
         if (title.getContents() instanceof TranslatableContents t) o.addProperty("title_key", t.getKey());
-        AbstractContainerMenu menu = provider.createMenu(1, player.getInventory(), player);
+        AbstractContainerMenu menu = provider.createMenu(1, maker.getInventory(), maker);
         if (menu == null) {
             o.addProperty("made", false);
             return o;
@@ -580,7 +596,8 @@ public final class MachinesExporter {
             o.addProperty("type_unread", "the menu has no type");
         }
         o.addProperty("class", menu.getClass().getName());
-        JsonArray slots = new JsonArray();
+        IItemHandler all = level.getCapability(Capabilities.ItemHandler.BLOCK, AT, (Direction) null);
+        JsonArray slots = new JsonArray(), players = new JsonArray();
         JsonArray inventory = null;
         for (Slot s : menu.slots) {
             if (s.container instanceof Inventory) {
@@ -589,6 +606,13 @@ public final class MachinesExporter {
                     inventory.add(s.x);
                     inventory.add(s.y);
                 }
+                // Each of the player's slots: its index in the inventory (hotbar 0 to 8, main 9 to 35, armour 36 to
+                // 39, off hand 40) and where the menu puts it.
+                JsonArray p = new JsonArray();
+                p.add(s.getContainerSlot());
+                p.add(s.x);
+                p.add(s.y);
+                players.add(p);
                 continue;
             }
             JsonObject slot = new JsonObject();
@@ -596,10 +620,17 @@ public final class MachinesExporter {
             slot.addProperty("x", s.x);
             slot.addProperty("y", s.y);
             slot.addProperty("container", s.container.getClass().getName());
+            slot.addProperty("class", s.getClass().getName());
+            slot.addProperty("max_stack", s.getMaxStackSize());
+            if (all != null) {
+                Integer shown = shown(s, all);
+                if (shown != null) slot.addProperty("handler", shown);
+            }
             slots.add(slot);
         }
         o.add("slots", slots);
         if (inventory != null) o.add("inventory", inventory);
+        o.add("player", players);
         o.addProperty("player_slots", menu.slots.size() - slots.size());
         // AbstractContainerMenu keeps its data slots private; NeoForge runs on Mojang's names, so this is its field.
         try {
@@ -609,8 +640,50 @@ public final class MachinesExporter {
         } catch (ReflectiveOperationException | RuntimeException e) {
             o.addProperty("data_slots_unread", String.valueOf(e));
         }
-        menu.removed(player);
+        menu.removed(maker);
         return o;
+    }
+
+    /**
+     * Which slot of the block's item handler (with no side) a menu slot shows: an item set in the menu slot, as a
+     * click puts one there, and looked for in the handler; the slot is emptied again. None when the menu slot holds
+     * something already, or the item shows in no handler slot or in more than one.
+     */
+    static Integer shown(Slot s, IItemHandler all) {
+        if (s.hasItem()) return null;
+        ItemStack marker = new ItemStack(net.minecraft.world.item.Items.BEDROCK);
+        s.set(marker.copy());
+        Integer found = null;
+        int seen = 0;
+        for (int k = 0; k < all.getSlots(); k++) {
+            if (ItemStack.isSameItem(all.getStackInSlot(k), marker)) {
+                found = k;
+                seen++;
+            }
+        }
+        s.set(ItemStack.EMPTY);
+        return seen == 1 ? found : null;
+    }
+
+    /** A player who keeps the menu a block hands it, as ServerPlayer.openMenu is given it, and opens none. */
+    static final class Opener extends FakePlayer {
+        MenuProvider provider;
+
+        Opener(ServerLevel level) {
+            super(level, new com.mojang.authlib.GameProfile(java.util.UUID.fromString("6c8a3b1e-4d2f-4a6b-9e1c-2f7d5a9b0c41"), "horizon_port_opener"));
+        }
+
+        @Override
+        public java.util.OptionalInt openMenu(MenuProvider provider, java.util.function.Consumer<RegistryFriendlyByteBuf> extra) {
+            this.provider = provider;
+            return java.util.OptionalInt.empty();
+        }
+
+        @Override
+        public java.util.OptionalInt openMenu(MenuProvider provider) {
+            this.provider = provider;
+            return java.util.OptionalInt.empty();
+        }
     }
 
     // ---- reading ----
