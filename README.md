@@ -1,1 +1,100 @@
-# WORK IN PROGRESS
+# horizon-port-neoforge
+
+**Mekanism, translated for Horizon: 93.5 %**
+
+```
+█████████████████████████████████████░░░  93.5 %
+```
+
+22,577 of the 24,149 methods of Mekanism 10.7.19 (NeoForge 1.21.1) are translated to Rust with nothing left that
+refuses (measured 2026-12-04). What the bar counts and what it doesn't: [below](#what-the-bar-measures).
+
+horizon-port-neoforge turns a **NeoForge** mod into a native mod for **Horizon** (playhorizon.dev), the rewrite of
+Minecraft: Java Edition in Rust. The goal is the whole mod, running on Horizon as it runs on NeoForge: its content,
+its machines and their menus, its logic. Mekanism is the mod it is measured on.
+
+## Where Mekanism stands
+
+| Piece | Where it stands |
+|---|---|
+| Facts | Read in NeoForge itself (`dump`): 200 blocks, 381 items, 1,578 recipes, 154 block entity types, 98 menus |
+| Content | 200 blocks, 199 items, 1,490 recipes, its creative tab, the energy cube's model; left out, each with why: its world generation, advancements, 88 recipes of crafting kinds of its own, and data only NeoForge or Mekanism reads |
+| Code | 23,846 of 24,149 methods translated from their bytecode; 22,577 with nothing that refuses (the bar) |
+| The game's API | 862 classes of the game stood in for by this tool's own; their probe gives the game's 24,128 answers, every one the same |
+| Machines | 154 block entity types declared, 143 ticked by Mekanism's own Java, translated |
+| Menus | 72 machines with their item slots, kept in step with their Java, and a menu laid out as NeoForge's; the energy cubes' gauge drawn as Mekanism draws it |
+| In the game | The energy cube placed in a world (2026-12-04); its menu and gauge not seen there yet |
+| Not yet | Energy and fluids between blocks (cables, pipes), the slots' faces (hoppers), recipes run by machines, Mekanism's own screens and client code (290 of its methods refuse whole), its renderers, entities (the Robit), packets to clients, charged items (the component holding their energy) |
+
+## What the bar measures
+
+A method counts when the translator wrote its whole body as Rust, with no instruction that refuses when it runs.
+Measured with `translate --server --refuse-when-run`: the methods translated, less those with an instruction that
+refuses, over all of them.
+
+It doesn't say that the method behaves as on NeoForge: that rests on the game's classes it calls, which are this
+tool's stand-ins (each behaviour observed against the game, the rest refusing), and on the pieces not there yet
+(above). Math's `sin`, `pow` and their kin give `StrictMath`'s results, where HotSpot's own may differ by an ulp or two. And it
+counts methods, not how much each matters: a client screen weighs as much as the energy cube's tick.
+
+## How it works
+
+1. **`dump`**: the mod's facts, read in NeoForge itself by Horizon's own oracle, beside this tool's exporter: every
+   block and its states, items, recipes, tags, and each machine's block entity, item slots, energy, tanks and menu.
+2. **`port --facts`**: the content (assets, data) through Horizon's own tools, the machines' types, and the mod's
+   code translated.
+3. **`translate`**: this tool's own translator, from the mod's bytecode to Rust, with Java's exact semantics (ints
+   wrap, NaN, casts, StrictMath's results through fdlibm). Objects follow one uniform model and exceptions are
+   results. Java's library is a model of this tool's own (`lib/`), and the game's classes are stand-ins (`game/`),
+   their behaviour taken from Horizon's code (MIT) and the game's public API, then observed against the game by
+   `standins`. Nothing of Mojang's or NeoForge's code is translated or copied.
+4. **The bridge**: Horizon's side. It keeps each block entity as an object of the translation, ticks, loads and
+   saves it, and keeps its item slots in step with Horizon's. The mod's Java runs on a thread of its own and asks
+   Horizon's world what it reads and changes.
+5. **`pack --sdk`**: the result as an SDK package, the native mod format Horizon's launcher builds (a crate on
+   `horizon-mod-api` beside the content). This tool never builds it nor runs it.
+
+## Using it
+
+It needs:
+- a JDK 21 or newer;
+- a clone of Horizon-Translator beside it, with its jar built (`bash mod-converter/build.sh` there): this tool runs
+  it for the licence check, and a Fabric jar goes to it unchanged;
+- a clone of Horizon beside it (its source, and its two tools once cargo built them), and Horizon's launcher, which
+  keeps the SDK;
+- a NeoForge server installed for the mod's version, and Python 3.11 or newer, for `dump`.
+
+```bash
+bash build.sh
+java -jar build/horizon-port-neoforge.jar --help
+java -jar build/horizon-port-neoforge.jar dump Mod.jar --server SERVER --horizon-src ../horizon --out facts.json
+java -jar build/horizon-port-neoforge.jar port Mod.jar --horizon-src ../horizon --facts facts.json --server SERVER --refuse-when-run --out bundle
+java -jar build/horizon-port-neoforge.jar pack bundle --sdk ~/.local/share/horizon-launcher/native/sdk/COMMIT
+```
+
+`pack --sdk` writes `bundle/sdk/<id>/` and `<id>.hmod`. Building it is yours to start, once you have read the code:
+native code isn't sandboxed.
+
+```bash
+horizon-launcher native-build bundle/sdk/<id> --instance NAME --trust-native-code
+```
+
+The tests: `bash test/run-test.sh`, which ends with "Everything passed.". They use made-up mods only, never a real
+one; where `rustc` is, the translation of their own classes is compiled and run beside the Java, and the outputs
+must be the same.
+
+## What it keeps to
+
+- **No code of the game's.** Mojang's and NeoForge's code is neither translated nor copied: its classes are stand-ins
+  of this tool's own. No jar, class file or decompiled source is ever committed.
+- **No guessed correspondence.** What isn't certain is left out and said so, in the reports and in each package's
+  README.md.
+- **Nothing of the mod is compiled or run by the tool**, but for `dump`, which runs the original mod in a NeoForge
+  server of yours. Accepting Minecraft's EULA there is yours.
+- **The mod's licence is checked first**, by Horizon-Translator's own rules.
+
+## Licence
+
+MIT (`LICENSE`). `src/horizonneo/fdlibm.rs` is fdlibm 5.3, by Sun Microsystems, freely distributable, its notice
+kept. `apis/` declares the signatures of the few methods of Mekanism's API (MIT) that the bridge calls; Mekanism
+itself isn't in this repository. Horizon-Translator has no licence: only its jar is run, none of its code is here.

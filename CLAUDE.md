@@ -1,8 +1,11 @@
 # CLAUDE.md
 
 Notes for AI coding agents working in this repository: what to know before changing anything. The README
-is only `# WORK IN PROGRESS` for now, at the maintainer's request: what a command does is in `--help`, and
-the figures of trials on real mods are kept in `essais/`, out of git.
+explains the project to its readers (the maintainer's request, 2026-12-04), with a progress bar at its top: the share
+of Mekanism's methods translated with nothing that refuses, from `translate --server --refuse-when-run` ("X of Y
+methods translated", "Z instructions in W translated methods": (X - W) / Y), and a table of where Mekanism stands.
+Update both, with the date, at each new measure. What a command does is in `--help`; the figures of trials on real
+mods are kept in `essais/`, out of git.
 
 ## What this is
 
