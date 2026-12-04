@@ -224,6 +224,8 @@ back (InteractionResultHolder's factories): observed (InteractionProbe, 2026-12-
 (`Level.random`, `getRandom`): "made by RandomSource.create()", as Horizon's own code says of vanilla's
 (horizon-core/src/random/owner.rs, MIT), one per level object; its seed is a unique one, as the game's, so no run gives
 the game's draws.
+DataFixerUpper's Either (a Left or a Right, every method, texts, equality and hashes, what orThrow throws): observed
+(EitherProbe, 2026-12-04); a side's hash is its value's own, so a null value's throws, as the game's.
 
 A bucket (BucketItem, 2026-11-24): an item of a fluid (`content`, public in NeoForge's patched class), its constructor
 adding nothing to its properties (observed in a server); using, emptying or filling it in the world isn't here.

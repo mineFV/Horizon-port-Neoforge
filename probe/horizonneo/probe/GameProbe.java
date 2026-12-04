@@ -74,6 +74,7 @@ public final class GameProbe {
         VecProbe.run();
         EquipProbe.run();
         InteractionProbe.run();
+        EitherProbe.run();
         RegistryProbe.run();
         ModProbe.run();
         LogProbe.run();
