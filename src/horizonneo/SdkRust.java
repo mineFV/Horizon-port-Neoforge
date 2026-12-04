@@ -31,6 +31,11 @@ final class SdkRust {
      * registered raw, each with its recipe type.
      */
     static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers) {
+        return types(types, leftOut, serializers, List.of());
+    }
+
+    /** As types(types, leftOut, serializers), with the machines' menus the package declares (Menus). */
+    static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus) {
         StringBuilder b = new StringBuilder();
         b.append("// Each block entity type of the mod's, as NeoForge made them in a server (`dump`'s machines file): its id, the\n");
         b.append("// blocks whose newBlockEntity makes it, and the block the mod's Java makes it with when it ticks on the server (one\n");
@@ -50,7 +55,40 @@ final class SdkRust {
         b.append("/// (`dump`'s facts): registered raw, the game keeps their recipes as JSON for the mod to read.\n");
         b.append("pub const RECIPE_SERIALIZERS: &[(&str, &str)] = &[\n");
         for (Serializer r : serializers) b.append("    (").append(Machines.rust(r.id())).append(", ").append(Machines.rust(r.type())).append("),\n");
+        b.append("];\n\n");
+        b.append("/// Each block whose block entity keeps its item slots in Horizon (its container: as many as its item handler with no\n");
+        b.append("/// side has in NeoForge), with the mod menu type its use opens (data/<ns>/horizon/menu/): its menu as NeoForge made it\n");
+        b.append("/// for a player using the block (`dump`). No face reaches its slots: hoppers and pipes aren't wired yet.\n");
+        b.append("pub const CONTAINERS: &[(&str, usize, &str)] = &[\n");
+        for (Menus.Menu m : menus) b.append("    (").append(Machines.rust(m.block())).append(", ").append(m.slots()).append(", ").append(Machines.rust(m.type())).append("),\n");
+        b.append("];\n\n");
+        b.append("/// Each of those blocks' screens, laid out as NeoForge's menu lays it out: its size, where each slot of its container\n");
+        b.append("/// is (None: the menu doesn't show it), the player inventory's first column and row.\n");
+        b.append("pub const SCREENS: &[(&str, [f32; 2], &[Option<[f32; 2]>], [f32; 2])] = &[\n");
+        for (Menus.Menu m : menus) {
+            b.append("    (").append(Machines.rust(m.block())).append(", ").append(pair(m.size())).append(", &[");
+            for (int i = 0; i < m.places().size(); i++) {
+                int[] at = m.places().get(i);
+                b.append(i == 0 ? "" : ", ").append(at == null ? "None" : "Some(" + pair(at) + ")");
+            }
+            b.append("], ").append(pair(m.inventory())).append("),\n");
+        }
+        b.append("];\n\n");
+        b.append("/// The blocks whose screen draws an energy gauge as the mod's own GUI draws it (Menus.GAUGES), and where: its top left.\n");
+        b.append("pub const GAUGES: &[(&str, [f32; 2])] = &[\n");
+        for (Menus.Menu m : menus) {
+            if (m.gauge() != null) b.append("    (").append(Machines.rust(m.block())).append(", ").append(pair(new int[] {m.gauge().x(), m.gauge().y()})).append("),\n");
+        }
+        b.append("];\n\n");
+        b.append("/// The mod menu types the package declares, the menus of the blocks above.\n");
+        b.append("pub const MENU_TYPES: &[&str] = &[\n");
+        for (String type : new java.util.TreeSet<>(menus.stream().map(Menus.Menu::type).toList())) b.append("    ").append(Machines.rust(type)).append(",\n");
         return b.append("];\n").toString();
+    }
+
+    /** Two whole numbers as a Rust [f32; 2]. */
+    private static String pair(int[] p) {
+        return "[" + p[0] + ".0, " + p[1] + ".0]";
     }
 
     /** `lib.rs`, for the mod `id` (`name` and `version` as its manifest gives them). */
@@ -63,14 +101,17 @@ final class SdkRust {
             //! block entities run by the mod's own Java, translated from its bytecode (java.rs), through the bridge (bridge.rs).
             //! Each block entity type of the mod's is declared for the blocks that make it in NeoForge (types.rs, from `dump`),
             //! with a Part: a type whose ticker one block gives ticks on the server, the mod's Java ticking it; the others are
-            //! made empty and do nothing yet. No item slots, energy, tanks or menus are declared yet: the mod's Java keeps its
-            //! own in what it saves. The mod's recipes of its own types are kept as JSON (raw serializers); README.md says
-            //! what of its content the package leaves out.
+            //! made empty and do nothing yet. A ticking machine whose use opens a menu in NeoForge has its item slots in
+            //! Horizon (its container), kept in step with the Java's each tick, and that menu: its slots where NeoForge's menu
+            //! puts them, each taking what the mod's menu slot takes. No energy, tanks or faces are declared yet. The mod's
+            //! recipes of its own types are kept as JSON (raw serializers); README.md says what of its content the package
+            //! leaves out.
             #![deny(unsafe_code)]
 
             use mod_api::{
-                BlockEntityPart, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent, BlockPart, Host, Hooks,
-                Registrar, RegistrationContext, ServerHost,
+                BlockEntityPart, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent, BlockPart, ClientHost, Compound,
+                DrawContext, Host, Hooks, ItemStack, MenuContainer, MenuPart, MenuSlotRulesEvent, ModContainer, Registrar,
+                RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ServerHost,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -86,7 +127,8 @@ final class SdkRust {
             #[mod_api::horizon_mod]
             impl Hooks for Mod {
                 /// Each block entity type, declared for its blocks, with its Part; each recipe type of the mod's, and its
-                /// serializers registered raw: the game refuses a recipe whose serializer no one registered.
+                /// serializers registered raw: the game refuses a recipe whose serializer no one registered. Each machine's
+                /// container and menu type, and the menu types' Part.
                 fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
                     let mut kinds = std::collections::BTreeSet::new();
                     for &(serializer, kind) in types::RECIPE_SERIALIZERS {
@@ -100,6 +142,14 @@ final class SdkRust {
                         if let Err(e) = registrar.block_entity_part(&key, Machine { block: ticker }) {
                             eprintln!("[{MOD}] {id}: its part couldn't be attached: {e:?}");
                         }
+                    }
+                    for &(block, slots, menu) in types::CONTAINERS {
+                        let key = registrar.block_key(block);
+                        let container = ModContainer { slots, menu: Some(menu.to_string()), ..Default::default() };
+                        registrar.block_container(&key, container);
+                    }
+                    for &menu in types::MENU_TYPES {
+                        registrar.menu_part(menu, Slots);
                     }
                 }
             }
@@ -122,42 +172,217 @@ final class SdkRust {
                 }
 
                 /// A server tick: the mod's Java ticks the block entity, made from its saved compound, and what it saves is
-                /// written back (bridge.rs). What it asks of the world (HorizonWorld) is answered from this level: "block x y
-                /// z", the state there as `BlockStateParser.serialize` writes it ("id[key=value,...]"); "set x y z key value
-                /// flags", a property of the block there set as Level.setBlock does ("true" when it changed); "loaded x z",
-                /// whether the chunk at those chunk coordinates is loaded; "dimension", this level's key; "time", its game time.
+                /// written back (bridge.rs). Its item slots in Horizon go to the Java first where they changed there, and
+                /// those the Java changed come back; a screen with a gauge gets its energy in the menu's data slots. What
+                /// the Java asks of the world (HorizonWorld) is answered from this level: "block x y z", the state there as
+                /// `BlockStateParser.serialize` writes it ("id[key=value,...]"); "set x y z key value flags", a property of
+                /// the block there set as Level.setBlock does ("true" when it changed); "loaded x z", whether the chunk at
+                /// those chunk coordinates is loaded; "dimension", this level's key; "time", its game time.
                 fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
                     let Some(block) = self.block else {
                         *event.reply = BlockEntityTickReply::Unchanged;
                         return;
                     };
                     let id = event.entity.id().to_string();
-                    let level = host.level(host.dimension());
-                    let mut world = |question: &[u16]| -> Option<Vec<u16>> {
-                        let question = String::from_utf16_lossy(question);
-                        let words: Vec<&str> = question.split(' ').collect();
-                        let level = level?;
-                        let answer = match words.as_slice() {
-                            ["block", x, y, z] => {
-                                let state = level.block_state(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?;
-                                host.block_state_string(state)?
-                            }
-                            ["set", x, y, z, key, value, flags] => host
-                                .set_block_property_with([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], key, value, flags.parse().ok()?)
-                                .to_string(),
-                            ["loaded", x, z] => level
-                                .chunk_ref(&*host, [x.parse().ok()?, z.parse().ok()?])
-                                .is_some_and(|chunk| chunk.loaded(&*host))
-                                .to_string(),
-                            ["dimension"] => host.dimension().to_string(),
-                            ["time"] => level.game_time(&*host)?.to_string(),
-                            _ => return None,
+                    let items: Vec<Option<Compound>> = event.entity.items.iter().map(|s| s.as_ref().and_then(|s| s.to_nbt(&*host))).collect();
+                    let energy = types::GAUGES.iter().any(|g| g.0 == block);
+                    let ticked = {
+                        let level = host.level(host.dimension());
+                        let mut world = |question: &[u16]| -> Option<Vec<u16>> {
+                            let question = String::from_utf16_lossy(question);
+                            let words: Vec<&str> = question.split(' ').collect();
+                            let level = level?;
+                            let answer = match words.as_slice() {
+                                ["block", x, y, z] => {
+                                    let state = level.block_state(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?;
+                                    host.block_state_string(state)?
+                                }
+                                ["set", x, y, z, key, value, flags] => host
+                                    .set_block_property_with([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], key, value, flags.parse().ok()?)
+                                    .to_string(),
+                                ["loaded", x, z] => level
+                                    .chunk_ref(&*host, [x.parse().ok()?, z.parse().ok()?])
+                                    .is_some_and(|chunk| chunk.loaded(&*host))
+                                    .to_string(),
+                                ["dimension"] => host.dimension().to_string(),
+                                ["time"] => level.game_time(&*host)?.to_string(),
+                                _ => return None,
+                            };
+                            Some(answer.encode_utf16().collect())
                         };
-                        Some(answer.encode_utf16().collect())
+                        bridge::tick_slots(block, &id, event.pos, &event.entity.nbt, items, energy, &mut world)
                     };
-                    match bridge::tick(block, &id, event.pos, &event.entity.nbt, &mut world) {
-                        Some(saved) => event.entity.nbt = saved,
-                        None => *event.reply = BlockEntityTickReply::Unchanged,
+                    let mut changed = false;
+                    if let Some(saved) = ticked.nbt {
+                        event.entity.nbt = saved;
+                        changed = true;
+                    }
+                    if !ticked.items.is_empty() {
+                        let mut now = Vec::new();
+                        for (i, item) in ticked.items {
+                            let Some(slot) = event.entity.items.get_mut(i) else {
+                                continue;
+                            };
+                            *slot = match item {
+                                None => None,
+                                Some(saved) => {
+                                    let stack = ItemStack::from_nbt(&*host, &saved);
+                                    if stack.is_none() {
+                                        bridge::said(format!("{} at {:?}: a stack its Java put in its slot {} isn't one Horizon reads", id, event.pos, i));
+                                    }
+                                    stack
+                                }
+                            };
+                            now.push((i, slot.as_ref().and_then(|s| s.to_nbt(&*host))));
+                        }
+                        bridge::wrote(event.pos, &now);
+                        changed = true;
+                    }
+                    if let Some((stored, max)) = ticked.energy {
+                        let data = gauge_data(stored, max);
+                        if event.entity.data != data {
+                            event.entity.data = data;
+                            changed = true;
+                        }
+                    }
+                    if !changed {
+                        *event.reply = BlockEntityTickReply::Unchanged;
+                    }
+                }
+
+                /// Its screen over its menu, laid out as NeoForge's menu lays it out (types.rs).
+                fn screen(&self, _: &dyn Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
+                    let &(_, size, slots, inventory) = types::SCREENS.iter().find(|s| s.0 == event.block)?;
+                    Some(Screen {
+                        width: size[0],
+                        height: size[1],
+                        slots: slots.to_vec(),
+                        inventory_x: inventory[0],
+                        inventory_y: inventory[1],
+                        ..Default::default()
+                    })
+                }
+
+                /// What the mod's GUI draws on its screen that the tool knows: an energy gauge, from the menu's data slots.
+                fn screen_draw(&self, _: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
+                    if let Some(&(_, at)) = types::GAUGES.iter().find(|g| g.0 == event.block) {
+                        energy_gauge(&mut *event.draw, event.origin, at, event.data);
+                    }
+                }
+            }
+
+            /// The menu types' Part: what a slot of a machine's container takes, as the mod's menu slot takes it (its
+            /// Java's answer, bridge.rs: on the server, and for the client's guess in single player, which runs the server).
+            struct Slots;
+
+            #[mod_api::horizon_part]
+            impl MenuPart for Slots {
+                fn menu_slot_rules(&self, host: &dyn Host, event: &mut MenuSlotRulesEvent<'_>) {
+                    if !matches!(event.container, MenuContainer::Main) {
+                        return;
+                    }
+                    let Some(pos) = event.context.pos else {
+                        return;
+                    };
+                    let Some(stack) = event.stack.to_nbt(host) else {
+                        return;
+                    };
+                    match bridge::takes(pos, event.slot, &stack) {
+                        Some(0) => event.may_place = false,
+                        Some(n) => event.max_stack = n,
+                        None => {}
+                    }
+                }
+            }
+
+            /// A gauge's energy and the most, as 8 of its menu's data slots, 16 bits each (as the game sends data slots).
+            fn gauge_data(stored: i64, max: i64) -> Vec<i32> {
+                let mut data = Vec::with_capacity(8);
+                for v in [stored, max] {
+                    for k in 0..4 {
+                        data.push(((v as u64 >> (16 * k)) & 0xFFFF) as i32);
+                    }
+                }
+                data
+            }
+
+            /// What gauge_data wrote, read back on the client: None until the server's values arrived.
+            fn gauge_energy(data: &[i32]) -> Option<(i64, i64)> {
+                if data.len() < 8 {
+                    return None;
+                }
+                let read = |o: usize| (0..4).fold(0u64, |v, k| v | (((data[o + k] as u32 & 0xFFFF) as u64) << (16 * k))) as i64;
+                Some((read(0), read(4)))
+            }
+
+            /// How many pixels of its `height` Mekanism's energy gauge fills (GuiEnergyGauge.getScaledLevel): none when
+            /// empty, all of it at Long.MAX_VALUE, else at least 1, Java's (int) of height times MathUtils.divideToLevel.
+            fn gauge_level(stored: i64, max: i64, height: i32) -> i32 {
+                if stored == 0 {
+                    return 0;
+                }
+                if stored == i64::MAX {
+                    return height;
+                }
+                let (amount, most) = (stored as f64, max as f64);
+                let level = if most == 0.0 || amount > most { 1.0 } else { amount / most };
+                std::cmp::max(1, (height as f64 * level) as i32)
+            }
+
+            /// Mekanism's energy gauge, as its GUI draws one (GuiEnergyGauge with GaugeType.WIDE, read with javap in
+            /// 10.7.19): 66 by 50 at `at` on the screen whose top left is `origin`; its frame (gui/gauge/normal.png,
+            /// GuiUtils.renderExtendedTexture: nine slices with 2-pixel sides), the energy's texture tiled up from its
+            /// bottom to the gauge's level (GuiUtils.drawTiledSprite, TilingDirection.UP_RIGHT, 16 by 16), then its window
+            /// (gui/gauge/wide.png, 64 by 48). The energy's texture shows its first frame: Horizon's screens animate none.
+            fn energy_gauge(draw: &mut dyn DrawContext, origin: [f32; 2], at: [f32; 2], data: &[i32]) {
+                let (x, y, w, h) = (origin[0] + at[0], origin[1] + at[1], 66.0f32, 50.0f32);
+                let frame = [
+                    ([0.0, 0.0, 2.0, 2.0], [x, y, 2.0, 2.0]),
+                    ([2.0, 0.0, 1.0, 2.0], [x + 2.0, y, w - 4.0, 2.0]),
+                    ([3.0, 0.0, 2.0, 2.0], [x + w - 2.0, y, 2.0, 2.0]),
+                    ([0.0, 2.0, 2.0, 1.0], [x, y + 2.0, 2.0, h - 4.0]),
+                    ([2.0, 2.0, 1.0, 1.0], [x + 2.0, y + 2.0, w - 4.0, h - 4.0]),
+                    ([3.0, 2.0, 2.0, 1.0], [x + w - 2.0, y + 2.0, 2.0, h - 4.0]),
+                    ([0.0, 3.0, 2.0, 2.0], [x, y + h - 2.0, 2.0, 2.0]),
+                    ([2.0, 3.0, 1.0, 2.0], [x + 2.0, y + h - 2.0, w - 4.0, 2.0]),
+                    ([3.0, 3.0, 2.0, 2.0], [x + w - 2.0, y + h - 2.0, 2.0, 2.0]),
+                ];
+                for (src, dst) in frame {
+                    draw.sprite("mekanism:gui/gauge/normal", src, dst, None);
+                }
+                if let Some((stored, max)) = gauge_energy(data) {
+                    let level = gauge_level(stored, max, 48);
+                    tiled(draw, "mekanism:gui/liquid/energy", [x + 1.0, y + 1.0], 48, 64, level);
+                }
+                draw.sprite("mekanism:gui/gauge/wide", [0.0, 0.0, 64.0, 48.0], [x + 1.0, y + 1.0, 64.0, 48.0], None);
+            }
+
+            /// Mekanism's GuiUtils.drawTiledSprite with TilingDirection.UP_RIGHT and a 16 by 16 texture: `width` by
+            /// `height` pixels of it, its tiles laid from (at.x, at.y + offset) rightwards and upwards; a tile cut short
+            /// on the right keeps the texture's left columns, one cut short at the top its bottom rows.
+            fn tiled(draw: &mut dyn DrawContext, sprite: &str, at: [f32; 2], offset: i32, width: i32, height: i32) {
+                if width == 0 || height == 0 {
+                    return;
+                }
+                let (x_tiles, y_tiles) = (width / 16, height / 16);
+                let (x_rest, y_rest) = (width - x_tiles * 16, height - y_tiles * 16);
+                for xt in 0..=x_tiles {
+                    let tile_width = if xt == x_tiles { x_rest } else { 16 };
+                    if tile_width == 0 {
+                        break;
+                    }
+                    for yt in 0..=y_tiles {
+                        let tile_height = if yt == y_tiles { y_rest } else { 16 };
+                        if tile_height == 0 {
+                            break;
+                        }
+                        let top = offset - (yt + 1) * 16 + (16 - tile_height);
+                        draw.sprite(
+                            sprite,
+                            [0.0, (16 - tile_height) as f32, tile_width as f32, tile_height as f32],
+                            [at[0] + (xt * 16) as f32, at[1] + top as f32, tile_width as f32, tile_height as f32],
+                            None,
+                        );
                     }
                 }
             }

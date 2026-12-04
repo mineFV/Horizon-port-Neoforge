@@ -153,8 +153,18 @@ final class SdkPack {
         // Models drawn through a loader of the mod's that the tool knows: their static elements (Models).
         Models.Rewritten models = Models.rewrite(resources);
         made.putAll(models.files());
-        sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers()).getBytes(StandardCharsets.UTF_8));
-        sources.put("README.md", readme(id, content2, tabs, models.notes()).getBytes(StandardCharsets.UTF_8));
+        // The machines' menus (Menus): for the blocks whose type ticks here, whose Java keeps their slots.
+        Kept kept = menus(Menus.read(code.resolve(Menus.FILE)), types, owned);
+        for (Menus.Menu m : kept.menus()) made.putIfAbsent(Menus.typeFile(m.type()), Menus.typeText(m.slots(), m.gauge() != null).getBytes(StandardCharsets.UTF_8));
+        if (kept.menus().stream().anyMatch(m -> m.gauge() != null)) {
+            for (Map.Entry<String, String> e : new TreeMap<>(Menus.GAUGE_TEXTURES).entrySet()) {
+                Path from = resources.get(e.getValue());
+                if (from == null) why.add("the content has no " + e.getValue() + ", which an energy gauge draws");
+                else made.put(e.getKey(), Files.readAllBytes(from));
+            }
+        }
+        sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers(), kept.menus()).getBytes(StandardCharsets.UTF_8));
+        sources.put("README.md", readme(id, content2, tabs, models.notes(), kept).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
         for (byte[] b : sources.values()) sourceBytes += b.length;
         for (Path p : copied.values()) sourceBytes += Files.size(p);
@@ -231,12 +241,46 @@ final class SdkPack {
                     + (t.variants() == 0 ? "" : "; " + t.variants() + " variant" + (t.variants() == 1 ? "" : "s") + " with components of their own left out (a tab lists ids)") + ".");
         }
         out.println("  It says nothing of what it uses (no uses.json): the launcher builds it on that build alone.");
-        out.println("  Its configs are loaded new, each value its default; no item slots, energy, tanks or menus are declared yet.");
+        if (!kept.menus().isEmpty()) {
+            long gauges = kept.menus().stream().filter(m -> m.gauge() != null).count();
+            out.println("  " + kept.menus().size() + " machine" + (kept.menus().size() == 1 ? "" : "s") + " with item slots in Horizon and a menu laid out as NeoForge's, in "
+                    + kept.menus().stream().map(Menus.Menu::type).distinct().count() + " menu types" + (gauges == 0 ? "" : "; " + gauges + " with an energy gauge drawn as the mod draws it")
+                    + (kept.leftOut().isEmpty() ? "" : "; " + kept.leftOut().size() + " menu" + (kept.leftOut().size() == 1 ? "" : "s") + " left out (README.md says why)") + ".");
+        }
+        out.println("  Its configs are loaded new, each value its default; no energy, tanks or faces are declared yet.");
         out.println("To try it: an instance on that build, with no other " + id + ".hmod (this one carries the content too): put the file in its");
         out.println("horizon-native-mods/ folder and press Build on the launcher's Mods page, or build the folder itself:");
         out.println("  horizon-launcher native-build \"" + folder + "\" --instance <name> --trust-native-code");
         out.println("Native code isn't sandboxed: that build is yours to start, once you have read the code. Nothing was compiled or installed here.");
         return Main.DONE;
+    }
+
+    /** The menus the package declares, and those left out, by block, with why. */
+    record Kept(List<Menus.Menu> menus, Map<String, String> leftOut) {}
+
+    /**
+     * The menus of sdk/menus.json the package declares: a block's whose block entity type is declared and ticks here
+     * (the mod's Java keeps its slots in step), its menu type in the package's namespaces. The others left out, with why.
+     */
+    static Kept menus(Menus.Read read, List<SdkRust.Type> types, Set<String> owned) {
+        Set<String> ticking = new TreeSet<>(), declared = new TreeSet<>();
+        for (SdkRust.Type t : types) {
+            declared.addAll(t.blocks());
+            if (t.ticker() != null) ticking.addAll(t.blocks());
+        }
+        List<Menus.Menu> menus = new ArrayList<>();
+        Map<String, String> leftOut = new TreeMap<>();
+        read.leftOut().forEach((block, why) -> {
+            if (owned.contains(namespace(block))) leftOut.put(block, why);
+        });
+        for (Menus.Menu m : read.menus()) {
+            if (!owned.contains(namespace(m.block()))) continue;
+            if (!declared.contains(m.block())) leftOut.put(m.block(), "its block entity type isn't declared");
+            else if (!ticking.contains(m.block())) leftOut.put(m.block(), "its block entity doesn't tick here, so no Java keeps its slots");
+            else if (!owned.contains(namespace(m.type()))) leftOut.put(m.block(), "its menu type " + m.type() + " isn't in the package's namespaces");
+            else menus.add(m);
+        }
+        return new Kept(menus, leftOut);
     }
 
     /** The file, in the bundle's sdk/, that `port` writes: each recipe serializer of the mod's, with its recipe type, from the facts. */
@@ -450,10 +494,34 @@ final class SdkPack {
 
     /** README.md: what of the mod's content the package leaves out, and why. */
     static String readme(String id, Filtered f, List<Tab> tabs, List<String> models) {
+        return readme(id, f, tabs, models, new Kept(List.of(), Map.of()));
+    }
+
+    static String readme(String id, Filtered f, List<Tab> tabs, List<String> models, Kept menus) {
         StringBuilder b = new StringBuilder("# " + id + ", an SDK package written by horizon-port-neoforge\n\n");
         b.append("The mod's own Java, translated, runs its block entities (src/). Its recipe serializers are registered raw: the game keeps\n");
         b.append("their recipes as JSON for the mod to read.\n");
         for (String n : models) b.append("\nModels: ").append(n).append(".\n");
+        if (!menus.menus().isEmpty() || !menus.leftOut().isEmpty()) {
+            b.append("\n## Menus\n\n");
+            b.append("A machine whose use opens a menu in NeoForge keeps its item slots in Horizon, in step with its Java's each tick, and\n");
+            b.append("opens that menu: its slots where NeoForge's menu puts them, each taking what the mod's menu slot takes (asked of its\n");
+            b.append("Java on the server). Horizon draws a plain panel and the slots' frames: the mod's own GUI (its textures, tabs, side\n");
+            b.append("configuration, buttons) isn't drawn, but for an energy gauge drawn as the mod draws it. No face reaches the slots yet.\n\n");
+            Map<String, List<String>> byType = new TreeMap<>();
+            for (Menus.Menu m : menus.menus()) byType.computeIfAbsent(m.type(), k -> new ArrayList<>()).add(m.block());
+            byType.forEach((type, blocks) -> b.append("- `").append(type).append("`: ").append(String.join(", ", blocks)).append('\n'));
+            Set<String> notes = new TreeSet<>();
+            for (Menus.Menu m : menus.menus()) notes.addAll(m.notes());
+            if (!notes.isEmpty()) {
+                b.append("\nNot there, of NeoForge's menus:\n\n");
+                for (String n : notes) b.append("- ").append(n).append('\n');
+            }
+            if (!menus.leftOut().isEmpty()) {
+                b.append("\nMenus left out:\n\n");
+                menus.leftOut().forEach((block, why) -> b.append("- ").append(block).append(": ").append(why).append('\n'));
+            }
+        }
         for (Tab t : tabs) {
             b.append("\nCreative tab `").append(t.file()).append("`, as NeoForge builds it.");
             if (t.variants() > 0) b.append(" Its ").append(t.variants()).append(" variants carrying components of their own (a filled or charged item) are left out: a tab of Horizon's lists items by id.");

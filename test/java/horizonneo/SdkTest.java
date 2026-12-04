@@ -51,7 +51,17 @@ final class SdkTest {
         c.yes("a chunk loaded or not, at chunk coordinates", lib.contains(".chunk_ref(&*host, [x.parse().ok()?, z.parse().ok()?])"));
         c.yes("the level's key and its game time", lib.contains("[\"dimension\"] => host.dimension().to_string(),") && lib.contains("[\"time\"] => level.game_time(&*host)?.to_string(),"));
         c.yes("what the Java saved written back, else nothing changed",
-                lib.contains("Some(saved) => event.entity.nbt = saved,") && lib.contains("None => *event.reply = BlockEntityTickReply::Unchanged,"));
+                lib.contains("if let Some(saved) = ticked.nbt {\n            event.entity.nbt = saved;") && lib.contains("if !changed {\n            *event.reply = BlockEntityTickReply::Unchanged;"));
+        c.yes("Horizon's item slots given to the bridge, in Horizon's own form", lib.contains("bridge::tick_slots(block, &id, event.pos, &event.entity.nbt, items, energy, &mut world)")
+                && lib.contains("s.as_ref().and_then(|s| s.to_nbt(&*host))"));
+        c.yes("the slots the Java changed written, then told to the bridge", lib.contains("ItemStack::from_nbt(&*host, &saved)") && lib.contains("bridge::wrote(event.pos, &now);"));
+        c.yes("each machine's container, with its menu type", lib.contains("let container = ModContainer { slots, menu: Some(menu.to_string()), ..Default::default() };")
+                && lib.contains("registrar.block_container(&key, container);"));
+        c.yes("each menu type's Part", lib.contains("registrar.menu_part(menu, Slots);"));
+        c.yes("a slot that takes none, or as many as the mod's menu slot holds", lib.contains("Some(0) => event.may_place = false,") && lib.contains("Some(n) => event.max_stack = n,"));
+        c.yes("its screen as types.rs lays it out", lib.contains("let &(_, size, slots, inventory) = types::SCREENS.iter().find(|s| s.0 == event.block)?;"));
+        c.yes("a gauge's energy read back from 8 data slots", lib.contains("if data.len() < 8 {") && lib.contains("Some((read(0), read(4)))"));
+        c.yes("Mekanism's gauge level: Java's (int), at least 1", lib.contains("std::cmp::max(1, (height as f64 * level) as i32)"));
 
         // Horizon's side of the bridge, on mod_api: JavaString reached as Compound's key type; the retired format's unchanged.
         Map<String, String> f = new TreeMap<>();
@@ -82,6 +92,46 @@ final class SdkTest {
         Map<String, ClassData> mekanismJar = new TreeMap<>();
         for (String api : Library.GLUE.get(BridgeRust.MEKANISM)) mekanismJar.put(api, null);
         c.same("and kept in Mekanism's", 2, Library.glue(model, mekanismJar).size());
+
+        // The machines' menus (Menus): laid out as NeoForge's menu lays them out, each slot the handler slot it shows.
+        List<Object> player = new java.util.ArrayList<>();
+        for (int i = 0; i < 36; i++) player.add(List.of(i, 8 + (i % 9) * 18, i < 9 ? 142 : 84 + (i / 9 - 1) * 18));
+        player.add(List.of(39, 180, 41));
+        Map<String, Object> mblocks = new TreeMap<>();
+        mblocks.put("m:cube", Map.of("items", Map.of("slots", 2), "menu", Map.of("type", "m:cube_menu",
+                "slots", List.of(Map.of("x", 17, "y", 35, "handler", 0), Map.of("x", 143, "y", 35, "handler", 1), Map.of("x", 60, "y", 60)), "player", player)));
+        mblocks.put("m:press", Map.of("items", Map.of("slots", 3), "menu", Map.of("type", "m:factory", "slots", List.of(Map.of("x", 10, "y", 10, "handler", 2)), "player", player)));
+        mblocks.put("m:big_press", Map.of("items", Map.of("slots", 5), "menu", Map.of("type", "m:factory", "slots", List.of(Map.of("x", 10, "y", 10, "handler", 0)), "player", player)));
+        mblocks.put("m:battery", Map.of("items", Map.of("slots", 1), "menu", Map.of("type", "mekanism:energy_cube", "slots", List.of(Map.of("x", 17, "y", 35, "handler", 0)), "player", player)));
+        mblocks.put("m:wide", Map.of("items", Map.of("slots", 1), "menu", Map.of("type", "m:wide", "slots", List.of(Map.of("x", 179, "y", 13, "handler", 0)), "player", player)));
+        mblocks.put("m:tank", Map.of("menu", Map.of("type", "m:tank", "slots", List.of(), "player", player)));
+        mblocks.put("m:odd", Map.of("items", Map.of("slots", 1), "menu", Map.of("type", "m:odd", "slots", List.of(Map.of("x", 10, "y", 10, "handler", 0)), "player", List.of(List.of(9, 8, 84)))));
+        Menus.Read read = Menus.fromMachines(Map.of("blocks", mblocks));
+        Map<String, Menus.Menu> byBlock = new TreeMap<>();
+        for (Menus.Menu m : read.menus()) byBlock.put(m.block(), m);
+        Menus.Menu cube = byBlock.get("m:cube");
+        c.same("each slot of the container where the menu shows it", List.of("17,35", "143,35"), cube.places().stream().map(at -> at[0] + "," + at[1]).toList());
+        c.same("the inventory where the menu puts it, and vanilla's screen size", "8 84 176 166", cube.inventory()[0] + " " + cube.inventory()[1] + " " + cube.size()[0] + " " + cube.size()[1]);
+        c.same("a menu slot showing none of the handler's, and the armour side bar, said", 2, cube.notes().size());
+        c.same("a type whose blocks have different slot counts: one for each", List.of("m:factory_3", "m:factory_5"), List.of(byBlock.get("m:press").type(), byBlock.get("m:big_press").type()));
+        c.same("a slot its menu doesn't show: none", null, byBlock.get("m:press").places().get(0));
+        c.same("the gauge the tool knows of Mekanism's energy cube", "55 18", byBlock.get("m:battery").gauge().x() + " " + byBlock.get("m:battery").gauge().y());
+        c.same("no gauge where it knows none", null, cube.gauge());
+        c.yes("a slot outside a screen 176 wide: left out", String.valueOf(read.leftOut().get("m:wide")).contains("outside a screen 176 wide"));
+        c.yes("no item handler slots: left out", String.valueOf(read.leftOut().get("m:tank")).contains("no item handler slots"));
+        c.yes("a player's inventory Horizon's screens can't lay out: left out", String.valueOf(read.leftOut().get("m:odd")).contains("player's inventory where Horizon's screens can't"));
+        String withMenus = SdkRust.types(types, List.of(), List.of(), read.menus());
+        c.yes("each container: its block, slot count and menu type", withMenus.contains("    (\"m:cube\", 2, \"m:cube_menu\"),\n"));
+        c.yes("each screen: its size, its slots' places, its inventory", withMenus.contains("    (\"m:cube\", [176.0, 166.0], &[Some([17.0, 35.0]), Some([143.0, 35.0])], [8.0, 84.0]),\n"));
+        c.yes("a slot not shown: None", withMenus.contains("&[None, None, Some([10.0, 10.0])]"));
+        c.yes("the gauges", withMenus.contains("pub const GAUGES: &[(&str, [f32; 2])] = &[\n    (\"m:battery\", [55.0, 18.0]),\n];"));
+        c.yes("each menu type once", withMenus.contains("pub const MENU_TYPES: &[&str] = &[\n    \"m:cube_menu\",\n    \"m:factory_3\",\n    \"m:factory_5\",\n    \"mekanism:energy_cube\",\n];"));
+        SdkPack.Kept menusKept = SdkPack.menus(read, List.of(new SdkRust.Type("m:cube_type", List.of("m:cube"), "m:cube"), new SdkRust.Type("m:press_type", List.of("m:big_press", "m:press"), null)), Set.of("m"));
+        c.same("the menus of the blocks that tick here", List.of("m:cube"), menusKept.menus().stream().map(Menus.Menu::block).toList());
+        c.yes("one that doesn't tick here: left out", String.valueOf(menusKept.leftOut().get("m:press")).contains("doesn't tick here"));
+        c.yes("one whose type isn't declared: left out", String.valueOf(menusKept.leftOut().get("m:battery")).contains("isn't declared"));
+        c.same("a menu type's file", "data/m/horizon/menu/cube_menu.json", Menus.typeFile("m:cube_menu"));
+        c.yes("its slots, and a gauge's 8 data slots", Menus.typeText(2, true).contains("\"slots\": 2") && Menus.typeText(2, true).contains("\"data_slots\": 8") && Menus.typeText(1, false).contains("\"data_slots\": 0"));
 
         // What the package can claim: its own namespaces, and blocks its content declares.
         Set<String> owned = Set.of("m"), declared = Set.of("m:press", "m:cube");

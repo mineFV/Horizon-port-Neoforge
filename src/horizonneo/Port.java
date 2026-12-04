@@ -109,6 +109,8 @@ final class Port {
             if (o.facts() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeRecipeTypes(bundle.resolve(Machines.SDK_FOLDER), o.facts());
             // Its creative tabs, as NeoForge built them (the machines file).
             if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeCreativeTabs(bundle.resolve(Machines.SDK_FOLDER), machines);
+            // Its machines' menus, as NeoForge made them for a player using each (the machines file).
+            if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) Menus.write(bundle.resolve(Machines.SDK_FOLDER), machines);
             deliver(bundle, target);
 
             out.println(info.name() + " " + info.version() + ", a NeoForge mod: bundle written to " + target);
@@ -131,7 +133,7 @@ final class Port {
                     : made == null ? (table == null ? "not wired (this Horizon source has no hook catalogue)" : "not read (no " + Dump.machinesFile(o.facts()).getFileName() + " beside the facts: dump writes it)")
                     : made.blocks() + " blocks with a block entity; " + made.on().size() + " block-entity hook points on" + (made.off().isEmpty() ? "" : ", " + made.off().size() + " written commented out")
                             + (made.bridged().isEmpty() ? "; their ticks, menus and saves aren't ported" + (made.bridgeProblem() == null ? "" : " (no bridge: " + made.bridgeProblem() + ")")
-                            : "; " + made.bridged().size() + " ticking type" + (made.bridged().size() == 1 ? "" : "s") + " run by the mod's own Java, translated (java.rs, bridge.rs); menus aren't ported")
+                            : "; " + made.bridged().size() + " ticking type" + (made.bridged().size() == 1 ? "" : "s") + " run by the mod's own Java, translated (java.rs, bridge.rs); menus: pack --sdk declares them (sdk/menus.json)")
                             + " (report/machines.md)"));
             Content.Result content = outcome.content();
             out.println("  Content: " + switch (content.state()) {
