@@ -44,6 +44,31 @@ final class AttributeProbe {
         for (Attribute.Sentiment s : Attribute.Sentiment.values()) p("attribute sentiment " + s, () -> s.ordinal() + " " + s.getStyle(true) + " " + s.getStyle(false));
     }
 
+    /** The modifiers, which need no server (GameProbe asks them as a library). */
+    static void modifiers() {
+        // The modifiers: the operations' names, ids and lookup by id, out of range included; a modifier's text, hash,
+        // equality and id test.
+        p("modifier operations", () -> {
+            StringBuilder b = new StringBuilder();
+            for (net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation o : net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.values()) {
+                b.append(o.ordinal()).append(':').append(o).append('=').append(o.getSerializedName()).append('/').append(o.id()).append(' ');
+            }
+            for (int id : new int[] {-1, 0, 1, 2, 3, 100, Integer.MIN_VALUE}) b.append(id).append("->").append(net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.BY_ID.apply(id)).append(' ');
+            return b;
+        });
+        p("modifiers", () -> {
+            net.minecraft.resources.ResourceLocation a = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("m", "speed");
+            net.minecraft.resources.ResourceLocation other = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("m", "other");
+            var x = new net.minecraft.world.entity.ai.attributes.AttributeModifier(a, 0.25, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
+            var y = new net.minecraft.world.entity.ai.attributes.AttributeModifier(a, 0.25, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
+            var z = new net.minecraft.world.entity.ai.attributes.AttributeModifier(a, -0.0, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE);
+            var w = new net.minecraft.world.entity.ai.attributes.AttributeModifier(a, 0.0, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE);
+            // An enum's hash is its identity's, other in every JVM: hashes are compared, not shown.
+            return x + " " + (x.hashCode() == y.hashCode()) + " " + x.equals(y) + " " + x.equals(z) + " " + z.equals(w) + " " + (z.hashCode() == w.hashCode()) + " " + x.is(a) + x.is(other)
+                    + " " + x.id() + " " + x.amount() + " " + x.operation() + " " + new net.minecraft.world.entity.ai.attributes.AttributeModifier(a, Double.NaN, null);
+        });
+    }
+
     static void p(String key, java.util.function.Supplier<Object> call) {
         GameProbe.p(key, call);
     }

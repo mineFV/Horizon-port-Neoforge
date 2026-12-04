@@ -226,6 +226,9 @@ back (InteractionResultHolder's factories): observed (InteractionProbe, 2026-12-
 the game's draws.
 DataFixerUpper's Either (a Left or a Right, every method, texts, equality and hashes, what orThrow throws): observed
 (EitherProbe, 2026-12-04); a side's hash is its value's own, so a null value's throws, as the game's.
+An attribute's modifier (AttributeModifier, a record as the game's: id, amount, operation, `is`) and its operations
+(names, ids, BY_ID, which gives the first out of range): observed (AttributeProbe.modifiers, 2026-12-04); its codecs,
+saving and loading aren't stood in for.
 
 A bucket (BucketItem, 2026-11-24): an item of a fluid (`content`, public in NeoForge's patched class), its constructor
 adding nothing to its properties (observed in a server); using, emptying or filling it in the world isn't here.
