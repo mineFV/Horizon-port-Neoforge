@@ -36,6 +36,15 @@ final class SdkRust {
 
     /** As types(types, leftOut, serializers), with the machines' menus the package declares (Menus). */
     static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus) {
+        return types(types, leftOut, serializers, menus, List.of(), List.of(), List.of());
+    }
+
+    /**
+     * As types(types, leftOut, serializers, menus), with the creative tabs whose stacks the package lists itself
+     * (SdkPack.Tab with an id) and the mod's data component types the package registers.
+     */
+    static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus, List<SdkPack.Tab> tabs,
+            List<String> components, List<String> placed) {
         StringBuilder b = new StringBuilder();
         b.append("// Each block entity type of the mod's, as NeoForge made them in a server (`dump`'s machines file): its id, the\n");
         b.append("// blocks whose newBlockEntity makes it, and the block the mod's Java makes it with when it ticks on the server (one\n");
@@ -83,6 +92,26 @@ final class SdkRust {
         b.append("/// The mod menu types the package declares, the menus of the blocks above.\n");
         b.append("pub const MENU_TYPES: &[&str] = &[\n");
         for (String type : new java.util.TreeSet<>(menus.stream().map(Menus.Menu::type).toList())) b.append("    ").append(Machines.rust(type)).append(",\n");
+        b.append("];\n\n");
+        b.append("/// Each creative tab of the mod's whose stacks the package lists itself (its file lists none): the stacks in the order\n");
+        b.append("/// NeoForge built the tab, each as the game saved it (SNBT, `dump`), components and all (a filled energy cube).\n");
+        b.append("pub const TAB_STACKS: &[(&str, &[&str])] = &[\n");
+        for (SdkPack.Tab t : tabs) {
+            if (t.id() == null) continue;
+            b.append("    (").append(Machines.rust(t.id())).append(", &[\n");
+            for (String snbt : t.stacks()) b.append("        ").append(Machines.rust(snbt)).append(",\n");
+            b.append("    ]),\n");
+        }
+        b.append("];\n\n");
+        b.append("/// The mod's data component types, as NeoForge registered them (`dump`): registered with Horizon as NBT component\n");
+        b.append("/// types, so that a stack keeps them (an energy cube's energy).\n");
+        b.append("pub const COMPONENT_TYPES: &[&str] = &[\n");
+        for (String c : components) b.append("    ").append(Machines.rust(c)).append(",\n");
+        b.append("];\n\n");
+        b.append("/// The items of the blocks whose block entity ticks here (as `dump` found each block's item): placing one hands its\n");
+        b.append("/// stack to the mod's block entity, which takes its components (an energy cube's energy) before its first tick.\n");
+        b.append("pub const PLACED_ITEMS: &[&str] = &[\n");
+        for (String item : placed) b.append("    ").append(Machines.rust(item)).append(",\n");
         return b.append("];\n").toString();
     }
 
@@ -109,9 +138,11 @@ final class SdkRust {
             #![deny(unsafe_code)]
 
             use mod_api::{
-                BlockEntityPart, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent, BlockPart, ClientHost, Compound,
-                DrawContext, Host, Hooks, InteractionResult, ItemStack, MenuContainer, MenuPart, MenuSlotRulesEvent, ModContainer,
-                Registrar, RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ServerHost, UseWithoutItemEvent,
+                BlockEntityPart, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent, BlockPart,
+                BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, DrawContext, Host, Hooks,
+                InteractionResult, ItemPart, ItemStack, MenuContainer, MenuPart, MenuSlotRulesEvent, ModContainer,
+                OnBlockPlacedByEvent, Registrar, RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ServerHost,
+                UseWithoutItemEvent,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -150,6 +181,51 @@ final class SdkRust {
                     }
                     for &menu in types::MENU_TYPES {
                         registrar.menu_part(menu, Slots);
+                    }
+                    for &item in types::PLACED_ITEMS {
+                        let key = registrar.item_key(item);
+                        registrar.item_part(key, Placed);
+                    }
+                }
+
+                /// The mod's data component types (types.rs, as NeoForge registered them), as NBT component types: a stack
+                /// keeps them, as the game keeps a component its type's codec reads (an energy cube's energy).
+                fn component_types(&self, _: &RegistrationContext, event: &mut ComponentTypesEvent<'_>) {
+                    for &id in types::COMPONENT_TYPES {
+                        if !event.types.iter().any(|t| t == id) {
+                            event.types.push(id.to_string());
+                        }
+                    }
+                }
+
+                /// A creative tab of the mod's whose stacks the package lists itself (types.rs): its stacks, in the order
+                /// NeoForge built the tab, each read back as the game saved it, components and all (a filled energy cube).
+                /// Its file lists no item, so that these come in that order.
+                fn build_creative_mode_tab_contents(&self, host: &mut dyn ClientHost, event: &mut BuildCreativeModeTabContentsEvent<'_>) {
+                    let Some(&(_, stacks)) = types::TAB_STACKS.iter().find(|t| t.0 == event.tab) else {
+                        return;
+                    };
+                    for &snbt in stacks {
+                        match host.item_from_snbt(snbt) {
+                            Some(stack) => event.items.push(stack),
+                            None => eprintln!("[{MOD}] {}: a stack of its tab can't be read: {snbt}", event.tab),
+                        }
+                    }
+                }
+            }
+
+            /// The Part of the items whose block's block entity ticks here (types.rs): placing one hands its stack to it.
+            struct Placed;
+
+            #[mod_api::horizon_part]
+            impl ItemPart for Placed {
+                /// The block was placed from this stack: the mod's block entity there takes the stack's components (an energy
+                /// cube's energy) before its first tick, as the game's BlockItem.place gives them to it once the block is set
+                /// (applyComponentsFromItemStack, then setChanged; the bridge, at its next tick).
+                fn on_block_placed_by(&self, host: &mut dyn ServerHost, event: &mut OnBlockPlacedByEvent<'_>) {
+                    match event.stack.to_nbt(&*host) {
+                        Some(stack) => bridge::placed(event.pos, stack),
+                        None => bridge::said(format!("the stack placed at {:?} has no saved form", event.pos)),
                     }
                 }
             }

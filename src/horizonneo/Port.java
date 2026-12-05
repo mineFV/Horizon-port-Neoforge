@@ -107,8 +107,12 @@ final class Port {
             Report.write(bundle.resolve("report"), jar, frontend, analysis, outcome);
             // An SDK package's recipe serializers (pack --sdk registers them), with the bridge's code: from the facts.
             if (o.facts() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeRecipeTypes(bundle.resolve(Machines.SDK_FOLDER), o.facts());
+            // Its blocks' items, whose placing gives their block entity the stack's components (pack --sdk): from the facts.
+            if (o.facts() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeBlockItems(bundle.resolve(Machines.SDK_FOLDER), o.facts());
             // Its creative tabs, as NeoForge built them (the machines file).
             if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeCreativeTabs(bundle.resolve(Machines.SDK_FOLDER), machines);
+            // Its data component types, which the package registers with Horizon (pack --sdk; the machines file).
+            if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeComponentTypes(bundle.resolve(Machines.SDK_FOLDER), machines);
             // Its machines' menus, as NeoForge made them for a player using each (the machines file).
             if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) Menus.write(bundle.resolve(Machines.SDK_FOLDER), machines);
             deliver(bundle, target);

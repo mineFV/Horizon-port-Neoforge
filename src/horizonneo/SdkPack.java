@@ -163,7 +163,9 @@ final class SdkPack {
                 else made.put(e.getKey(), Files.readAllBytes(from));
             }
         }
-        sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers(), kept.menus()).getBytes(StandardCharsets.UTF_8));
+        List<String> components = componentTypes(code.resolve(COMPONENTS), owned);
+        List<String> placed = placedItems(types, blockItems(code.resolve(BLOCK_ITEMS)), knownItems(resources));
+        sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed).getBytes(StandardCharsets.UTF_8));
         sources.put("README.md", readme(id, content2, tabs, models.notes(), kept).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
         for (byte[] b : sources.values()) sourceBytes += b.length;
@@ -237,7 +239,9 @@ final class SdkPack {
         content2.leftOut().forEach((reason, files) -> out.println("  note: " + files.size() + " content file" + (files.size() == 1 ? "" : "s") + " left out: " + reason + " (README.md lists them)."));
         for (String n : models.notes()) out.println("  Models: " + n + ".");
         for (Tab t : tabs) {
-            out.println("  Creative tab " + t.file() + ", as NeoForge builds it" + (t.leftOut().isEmpty() ? "" : "; " + t.leftOut().size() + " item" + (t.leftOut().size() == 1 ? "" : "s") + " the content doesn't declare left out")
+            out.println("  Creative tab " + t.file() + ", as NeoForge builds it" + (t.id() == null ? "" : ", its " + t.stacks().size() + " stack" + (t.stacks().size() == 1 ? "" : "s")
+                    + " listed in order by the package's hook, components and all")
+                    + (t.leftOut().isEmpty() ? "" : "; " + t.leftOut().size() + " item" + (t.leftOut().size() == 1 ? "" : "s") + " the content doesn't declare left out")
                     + (t.variants() == 0 ? "" : "; " + t.variants() + " variant" + (t.variants() == 1 ? "" : "s") + " with components of their own left out (a tab lists ids)") + ".");
         }
         out.println("  It says nothing of what it uses (no uses.json): the launcher builds it on that build alone.");
@@ -292,8 +296,9 @@ final class SdkPack {
     /**
      * Writes sdk/creative_tabs.json from the machines file: each creative tab of the mod's with its title (its text as
      * the server had it, else its translation key), its icon's item and its items, each once, in the order NeoForge
-     * built them; how many of its entries were variants carrying components of their own (a filled energy cube), which
-     * a tab of Horizon's lists by id alone. Nothing when the machines file has no tabs (a dump older than 2026-12-04).
+     * built them; how many of its entries were variants carrying components of their own (a filled energy cube); and,
+     * when `dump` saved each entry (a machines file of 2026-12-05 or later), its stacks in order, each as the game saves
+     * it (SNBT), variants and all. Nothing when the machines file has no tabs (a dump older than 2026-12-04).
      */
     static void writeCreativeTabs(Path folder, Map<String, Object> machines) throws IOException {
         if (!(machines.get("creative_tabs") instanceof Map<?, ?>)) return;
@@ -306,14 +311,26 @@ final class SdkPack {
             out.put("title", title != null && !title.equals(key) ? title : key);
             out.put("icon", Json.text(t, "icon"));
             Set<String> items = new LinkedHashSet<>();
+            List<Object> stacks = new ArrayList<>();
+            boolean saved = true;
             int variants = 0;
             for (Object i : Json.array(t.get("items"))) {
                 Map<String, Object> m = Json.object(i);
                 if (Boolean.TRUE.equals(m.get("patched"))) variants++;
                 if (Json.text(m, "id") != null) items.add(Json.text(m, "id"));
+                String snbt = Json.text(m, "snbt");
+                if (snbt == null || Json.text(m, "id") == null) {
+                    saved = false;
+                } else {
+                    Map<String, Object> stack = new LinkedHashMap<>();
+                    stack.put("id", Json.text(m, "id"));
+                    stack.put("snbt", snbt);
+                    stacks.add(stack);
+                }
             }
             out.put("items", new ArrayList<Object>(items));
             out.put("variants", variants);
+            if (saved) out.put("stacks", stacks);
             tabs.put(id, out);
         });
         Map<String, Object> root = new LinkedHashMap<>();
@@ -322,13 +339,57 @@ final class SdkPack {
         Files.writeString(folder.resolve(TABS), Json.write(root) + "\n", StandardCharsets.UTF_8);
     }
 
-    /** A creative tab as the package declares it: its file's path in the package, its text, and what of it was left out. */
-    record Tab(String file, String text, List<String> leftOut, int variants) {}
+    /** The file, in the bundle's sdk/, that `port` writes: the mod's data component types (`dump`'s machines file). */
+    static final String COMPONENTS = "components.json";
+
+    /**
+     * Writes sdk/components.json from the machines file: the data component types of the mod's namespaces, as the
+     * server registered them (game_ids.component), sorted. Nothing when the machines file has none.
+     */
+    static void writeComponentTypes(Path folder, Map<String, Object> machines) throws IOException {
+        if (!(machines.get("game_ids") instanceof Map<?, ?>) || Json.text(Json.object(machines.get("game_ids")), "component") == null) return;
+        Set<String> namespaces = new TreeSet<>();
+        for (Object n : Json.array(machines.get("namespaces"))) if (n instanceof String ns) namespaces.add(ns);
+        Set<String> types = new TreeSet<>();
+        for (String id : Json.text(Json.object(machines.get("game_ids")), "component").split(",")) {
+            if (!id.isBlank() && namespaces.contains(namespace(id.strip()))) types.add(id.strip());
+        }
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("schema", 1);
+        root.put("types", new ArrayList<Object>(types));
+        Files.writeString(folder.resolve(COMPONENTS), Json.write(root) + "\n", StandardCharsets.UTF_8);
+    }
+
+    /** The component types of sdk/components.json in the package's namespaces; none without the file. */
+    static List<String> componentTypes(Path file, Set<String> owned) throws IOException {
+        List<String> out = new ArrayList<>();
+        if (!Files.isRegularFile(file)) return out;
+        try {
+            for (Object t : Json.array(Json.object(Json.parse(Files.readString(file, StandardCharsets.UTF_8))).get("types"))) {
+                if (t instanceof String id && owned.contains(namespace(id))) out.add(id);
+            }
+        } catch (Json.Invalid e) {
+            throw new IOException(file + " can't be read: " + e.getMessage());
+        }
+        return out;
+    }
+
+    /**
+     * A creative tab as the package declares it: its file's path in the package, its text, what of it was left out, how
+     * many variants with components of their own a tab of ids lost, and its tab's id with its stacks (SNBT, in NeoForge's
+     * order) when the package's hook lists them (lib.rs, build_creative_mode_tab_contents): then the file lists no item.
+     */
+    record Tab(String file, String text, List<String> leftOut, int variants, String id, List<String> stacks) {
+        Tab(String file, String text, List<String> leftOut, int variants) {
+            this(file, text, leftOut, variants, null, List.of());
+        }
+    }
 
     /**
      * The creative tabs of sdk/creative_tabs.json in the package's namespaces, as Horizon's content declares one
      * (data/<namespace>/horizon/creative_tab/<path>.json: a title, an icon, the items): each with the items the game
-     * knows, its own (`known`) or vanilla's, in order; the others left out, named.
+     * knows, its own (`known`) or vanilla's, in order; the others left out, named. A tab whose stacks `dump` saved lists
+     * no item in its file: its stacks of known items, variants and all, are the hook's, in order.
      */
     static List<Tab> creativeTabs(Path file, Set<String> owned, Set<String> known) throws IOException {
         List<Tab> out = new ArrayList<>();
@@ -350,14 +411,23 @@ final class SdkPack {
                 if (known.contains(item) || namespace(item).equals("minecraft")) items.add(item);
                 else left.add(item);
             }
+            List<String> stacks = new ArrayList<>();
+            if (t.get("stacks") != null) {
+                for (Object i : Json.array(t.get("stacks"))) {
+                    Map<String, Object> m = Json.object(i);
+                    String item = Json.text(m, "id");
+                    if (item != null && (known.contains(item) || namespace(item).equals("minecraft"))) stacks.add(Json.text(m, "snbt"));
+                }
+            }
+            boolean hooked = t.get("stacks") != null;
             String icon = Json.text(t, "icon");
             Map<String, Object> json = new LinkedHashMap<>();
             json.put("title", Json.text(t, "title"));
             json.put("icon", icon != null && (known.contains(icon) || namespace(icon).equals("minecraft")) ? icon : items.isEmpty() ? "minecraft:barrier" : items.get(0));
-            json.put("items", items);
+            json.put("items", hooked ? List.of() : items);
             String path = id.substring(id.indexOf(':') + 1);
             out.add(new Tab("data/" + namespace(id) + "/horizon/creative_tab/" + path + ".json", Json.write(json) + "\n", left,
-                    t.get("variants") instanceof Number n ? n.intValue() : 0));
+                    hooked ? 0 : t.get("variants") instanceof Number n ? n.intValue() : 0, hooked ? id : null, stacks));
         }
         return out;
     }
@@ -400,6 +470,62 @@ final class SdkPack {
         root.put("schema", 1);
         root.put("serializers", new TreeMap<String, Object>(types));
         Files.writeString(folder.resolve(RECIPES), Json.write(root) + "\n", StandardCharsets.UTF_8);
+    }
+
+    /** The file, in the bundle's sdk/, that `port` writes: the mod's blocks' items (`dump`'s facts). */
+    static final String BLOCK_ITEMS = "block_items.json";
+
+    /**
+     * Writes sdk/block_items.json from the facts: each block of the mod's namespaces (those of its items) with its item,
+     * as the server's Block.asItem gave it; a block whose item is air has none.
+     */
+    static void writeBlockItems(Path folder, Path facts) throws IOException {
+        Map<String, Object> blocks;
+        try {
+            blocks = Json.object(Json.object(Json.parse(Files.readString(facts, StandardCharsets.UTF_8))).get("blocks"));
+        } catch (Json.Invalid e) {
+            throw new IOException(facts + " can't be read: " + e.getMessage());
+        }
+        Map<String, Object> items = new TreeMap<>();
+        blocks.forEach((block, value) -> {
+            if (namespace(block).equals("minecraft") || !(value instanceof Map<?, ?>)) return;
+            String item = Json.text(Json.object(value), "item");
+            if (item != null && !item.equals("minecraft:air")) items.put(block, item);
+        });
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("schema", 1);
+        root.put("items", items);
+        Files.writeString(folder.resolve(BLOCK_ITEMS), Json.write(root) + "\n", StandardCharsets.UTF_8);
+    }
+
+    /** Each block's item, from sdk/block_items.json; none without the file. */
+    static Map<String, String> blockItems(Path file) throws IOException {
+        Map<String, String> out = new TreeMap<>();
+        if (!Files.isRegularFile(file)) return out;
+        try {
+            Json.object(Json.object(Json.parse(Files.readString(file, StandardCharsets.UTF_8))).get("items")).forEach((block, item) -> {
+                if (item instanceof String i) out.put(block, i);
+            });
+        } catch (Json.Invalid e) {
+            throw new IOException(file + " can't be read: " + e.getMessage());
+        }
+        return out;
+    }
+
+    /**
+     * The items whose placing hands their stack to the block entity they make (lib.rs's Placed part): the items, by
+     * sdk/block_items.json, of the blocks of the types that tick here, that the content declares.
+     */
+    static List<String> placedItems(List<SdkRust.Type> types, Map<String, String> blockItems, Set<String> known) {
+        Set<String> out = new TreeSet<>();
+        for (SdkRust.Type t : types) {
+            if (t.ticker() == null) continue;
+            for (String block : t.blocks()) {
+                String item = blockItems.get(block);
+                if (item != null && known.contains(item)) out.add(item);
+            }
+        }
+        return new ArrayList<>(out);
     }
 
     /** Each serializer's recipe type, from sdk/recipes.json; none when `port` had no facts. */

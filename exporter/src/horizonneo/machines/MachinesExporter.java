@@ -151,7 +151,8 @@ public final class MachinesExporter {
      * The creative tabs of the namespaces, as NeoForge builds them for a player who isn't an operator (buildContents
      * fires BuildCreativeModeTabContentsEvent, so what other mods add is there too): each one's title (its translation
      * key, and its text as the server has it), its icon's item, and its items in order, each with whether it carries
-     * components beyond its item's own (a filled energy cube) and its count. In registry order.
+     * components beyond its item's own (a filled energy cube), its count, and the stack as the game saves it (SNBT,
+     * ItemStack.save with the server's registries: what Horizon's item_from_snbt reads back). In registry order.
      */
     static JsonObject creativeTabs(MinecraftServer server, Set<String> namespaces) {
         JsonObject out = new JsonObject();
@@ -177,6 +178,11 @@ public final class MachinesExporter {
                     i.addProperty("id", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
                     if (!stack.getComponentsPatch().isEmpty()) i.addProperty("patched", true);
                     if (stack.getCount() != 1) i.addProperty("count", stack.getCount());
+                    try {
+                        i.addProperty("snbt", stack.save(server.registryAccess()).toString());
+                    } catch (Throwable e) {
+                        i.addProperty("unsaved", String.valueOf(e));
+                    }
                     items.add(i);
                 }
                 t.add("items", items);

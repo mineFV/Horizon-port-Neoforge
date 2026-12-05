@@ -58,6 +58,11 @@ final class SdkTest {
         c.yes("each machine's container, with its menu type", lib.contains("let container = ModContainer { slots, menu: Some(menu.to_string()), ..Default::default() };")
                 && lib.contains("registrar.block_container(&key, container);"));
         c.yes("each menu type's Part", lib.contains("registrar.menu_part(menu, Slots);"));
+        c.yes("the mod's component types registered", lib.contains("fn component_types(&self, _: &RegistrationContext, event: &mut ComponentTypesEvent<'_>) {")
+                && lib.contains("event.types.push(id.to_string());"));
+        c.yes("its tabs' stacks pushed in order, each read as saved", lib.contains("match host.item_from_snbt(snbt) {") && lib.contains("Some(stack) => event.items.push(stack),"));
+        c.yes("a placed stack handed to the bridge", lib.contains("impl ItemPart for Placed {") && lib.contains("Some(stack) => bridge::placed(event.pos, stack),")
+                && lib.contains("registrar.item_part(key, Placed);"));
         c.yes("using the block opens its menu, as the mod's own code does (Horizon's world opens only the game's containers')",
                 lib.contains("match player.open_menu(&mut *host, entity) {") && lib.contains("Ok(true) => Some(InteractionResult::Consume),"));
         c.yes("not while the player sneaks", lib.contains("if player.is_secondary_use_active(&*host) == Some(true) {\n            return Some(InteractionResult::Pass);"));
@@ -240,6 +245,41 @@ final class SdkTest {
                     && made.get(0).text().contains("\"m:cube\",\n    \"minecraft:stick\""));
             c.same("the item the content doesn't declare named", List.of("m:odd"), made.get(0).leftOut());
             c.same("no tabs without the file", List.of(), SdkPack.creativeTabs(tabsDir.resolve("none.json"), Set.of("m"), Set.of()));
+
+            // With each entry's saved stack (a dump of 2026-12-05 or later): the package's file lists no item, its hook the
+            // known items' stacks in order, the variant with its components too.
+            Map<String, Object> saved = Json.object(Json.parse("{\"creative_tabs\": {\"m:main\": {\"title\": \"Machines\", \"icon\": \"m:cube\", \"items\": ["
+                    + "{\"id\": \"m:cube\", \"snbt\": \"{count:1,id:\\\"m:cube\\\"}\"}, "
+                    + "{\"id\": \"m:cube\", \"patched\": true, \"snbt\": \"{components:{e:[L;5L]},count:1,id:\\\"m:cube\\\"}\"}, "
+                    + "{\"id\": \"m:odd\", \"snbt\": \"{count:1,id:\\\"m:odd\\\"}\"}]}}}"));
+            Path savedDir = Files.createDirectories(tabsDir.resolve("saved"));
+            SdkPack.writeCreativeTabs(savedDir, saved);
+            List<SdkPack.Tab> hooked = SdkPack.creativeTabs(savedDir.resolve(SdkPack.TABS), Set.of("m"), Set.of("m:cube"));
+            c.same("the tab's id, for its hook", "m:main", hooked.get(0).id());
+            c.same("its known items' stacks, in order, the variant too", List.of("{count:1,id:\"m:cube\"}", "{components:{e:[L;5L]},count:1,id:\"m:cube\"}"),
+                    hooked.get(0).stacks());
+            c.yes("its file lists no item", hooked.get(0).text().contains("\"items\": []"));
+            c.same("no variant left out", 0, hooked.get(0).variants());
+            c.same("the unknown item named", List.of("m:odd"), hooked.get(0).leftOut());
+            c.same("a tab of ids has no hook", null, made.get(0).id());
+            String withTabs = SdkRust.types(List.of(), List.of(), List.of(), List.of(), hooked, List.of("m:energy"), List.of("m:cube"));
+            c.yes("the stacks in types.rs", withTabs.contains("pub const TAB_STACKS: &[(&str, &[&str])] = &[\n    (\"m:main\", &[\n        \"{count:1,id:\\\"m:cube\\\"}\",\n"));
+            c.yes("the component types in types.rs", withTabs.contains("pub const COMPONENT_TYPES: &[&str] = &[\n    \"m:energy\",\n];"));
+            c.yes("the placed items in types.rs", withTabs.contains("pub const PLACED_ITEMS: &[&str] = &[\n    \"m:cube\",\n];"));
+
+            // The mod's data component types (the machines file's game_ids), of its namespaces.
+            SdkPack.writeComponentTypes(savedDir, Json.object(Json.parse("{\"namespaces\": [\"m\"], \"game_ids\": {\"component\": \"m:energy,minecraft:damage,m:config,x:other\"}}")));
+            c.same("the mod's component types, sorted", List.of("m:config", "m:energy"), SdkPack.componentTypes(savedDir.resolve(SdkPack.COMPONENTS), Set.of("m")));
+            c.same("no component types without the file", List.of(), SdkPack.componentTypes(savedDir.resolve("none.json"), Set.of("m")));
+
+            // Its blocks' items (the facts), and the items of the blocks whose type ticks here that the content declares.
+            Path facts = Files.writeString(savedDir.resolve("facts.json"), "{\"blocks\": {\"m:cube\": {\"item\": \"m:cube\"}, \"m:bounding\": {\"item\": \"minecraft:air\"}, "
+                    + "\"minecraft:stone\": {\"item\": \"minecraft:stone\"}, \"m:pipe\": {\"item\": \"m:pipe_item\"}}}");
+            SdkPack.writeBlockItems(savedDir, facts);
+            Map<String, String> blockItems = SdkPack.blockItems(savedDir.resolve(SdkPack.BLOCK_ITEMS));
+            c.same("the mod's blocks' items, air's none", Map.of("m:cube", "m:cube", "m:pipe", "m:pipe_item"), blockItems);
+            c.same("the items of ticking types' blocks the content declares", List.of("m:cube"), SdkPack.placedItems(List.of(new SdkRust.Type("m:cube", List.of("m:cube", "m:pipe"), "m:cube"),
+                    new SdkRust.Type("m:idle", List.of("m:pipe"), null)), blockItems, Set.of("m:cube")));
 
             // The items the content declares: its items, and its blocks but those whose `item` is false.
             Map<String, Path> declaring = new TreeMap<>();
