@@ -55,6 +55,15 @@ public final class Objects {
         return (obj != null) ? obj : requireNonNull(defaultObj, "defaultObj");
     }
 
+    /** The JDK's message: "Range [" from ", " from " + " size ") out of bounds for length " length. */
+    public static int checkFromIndexSize(int fromIndex, int size, int length) {
+        if ((length | fromIndex | size) < 0 || size > length - fromIndex) {
+            throw new IndexOutOfBoundsException("Range [".concat(Integer.toString(fromIndex)).concat(", ").concat(Integer.toString(fromIndex)).concat(" + ")
+                    .concat(Integer.toString(size)).concat(") out of bounds for length ").concat(Integer.toString(length)));
+        }
+        return fromIndex;
+    }
+
     public static int checkIndex(int index, int length) {
         if (index < 0 || index >= length) {
             throw new IndexOutOfBoundsException("Index ".concat(Integer.toString(index)).concat(" out of bounds for length ").concat(Integer.toString(length)));

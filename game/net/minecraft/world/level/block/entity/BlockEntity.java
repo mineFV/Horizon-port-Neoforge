@@ -12,8 +12,9 @@ import net.neoforged.neoforge.common.extensions.IBlockEntityExtension;
  * The stand-in for the game's BlockEntity: its type, level, position, state and removal, and what a mod saves and
  * loads (saveAdditional, loadAdditional: nothing here, the mod's own say what). In Horizon the block entity is its
  * saved compound: HorizonBridge loads the mod's object from it and saves it back after each tick, so setChanged
- * has nothing more to do. Not modelled: NeoForge's persistent data and attachments; the data components it holds are
- * kept and collected, but neither saved nor read.
+ * has nothing more to do. The data components it holds: given from a stack (applyComponentsFromItemStack, as
+ * BlockItem.place gives them), kept, collected, saved and read by their codecs (HorizonComponentCodecs). Not modelled:
+ * NeoForge's persistent data and attachments.
  */
 public abstract class BlockEntity extends AttachmentHolder implements IBlockEntityExtension {
     private final BlockEntityType<?> type;
@@ -46,21 +47,77 @@ public abstract class BlockEntity extends AttachmentHolder implements IBlockEnti
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {}
 
     /**
-     * What the mod loads, then the components saved with it: none without a "components" entry (observed); one is read
-     * with the components' codec, which doesn't decode here.
+     * What the mod loads, then the components saved with it, read by their codecs (observed): none without a
+     * "components" entry; what can't be read of it left out; one that isn't a compound leaves what it held.
      */
     public final void loadWithComponents(CompoundTag tag, HolderLookup.Provider registries) {
         loadAdditional(tag, registries);
-        if (tag.contains("components")) throw new UnsupportedOperationException("a block entity's saved components aren't read (horizon-port-neoforge)");
-        components = net.minecraft.core.component.DataComponentMap.EMPTY;
+        net.minecraft.core.component.DataComponentMap read = net.minecraft.core.component.HorizonComponentCodecs.decodeMap(tag, registries);
+        if (read != null) components = read;
     }
 
-    /** What the mod saves, then the components it holds: none written when it holds none (observed); codecs don't encode here. */
+    /**
+     * What the mod saves, then the components it holds under "components", by their codecs (observed): none written
+     * when it holds none, nor when one of them can't be written.
+     */
     public final CompoundTag saveWithoutMetadata(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
         saveAdditional(tag, registries);
-        if (!components.isEmpty()) throw new UnsupportedOperationException("a block entity's components aren't saved (horizon-port-neoforge)");
+        CompoundTag held = net.minecraft.core.component.HorizonComponentCodecs.encodeMap(components, registries);
+        if (held != null) tag.merge(held);
         return tag;
+    }
+
+    /**
+     * What a block entity takes of the components it is given (applyComponents): a mod's own (Mekanism's energy,
+     * configuration, upgrades...). The game's takes none.
+     */
+    protected void applyImplicitComponents(DataComponentInput input) {}
+
+    /** The stack's components, as BlockItem.place gives them to the block entity it placed: applyComponents. */
+    public final void applyComponentsFromItemStack(net.minecraft.world.item.ItemStack stack) {
+        applyComponents(stack.getPrototype(), stack.getComponentsPatch());
+    }
+
+    /**
+     * Observed in a server (probe/BlockItemProbe.java, applied): applyImplicitComponents is given the components with
+     * the patch applied, each type it asks for noted; the block entity then holds the patch's own values it didn't ask
+     * for (none of the prototype's, nor the block entity data's), in the patch's order.
+     */
+    public final void applyComponents(net.minecraft.core.component.DataComponentMap components, net.minecraft.core.component.DataComponentPatch patch) {
+        net.minecraft.core.component.PatchedDataComponentMap all = new net.minecraft.core.component.PatchedDataComponentMap(components);
+        all.applyPatch(patch);
+        HorizonComponentInput input = new HorizonComponentInput(all);
+        applyImplicitComponents(input);
+        net.minecraft.core.component.DataComponentMap.Builder kept = net.minecraft.core.component.DataComponentMap.builder();
+        for (java.util.Map.Entry<net.minecraft.core.component.DataComponentType<?>, java.util.Optional<?>> e : patch.entrySet()) {
+            if (e.getValue().isEmpty() || input.asked.contains(e.getKey()) || HorizonComponentInput.blockEntityData(e.getKey())) continue;
+            kept.set(cast(e.getKey()), e.getValue().get());
+        }
+        this.components = kept.build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static net.minecraft.core.component.DataComponentType<Object> cast(net.minecraft.core.component.DataComponentType<?> type) {
+        return (net.minecraft.core.component.DataComponentType<Object>) type;
+    }
+
+    /**
+     * What applyImplicitComponents reads the components it is given through; NeoForge's own two take a type's holder
+     * (a DeferredHolder, as Mekanism's are), its type asked then.
+     */
+    public interface DataComponentInput {
+        <T> T get(net.minecraft.core.component.DataComponentType<T> type);
+
+        <T> T getOrDefault(net.minecraft.core.component.DataComponentType<? extends T> type, T fallback);
+
+        default <T> T get(java.util.function.Supplier<? extends net.minecraft.core.component.DataComponentType<T>> type) {
+            return get(type.get());
+        }
+
+        default <T> T getOrDefault(java.util.function.Supplier<? extends net.minecraft.core.component.DataComponentType<T>> type, T fallback) {
+            return getOrDefault(type.get(), fallback);
+        }
     }
 
     /** The components a mod's block entity adds of its own to those it holds (collectComponents): none here. */

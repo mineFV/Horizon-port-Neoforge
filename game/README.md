@@ -93,6 +93,19 @@ HorizonListCollectors): a stand-in's anonymous class would be named as one of th
 differ. The network's codecs (StreamCodec, ByteBufCodecs) are objects that say the network isn't modelled if run; the
 game's codec fields (ItemStack.CODEC...) are codecs of no structure, by name, which refuse to run.
 
+Items' components and a block entity's (2026-12-05): a stack's changed components are written and read by their types'
+codecs (HorizonComponentCodecs), through RegistryOps over NbtOps as the game saves a stack: the game's four number
+types by their ranges, a mod's own types by the codecs it gave them (Mekanism's energy, side configuration...); several
+errors' messages in the patch's order (DataFixerUpper's record builder on RegistryOps), what can't be read left out, a
+value's partial one taken. A block entity is given a stack's components as BlockItem.place gives them
+(applyComponentsFromItemStack: applyImplicitComponents asks through DataComponentInput, NeoForge's getters by a type's
+holder included, and the block entity holds the patch's values it didn't ask for), and saves and reads those it holds
+by their codecs ("components"; none written when one can't be). All observed in a server with component types and a
+block entity of the probe's (ComponentProbe.own, BlockItemProbe.applied). HorizonBridge.applyStack gives a block placed
+in Horizon its stack, before its first tick. Guava's ImmutableMap (copyOf, of; Mekanism's side configuration reads
+its maps into one): in its entries' order, refusing null and changes, equal to any map of the same entries, observed
+against Guava 32 (GuavaProbe); one class of the model's for every size, its views unmodifiable ones.
+
 A mod's config (net/neoforged/neoforge/common/ModConfigSpec, 2026-11-18, decision 3): its values by path, read as
 NeoForge reads them (before loading, an error; once read, the same value until the cache is cleared, set or not), each
 its default once the bridge loads the configs the mod registered (ModConfigEvent.Loading fired for each, in their

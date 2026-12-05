@@ -1047,7 +1047,7 @@ cp "$TR/jar/META-INF/services/com.example.numbers.Services\$Greeter" "$TR/classe
 printf 'modLoader = "javafml"\nloaderVersion = "[4,)"\nlicense = "MIT"\n[[mods]]\nmodId = "numbers"\nversion = "1.0"\ndisplayName = "Numbers"\n' > "$TR/jar/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/numbers.jar" -C "$TR/jar" . -C "$TR/classes" com
 exits 0 tool translate "$B/jars/numbers.jar" --out "$TR/out"
-says "$OUT" "numbers.jar: 547 of 549 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 570 of 572 methods translated from their bytecode"
 # A lambda whose method isn't translated is made all the same (its class initializer is translated), and refuses when run.
 says "$TR/out/translation.md" '- `com.example.numbers.Lazy.<clinit>()V` as `lazy__clinit`'
 says "$TR/out/translation.md" '## Lambdas made whose method isn'"'"'t translated'
@@ -1070,7 +1070,7 @@ else
 fi
 says "$OUT" "Nothing was compiled or run"
 # The game's stand-ins (game/), translated with the mod where it reaches them.
-says "$OUT" "Stand-ins for the game: 880 classes, not checked against the game's (no --server)."
+says "$OUT" "Stand-ins for the game: 882 classes, not checked against the game's (no --server)."
 says "$TR/out/translation.md" '- `com.example.numbers.Places.keys(I)Ljava/lang/String;` as `places__keys`'
 says "$TR/out/translated.rs" '/// `net.minecraft.core.Vec3i.compareTo(Lnet/minecraft/core/Vec3i;)I`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'pub fn numbers__collatz(mut l0: i64) -> JR<i64> {'
@@ -1146,7 +1146,7 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.sounds()I` as `
 says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Soundish", "net.minecraft.client.Soundish"));'
 # Each stand-in checked against the server's class: one whose interfaces differ, one that would inherit a method the
 # game's declares, are left out.
-says "$OUT" "Stand-ins for the game: 877 classes, checked against the game's."
+says "$OUT" "Stand-ins for the game: 879 classes, checked against the game's."
 says "$OUT" "- left out: net.minecraft.core.Vec3i: its superclass or interfaces aren't the game's"
 # The test's own made-up MinecraftServer isn't the refusing stand-in's shape (that one's superclass is the game's loop).
 says "$OUT" "- left out: net.minecraft.server.MinecraftServer: its superclass or interfaces aren't the game's"
@@ -1207,7 +1207,7 @@ says "$OUT" "absent.jar: 41 of 41 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 0 methods written all the same, refusing when called; 14 instructions in 13 translated methods (translation.md lists them)"
 says "$TR/absent-refusing/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;` at 0: it calls another library or mod: com.othermod.Gadget.value()I'
 exits 0 tool translate "$B/jars/numbers.jar" --refuse-when-run --out "$TR/out-refusing"
-says "$OUT" "numbers.jar: 547 of 549 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 570 of 572 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 2 methods written all the same, refusing when called; 0 instructions in 0 translated methods (translation.md lists them)"
 says "$TR/out-refusing/translation.md" '## Methods written all the same, refusing when called'
 if command -v rustc > /dev/null; then
@@ -1325,8 +1325,8 @@ for v in same upper; do
   jar --create --file "$SI/$v/libraries/net/neoforged/neoforge/21.1.1/neoforge-21.1.1-server.jar" -C "$SI/$v-classes" .
 done
 exits 0 tool standins --server "$SI/same"
-says "$OUT" "ok: the 880 stand-ins have the supertypes and the methods of the server's classes"
-says "$OUT" "ok: the game and the stand-ins give the same 24183 answers to the probe"
+says "$OUT" "ok: the 882 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the game and the stand-ins give the same 24189 answers to the probe"
 says "$OUT" "no server, no world, no mod"
 no_file logs
 exits 1 tool standins --server "$SI/upper"
@@ -1355,7 +1355,7 @@ javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/c
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
-says "$OUT" "counter.jar: 28 of 28 methods translated from their bytecode"
+says "$OUT" "counter.jar: 41 of 41 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1396,6 +1396,10 @@ if command -v rustc > /dev/null; then
     lacks "$BR/ran.txt" "slots at 39"
     # What its slots take: no answer without the glue for a mod's own API (Mekanism's alone has one).
     says "$BR/ran.txt" "takes: None"
+    # Placed from a stack with the mod's start component, read by its codec: 100 seconds, its note "placed" (the codec's
+    # default); a start the codec refuses (below 0) left out of the stack: afresh.
+    says "$BR/ran.txt" 'placed 100: below=String(JavaString([112, 108, 97, 99, 101, 100])) capabilities=Int(1) seconds=Long(100) ticks=Int(1)'
+    says "$BR/ran.txt" 'placed -5: below=String(JavaString([])) capabilities=Int(1) seconds=Long(0) ticks=Int(1)'
     no_text "$BR/said.txt"
   else
     echo "  FAIL: the bridge doesn't compile:"; head -30 "$BR/rustc.txt"; failures=$((failures + 1))

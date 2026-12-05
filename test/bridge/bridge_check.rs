@@ -114,10 +114,12 @@ fn main() {
     ticks([7, 8, 9], 45, &mut fast);
     println!("reloaded: {} {}; {}", found, missing, shown(&fast));
     // Its item slots, kept by Horizon: three diamonds put in the first go to its Java, which moves one a second to the
-    // second slot (10 ticks a second now); what it changed comes back, and isn't given to it again. The game's item ids
-    // given first, as `dump`'s facts give them. Its compound saves no items: they are Horizon's slots.
+    // second slot (10 ticks a second now); what it changed comes back, and isn't given to it again. The game's item ids,
+    // and the diamond's components (a stack placed below reads them), given first, as `dump`'s facts give them. Its
+    // compound saves no items: they are Horizon's slots.
     let text = |s: &str| java::jbridge_string(&s.encode_utf16().collect::<Vec<u16>>());
-    for (registry, ids) in [("item", "minecraft:diamond"), ("item_blocks", ""), ("block_items", "")] {
+    for (registry, ids) in [("item", "minecraft:diamond"), ("item_blocks", ""), ("block_items", ""),
+        ("components", "minecraft:diamond=max_stack_size:64,lore:empty,enchantments:empty,repair_cost:0,attribute_modifiers:empty,rarity:common")] {
         java::horizon_bridge__known(text(registry), text(ids)).expect("the game's item ids given");
     }
     let stone = |n: i32| {
@@ -147,4 +149,22 @@ fn main() {
     println!("slots: {:?}; saved: {}", items.iter().map(|i| i.as_ref().map(shown)).collect::<Vec<_>>(), shown(&nbt));
     // What its slots take: no answer without the glue for a mod's own API (Mekanism's alone has one).
     println!("takes: {:?}", bridge::takes([7, 8, 9], 0, &stone(1)));
+    // Placed from a stack whose component says where to start: its Java takes it before its first tick, as the game's
+    // BlockItem.place gives a stack's components, read by the mod's own codec (translated); a value the codec refuses
+    // is left out of the stack, and the counter starts afresh.
+    let placed = |seconds: i64| {
+        let mut start = Compound::new();
+        start.insert(JavaString::from("seconds"), Tag::Long(seconds));
+        let mut components = Compound::new();
+        components.insert(JavaString::from("counter:start"), Tag::Compound(start));
+        let mut stack = stone(1);
+        stack.insert(JavaString::from("components"), Tag::Compound(components));
+        stack
+    };
+    for (at, seconds) in [([10, 11, 12], 100), ([13, 14, 15], -5)] {
+        bridge::placed(at, placed(seconds));
+        let mut nbt = Compound::new();
+        ticks(at, 1, &mut nbt);
+        println!("placed {}: {}", seconds, shown(&nbt));
+    }
 }

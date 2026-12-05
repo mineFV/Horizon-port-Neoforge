@@ -16,7 +16,7 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
  * below is read from the level, and the block is lit or put out each second: what Horizon's world must answer and do.
  * It has two item slots, its own item handler's: each second it moves one item from the first to the second, which
  * takes none from outside; they are saved under "Items" when one holds something. What Horizon's slots must keep in
- * step with.
+ * step with. Placed from a stack with its start component (ModComponents), it starts from there.
  */
 public class CounterBlockEntity extends BlockEntity implements IItemHandlerModifiable {
     private int ticks;
@@ -83,6 +83,16 @@ public class CounterBlockEntity extends BlockEntity implements IItemHandlerModif
     @Override
     public boolean isItemValid(int slot, ItemStack stack) {
         return slot == 0;
+    }
+
+    /** Placed from a stack that says where to start (ModComponents.START): its seconds and note, as below. */
+    @Override
+    protected void applyImplicitComponents(BlockEntity.DataComponentInput input) {
+        ModComponents.Start start = input.get(ModComponents.START.get());
+        if (start != null) {
+            seconds = start.seconds();
+            below = start.note();
+        }
     }
 
     @Override

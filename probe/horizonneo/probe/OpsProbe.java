@@ -50,7 +50,12 @@ final class OpsProbe {
             Object again = a.mapBuilder().add("a", net.minecraft.nbt.IntTag.valueOf(1)).add("a", net.minecraft.nbt.IntTag.valueOf(2)).build(a.empty());
             Object list = a.listBuilder().add(net.minecraft.nbt.IntTag.valueOf(1)).add(com.mojang.serialization.DataResult.error(() -> "e")).build(a.empty());
             Object pairs = a.mapBuilder().add(com.mojang.serialization.DataResult.error(() -> "k"), com.mojang.serialization.DataResult.error(() -> "v")).add(com.mojang.serialization.DataResult.success(a.createString("q")), com.mojang.serialization.DataResult.success(net.minecraft.nbt.IntTag.valueOf(4))).build(a.empty());
-            return one + " " + two + " " + prefix + " " + errors + " " + half + " " + keys + " " + prefixes + " " + again + " " + list + " " + pairs;
+            Object three = a.mapBuilder().add(com.mojang.serialization.DataResult.success(a.createString("k1")), com.mojang.serialization.DataResult.error(() -> "e1"))
+                    .add(com.mojang.serialization.DataResult.success(a.createString("k2")), com.mojang.serialization.DataResult.error(() -> "e2"))
+                    .add(com.mojang.serialization.DataResult.success(a.createString("k3")), com.mojang.serialization.DataResult.error(() -> "e3")).build(a.empty());
+            Object nbtThree = NbtOps.INSTANCE.mapBuilder().add(com.mojang.serialization.DataResult.success(a.createString("k1")), com.mojang.serialization.DataResult.error(() -> "e1"))
+                    .add(com.mojang.serialization.DataResult.success(a.createString("k2")), com.mojang.serialization.DataResult.error(() -> "e2")).build(a.empty());
+            return one + " " + two + " " + prefix + " " + errors + " " + half + " " + keys + " " + prefixes + " " + again + " " + list + " " + pairs + " " + three + " " + nbtThree;
         });
         p("serialization context lookup", () -> {
             RegistryOps<Tag> a = r.createSerializationContext(NbtOps.INSTANCE), b = r.createSerializationContext(NbtOps.INSTANCE);

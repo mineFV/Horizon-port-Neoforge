@@ -7,6 +7,7 @@ final class GuavaProbe {
     private GuavaProbe() {}
 
     static void run() {
+        maps();
         int[] sizes = {0, 1, 2, 5, 9};
         for (int n : sizes) {
             p("guava list " + n, () -> {
@@ -129,5 +130,65 @@ final class GuavaProbe {
 
     static void p(String key, java.util.function.Supplier<Object> call) {
         GameProbe.p(key, call);
+    }
+
+    /** Guava's ImmutableMap: copies in order, refusing null, unchangeable, equal to any map of the same entries. */
+    static void maps() {
+        java.util.Map<String, Integer> in = new java.util.LinkedHashMap<>();
+        in.put("b", 2);
+        in.put("a", 1);
+        in.put("c", 3);
+        p("guava map copy", () -> {
+            com.google.common.collect.ImmutableMap<String, Integer> m = com.google.common.collect.ImmutableMap.copyOf(in);
+            return m + " " + m.size() + " " + m.get("a") + " " + m.get("z") + " " + m.get(null) + " " + m.containsKey("b") + " " + m.containsKey(null) + " " + m.containsValue(3)
+                    + " " + m.isEmpty() + " " + m.keySet() + " " + m.values() + " " + m.entrySet() + " " + m.equals(in) + " " + in.equals(m) + " " + m.equals(new java.util.HashMap<>(in))
+                    + " " + (m.hashCode() == in.hashCode()) + " " + m.hashCode() + " " + (com.google.common.collect.ImmutableMap.copyOf(m) == m) + " " + m.getOrDefault("z", 9)
+                    + " " + m.equals("x") + " " + m.equals(null);
+        });
+        p("guava map empty", () -> {
+            com.google.common.collect.ImmutableMap<String, Integer> e = com.google.common.collect.ImmutableMap.of();
+            return e + " " + e.isEmpty() + " " + (com.google.common.collect.ImmutableMap.copyOf(new java.util.HashMap<String, Integer>()) == e) + " " + e.equals(java.util.Map.of())
+                    + " " + e.hashCode() + " " + (com.google.common.collect.ImmutableMap.<String, Integer>of() == e);
+        });
+        p("guava map one", () -> {
+            com.google.common.collect.ImmutableMap<String, Integer> one = com.google.common.collect.ImmutableMap.copyOf(java.util.Map.of("k", 5));
+            return one + " " + one.size() + " " + one.get("k") + " " + one.equals(java.util.Map.of("k", 5)) + " " + one.hashCode();
+        });
+        p("guava map changes", () -> {
+            com.google.common.collect.ImmutableMap<String, Integer> m = com.google.common.collect.ImmutableMap.copyOf(in);
+            StringBuilder b = new StringBuilder();
+            for (Runnable r : new Runnable[] {() -> m.put("d", 4), () -> m.remove("a"), () -> m.putAll(java.util.Map.of("e", 5)), () -> m.clear(), () -> m.keySet().remove("a"),
+                    () -> m.values().clear(), () -> m.entrySet().clear()}) {
+                try {
+                    r.run();
+                    b.append("changed; ");
+                } catch (RuntimeException e) {
+                    b.append(e.getClass().getName()).append(' ').append(e.getMessage()).append("; ");
+                }
+            }
+            return b.append(m);
+        });
+        p("guava map nulls", () -> {
+            StringBuilder b = new StringBuilder();
+            java.util.Map<String, Integer> nullValue = new java.util.LinkedHashMap<>();
+            nullValue.put("a", 1);
+            nullValue.put("n", null);
+            java.util.Map<String, Integer> nullKey = new java.util.HashMap<>();
+            nullKey.put(null, 3);
+            for (java.util.Map<String, Integer> m : java.util.List.of(nullValue, nullKey)) {
+                try {
+                    b.append(com.google.common.collect.ImmutableMap.copyOf(m)).append("; ");
+                } catch (RuntimeException e) {
+                    b.append(e.getClass().getName()).append(' ').append(e.getMessage()).append("; ");
+                }
+            }
+            return b;
+        });
+        p("guava map copied", () -> {
+            java.util.Map<String, Integer> source = new java.util.LinkedHashMap<>(in);
+            com.google.common.collect.ImmutableMap<String, Integer> m = com.google.common.collect.ImmutableMap.copyOf(source);
+            source.put("z", 26);
+            return m + " " + m.size();
+        });
     }
 }

@@ -183,6 +183,7 @@ public final class NumbersCheck {
             p("bytes", n, () -> Gathered.bytes(n));
             p("randoms", n, () -> Gathered.randoms(n));
             p("trees", n, () -> Gathered.trees(n));
+            p("buffers", n, () -> com.example.numbers.Buffers.buffers(n));
             p("threads", n, () -> Gathered.threads(n));
             p("executors", n, () -> Gathered.executors(n));
             p("unicode", n, () -> Gathered.unicode(n));

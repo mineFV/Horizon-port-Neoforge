@@ -279,6 +279,7 @@ fn main() {
         p("bytes", n.to_string(), text(gathered__bytes(n)));
         p("randoms", n.to_string(), text(gathered__randoms(n)));
         p("trees", n.to_string(), text(gathered__trees(n)));
+        p("buffers", n.to_string(), text(buffers__buffers(n)));
         p("threads", n.to_string(), text(gathered__threads(n)));
         p("executors", n.to_string(), text(gathered__executors(n)));
         p("unicode", n.to_string(), text(gathered__unicode(n)));

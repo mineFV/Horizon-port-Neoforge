@@ -122,6 +122,16 @@ public final class HorizonBridge {
         entity.onLoad();
     }
 
+    /**
+     * The stack its block was just placed from (Horizon's own form of a saved stack, read as ItemStack.parseOptional
+     * reads one), given to the block entity as BlockItem.place gives it once the block is set: its components
+     * (applyComponentsFromItemStack: the mod's applyImplicitComponents takes its own), then setChanged.
+     */
+    public static void applyStack(BlockEntity entity, CompoundTag tag) {
+        entity.applyComponentsFromItemStack(net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag));
+        entity.setChanged();
+    }
+
     /** The block's ticker for its block entity on the server (EntityBlock.getTicker), asked once; null when none. */
     public static BlockEntityTicker<?> ticker(BlockEntity entity) {
         BlockState state = entity.getBlockState();

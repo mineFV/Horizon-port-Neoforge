@@ -92,8 +92,151 @@ final class ComponentProbe {
         }
     });
 
+    // Component types of the probe's own, as a mod registers them: their values written and read by their codecs.
+
+    static final DeferredRegister<DataComponentType<?>> TYPES = DeferredRegister.create(Registries.DATA_COMPONENT_TYPE, "horizonprobe");
+
+    /** As Mekanism's AttachedEnergy: its containers' energies, each positive. */
+    record Energy(java.util.List<Long> containers) {}
+
+    static final com.mojang.serialization.Codec<Long> POSITIVE = com.mojang.serialization.Codec.LONG.validate(
+            l -> l >= 0 ? com.mojang.serialization.DataResult.success(l) : com.mojang.serialization.DataResult.error(() -> "Value must be positive: " + l));
+    static final com.mojang.serialization.Codec<Energy> ENERGY_CODEC = com.mojang.serialization.codecs.RecordCodecBuilder.create(i -> i.group(
+            POSITIVE.listOf().fieldOf("energy_containers").forGetter(Energy::containers)).apply(i, Energy::new));
+    static final DeferredHolder<DataComponentType<?>, DataComponentType<Energy>> ENERGY = TYPES.register("energy",
+            () -> DataComponentType.<Energy>builder().persistent(ENERGY_CODEC).build());
+    static final DeferredHolder<DataComponentType<?>, DataComponentType<net.minecraft.core.Direction>> FACING = TYPES.register("facing",
+            () -> DataComponentType.<net.minecraft.core.Direction>builder().persistent(net.minecraft.core.Direction.CODEC).build());
+    static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> LEVEL = TYPES.register("level",
+            () -> DataComponentType.<Integer>builder().persistent(com.mojang.serialization.Codec.intRange(0, 10)).build());
+    static final DeferredHolder<DataComponentType<?>, DataComponentType<java.util.Map<String, Integer>>> COUNTS = TYPES.register("counts",
+            () -> DataComponentType.<java.util.Map<String, Integer>>builder().persistent(com.mojang.serialization.Codec.unboundedMap(com.mojang.serialization.Codec.STRING,
+                    com.mojang.serialization.Codec.INT)).build());
+    static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> UNSAVED = TYPES.register("unsaved",
+            () -> DataComponentType.<Integer>builder().networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.VAR_INT).build());
+
+    /** The mod's own component types: values written by their codecs, read back, and what can't be. */
+    static void own(net.minecraft.core.HolderLookup.Provider r) {
+        p("component own types", () -> ENERGY.get() + " " + FACING.get() + " " + LEVEL.get() + " " + COUNTS.get() + " " + UNSAVED.get() + " " + UNSAVED.get().isTransient()
+                + " " + ENERGY.get().isTransient());
+        p("component own save", () -> {
+            ItemStack s = new ItemStack(PLAIN.get());
+            s.set(ENERGY.get(), new Energy(java.util.List.of(5L, 0L)));
+            s.set(FACING.get(), net.minecraft.core.Direction.UP);
+            s.set(LEVEL.get(), 4);
+            java.util.Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+            counts.put("a", 1);
+            counts.put("b", 2);
+            s.set(COUNTS.get(), counts);
+            s.set(UNSAVED.get(), 9);
+            return s.save(r);
+        });
+        p("component own round", () -> {
+            ItemStack s = new ItemStack(PLAIN.get(), 3);
+            s.set(ENERGY.get(), new Energy(java.util.List.of(Long.MAX_VALUE)));
+            s.set(FACING.get(), net.minecraft.core.Direction.WEST);
+            ItemStack back = ItemStack.parseOptional(r, (CompoundTag) s.save(r));
+            return back + " " + back.get(ENERGY.get()) + " " + back.get(FACING.get()) + " " + ItemStack.isSameItemSameComponents(s, back) + " " + back.getComponentsPatch().size();
+        });
+        p("component own save bad", () -> {
+            ItemStack s = new ItemStack(PLAIN.get());
+            s.set(ENERGY.get(), new Energy(java.util.List.of(5L, -3L)));
+            return s.save(r);
+        });
+        p("component own save bad two", () -> {
+            ItemStack s = new ItemStack(PLAIN.get());
+            s.set(LEVEL.get(), 40);
+            s.set(ENERGY.get(), new Energy(java.util.List.of(-1L)));
+            s.set(DataComponents.MAX_STACK_SIZE, 100);
+            return s.save(r);
+        });
+        Object[][] orders = {{"level", "energy"}, {"energy", "level"}, {"max", "level"}, {"level", "max"}, {"energy", "max", "level"}, {"max", "energy", "level"},
+            {"level", "max", "energy"}};
+        for (Object[] order : orders) {
+            p("component own save order " + java.util.Arrays.toString(order), () -> {
+                ItemStack s = new ItemStack(PLAIN.get());
+                for (Object o : order) {
+                    if (o.equals("level")) s.set(LEVEL.get(), 40);
+                    else if (o.equals("energy")) s.set(ENERGY.get(), new Energy(java.util.List.of(-1L)));
+                    else s.set(DataComponents.MAX_STACK_SIZE, 100);
+                }
+                try {
+                    return s.save(r);
+                } catch (IllegalStateException e) {
+                    return "throws " + e.getMessage();
+                }
+            });
+        }
+        p("component own patch order", () -> {
+            ItemStack s = new ItemStack(PLAIN.get());
+            s.set(LEVEL.get(), 40);
+            s.set(ENERGY.get(), new Energy(java.util.List.of(-1L)));
+            s.set(DataComponents.MAX_STACK_SIZE, 100);
+            return s.getComponentsPatch();
+        });
+        p("component own save removed", () -> {
+            ItemStack s = new ItemStack(PLAIN.get());
+            s.set(LEVEL.get(), 2);
+            s.remove(LEVEL.get());
+            ItemStack t = new ItemStack(PLAIN.get());
+            t.remove(DataComponents.MAX_STACK_SIZE);
+            t.set(LEVEL.get(), 3);
+            return s.save(r) + " " + t.save(r);
+        });
+        Object[][] parses = {
+            {"horizonprobe:energy", containers(new net.minecraft.nbt.LongArrayTag(new long[] {3, 4}))},
+            {"horizonprobe:energy", containers(new net.minecraft.nbt.LongArrayTag(new long[] {3, -4, 5}))},
+            {"horizonprobe:energy", new CompoundTag()},
+            {"horizonprobe:energy", containers(list(net.minecraft.nbt.StringTag.valueOf("x")))},
+            {"horizonprobe:energy", net.minecraft.nbt.IntTag.valueOf(3)},
+            {"horizonprobe:facing", net.minecraft.nbt.StringTag.valueOf("down")},
+            {"horizonprobe:facing", net.minecraft.nbt.StringTag.valueOf("nope")},
+            {"horizonprobe:level", net.minecraft.nbt.IntTag.valueOf(7)},
+            {"horizonprobe:level", net.minecraft.nbt.IntTag.valueOf(11)},
+            {"horizonprobe:level", net.minecraft.nbt.ByteTag.valueOf((byte) 2)},
+            {"horizonprobe:counts", counts()},
+            {"horizonprobe:unsaved", net.minecraft.nbt.IntTag.valueOf(4)},
+            {"!horizonprobe:level", new CompoundTag()},
+            {"!horizonprobe:level", net.minecraft.nbt.IntTag.valueOf(1)},
+            {"horizonprobe:nope", net.minecraft.nbt.IntTag.valueOf(1)},
+            {"horizonprobe:level", net.minecraft.nbt.IntTag.valueOf(5), "minecraft:max_stack_size", net.minecraft.nbt.IntTag.valueOf(100), "horizonprobe:facing",
+                net.minecraft.nbt.StringTag.valueOf("up")}};
+        for (Object[] parse : parses) {
+            p("component own parse " + java.util.Arrays.toString(parse), () -> {
+                CompoundTag t = new CompoundTag();
+                t.putString("id", "horizonprobe:plain");
+                t.putInt("count", 1);
+                CompoundTag c = new CompoundTag();
+                for (int i = 0; i + 1 < parse.length; i += 2) c.put((String) parse[i], (net.minecraft.nbt.Tag) parse[i + 1]);
+                t.put("components", c);
+                return ItemStack.parse(r, t).map(st -> st + " " + st.getComponentsPatch()).orElse("none");
+            });
+        }
+    }
+
+    static CompoundTag containers(net.minecraft.nbt.Tag list) {
+        CompoundTag c = new CompoundTag();
+        c.put("energy_containers", list);
+        return c;
+    }
+
+    static net.minecraft.nbt.ListTag list(net.minecraft.nbt.Tag... tags) {
+        net.minecraft.nbt.ListTag l = new net.minecraft.nbt.ListTag();
+        for (net.minecraft.nbt.Tag t : tags) l.add(t);
+        return l;
+    }
+
+    static CompoundTag counts() {
+        CompoundTag c = new CompoundTag();
+        c.putInt("a", 1);
+        c.putString("b", "x");
+        c.putInt("c", 3);
+        return c;
+    }
+
     static void run() {
-        net.minecraft.core.HolderLookup.Provider r = GameProbe.REGISTRIES;
+        net.minecraft.core.HolderLookup.Provider r = GameProbe.registries();
+        own(r);
         DataComponentType<?>[] types = {DataComponents.MAX_STACK_SIZE, DataComponents.MAX_DAMAGE, DataComponents.DAMAGE, DataComponents.LORE, DataComponents.ENCHANTMENTS,
             DataComponents.REPAIR_COST, DataComponents.ATTRIBUTE_MODIFIERS, DataComponents.RARITY};
         for (DataComponentType<?> t : types) p("component type " + t, () -> t + " " + t.isTransient() + " " + (t.codec() != null) + " " + (t.codecOrThrow() != null));

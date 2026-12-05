@@ -152,7 +152,7 @@ public final class FluidStack implements MutableDataComponentHolder {
         tag.putString("id", String.valueOf(getFluid().horizonId()));
         tag.putInt("amount", getAmount());
         net.minecraft.core.component.DataComponentPatch patch = getComponentsPatch();
-        if (!patch.isEmpty()) tag.put("components", net.minecraft.core.component.HorizonComponentCodecs.encode(patch));
+        if (!patch.isEmpty()) tag.put("components", net.minecraft.core.component.HorizonComponentCodecs.encode(patch, registries));
         return tag;
     }
 

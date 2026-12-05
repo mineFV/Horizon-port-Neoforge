@@ -48,6 +48,34 @@ final class BlockItemProbe {
         }
     }
 
+    /** What Applied's applyImplicitComponents asked of the components it was given, each time. */
+    static final java.util.List<String> ASKED = new java.util.ArrayList<>();
+
+    /** A block entity of the probe's taking components from what it is given (applyImplicitComponents), as Mekanism's do. */
+    static final class Applied extends net.minecraft.world.level.block.entity.BlockEntity {
+        int level = -1;
+
+        Applied(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
+            super(SAVED.get(), pos, state);
+        }
+
+        @Override
+        protected void applyImplicitComponents(net.minecraft.world.level.block.entity.BlockEntity.DataComponentInput input) {
+            Integer l = input.get(ComponentProbe.LEVEL.get());
+            ComponentProbe.Energy e = input.getOrDefault(ComponentProbe.ENERGY.get(), new ComponentProbe.Energy(java.util.List.of(-9L)));
+            Integer max = input.getOrDefault(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 1);
+            net.minecraft.core.Direction facing = input.get(ComponentProbe.FACING);
+            java.util.Map<String, Integer> counts = input.getOrDefault(ComponentProbe.COUNTS, java.util.Map.of("none", 0));
+            ASKED.add(l + " " + e + " " + max + " " + facing + " " + counts);
+            level = l == null ? -1 : l;
+        }
+
+        @Override
+        protected void saveAdditional(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+            tag.putInt("level", level);
+        }
+    }
+
     static final DeferredHolder<net.minecraft.world.level.block.entity.BlockEntityType<?>, net.minecraft.world.level.block.entity.BlockEntityType<Saved>> SAVED = BLOCK_ENTITIES.register("saved",
             () -> net.minecraft.world.level.block.entity.BlockEntityType.Builder.of(Saved::new, BlockItemProbe.WITH.get()).build(null));
 
@@ -154,6 +182,7 @@ final class BlockItemProbe {
         aliases();
         saves();
         components();
+        applied();
         p("block item", () -> WITH.get().asItem() + " " + (WITH.get().asItem() == ITEM.get()) + " " + ITEM.get().getBlock() + " " + ITEM.get().getDescriptionId()
                 + " " + ITEM.get().getDescription() + " " + WITH.asItem() + " " + WITHOUT.get().asItem() + " " + Item.byBlock(WITHOUT.get()) + " " + Block.byItem(ITEM.get())
                 + " " + Block.byItem(Items.DIAMOND) + " " + Item.BY_BLOCK.get(WITH.get()) + " " + Item.BY_BLOCK.get(WITHOUT.get()));
@@ -216,6 +245,84 @@ final class BlockItemProbe {
             saved.loadWithComponents(tag, GameProbe.REGISTRIES);
             return (saved.components() == net.minecraft.core.component.DataComponentMap.EMPTY) + " " + tag;
         });
+    }
+
+    /**
+     * A block entity given a stack's components (as BlockItem.place gives them: applyComponentsFromItemStack): what its
+     * applyImplicitComponents is asked and gets, what it holds after, saved and loaded back.
+     */
+    static void applied() {
+        net.minecraft.core.HolderLookup.Provider r = GameProbe.registries();
+        net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(1, 2, 3);
+        p("block entity applied", () -> {
+            ASKED.clear();
+            Applied a = new Applied(at, WITH.get().defaultBlockState());
+            net.minecraft.world.item.ItemStack s = new net.minecraft.world.item.ItemStack(ComponentProbe.PLAIN.get());
+            s.set(ComponentProbe.LEVEL.get(), 4);
+            s.set(ComponentProbe.FACING.get(), net.minecraft.core.Direction.UP);
+            s.set(ComponentProbe.ENERGY.get(), new ComponentProbe.Energy(java.util.List.of(5L)));
+            s.set(net.minecraft.core.component.DataComponents.REPAIR_COST, 2);
+            a.applyComponentsFromItemStack(s);
+            return ASKED + " | " + held(a) + " " + a.components().getClass().getName() + " | " + a.saveWithoutMetadata(r) + " | " + a.collectComponents();
+        });
+        p("block entity applied removed", () -> {
+            ASKED.clear();
+            Applied a = new Applied(at, WITH.get().defaultBlockState());
+            net.minecraft.world.item.ItemStack s = new net.minecraft.world.item.ItemStack(ComponentProbe.PLAIN.get());
+            s.remove(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE);
+            s.set(ComponentProbe.LEVEL.get(), 2);
+            a.applyComponentsFromItemStack(s);
+            net.minecraft.world.item.ItemStack none = new net.minecraft.world.item.ItemStack(ComponentProbe.PLAIN.get());
+            Applied b = new Applied(at, WITH.get().defaultBlockState());
+            b.applyComponentsFromItemStack(none);
+            return ASKED + " | " + held(a) + " | " + (b.components() == net.minecraft.core.component.DataComponentMap.EMPTY) + " " + held(b);
+        });
+        p("block entity applied map", () -> {
+            ASKED.clear();
+            Applied a = new Applied(at, WITH.get().defaultBlockState());
+            net.minecraft.core.component.DataComponentMap prototype = net.minecraft.core.component.DataComponentMap.builder().set(ComponentProbe.LEVEL.get(), 7)
+                    .set(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 5).build();
+            net.minecraft.core.component.DataComponentPatch patch = net.minecraft.core.component.DataComponentPatch.builder().set(ComponentProbe.FACING.get(), net.minecraft.core.Direction.DOWN)
+                    .remove(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE).build();
+            a.applyComponents(prototype, patch);
+            return ASKED + " | " + held(a);
+        });
+        p("block entity applied unsaved", () -> {
+            Applied a = new Applied(at, WITH.get().defaultBlockState());
+            net.minecraft.world.item.ItemStack s = new net.minecraft.world.item.ItemStack(ComponentProbe.PLAIN.get());
+            s.set(ComponentProbe.UNSAVED.get(), 3);
+            s.set(ComponentProbe.FACING.get(), net.minecraft.core.Direction.EAST);
+            a.applyComponentsFromItemStack(s);
+            return held(a) + " | " + a.saveWithoutMetadata(r);
+        });
+        p("block entity applied bad", () -> {
+            Applied a = new Applied(at, WITH.get().defaultBlockState());
+            a.setComponents(net.minecraft.core.component.DataComponentMap.builder().set(ComponentProbe.LEVEL.get(), 40)
+                    .set(ComponentProbe.FACING.get(), net.minecraft.core.Direction.EAST).build());
+            return a.saveWithoutMetadata(r);
+        });
+        p("block entity applied loaded", () -> {
+            Applied a = new Applied(at, WITH.get().defaultBlockState());
+            net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+            net.minecraft.nbt.CompoundTag c = new net.minecraft.nbt.CompoundTag();
+            c.putInt("horizonprobe:level", 3);
+            c.putInt("horizonprobe:nope", 1);
+            c.putString("horizonprobe:facing", "zz");
+            c.put("horizonprobe:energy", ComponentProbe.containers(new net.minecraft.nbt.LongArrayTag(new long[] {6, -1})));
+            tag.put("components", c);
+            a.loadWithComponents(tag, r);
+            net.minecraft.nbt.CompoundTag bad = new net.minecraft.nbt.CompoundTag();
+            bad.putInt("components", 5);
+            Applied b = new Applied(at, WITH.get().defaultBlockState());
+            b.setComponents(net.minecraft.core.component.DataComponentMap.builder().set(ComponentProbe.LEVEL.get(), 1).build());
+            b.loadWithComponents(bad, r);
+            return held(a) + " | " + held(b) + " " + (b.components() == net.minecraft.core.component.DataComponentMap.EMPTY);
+        });
+    }
+
+    /** What a block entity holds: EMPTY's text has an identity hash, which changes from run to run. */
+    static String held(net.minecraft.world.level.block.entity.BlockEntity e) {
+        return e.components() == net.minecraft.core.component.DataComponentMap.EMPTY ? "EMPTY" : String.valueOf(e.components());
     }
 
     /** A state's getDestroyProgress: its block's, a block's own (the game's needs a player in a world: not asked). */

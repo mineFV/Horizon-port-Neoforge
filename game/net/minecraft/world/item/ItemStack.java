@@ -231,7 +231,7 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
 
     /**
      * Observed in a server (`standins --horizon-src`): {count, id}; an empty stack, or a count outside 1 to 99, can't
-     * be written. Data components aren't modelled: none is written.
+     * be written. Its changed components under "components", by their codecs (HorizonComponentCodecs).
      */
     public net.minecraft.nbt.Tag save(net.minecraft.core.HolderLookup.Provider registries) {
         if (isEmpty()) throw new IllegalStateException("Cannot encode empty ItemStack");
@@ -241,7 +241,7 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
         tag.putString("id", String.valueOf(getItem()));
         tag.putInt("count", n);
         net.minecraft.core.component.DataComponentPatch patch = getComponentsPatch();
-        if (!patch.isEmpty()) tag.put("components", net.minecraft.core.component.HorizonComponentCodecs.encode(patch));
+        if (!patch.isEmpty()) tag.put("components", net.minecraft.core.component.HorizonComponentCodecs.encode(patch, registries));
         return tag;
     }
 
@@ -264,7 +264,7 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
         if (count < 1 || count > 99) count = 1;
         ItemStack stack = new ItemStack(item, count);
         if (c.contains("components")) {
-            stack.applyComponents(net.minecraft.core.component.HorizonComponentCodecs.decode(c.get("components")));
+            stack.applyComponents(net.minecraft.core.component.HorizonComponentCodecs.decode(c.get("components"), registries));
         }
         return java.util.Optional.of(stack);
     }

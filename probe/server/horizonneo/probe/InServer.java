@@ -27,6 +27,7 @@ public final class InServer {
         }
         ConfigProbe.register(container, bus);
         ComponentProbe.ITEMS.register(bus);
+        ComponentProbe.TYPES.register(bus);
         EntityTypeProbe.ENTITIES.register(bus);
         BlockItemProbe.BLOCKS.register(bus);
         BlockItemProbe.ITEMS.register(bus);

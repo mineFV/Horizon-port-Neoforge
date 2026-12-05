@@ -34,6 +34,7 @@ final class BridgeRust {
             new String[] {"configLoad", "(Ljava/lang/String;Ljava/lang/String;Z)Z"},
             new String[] {"make", "(Ljava/lang/String;III)Lnet/minecraft/world/level/block/entity/BlockEntity;"},
             new String[] {"onLoad", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)V"},
+            new String[] {"applyStack", "(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/nbt/CompoundTag;)V"},
             new String[] {"ticker", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)Lnet/minecraft/world/level/block/entity/BlockEntityTicker;"},
             new String[] {"tickWith", "(Lnet/minecraft/world/level/block/entity/BlockEntityTicker;Lnet/minecraft/world/level/block/entity/BlockEntity;)V"},
             new String[] {"load", "(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/nbt/CompoundTag;)V"},
@@ -356,6 +357,17 @@ final class BridgeRust {
                 }
             }
 
+            /// The stacks the blocks at these places were just placed from (each Horizon's own form of a saved stack): the
+            /// mod's block entity there takes its stack's components at its next tick, made anew.
+            static PLACED: LazyLock<Mutex<HashMap<[i32; 3], Compound>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+            /// The block at `pos` was placed from `stack` (Horizon's own form of a saved stack): its block entity, made anew
+            /// at its next tick, takes the stack's components before it ticks, as the game's BlockItem.place gives them once
+            /// the block is set (applyComponentsFromItemStack, then setChanged).
+            pub fn placed(pos: [i32; 3], stack: Compound) {
+                lock(&PLACED).insert(pos, stack);
+            }
+
             /// How many of the stack saved as `stack` the item slot `slot` of the block entity at `pos` takes, as the
             /// mod's menu asks its slot: 0 for none. None when no block entity is kept there or the mod's API gives no
             /// answer. What the Java can't answer it takes none of.
@@ -518,12 +530,19 @@ final class BridgeRust {
                     said(format!("the mod couldn't be loaded: {}", e));
                     return out;
                 }
+                let placed = lock(&PLACED).remove(&pos);
                 let mut kept = lock(&KEPT);
-                let fresh = kept.get(&pos).map_or(true, |k| k.id != id || &k.saved != nbt);
+                let fresh = placed.is_some() || kept.get(&pos).map_or(true, |k| k.id != id || &k.saved != nbt);
                 if fresh {
                     kept.remove(&pos);
                     match make(block, id, pos, nbt) {
                         Ok(Some(k)) => {
+                            if let Some(stack) = &placed {
+                                let given = to_java(&Tag::Compound(stack.clone())).and_then(|tag| {applyStack}(k.object.clone(), tag));
+                                if let Err(e) = given {
+                                    said(format!("{} at {:?}: the components of the stack it was placed from couldn't be given to it: {}", id, pos, j::jdescribe(&e)));
+                                }
+                            }
                             kept.insert(pos, k);
                         }
                         Ok(None) => {

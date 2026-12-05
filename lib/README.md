@@ -149,3 +149,10 @@ iterators, one whose constructor throws given as the JDK's ServiceConfigurationE
 anew after reload (observed, and compared in `test/translate/`). The translator makes only the providers of the
 services there may be a class object of; a service of another jar's, whose providers may be elsewhere (an addon's),
 is refused. stream() and its Provider aren't modelled.
+
+java.nio.ByteBuffer (2026-12-05) is a heap buffer (HeapByteBuffer, its class's name the JDK's): allocated or wrapping
+an array, read and written at its position or at an index, duplicated and sliced, equal and compared by its remaining
+bytes, with the JDK's exceptions (an index outside the limit an IndexOutOfBoundsException without a message, as JDK
+25's); `test/translate/` (Buffers) compares it with the JDK. Not modelled: direct and read-only buffers, byte order,
+and the getters and views of other types. NbtOps needs it: without it every class that makes one, ItemStack's saving
+among them, was refused whole.
