@@ -51,6 +51,9 @@ final class BlockItemProbe {
     /** What Applied's applyImplicitComponents asked of the components it was given, each time. */
     static final java.util.List<String> ASKED = new java.util.ArrayList<>();
 
+    /** The custom name Applied was given each time (as Mekanism's block entities ask it). */
+    static final java.util.List<String> NAMED = new java.util.ArrayList<>();
+
     /** A block entity of the probe's taking components from what it is given (applyImplicitComponents), as Mekanism's do. */
     static final class Applied extends net.minecraft.world.level.block.entity.BlockEntity {
         int level = -1;
@@ -66,6 +69,7 @@ final class BlockItemProbe {
             Integer max = input.getOrDefault(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 1);
             net.minecraft.core.Direction facing = input.get(ComponentProbe.FACING);
             java.util.Map<String, Integer> counts = input.getOrDefault(ComponentProbe.COUNTS, java.util.Map.of("none", 0));
+            NAMED.add(String.valueOf(input.get(net.minecraft.core.component.DataComponents.CUSTOM_NAME)));
             ASKED.add(l + " " + e + " " + max + " " + facing + " " + counts);
             level = l == null ? -1 : l;
         }
@@ -263,7 +267,7 @@ final class BlockItemProbe {
             s.set(ComponentProbe.ENERGY.get(), new ComponentProbe.Energy(java.util.List.of(5L)));
             s.set(net.minecraft.core.component.DataComponents.REPAIR_COST, 2);
             a.applyComponentsFromItemStack(s);
-            return ASKED + " | " + held(a) + " " + a.components().getClass().getName() + " | " + a.saveWithoutMetadata(r) + " | " + a.collectComponents();
+            return ASKED + " " + NAMED + " | " + held(a) + " " + a.components().getClass().getName() + " | " + a.saveWithoutMetadata(r) + " | " + a.collectComponents();
         });
         p("block entity applied removed", () -> {
             ASKED.clear();

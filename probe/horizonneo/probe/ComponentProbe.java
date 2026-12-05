@@ -238,7 +238,7 @@ final class ComponentProbe {
         net.minecraft.core.HolderLookup.Provider r = GameProbe.registries();
         own(r);
         DataComponentType<?>[] types = {DataComponents.MAX_STACK_SIZE, DataComponents.MAX_DAMAGE, DataComponents.DAMAGE, DataComponents.LORE, DataComponents.ENCHANTMENTS,
-            DataComponents.REPAIR_COST, DataComponents.ATTRIBUTE_MODIFIERS, DataComponents.RARITY};
+            DataComponents.REPAIR_COST, DataComponents.ATTRIBUTE_MODIFIERS, DataComponents.RARITY, DataComponents.CUSTOM_NAME};
         for (DataComponentType<?> t : types) p("component type " + t, () -> t + " " + t.isTransient() + " " + (t.codec() != null) + " " + (t.codecOrThrow() != null));
         p("component no codec", () -> DataComponentType.<Integer>builder().cacheEncoding().build());
         p("component values", () -> ItemLore.EMPTY + " " + ItemEnchantments.EMPTY + " " + ItemAttributeModifiers.EMPTY + " " + java.util.Arrays.toString(Rarity.values())

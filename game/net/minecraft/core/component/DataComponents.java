@@ -7,8 +7,8 @@ import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 /**
- * The stand-in for the game's DataComponents: the types every item's components have (COMMON_ITEM_COMPONENTS) and an
- * item's durability, with their ids. Their codecs are kept as objects of no behaviour (what they do isn't modelled):
+ * The stand-in for the game's DataComponents: the types every item's components have (COMMON_ITEM_COMPONENTS), an
+ * item's durability, and a stack's custom name, with their ids. Their codecs are kept as objects of no behaviour (what they do isn't modelled):
  * that they are persistent is all that can be asked of them here. The other types of the game aren't here.
  */
 public class DataComponents {
@@ -21,6 +21,8 @@ public class DataComponents {
     public static final DataComponentType<ItemAttributeModifiers> ATTRIBUTE_MODIFIERS = register("attribute_modifiers");
     public static final DataComponentType<Rarity> RARITY = register("rarity");
     public static final DataComponentType<net.minecraft.util.Unit> FIRE_RESISTANT = register("fire_resistant");
+    /** A stack's custom name (Mekanism's block entities take it when placed): asked of a stack, none here holds one. */
+    public static final DataComponentType<net.minecraft.network.chat.Component> CUSTOM_NAME = register("custom_name");
 
     /** Observed in a server: their types and values, in this order. */
     public static final DataComponentMap COMMON_ITEM_COMPONENTS = DataComponentMap.builder()
