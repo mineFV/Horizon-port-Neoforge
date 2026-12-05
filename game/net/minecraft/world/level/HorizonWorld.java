@@ -8,7 +8,8 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
 /**
  * Not the game's: a level's questions to Horizon's world (horizon-port-neoforge's bridge). `ask` is native: the
  * translation sends the question to the thread that holds Horizon's world (bridge.rs) and waits for the answer.
- * Its questions: the block at a position, by its id; setting a property of it; whether a chunk is loaded.
+ * Its questions: the block at a position, by its id; setting a property of it; whether a chunk or a block is loaded;
+ * whether a block is in the world's bounds; the level's key, heights and game time.
  */
 public final class HorizonWorld {
     private HorizonWorld() {}
@@ -47,7 +48,6 @@ public final class HorizonWorld {
         return true;
     }
 
-    /** Whether the chunk at chunk coordinates is in Horizon's world ("loaded x z": "true" or "false"). */
     /**
      * The key of the level Horizon runs the block entity in ("dimension": its id, as Horizon's level keys write it),
      * one object for each id, as the game's are.
@@ -67,9 +67,49 @@ public final class HorizonWorld {
         return Long.parseLong(answer);
     }
 
+    /** Whether the chunk at chunk coordinates is in Horizon's world ("loaded x z": "true" or "false"). */
     public static boolean hasChunk(int x, int z) {
         String answer = ask("loaded " + x + " " + z);
         if (answer == null) throw new IllegalStateException("no world answers for the chunk " + x + " " + z);
+        return answer.equals("true");
+    }
+
+    /**
+     * The lowest block of the level Horizon runs the block entity in ("height": its lowest y and its height, as
+     * Horizon's LevelHeightAccessor.getMinY and getHeight give them).
+     */
+    public static int minBuildHeight() {
+        return heights()[0];
+    }
+
+    /** The height of the level Horizon runs the block entity in ("height"). */
+    public static int height() {
+        return heights()[1];
+    }
+
+    private static int[] heights() {
+        String answer = ask("height");
+        if (answer == null) throw new IllegalStateException("no world answers for its height");
+        int space = answer.indexOf(' ');
+        return new int[] {Integer.parseInt(answer.substring(0, space)), Integer.parseInt(answer.substring(space + 1))};
+    }
+
+    /**
+     * Level.isInWorldBounds, as Horizon's world answers it ("bounds x y z": within 30,000,000 blocks on x and z and
+     * inside the level's build height).
+     */
+    public static boolean inWorldBounds(BlockPos pos) {
+        String answer = ask("bounds " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        if (answer == null) throw new IllegalStateException("no world answers for the bounds at " + pos);
+        return answer.equals("true");
+    }
+
+    /**
+     * Level.isLoaded, as Horizon's world answers it ("isloaded x y z": inside the level's height, its chunk loaded).
+     */
+    public static boolean isLoaded(BlockPos pos) {
+        String answer = ask("isloaded " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        if (answer == null) throw new IllegalStateException("no world answers whether " + pos + " is loaded");
         return answer.equals("true");
     }
 

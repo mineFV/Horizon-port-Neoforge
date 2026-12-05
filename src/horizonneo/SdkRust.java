@@ -138,11 +138,11 @@ final class SdkRust {
             #![deny(unsafe_code)]
 
             use mod_api::{
-                BlockEntityPart, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent, BlockPart,
-                BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, DrawContext, Host, Hooks,
-                InteractionResult, ItemPart, ItemStack, MenuContainer, MenuPart, MenuSlotRulesEvent, ModContainer,
-                OnBlockPlacedByEvent, Registrar, RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ServerHost,
-                UseWithoutItemEvent,
+                AffectNeighborsAfterRemovalEvent, BlockEntityPart, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
+                BlockPart, BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, DrawContext, Host, Hooks,
+                HostSide, InteractionResult, ItemPart, ItemStack, LevelHost, MenuContainer, MenuPart, MenuSlotRulesEvent,
+                ModContainer, OnBlockPlacedByEvent, OnChunkUnloadedEvent, Registrar, RegistrationContext, Screen, ScreenDrawEvent,
+                ScreenEvent, ServerHost, UseWithoutItemEvent,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -263,6 +263,12 @@ final class SdkRust {
                         }
                     }
                 }
+
+                /// The block was removed from the world (broken, replaced, pushed): the mod's block entity there goes with
+                /// it, as the game removes a block entity with its block; the bridge lets it go at its next tick.
+                fn affect_neighbors_after_removal(&self, _: &dyn LevelHost, event: &mut AffectNeighborsAfterRemovalEvent<'_>) {
+                    bridge::removed([event.pos.x, event.pos.y, event.pos.z]);
+                }
             }
 
             #[mod_api::horizon_part]
@@ -274,13 +280,23 @@ final class SdkRust {
                     }
                 }
 
+                /// Its chunk unloads on the server: the bridge lets the mod's block entity go at its next tick, as the game
+                /// drops a chunk's block entities (made again from its saved compound once the chunk is back).
+                fn on_chunk_unloaded(&self, side: HostSide<'_>, event: &mut OnChunkUnloadedEvent<'_>) {
+                    if let HostSide::Server(_) = side {
+                        bridge::removed(event.pos);
+                    }
+                }
+
                 /// A server tick: the mod's Java ticks the block entity, made from its saved compound, and what it saves is
                 /// written back (bridge.rs). Its item slots in Horizon go to the Java first where they changed there, and
                 /// those the Java changed come back; a screen with a gauge gets its energy in the menu's data slots. What
                 /// the Java asks of the world (HorizonWorld) is answered from this level: "block x y z", the state there as
                 /// `BlockStateParser.serialize` writes it ("id[key=value,...]"); "set x y z key value flags", a property of
                 /// the block there set as Level.setBlock does ("true" when it changed); "loaded x z", whether the chunk at
-                /// those chunk coordinates is loaded; "dimension", this level's key; "time", its game time.
+                /// those chunk coordinates is loaded; "isloaded x y z", whether a block's position is (Level.isLoaded);
+                /// "bounds x y z", whether it is within the world's bounds (Level.isInWorldBounds); "height", this level's
+                /// lowest y and height; "dimension", this level's key; "time", its game time.
                 fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
                     let Some(block) = self.block else {
                         *event.reply = BlockEntityTickReply::Unchanged;
@@ -307,6 +323,12 @@ final class SdkRust {
                                     .chunk_ref(&*host, [x.parse().ok()?, z.parse().ok()?])
                                     .is_some_and(|chunk| chunk.loaded(&*host))
                                     .to_string(),
+                                ["isloaded", x, y, z] => level.is_loaded(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
+                                ["bounds", x, y, z] => level.in_world_bounds(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
+                                ["height"] => {
+                                    let (min, height) = level.height(&*host)?;
+                                    format!("{} {}", min, height)
+                                }
                                 ["dimension"] => host.dimension().to_string(),
                                 ["time"] => level.game_time(&*host)?.to_string(),
                                 _ => return None,

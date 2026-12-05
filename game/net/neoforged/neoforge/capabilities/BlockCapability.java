@@ -50,17 +50,22 @@ public final class BlockCapability<T, C> extends BaseCapability<T, C> {
     }
 
     /**
-     * The first non-null answer of the providers of the state's block. Without a block entity given, the game looks for
-     * the one at the position: the levels' block entities aren't modelled here, so that says so.
+     * The first non-null answer of the providers of the state's block. A state or block entity not given (null: the
+     * caller doesn't know it, as NeoForge's API has it) is the level's: without a block entity, the state at the
+     * position when none is given, then the block entity there when that state has one (Level.getBlockEntity: the one
+     * the bridge keeps); with one, its state when none is given.
      */
     public T getCapability(Level level, BlockPos pos, BlockState state, BlockEntity blockEntity, C context) {
+        if (blockEntity == null) {
+            if (state == null) state = level.getBlockState(pos);
+            if (state.hasBlockEntity()) blockEntity = level.getBlockEntity(pos);
+        } else if (state == null) {
+            state = blockEntity.getBlockState();
+        }
         List<IBlockCapabilityProvider<T, C>> list;
         synchronized (this) {
             list = providers.get(state.getBlock());
             list = list == null ? List.of() : new ArrayList<>(list);
-        }
-        if (blockEntity == null && state.getBlock() instanceof net.minecraft.world.level.block.EntityBlock && !list.isEmpty()) {
-            throw new UnsupportedOperationException("finding the block entity at a position isn't modelled (horizon-port-neoforge)");
         }
         for (IBlockCapabilityProvider<T, C> p : list) {
             T found = p.getCapability(level, pos, state, blockEntity, context);

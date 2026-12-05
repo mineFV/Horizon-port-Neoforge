@@ -50,6 +50,12 @@ final class SdkTest {
         c.yes("a property set as Level.setBlock does", lib.contains(".set_block_property_with("));
         c.yes("a chunk loaded or not, at chunk coordinates", lib.contains(".chunk_ref(&*host, [x.parse().ok()?, z.parse().ok()?])"));
         c.yes("the level's key and its game time", lib.contains("[\"dimension\"] => host.dimension().to_string(),") && lib.contains("[\"time\"] => level.game_time(&*host)?.to_string(),"));
+        c.yes("whether a block is loaded and in the world's bounds, and the level's heights, as Horizon answers them",
+                lib.contains("[\"isloaded\", x, y, z] => level.is_loaded(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),")
+                && lib.contains("[\"bounds\", x, y, z] => level.in_world_bounds(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),")
+                && lib.contains("let (min, height) = level.height(&*host)?;"));
+        c.yes("a block removed, or its chunk unloaded on the server, lets the bridge's block entity go",
+                lib.contains("bridge::removed([event.pos.x, event.pos.y, event.pos.z]);") && lib.contains("if let HostSide::Server(_) = side {\n            bridge::removed(event.pos);"));
         c.yes("what the Java saved written back, else nothing changed",
                 lib.contains("if let Some(saved) = ticked.nbt {\n            event.entity.nbt = saved;") && lib.contains("if !changed {\n            *event.reply = BlockEntityTickReply::Unchanged;"));
         c.yes("Horizon's item slots given to the bridge, in Horizon's own form", lib.contains("bridge::tick_slots(block, &id, event.pos, &event.entity.nbt, items, energy, &mut world)")

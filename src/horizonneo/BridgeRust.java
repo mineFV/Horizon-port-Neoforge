@@ -34,6 +34,8 @@ final class BridgeRust {
             new String[] {"configLoad", "(Ljava/lang/String;Ljava/lang/String;Z)Z"},
             new String[] {"make", "(Ljava/lang/String;III)Lnet/minecraft/world/level/block/entity/BlockEntity;"},
             new String[] {"onLoad", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)V"},
+            new String[] {"keep", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)V"},
+            new String[] {"forget", "(III)V"},
             new String[] {"applyStack", "(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/nbt/CompoundTag;)V"},
             new String[] {"ticker", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)Lnet/minecraft/world/level/block/entity/BlockEntityTicker;"},
             new String[] {"tickWith", "(Lnet/minecraft/world/level/block/entity/BlockEntityTicker;Lnet/minecraft/world/level/block/entity/BlockEntity;)V"},
@@ -368,6 +370,18 @@ final class BridgeRust {
                 lock(&PLACED).insert(pos, stack);
             }
 
+            /// The places whose block entity Horizon dropped (its block removed, its chunk unloaded): each let go at the next
+            /// tick of any of the mod's block entities, on the Java thread, before anything else (HorizonBridge.forget: its
+            /// level's capabilities there invalidated, as NeoForge does when a block entity is removed). Never waited for:
+            /// Horizon may say so in the middle of a tick.
+            static REMOVED: LazyLock<Mutex<Vec<[i32; 3]>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+
+            /// The mod's block entity at `pos` is gone from Horizon's world (its block removed, or its chunk unloaded):
+            /// the Java's object there is let go at the next tick, and one placed there again is made anew.
+            pub fn removed(pos: [i32; 3]) {
+                lock(&REMOVED).push(pos);
+            }
+
             /// How many of the stack saved as `stack` the item slot `slot` of the block entity at `pos` takes, as the
             /// mod's menu asks its slot: 0 for none. None when no block entity is kept there or the mod's API gives no
             /// answer. What the Java can't answer it takes none of.
@@ -532,9 +546,13 @@ final class BridgeRust {
                 }
                 let placed = lock(&PLACED).remove(&pos);
                 let mut kept = lock(&KEPT);
+                let gone = std::mem::take(&mut *lock(&REMOVED));
+                for at in gone {
+                    forget(&mut kept, at);
+                }
                 let fresh = placed.is_some() || kept.get(&pos).map_or(true, |k| k.id != id || &k.saved != nbt);
                 if fresh {
-                    kept.remove(&pos);
+                    forget(&mut kept, pos);
                     match make(block, id, pos, nbt) {
                         Ok(Some(k)) => {
                             if let Some(stack) = &placed {
@@ -542,6 +560,10 @@ final class BridgeRust {
                                 if let Err(e) = given {
                                     said(format!("{} at {:?}: the components of the stack it was placed from couldn't be given to it: {}", id, pos, j::jdescribe(&e)));
                                 }
+                            }
+                            // Its level finds it there from now on (Level.getBlockEntity), as its neighbours ask.
+                            if let Err(e) = {keep}(k.object.clone()) {
+                                said(format!("{} at {:?}: its level couldn't be told it is there: {}", id, pos, j::jdescribe(&e)));
                             }
                             kept.insert(pos, k);
                         }
@@ -565,7 +587,7 @@ final class BridgeRust {
                     Ok(n) => n,
                     Err(e) => {
                         said(format!("{} at {:?}: its item slots couldn't be given to it: {}", id, pos, j::jdescribe(&e)));
-                        kept.remove(&pos);
+                        forget(&mut kept, pos);
                         return out;
                     }
                 };
@@ -577,7 +599,7 @@ final class BridgeRust {
                         // The game would stop the server with a crash report; here the block entity is made again
                         // from its compound at the next tick, and what it threw is said once.
                         said(format!("{} at {:?} threw: {}", id, pos, j::jdescribe(&e)));
-                        kept.remove(&pos);
+                        forget(&mut kept, pos);
                         return out;
                     }
                 };
@@ -608,6 +630,15 @@ final class BridgeRust {
                     }
                 }
                 out
+            }
+
+            /// The block entity kept at `pos`, if any, let go here and in its level (HorizonBridge.forget).
+            fn forget(kept: &mut HashMap<[i32; 3], Kept>, pos: [i32; 3]) {
+                if kept.remove(&pos).is_some() {
+                    if let Err(e) = {forget}(pos[0], pos[1], pos[2]) {
+                        said(format!("the block entity at {:?} couldn't be let go in its level: {}", pos, j::jdescribe(&e)));
+                    }
+                }
             }
 
             /// The mod's block entity for this place, loaded from Horizon's compound (with its id and position, as the

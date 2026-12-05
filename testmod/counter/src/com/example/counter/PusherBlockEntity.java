@@ -1,0 +1,62 @@
+package com.example.counter;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.items.IItemHandler;
+
+/**
+ * Looks at the block above it each server tick, as Mekanism's machines look at their neighbours: its block entity
+ * (Level.getBlockEntity) and its item handler from below (a capability's cache, made at its first tick, which counts
+ * how many times the level told it the capability above may have changed). It saves what it found: "above" (counter,
+ * other or none), the handler's slots and what its first slot holds (-1: no handler), those invalidations, and whether
+ * the level says the block above is loaded and in the world's bounds.
+ */
+public class PusherBlockEntity extends BlockEntity {
+    private BlockCapabilityCache<IItemHandler, Direction> above;
+    private String found = "";
+    private int slots = -1;
+    private int first = -1;
+    private int invalidated;
+    private boolean loaded;
+    private boolean bounded;
+
+    public PusherBlockEntity(BlockPos pos, BlockState state) {
+        super(ModBlockEntities.PUSHER.get(), pos, state);
+    }
+
+    public static void serverTick(Level level, BlockPos pos, BlockState state, PusherBlockEntity pusher) {
+        BlockPos up = pos.above();
+        if (pusher.above == null) {
+            pusher.above = BlockCapabilityCache.create(Capabilities.ItemHandler.BLOCK, (ServerLevel) level, up, Direction.DOWN, () -> !pusher.isRemoved(),
+                    () -> pusher.invalidated++);
+        }
+        // As Mekanism's WorldUtils.getTileEntity: a block entity only where the level is loaded.
+        BlockEntity there = level.isLoaded(up) ? level.getBlockEntity(up) : null;
+        pusher.found = there == null ? "none" : there instanceof CounterBlockEntity ? "counter" : "other";
+        IItemHandler handler = pusher.above.getCapability();
+        pusher.slots = handler == null ? -1 : handler.getSlots();
+        pusher.first = handler == null ? -1 : handler.getStackInSlot(0).getCount();
+        pusher.loaded = level.isLoaded(up);
+        pusher.bounded = level.isInWorldBounds(up) && !level.isOutsideBuildHeight(up) && level.getMaxBuildHeight() > up.getY();
+        pusher.setChanged();
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        tag.putString("above", found);
+        tag.putInt("slots", slots);
+        tag.putInt("first", first);
+        tag.putInt("invalidated", invalidated);
+        tag.putBoolean("loaded", loaded);
+        tag.putBoolean("bounded", bounded);
+    }
+}

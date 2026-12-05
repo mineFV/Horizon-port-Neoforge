@@ -115,6 +115,48 @@ public final class HorizonBridge {
     }
 
     /**
+     * The block entities Horizon's side keeps, by position: each one made by its block and loaded from its compound
+     * there (keep), until that side lets it go (forget). Only the Java's own thread reads or changes it.
+     */
+    private static final java.util.Map<BlockPos, BlockEntity> KEPT = new java.util.HashMap<>();
+
+    /**
+     * Kept for its position once Horizon's side has made it, loaded it and asked its ticker: the level finds it there.
+     * The capabilities at that position are invalidated, as NeoForge invalidates them when a block entity is created
+     * there (its documentation, "Block capability invalidation"): a neighbour's cache asks again.
+     */
+    public static void keep(BlockEntity entity) {
+        BlockPos pos = entity.getBlockPos().immutable();
+        KEPT.put(pos, entity);
+        LEVEL.invalidateCapabilities(pos);
+    }
+
+    /**
+     * Let go: Horizon's side no longer keeps a block entity at that position (its block removed, its chunk unloaded, or
+     * one to be made again). The capabilities there are invalidated, as NeoForge does when a block entity is removed.
+     */
+    public static void forget(int x, int y, int z) {
+        BlockPos pos = new BlockPos(x, y, z);
+        if (KEPT.remove(pos) != null) LEVEL.invalidateCapabilities(pos);
+    }
+
+    /**
+     * The block entity at a position, as a level finds it (Level.getBlockEntity): the one kept there, while the block
+     * there is still its block, its state following the world's as a tick's does (tickWith); null when none is kept
+     * there, or the block there is another one. One made by Horizon's side is kept from its first tick: before that,
+     * none is found; one whose block was put back is found again (Horizon's side makes a new one at its next tick when
+     * it is another block entity).
+     */
+    public static BlockEntity at(Level level, BlockPos pos) {
+        BlockEntity kept = KEPT.get(pos);
+        if (kept == null) return null;
+        BlockState state = level.getBlockState(pos);
+        if (state.getBlock() != kept.getBlockState().getBlock()) return null;
+        kept.setBlockState(state);
+        return kept;
+    }
+
+    /**
      * What NeoForge does once a block entity is in a loaded chunk, at the level's next tick, before it ticks: its
      * onLoad (Mekanism's machines set up their sides there).
      */

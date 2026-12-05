@@ -1326,7 +1326,7 @@ for v in same upper; do
 done
 exits 0 tool standins --server "$SI/same"
 says "$OUT" "ok: the 882 stand-ins have the supertypes and the methods of the server's classes"
-says "$OUT" "ok: the game and the stand-ins give the same 24189 answers to the probe"
+says "$OUT" "ok: the game and the stand-ins give the same 24201 answers to the probe"
 says "$OUT" "no server, no world, no mod"
 no_file logs
 exits 1 tool standins --server "$SI/upper"
@@ -1355,7 +1355,7 @@ javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/c
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
-says "$OUT" "counter.jar: 41 of 41 methods translated from their bytecode"
+says "$OUT" "counter.jar: 51 of 51 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1400,6 +1400,18 @@ if command -v rustc > /dev/null; then
     # default); a start the codec refuses (below 0) left out of the stack: afresh.
     says "$BR/ran.txt" 'placed 100: below=String(JavaString([112, 108, 97, 99, 101, 100])) capabilities=Int(1) seconds=Long(100) ticks=Int(1)'
     says "$BR/ran.txt" 'placed -5: below=String(JavaString([])) capabilities=Int(1) seconds=Long(0) ticks=Int(1)'
+    # Neighbours: a Pusher below a Counter that ticked once, five diamonds in its first slot, finds its block entity
+    # (Level.getBlockEntity: the one the bridge keeps) and its item handler from below (BlockCapabilityCache); the Counter's
+    # block gone, or its chunk not loaded, neither (above "none", no handler: -1); back, both. The level answers that the
+    # block above is in the world's bounds and height (Horizon's heights, LevelHeightAccessor's defaults). Horizon saying
+    # the Counter was removed lets it go at the next tick, which invalidates the capabilities there (the Pusher's cache
+    # told once, as it asked since); a new Counter there, made at its first tick, tells it again and is found, empty.
+    says "$BR/ran.txt" 'pusher, the counter there: above=String(JavaString([99, 111, 117, 110, 116, 101, 114])) bounded=Byte(1) first=Int(5) invalidated=Int(0) loaded=Byte(1) slots=Int(2)'
+    says "$BR/ran.txt" 'pusher, the counter gone: above=String(JavaString([110, 111, 110, 101])) bounded=Byte(1) first=Int(-1) invalidated=Int(0) loaded=Byte(1) slots=Int(-1)'
+    says "$BR/ran.txt" 'pusher, the counter unloaded: above=String(JavaString([110, 111, 110, 101])) bounded=Byte(1) first=Int(-1) invalidated=Int(0) loaded=Byte(0) slots=Int(-1)'
+    says "$BR/ran.txt" 'pusher, the counter back: above=String(JavaString([99, 111, 117, 110, 116, 101, 114])) bounded=Byte(1) first=Int(5) invalidated=Int(0) loaded=Byte(1) slots=Int(2)'
+    says "$BR/ran.txt" 'pusher, the counter removed: above=String(JavaString([110, 111, 110, 101])) bounded=Byte(1) first=Int(-1) invalidated=Int(1) loaded=Byte(1) slots=Int(-1)'
+    says "$BR/ran.txt" 'pusher, the counter placed again: above=String(JavaString([99, 111, 117, 110, 116, 101, 114])) bounded=Byte(1) first=Int(0) invalidated=Int(2) loaded=Byte(1) slots=Int(2)'
     no_text "$BR/said.txt"
   else
     echo "  FAIL: the bridge doesn't compile:"; head -30 "$BR/rustc.txt"; failures=$((failures + 1))

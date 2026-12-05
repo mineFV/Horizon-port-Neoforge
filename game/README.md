@@ -351,8 +351,21 @@ HorizonMekanism, which isn't the game's: this tool's glue for Mekanism's own API
 its signatures alone (apis/) and in Mekanism's translation alone (Library.glue).
 
 A capability's cache at a position (2026-11-23): BlockCapabilityCache made as NeoForge makes it, what it is given kept
-(the position as an immutable copy), null refused; observed in a server's overworld. Asking it refuses: a level's
-capabilities at a position (its block entities) aren't modelled, nor when they change.
+(the position as an immutable copy), null refused; observed in a server's overworld.
+
+A level's neighbours (2026-12-05). Level.getBlockEntity gives the mod's block entity the bridge keeps at a position
+(HorizonBridge.at: made at its first tick in Horizon's world, kept while the block there is its block), null
+elsewhere; a block entity of a block that isn't the mod's isn't reached. When the bridge keeps one or lets one go, the
+capabilities at its position are invalidated, as NeoForge does when a block entity is created or removed (its
+documentation, "Block capability invalidation"). BlockCapability.getCapability finds what it
+isn't given as NeoForge's API has it (the state at the position, then the block entity there when the state has one),
+and ILevelExtension's getCapability asks it. BlockCapabilityCache asks its level each time it is asked (none where the
+level isn't loaded): the invalidations a level hears here (the bridge's block entities kept or let go) aren't all the
+game's (a chunk loaded, a block without a block entity placed or broken), so one kept could go stale; it tells its own
+listener of the first invalidation after it was asked, as the game's (observed: never before). Level.isLoaded and isInWorldBounds, and LevelReader's lowest block and height, are
+Horizon's own answers for the level the block entity ticks in (HorizonWorld: "isloaded", "bounds", "height");
+LevelHeightAccessor's defaults (the highest block, sections, isOutsideBuildHeight) observed on the probe's own heights,
+edges and overflows among them; a chunk's heights refuse (no chunk is made).
 
 What isn't here, and what it costs: BlockPos's getCenter, betweenClosed and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),

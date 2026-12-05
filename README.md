@@ -20,7 +20,7 @@ its machines and their menus, its logic. Mekanism is the mod it is measured on.
 | Facts | Read in NeoForge itself (`dump`): 200 blocks, 381 items, 1,578 recipes, 154 block entity types, 98 menus |
 | Content | 200 blocks, 199 items, 1,490 recipes, its creative tab, the energy cube's model; left out, each with why: its world generation, advancements, 88 recipes of crafting kinds of its own, and data only NeoForge or Mekanism reads |
 | Code | 23,846 of 24,149 methods translated from their bytecode; 22,620 with nothing that refuses (the bar) |
-| The game's API | 882 classes of the game stood in for by this tool's own, DataFixerUpper's codecs and NbtOps running; their probe gives the game's 24,798 answers, every one the same |
+| The game's API | 882 classes of the game stood in for by this tool's own, DataFixerUpper's codecs and NbtOps running; their probe gives the game's 24,810 answers, every one the same |
 | Machines | 154 block entity types declared, 143 ticked by Mekanism's own Java, translated |
 | Menus | 72 machines with their item slots, kept in step with their Java, and a menu laid out as NeoForge's; the energy cubes' gauge drawn as Mekanism draws it |
 | Items' data | Mekanism's data component types registered with Horizon, their values written and read by Mekanism's own codecs (DataFixerUpper's, running); a placed machine takes its stack's components before its first tick, as NeoForge gives them (a charged cube keeps its energy); its creative tab as NeoForge lists it, the filled cubes included |

@@ -8,15 +8,20 @@ import net.minecraft.server.level.ServerLevel;
 /**
  * The stand-in for NeoForge's BlockCapabilityCache: a block's capability at a position of a level, which NeoForge asks
  * again when the level says it may have changed. Made as NeoForge makes it (null refused, the position kept as an
- * immutable copy, observed in a server); asking it refuses, since a level's capabilities at a position (its block
- * entities) aren't modelled. It listens to its level's invalidations at its position (ServerLevel) while valid, but
- * holding no capability (asking refuses), it never tells its own listener: the game's doesn't either before it was asked.
+ * immutable copy, observed in a server). Asked, it asks the level each time: the invalidations the level hears here (a
+ * block entity of the mod's kept or let go, HorizonBridge) aren't all the game's (a chunk loaded, a block without a
+ * block entity placed or broken, which its own onPlace and onRemove say), so one kept could go stale; where the game
+ * invalidates, its cache gives what a new question gives anyway. It listens to its level's invalidations at its
+ * position (ServerLevel) while valid, and tells its own listener of the first after it was asked, as the game's does
+ * (observed: never before it was asked).
  */
 public final class BlockCapabilityCache<T, C> {
     private final BlockCapability<T, C> capability;
     private final ServerLevel level;
     private final BlockPos pos;
     private final C context;
+    /** Whether it was asked since its level last invalidated its position: the game's would hold a capability then. */
+    private boolean asked;
 
     private BlockCapabilityCache(BlockCapability<T, C> capability, ServerLevel level, BlockPos pos, C context) {
         this.capability = capability;
@@ -38,9 +43,14 @@ public final class BlockCapabilityCache<T, C> {
         BlockPos at = pos.immutable();
         Objects.requireNonNull(level);
         BlockCapabilityCache<T, C> cache = new BlockCapabilityCache<>(capability, level, at, context);
-        // Observed: an invalidation tells its listener nothing while it holds no capability yet, and here it never holds
-        // one (asking refuses); it listens on while valid, as NeoForge's does.
-        level.registerCapabilityListener(at, isValid::getAsBoolean);
+        level.registerCapabilityListener(at, () -> {
+            if (!isValid.getAsBoolean()) return false;
+            if (cache.asked) {
+                cache.asked = false;
+                invalidationListener.run();
+            }
+            return true;
+        });
         return cache;
     }
 
@@ -56,8 +66,9 @@ public final class BlockCapabilityCache<T, C> {
         return context;
     }
 
-    /** Not modelled: a level's capabilities at a position (its block entities), and when they change. */
+    /** The capability at its position, asked of its level (none while that position isn't loaded). */
     public T getCapability() {
-        throw new UnsupportedOperationException("a level's capabilities at a position aren't modelled (horizon-port-neoforge): " + capability.name() + " at " + pos);
+        asked = true;
+        return level.isLoaded(pos) ? level.getCapability(capability, pos, context) : null;
     }
 }

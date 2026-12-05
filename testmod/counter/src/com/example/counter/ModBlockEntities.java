@@ -9,6 +9,8 @@ public final class ModBlockEntities {
     public static final DeferredRegister<BlockEntityType<?>> TYPES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, Counter.MODID);
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CounterBlockEntity>> COUNTER =
             TYPES.register("counter", () -> BlockEntityType.Builder.of(CounterBlockEntity::new, ModBlocks.COUNTER.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PusherBlockEntity>> PUSHER =
+            TYPES.register("pusher", () -> BlockEntityType.Builder.of(PusherBlockEntity::new, ModBlocks.PUSHER.get()).build(null));
 
     private ModBlockEntities() {}
 }

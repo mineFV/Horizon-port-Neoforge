@@ -40,10 +40,27 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
         return HorizonWorld.blockState(pos);
     }
 
-    /** Refused: the block entities of Horizon's world, but the one the bridge ticks, aren't reached yet. */
+    /**
+     * The block entity at a position: the mod's one the bridge keeps there (made at its first tick in Horizon's world),
+     * while the block there is still its block (HorizonBridge.at); null when there is none, none was made there yet, or
+     * the block there is another one.
+     */
     @Override
     public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(net.minecraft.core.BlockPos pos) {
-        throw new UnsupportedOperationException("a level's block entities aren't modelled (horizon-port-neoforge): getBlockEntity(" + pos + ")");
+        return net.minecraft.world.level.block.entity.HorizonBridge.at(this, pos);
+    }
+
+    /**
+     * Whether a position is within the world's bounds (30,000,000 blocks on x and z, and the level's build height), as
+     * Horizon's world answers it (HorizonWorld: "bounds").
+     */
+    public boolean isInWorldBounds(net.minecraft.core.BlockPos pos) {
+        return HorizonWorld.inWorldBounds(pos);
+    }
+
+    /** Whether a position is inside the level's height and its chunk loaded, as Horizon's world answers it (HorizonWorld: "isloaded"). */
+    public boolean isLoaded(net.minecraft.core.BlockPos pos) {
+        return HorizonWorld.isLoaded(pos);
     }
 
     /** Refused: the fluids of Horizon's world aren't asked yet. */

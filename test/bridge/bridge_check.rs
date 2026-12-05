@@ -20,11 +20,15 @@ fn shown(c: &Compound) -> String {
 }
 
 /// A made-up world: stone below y = 2, air above, the Counter block at the positions ticked, with its `lit` kept;
-/// how many questions it was asked, and how many times it was lit.
+/// how many questions it was asked, and how many times it was lit. A Pusher below one more Counter, which is there
+/// (NEIGHBOUR 0), taken away (1), or there in a chunk that isn't loaded (2): no question about it is answered then.
 static ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static LIT: std::sync::Mutex<Option<std::collections::HashMap<(i32, i32, i32), bool>>> = std::sync::Mutex::new(None);
 static LIT_ON: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 const COUNTERS: [(i32, i32, i32); 2] = [(1, 2, 3), (4, 5, 6)];
+const ABOVE: (i32, i32, i32) = (20, 21, 22);
+const PUSHER: (i32, i32, i32) = (20, 20, 22);
+static NEIGHBOUR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 fn world(question: &[u16]) -> Option<Vec<u16>> {
     ASKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -32,11 +36,18 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
     let words: Vec<&str> = q.split(' ').collect();
     let mut lit = LIT.lock().unwrap();
     let lit = lit.get_or_insert_with(std::collections::HashMap::new);
+    let place = |x: &str, y: &str, z: &str| Some((x.parse::<i32>().ok()?, y.parse::<i32>().ok()?, z.parse::<i32>().ok()?));
+    let neighbour = NEIGHBOUR.load(std::sync::atomic::Ordering::Relaxed);
     let answer = match words.as_slice() {
         ["block", x, y, z] => {
-            let at = (x.parse::<i32>().ok()?, y.parse::<i32>().ok()?, z.parse::<i32>().ok()?);
-            if COUNTERS.contains(&at) {
+            let at = place(x, y, z)?;
+            if at == ABOVE && neighbour == 2 {
+                return None;
+            }
+            if COUNTERS.contains(&at) || (at == ABOVE && neighbour == 0) {
                 format!("counter:counter[lit={}]", lit.get(&at).copied().unwrap_or(false))
+            } else if at == PUSHER {
+                "counter:pusher".to_string()
             } else if at.1 < 2 {
                 "minecraft:stone".to_string()
             } else {
@@ -52,6 +63,12 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
             }
             (was != on).to_string()
         }
+        ["isloaded", x, y, z] => (place(x, y, z)? != ABOVE || neighbour != 2).to_string(),
+        ["bounds", x, y, z] => {
+            let at = place(x, y, z)?;
+            (at.0.abs() < 30_000_000 && at.2.abs() < 30_000_000 && (-64..320).contains(&at.1)).to_string()
+        }
+        ["height"] => "-64 384".to_string(),
         _ => return None,
     };
     Some(answer.encode_utf16().collect())
@@ -167,4 +184,29 @@ fn main() {
         ticks(at, 1, &mut nbt);
         println!("placed {}: {}", seconds, shown(&nbt));
     }
+    // Neighbours: a Pusher below a Counter that ticked once, with five diamonds in its first slot, finds it as
+    // Mekanism's machines find theirs: its block entity (the one kept since its first tick) and its item handler from
+    // below (a capability's cache); the Counter's block taken away, neither; there in a chunk that isn't loaded,
+    // neither; back, both again. Then Horizon says the Counter was removed (its block broken): let go at the next tick,
+    // which tells the Pusher's cache (it asked since); a new Counter placed there, made at its first tick, tells it
+    // again, and is found, its slots empty.
+    let above = [ABOVE.0, ABOVE.1, ABOVE.2];
+    bridge::tick_slots("counter:counter", "counter:counter", above, &Compound::new(), vec![Some(stone(5)), None], false, &mut world);
+    let mut pusher = Compound::new();
+    let look = |what: &str, pusher: &mut Compound| {
+        if let Some(next) = bridge::tick("counter:pusher", "counter:pusher", [PUSHER.0, PUSHER.1, PUSHER.2], pusher, &mut world) {
+            *pusher = next;
+        }
+        println!("pusher, the counter {}: {}", what, shown(pusher));
+    };
+    for (neighbour, what) in [(0, "there"), (1, "gone"), (2, "unloaded"), (0, "back")] {
+        NEIGHBOUR.store(neighbour, std::sync::atomic::Ordering::Relaxed);
+        look(what, &mut pusher);
+    }
+    NEIGHBOUR.store(1, std::sync::atomic::Ordering::Relaxed);
+    bridge::removed(above);
+    look("removed", &mut pusher);
+    NEIGHBOUR.store(0, std::sync::atomic::Ordering::Relaxed);
+    bridge::tick("counter:counter", "counter:counter", above, &Compound::new(), &mut world);
+    look("placed again", &mut pusher);
 }

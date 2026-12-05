@@ -6,4 +6,14 @@ package net.minecraft.world.level.chunk;
  */
 public abstract class ChunkAccess implements net.minecraft.world.level.BlockGetter, net.minecraft.world.level.biome.BiomeManager.NoiseBiomeSource, LightChunk, StructureAccess, net.neoforged.neoforge.attachment.IAttachmentHolder {
     protected ChunkAccess() {}
+
+    /** Refused: no chunk is made here (a chunk's heights are its level's in the game). */
+    public int getMinBuildHeight() {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.chunk.ChunkAccess.getMinBuildHeight");
+    }
+
+    /** Refused, as getMinBuildHeight. */
+    public int getHeight() {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.chunk.ChunkAccess.getHeight");
+    }
 }

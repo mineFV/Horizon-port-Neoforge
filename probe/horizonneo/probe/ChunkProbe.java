@@ -92,6 +92,38 @@ final class ChunkProbe {
         });
     }
 
+    /** What needs no game started: a level's heights. */
+    static void heights() {
+        // A level's heights, as LevelHeightAccessor's defaults make them of its lowest block and its height (the probe's
+        // own, below): its highest, its sections, and where a block is outside them, at their edges and beyond.
+        int[][] heights = {{-64, 384}, {0, 256}, {0, 128}, {-2032, 4064}, {-8, 24}, {5, 3}, {-17, 1}, {0, 0}, {16, 16}, {-1, 2}, {GameProbe.MIN, 10}, {GameProbe.MAX - 5, 10}};
+        for (int[] h : heights) {
+            p("level heights " + h[0] + " " + h[1], () -> {
+                Heights l = new Heights(h[0], h[1]);
+                StringBuilder b = new StringBuilder().append(l.getMaxBuildHeight()).append(' ').append(l.getSectionsCount()).append(' ')
+                        .append(l.getMinSection()).append(' ').append(l.getMaxSection());
+                for (int y : new int[] {h[0] - 1, h[0], h[0] + h[1] - 1, h[0] + h[1], 0, -1, 15, 16, -16, -17, GameProbe.MIN, GameProbe.MAX}) {
+                    b.append(" | ").append(y).append(' ').append(l.isOutsideBuildHeight(y)).append(' ').append(l.isOutsideBuildHeight(new net.minecraft.core.BlockPos(3, y, -5)))
+                            .append(' ').append(l.getSectionIndex(y)).append(' ').append(l.getSectionIndexFromSectionY(y)).append(' ').append(l.getSectionYFromSectionIndex(y));
+                }
+                return b;
+            });
+        }
+    }
+
+    /** A level's lowest block and height, the probe's own: LevelHeightAccessor's defaults do the rest. */
+    private record Heights(int min, int height) implements net.minecraft.world.level.LevelHeightAccessor {
+        @Override
+        public int getHeight() {
+            return height;
+        }
+
+        @Override
+        public int getMinBuildHeight() {
+            return min;
+        }
+    }
+
     static void p(String key, java.util.function.Supplier<Object> call) {
         GameProbe.p(key, call);
     }
