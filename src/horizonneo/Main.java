@@ -141,6 +141,9 @@ public final class Main {
             int places = r.at().values().stream().mapToInt(Map::size).sum();
             out.println("  refusing when run: " + r.whole().size() + " methods written all the same, refusing when called; " + places + " instructions in " + r.at().size()
                     + " translated methods (translation.md lists them)");
+            long made = r.calls().values().stream().filter(by -> !by.isEmpty()).count();
+            out.println("  refusing when run: " + r.calls().size() + (r.calls().size() == 1 ? " virtual call" : " virtual calls") + " on some classes (" + made
+                    + " made by the mod's own code; translation.md lists them)");
         }
         int shown = 0;
         for (var e : r.reasons().entrySet()) {

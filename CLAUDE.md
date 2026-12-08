@@ -173,6 +173,21 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 
 ## Found the hard way
 
+- **The game's error output is kept by the launcher, and the bridge's errors are there**: each run's stderr in
+  `~/.local/share/horizon-launcher/run-records/<id>/stderr.log` (its `launch.json` names the version run), not in the
+  instance's `logs/latest.log`. A mod that couldn't be loaded says so there (`[mekanism] the mod couldn't be loaded:
+  ...`) and the game goes on without its Java: read it after every game the maintainer reports on (2026-12-08: no run
+  of Mekanism's package had loaded its Java, below).
+- **A virtual call can refuse when no instruction is listed as refusing** (2026-12-08): a call whose object may be of a
+  class that selects no translated method for it (a stand-in lacking the method: RegisterCapabilitiesEvent.registerEntity)
+  refuses in its dispatcher, not at the call. translation.md listed the refusing instructions only, so reading it said
+  the cube's path was clear while the mod's capability registration stopped every game. It now lists these calls too
+  ("Virtual calls refusing on some classes", with the mod's methods that make them), and the check by reading crosses
+  what a mod ran in NeoForge (`essais/mekanism/trace-v98/entries.tsv`) with both lists, a few calls deep into the
+  stand-ins (`essais/tools/refusals.py translated.rs translation.md entries.tsv [phase[/event]...]`): every method the
+  bridge runs (construction, configs, capabilities, the cube's steps) has nothing refusing left but branches the cube
+  doesn't take (a custom name's JSON, the ServiceLoader of a service with no provider).
+
 - **horizon-port-pack's `check` never reads the oracle's facts**; its pipeline does (`import`, `inventory --offline`,
   `carry <work> <key>`, with `<work>/oracle/facts.json`). And `carry` without a key takes only the mods the
   inventory classed as content: a mod it doesn't know (`unknown`) is carried only when named.

@@ -1210,6 +1210,21 @@ exits 0 tool translate "$B/jars/numbers.jar" --refuse-when-run --out "$TR/out-re
 says "$OUT" "numbers.jar: 570 of 572 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 2 methods written all the same, refusing when called; 0 instructions in 0 translated methods (translation.md lists them)"
 says "$TR/out-refusing/translation.md" '## Methods written all the same, refusing when called'
+# A virtual call that selects no translated method on the class of its object refuses there when it runs, though no
+# instruction of its caller refuses: translation.md lists the call apart, with the mod's methods that make it (Mekanism's
+# capability registration called RegisterCapabilitiesEvent.registerEntity so, and the mod didn't load in Horizon).
+rm -rf "$TR/calls"
+mkdir -p "$TR/calls/META-INF"
+javac --release 21 -d "$TR/calls" test/translate/calls/com/example/calls/Fields.java
+sed 's/numbers/calls/g; s/Numbers/Calls/' "$TR/jar/META-INF/neoforge.mods.toml" > "$TR/calls/META-INF/neoforge.mods.toml"
+jar --create --file "$B/jars/calls.jar" -C "$TR/calls" .
+exits 0 tool translate "$B/jars/calls.jar" --refuse-when-run --out "$TR/calls-refusing"
+says "$OUT" "  refusing when run: 0 methods written all the same, refusing when called; 0 instructions in 0 translated methods (translation.md lists them)"
+says "$OUT" "  refusing when run: 1 virtual call on some classes (1 made by the mod's own code; translation.md lists them)"
+says "$TR/calls-refusing/translation.md" '## Virtual calls refusing on some classes'
+says "$TR/calls-refusing/translation.md" '- `java.lang.Class.getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field;` on java.lang.Class: nothing implements getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field; on java.lang.Class; made by `com.example.calls.Fields.field(Ljava/lang/Class;)Ljava/lang/Object;`'
+exits 0 tool translate "$B/jars/calls.jar" --out "$TR/calls-plain"
+lacks "$TR/calls-plain/translation.md" '## Virtual calls refusing on some classes'
 if command -v rustc > /dev/null; then
   # Debug build: an overflow the translation didn't mean to wrap panics.
   if TRANSLATED_DIR="$PWD/$TR/out" rustc --edition 2021 -o "$TR/check" test/translate/numbers_check.rs > "$TR/rustc.txt" 2>&1; then

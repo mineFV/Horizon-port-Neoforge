@@ -46,12 +46,14 @@ final class JarRust {
      * its function's name in rust. refusing: the methods of lambdas made whose method isn't translated (they refuse
      * when run), with why. With JavaWorld.refuseWhenRun: whole, the mod's methods written all the same though they
      * can't be translated (they refuse when called), with why; at, the instructions of the mod's translated methods
-     * that refuse when they run, by pc, with why.
+     * that refuse when they run, by pc, with why; calls, the virtual calls that refuse on some classes (no method
+     * translated there: the call, the class, why), each with the mod's methods that make it, none when only the model's
+     * or the stand-ins' code does.
      */
     record Result(int methods, Map<Id, String> translated, Map<Id, String> why, String rust, Map<Id, String> functions, Map<Id, String> refusing,
-            Map<Id, String> whole, Map<Id, Map<Integer, String>> at) {
+            Map<Id, String> whole, Map<Id, Map<Integer, String>> at, Map<String, Set<Id>> calls) {
         Result(int methods, Map<Id, String> translated, Map<Id, String> why, String rust, Map<Id, String> functions, Map<Id, String> refusing) {
-            this(methods, translated, why, rust, functions, refusing, Map.of(), Map.of());
+            this(methods, translated, why, rust, functions, refusing, Map.of(), Map.of(), Map.of());
         }
 
         /** How many methods each reason keeps out, the most first. */
@@ -196,6 +198,7 @@ final class JarRust {
         // instructions of the others that refuse when they run.
         Map<Id, String> whole = new TreeMap<>();
         Map<Id, Map<Integer, String>> at = new TreeMap<>();
+        Map<String, Set<Id>> calls = new TreeMap<>();
         int methods = 0;
         Map<Id, String> why = new TreeMap<>();
         Map<Id, List<Need>> needs = new TreeMap<>();
@@ -271,6 +274,7 @@ final class JarRust {
             boolean again = false;
             int fromModel = 0;
             for (Id id : List.copyOf(written.keySet())) {
+                w.writing = id;
                 try {
                     boolean refusesWhole = whole.containsKey(id);
                     MethodRust.Done done = refusesWhole ? MethodRust.writeRefusing(id.owner(), bodies.get(id), names.get(id), whole.get(id), world, w)
@@ -296,10 +300,18 @@ final class JarRust {
                     again = true;
                 }
             }
+            w.writing = null;
             if (again) continue;
             functions.append(exports(world, w, names));
             rust = w.module(translated.size(), methods, fromModel, helpers, functions.toString());
             for (Id id : w.refusing) refusing.put(id, why.getOrDefault(id, "it isn't written: no translated method reaches it"));
+            // The dispatchers are written with the module: which of their calls refuse on some classes, and who makes them.
+            calls.clear();
+            for (Map.Entry<String, Set<String>> e : w.refusedCalls.entrySet()) {
+                Set<Id> by = new TreeSet<>();
+                for (Id c : w.callers.getOrDefault(e.getKey(), Set.of())) if (world.jar.contains(c.owner())) by.add(c);
+                for (String said : e.getValue()) calls.computeIfAbsent(said, k -> new TreeSet<>()).addAll(by);
+            }
             break;
         }
         // The model's own methods aren't the mod's: only the mod's are reported.
@@ -309,7 +321,7 @@ final class JarRust {
         Map<Id, Map<Integer, String>> atOwn = new TreeMap<>();
         for (Map.Entry<Id, String> e : whole.entrySet()) if (world.jar.contains(e.getKey().owner()) && functionNames.containsKey(e.getKey())) wholeOwn.put(e.getKey(), e.getValue());
         for (Map.Entry<Id, Map<Integer, String>> e : at.entrySet()) if (translated.containsKey(e.getKey())) atOwn.put(e.getKey(), e.getValue());
-        return new Result(methods, translated, why, rust, functionNames, refusing, wholeOwn, atOwn);
+        return new Result(methods, translated, why, rust, functionNames, refusing, wholeOwn, atOwn, calls);
     }
 
     /**
@@ -819,6 +831,15 @@ final class JarRust {
         final Set<Id> refusing = new TreeSet<>();
         /** With JavaWorld.refuseWhenRun: each method's instructions that refuse when they run, by pc, with why. */
         final Map<Id, Map<Integer, String>> at = new TreeMap<>();
+        /**
+         * With JavaWorld.refuseWhenRun: the virtual calls whose dispatcher refuses on some classes (no method written
+         * there), by the dispatcher's key, each refusal said as the report says it. A call made from translated code that
+         * reaches such a class refuses when it runs, though no instruction of the caller's is listed in {@link #at}.
+         */
+        final Map<String, Set<String>> refusedCalls = new TreeMap<>();
+        /** The methods written that make each virtual call, by its dispatcher's key; {@link #writing}, the one being written. */
+        final Map<String, Set<Id>> callers = new TreeMap<>();
+        Id writing;
 
         @Override
         public String refusal(Id method, int pc) {
@@ -862,7 +883,9 @@ final class JarRust {
 
         @Override
         public String dispatcher(String owner, String name, String descriptor) {
-            return dispatchers.computeIfAbsent(owner + "." + name + descriptor, k -> "jd_" + dispatchers.size() + "_" + snake(name));
+            String key = owner + "." + name + descriptor;
+            if (writing != null) callers.computeIfAbsent(key, k -> new TreeSet<>()).add(writing);
+            return dispatchers.computeIfAbsent(key, k -> "jd_" + dispatchers.size() + "_" + snake(name));
         }
 
         @Override
@@ -1497,6 +1520,7 @@ final class JarRust {
             refused.forEach((why, ids) -> b.append("        ").append(String.join(" | ", ids.stream().sorted().map(String::valueOf).toList()))
                     .append(" => Err(jexception(JID_UNSUPPORTED, Some(").append(MethodRust.rustText("a virtual call selects no translated method: " + why + " (horizon-port-neoforge)"))
                     .append("))),\n"));
+            for (String why : refused.keySet()) refusedCalls.computeIfAbsent(key, k -> new TreeSet<>()).add("`" + called + "`" + why.substring(called.length()));
             b.append("        _ => unreachable!(),\n    }\n}\n");
             return b.toString();
         }
@@ -2112,6 +2136,11 @@ final class JarRust {
             r.whole().forEach((id, w) -> b.append("- `").append(id.display()).append("`: ").append(w).append('\n'));
             b.append("\n## Instructions refusing when they run\n\nIn methods translated otherwise: each instruction here throws an UnsupportedOperationException saying why when it runs, and only then.\n\n");
             r.at().forEach((id, places) -> places.forEach((pc, w) -> b.append("- `").append(id.display()).append("` at ").append(pc).append(": ").append(w).append('\n')));
+        }
+        if (!r.calls().isEmpty()) {
+            b.append("\n## Virtual calls refusing on some classes\n\nA virtual call refuses when it runs on an object of a class that selects no translated method for it (an UnsupportedOperationException saying why), though no instruction of its caller is listed above: the call, the class, why, and the mod's methods that make it.\n\n");
+            r.calls().forEach((said, by) -> b.append("- ").append(said).append(by.isEmpty() ? "; made by the library model's or the stand-ins' code alone"
+                    : "; made by " + String.join(", ", by.stream().map(id -> "`" + id.display() + "`").toList())).append('\n'));
         }
         return b.toString();
     }
