@@ -4,6 +4,7 @@ import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -30,6 +31,7 @@ final class CapabilityProbe {
     static final ItemCapability<String, Void> WORDS = ItemCapability.createVoid(ResourceLocation.fromNamespaceAndPath("horizonprobe", "words"), String.class);
     static final ItemCapability<String, Integer> COUNTED = ItemCapability.create(ResourceLocation.fromNamespaceAndPath("horizonprobe", "counted"), String.class, Integer.class);
     static final BlockCapability<String, Direction> SIDES = BlockCapability.createSided(ResourceLocation.fromNamespaceAndPath("horizonprobe", "sides"), String.class);
+    static final EntityCapability<String, Void> LIVES = EntityCapability.createVoid(ResourceLocation.fromNamespaceAndPath("horizonprobe", "lives"), String.class);
 
     /** The providers, registered by whichever event there is. */
     static void register(RegisterCapabilitiesEvent e) {
@@ -48,6 +50,32 @@ final class CapabilityProbe {
         }
         try {
             e.registerBlock(SIDES, (level, pos, state, be, side) -> "none");
+        } catch (RuntimeException x) {
+            RESULTS.append(' ').append(x.getClass().getName()).append(": ").append(x.getMessage());
+        }
+        // Entity types: registered, asked whether they are, and what a provider or a type not given does.
+        e.registerEntity(LIVES, EntityType.ARMOR_STAND, (stand, nothing) -> "stand");
+        e.registerEntity(LIVES, EntityType.ARMOR_STAND, (stand, nothing) -> "second");
+        RESULTS.append(" entity");
+        attempt(() -> e.isEntityRegistered(LIVES, EntityType.ARMOR_STAND));
+        attempt(() -> e.isEntityRegistered(LIVES, EntityType.ITEM));
+        attempt(() -> e.isEntityRegistered(LIVES, null));
+        attempt(() -> e.isEntityRegistered(Capabilities.EnergyStorage.ENTITY, EntityType.ARMOR_STAND));
+        attempt(() -> {
+            e.registerEntity(LIVES, EntityType.ITEM, null);
+            return "registered";
+        });
+        attempt(() -> {
+            e.registerEntity(LIVES, null, (thing, nothing) -> "none");
+            return "registered";
+        });
+        attempt(() -> e.isEntityRegistered(LIVES, EntityType.ITEM));
+    }
+
+    /** What a call gives, or the exception it throws (one throwing in the game's listener would stop the server). */
+    private static void attempt(Supplier<Object> call) {
+        try {
+            RESULTS.append(' ').append(call.get());
         } catch (RuntimeException x) {
             RESULTS.append(' ').append(x.getClass().getName()).append(": ").append(x.getMessage());
         }
