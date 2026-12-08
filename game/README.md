@@ -61,7 +61,12 @@ order they were registered. RegisterCapabilitiesEvent is fired on the mod's bus 
 (HorizonBridge.capabilities); the bus (HorizonEventBus.post) gives an event to each listener of its class, a listener
 given without its class having its lambda's, as NeoForge reads it. Not here: entities, a block entity found at a
 position (a block capability asked without one), a block's item, cancelling an event, the @SubscribeEvent methods of
-objects registered on a bus.
+objects registered on a bus. An entity type's providers are kept (registerEntity, 2026-12-08: what a provider or a type
+not given does, observed), never asked. Mekanism registers its radiation for every entity type, iterating
+BuiltInRegistries.ENTITY_TYPE: the registry gives the game's types whole and in the game's order, as `dump` read them in
+NeoForge (`game_ids.entity_type`, each type's builder values: HorizonRegistries.allEntityTypes), the mod's own in their
+place; each of the game's is made once from them (EntityType.horizonGame), the one stood in for where there is one
+(ARMOR_STAND...). Observed: the probe's server iterates the same 132 types, the same objects where there are.
 
 Texts (net/minecraft/network/chat, 2026-11-17): literal and translated texts, their styles (colour and formats), their
 texts, equality and plain text (getString), observed; items' and blocks' names (description ids: a block's item's is

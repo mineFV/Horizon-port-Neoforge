@@ -108,6 +108,9 @@ final class MachinesTest {
         c.same("the game's block items from the machines file", "minecraft:redstone=minecraft:redstone_wire", blockItems.get("item_blocks"));
         c.same("and its blocks' items", "minecraft:redstone_wire=minecraft:redstone", blockItems.get("block_items"));
         c.same("and its items' remainders", "minecraft:lava_bucket=minecraft:bucket", blockItems.get("remainders"));
+        // The entity types whole and in the registry's order (a dump since 2026-12-08), handed over as they are.
+        String types = "minecraft:pig=CREATURE,1,1,0,1,1063675494,1063675494,10,3;m:robot=MISC,1,1,0,1,1058642330,1072064102,10,3";
+        c.same("the entity types from the machines file, in their order", types, Machines.given(Map.of("game_ids", Map.of("entity_type", types))).get("entity_type"));
         System.exit(c.done());
     }
 

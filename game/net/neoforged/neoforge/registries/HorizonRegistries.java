@@ -1,6 +1,7 @@
 package net.neoforged.neoforge.registries;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import net.minecraft.resources.ResourceKey;
@@ -210,6 +211,20 @@ public final class HorizonRegistries {
             for (Map.Entry<String, net.minecraft.world.item.Item> e : new java.util.ArrayList<>(ITEMS.entrySet())) remainder(e.getKey(), e.getValue());
             return;
         }
+        if (registry.equals("entity_type")) {
+            // The game's types are made here, once, not when the registry is iterated: its iterator is reached from
+            // every Iterable.iterator, and what it made would be an object every virtual call on one may reach. The
+            // mod's own keep their place, null until asked (its registrations, made then).
+            Map<String, net.minecraft.world.entity.EntityType<?>> types = new java.util.LinkedHashMap<>();
+            for (String entry : ids.split(";")) {
+                int eq = entry.indexOf('=');
+                if (eq <= 0) continue;
+                net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.parse(entry.substring(0, eq));
+                types.put(id.toString(), id.getNamespace().equals("minecraft") ? net.minecraft.world.entity.EntityType.horizonGame(id, entry.substring(eq + 1)) : null);
+            }
+            entityTypes = types;
+            return;
+        }
         if (registry.equals("furnace_fuels")) {
             furnaceFuels = new HashMap<>();
             for (String entry : ids.split(";")) {
@@ -329,6 +344,47 @@ public final class HorizonRegistries {
         }
         if (known == null) throw new IllegalStateException("the game's block ids weren't given (HorizonRegistries.known)");
         return known.contains(id) ? block(id) : null;
+    }
+
+    /**
+     * The entity types as given ("entity_type": id=what EntityType holds of it), whole and in the registry's order: the
+     * game's made when given, the mod's null (its own registrations).
+     */
+    private static Map<String, net.minecraft.world.entity.EntityType<?>> entityTypes;
+
+    private static Map<String, net.minecraft.world.entity.EntityType<?>> entityTypes() {
+        synchronized (HorizonRegistries.class) {
+            if (entityTypes == null) {
+                throw new UnsupportedOperationException("the game's entity types weren't given: the facts don't list them (a dump since 2026-12-08 does) (horizon-port-neoforge)");
+            }
+            return entityTypes;
+        }
+    }
+
+    /**
+     * The entity type registered under an id: the mod's own, else the game's as given (its own stand-in where
+     * EntityType has one, ARMOR_STAND...); null when the registry has none.
+     */
+    public static net.minecraft.world.entity.EntityType<?> knownEntityType(String id) {
+        net.minecraft.resources.ResourceLocation location = net.minecraft.resources.ResourceLocation.parse(id);
+        Object own = get(ResourceKey.create(net.minecraft.core.registries.Registries.ENTITY_TYPE, location));
+        if (own instanceof net.minecraft.world.entity.EntityType<?> type) return type;
+        return entityTypes().get(location.toString());
+    }
+
+    /**
+     * The entity types in the registry's order (observed: the game's, then the mods' as they registered them), each
+     * the mod's own or the game's: as `dump` read them in NeoForge, the mod's included for their place. One listed
+     * there that the mod didn't register here is refused.
+     */
+    public static List<net.minecraft.world.entity.EntityType<?>> allEntityTypes() {
+        List<net.minecraft.world.entity.EntityType<?>> all = new java.util.ArrayList<>();
+        for (String id : entityTypes().keySet()) {
+            net.minecraft.world.entity.EntityType<?> type = knownEntityType(id);
+            if (type == null) throw new UnsupportedOperationException("the entity type " + id + " the facts list isn't registered here (horizon-port-neoforge)");
+            all.add(type);
+        }
+        return all;
     }
 
     /** A new NewRegistryEvent, for the bridge to fire. Not the game's API. */

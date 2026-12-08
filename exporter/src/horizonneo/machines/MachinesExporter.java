@@ -246,7 +246,24 @@ public final class MachinesExporter {
         java.util.Collections.sort(blockItems);
         o.addProperty("item_blocks", String.join(";", itemBlocks));
         o.addProperty("block_items", String.join(";", blockItems));
+        o.addProperty("entity_type", entityTypes());
         return o;
+    }
+
+    /**
+     * The entity types, whole and in the registry's own order (a mod iterating BuiltInRegistries.ENTITY_TYPE gets them
+     * so: Mekanism registers its radiation for every one), each with what the stand-ins' EntityType holds of it:
+     * id=category,saved,summoned,fire immune,spawns far from a player,width's and height's bits,tracking range,update
+     * interval. The mod's own are listed too, for their place in the order.
+     */
+    static String entityTypes() {
+        List<String> types = new java.util.ArrayList<>();
+        for (net.minecraft.world.entity.EntityType<?> t : BuiltInRegistries.ENTITY_TYPE) {
+            types.add(BuiltInRegistries.ENTITY_TYPE.getKey(t) + "=" + t.getCategory().name() + "," + (t.canSerialize() ? 1 : 0) + "," + (t.canSummon() ? 1 : 0) + ","
+                    + (t.fireImmune() ? 1 : 0) + "," + (t.canSpawnFarFromPlayer() ? 1 : 0) + "," + Float.floatToRawIntBits(t.getWidth()) + ","
+                    + Float.floatToRawIntBits(t.getHeight()) + "," + t.clientTrackingRange() + "," + t.updateInterval());
+        }
+        return String.join(";", types);
     }
 
     /** ",name:" and an item's description id, when it isn't "item." and its id (a block's item's is its block's). */

@@ -24,7 +24,7 @@ its machines and their menus, its logic. Mekanism is the mod it is measured on.
 | Machines | 154 block entity types declared, 143 ticked by Mekanism's own Java, translated |
 | Menus | 72 machines with their item slots, kept in step with their Java, and a menu laid out as NeoForge's; the energy cubes' gauge drawn as Mekanism draws it |
 | Items' data | Mekanism's data component types registered with Horizon, their values written and read by Mekanism's own codecs (DataFixerUpper's, running); a placed machine takes its stack's components before its first tick, as NeoForge gives them (a charged cube keeps its energy); its creative tab as NeoForge lists it, the filled cubes included |
-| In the game | The energy cube placed in a world (2026-12-04), and its menu opening on use, drawn as Mekanism's (bundle-v15). Mekanism's own Java hadn't loaded in any game through bundle-v18 (a method its capability registration calls was missing, found 2026-12-08 in the game's error output), so nothing it does, its energy among it, has run in the game yet |
+| In the game | The energy cube placed in a world (2026-12-04), and its menu opening on use, drawn as Mekanism's (bundle-v15). Mekanism's own Java hadn't loaded in any game through bundle-v19 (its capability registration stopped on a missing method, then on iterating the game's entity types, found 2026-12-08 in the game's error output), so nothing it does, its energy among it, has run in the game yet |
 | Not yet | Energy and fluids between blocks (cables, pipes), the slots' faces (hoppers), recipes run by machines, Mekanism's own screens and client code (290 of its methods refuse whole), its renderers, entities (the Robit), packets to clients |
 
 ## What the bar measures

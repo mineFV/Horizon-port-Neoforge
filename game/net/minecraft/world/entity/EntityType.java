@@ -49,6 +49,37 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
         return type;
     }
 
+    /**
+     * Not the game's API: the game's type of an id as `dump` read it in NeoForge (HorizonRegistries.known,
+     * "entity_type": category, saved, summoned, fire immune, spawns far from a player, width's and height's bits,
+     * tracking range, update interval), made once and registered under it, when the types are given
+     * (HorizonRegistries.known, which holds its lock); the one stood in for here (ARMOR_STAND...) when there is one.
+     * Making its entities isn't modelled, as for every type here.
+     */
+    public static EntityType<?> horizonGame(ResourceLocation id, String given) {
+        net.minecraft.resources.ResourceKey<EntityType<?>> key = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ENTITY_TYPE, id);
+        if (net.neoforged.neoforge.registries.HorizonRegistries.get(key) instanceof EntityType<?> bound) return bound;
+        String[] f = given.split(",");
+        // Its category among MobCategory's own constants, not by Enum.valueOf: that asks a class for its constants,
+        // which needs every enum's values() there may be, and the registry's iteration is reached from every
+        // Iterable.iterator (CLAUDE.md, "a stand-in's class initializer that many reach").
+        MobCategory category = null;
+        for (MobCategory c : MobCategory.values()) if (c.name().equals(f[0])) category = c;
+        if (category == null) throw new IllegalArgumentException("no mob category " + f[0]);
+        Builder<Entity> b = Builder.of(null, category);
+        b.serialize = f[1].equals("1");
+        b.summon = f[2].equals("1");
+        b.fireImmune = f[3].equals("1");
+        b.canSpawnFarFromPlayer = f[4].equals("1");
+        b.width = Float.intBitsToFloat(Integer.parseInt(f[5]));
+        b.height = Float.intBitsToFloat(Integer.parseInt(f[6]));
+        b.clientTrackingRange = Integer.parseInt(f[7]);
+        b.updateInterval = Integer.parseInt(f[8]);
+        EntityType<Entity> type = new EntityType<>(b);
+        net.neoforged.neoforge.registries.HorizonRegistries.bind(key, (EntityType<?>) type);
+        return type;
+    }
+
     /** Its registered id; the registry's default, pig, when it isn't registered (observed). */
     public static ResourceLocation getKey(EntityType<?> type) {
         return net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(type);

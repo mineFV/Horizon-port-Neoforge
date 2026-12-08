@@ -7,10 +7,11 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
 
 /**
  * Not the game's: a registry of BuiltInRegistries. An id's value is the mod's registration, else the game's (items,
- * blocks, fluids and component types, as given: HorizonRegistries; the game's seven recipe types); a value's id the one it was registered under. A
- * defaulted registry gives its default for an unknown id and value. The game's values of the other registries (entity
- * types, menus...) aren't modelled, nor the whole of a registry (its keys, entries, size, numbers): asking says so. A
- * registry the mod made holds its registrations alone (another mod registering in it isn't modelled).
+ * blocks, fluids, component types and entity types, as given: HorizonRegistries; the game's seven recipe types); a value's id the one it was registered under. A
+ * defaulted registry gives its default for an unknown id and value. The game's values of the other registries (menus,
+ * sounds...) aren't modelled, nor the whole of a registry (its keys, entries, size, numbers) but the entity types'
+ * order (a mod iterating them, observed): asking says so. A registry the mod made holds its registrations alone
+ * (another mod registering in it isn't modelled).
  */
 public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
     private final ResourceKey<?> key;
@@ -67,6 +68,7 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
             case "fluid" -> HorizonRegistries.knownFluid(text);
             case "data_component_type" -> net.minecraft.core.component.HorizonComponentCodecs.type(id);
             case "recipe_type" -> net.minecraft.world.item.crafting.HorizonRecipeTypes.byId(text);
+            case "entity_type" -> HorizonRegistries.knownEntityType(text);
             default -> throw new UnsupportedOperationException("the game's values of the registry " + key.location() + " aren't modelled (horizon-port-neoforge)");
         };
     }
@@ -174,7 +176,10 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
     }
 
     @Override
+    /** The entity types, whole and in order, as given (HorizonRegistries.allEntityTypes); another registry's whole isn't modelled. */
+    @SuppressWarnings("unchecked")
     public java.util.Iterator<T> iterator() {
+        if (kind.equals("entity_type") && !own) return (java.util.Iterator<T>) java.util.Collections.unmodifiableList(HorizonRegistries.allEntityTypes()).iterator();
         throw whole();
     }
 
