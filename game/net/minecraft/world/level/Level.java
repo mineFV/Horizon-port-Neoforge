@@ -78,14 +78,33 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     }
 
     /**
-     * A chunk of the level. Null for a whole chunk (FULL) that isn't loaded, without making it (create false), as the
-     * game gives null where hasChunk is false (observed in a server, 2026-11-22). A chunk as an object isn't modelled:
-     * any other call refuses, saying so.
+     * Tells the comparators beside a position that its output changed (Mekanism's notifyComparatorChange), as Horizon's
+     * world does it for the game's own (HorizonWorld.outputSignal). Horizon takes the state there as the one that
+     * changed: the block given is that state's where a mod calls it (a machine, for its own position).
+     */
+    public void updateNeighbourForOutputSignal(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block) {
+        HorizonWorld.outputSignal(pos);
+    }
+
+    /** Its loaded chunks given as objects (getChunk), one for each position. */
+    private final java.util.Map<Long, net.minecraft.world.level.chunk.LevelChunk> horizonChunks = new java.util.HashMap<>();
+
+    /**
+     * A chunk of the level, a whole one (FULL) without making it (create false): null where hasChunk is false (observed
+     * in a server, 2026-11-22), else the loaded chunk, one object for each position, its level and position its own
+     * (observed in a server, 2026-12-10: a LevelChunk, the same object asked again). One unloaded and loaded again is
+     * the same object here, where the game makes a new one.
+     * Making a chunk, or another status, isn't modelled: it refuses, saying so.
      */
     @Override
     public net.minecraft.world.level.chunk.ChunkAccess getChunk(int x, int z, net.minecraft.world.level.chunk.status.ChunkStatus status, boolean create) {
-        if (status == net.minecraft.world.level.chunk.status.ChunkStatus.FULL && !create && !hasChunk(x, z)) return null;
-        throw new UnsupportedOperationException("a level's chunks as objects aren't modelled (horizon-port-neoforge): getChunk(" + x + ", " + z + ", " + status + ", " + create + ")");
+        if (status != net.minecraft.world.level.chunk.status.ChunkStatus.FULL || create) {
+            throw new UnsupportedOperationException("a level's chunks as objects aren't modelled (horizon-port-neoforge): getChunk(" + x + ", " + z + ", " + status + ", " + create + ")");
+        }
+        if (!hasChunk(x, z)) return null;
+        synchronized (horizonChunks) {
+            return horizonChunks.computeIfAbsent(net.minecraft.world.level.ChunkPos.asLong(x, z), k -> new net.minecraft.world.level.chunk.LevelChunk(this, new net.minecraft.world.level.ChunkPos(x, z)));
+        }
     }
 
     /** The key of the level Horizon runs this in (HorizonWorld: "dimension"). */

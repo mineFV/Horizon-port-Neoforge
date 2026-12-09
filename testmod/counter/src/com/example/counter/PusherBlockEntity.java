@@ -3,11 +3,14 @@ package com.example.counter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -17,7 +20,9 @@ import net.neoforged.neoforge.items.IItemHandler;
  * (Level.getBlockEntity) and its item handler from below (a capability's cache, made at its first tick, which counts
  * how many times the level told it the capability above may have changed). It saves what it found: "above" (counter,
  * other or none), the handler's slots and what its first slot holds (-1: no handler), those invalidations, and whether
- * the level says the block above is loaded and in the world's bounds.
+ * the level says the block above is loaded and in the world's bounds; and, as Mekanism's WorldUtils.markChunkDirty, its
+ * own chunk as the level gives it (marked to be saved): its position, whether asked again it is the same, and whether a
+ * chunk far away is none ("chunk"); then it tells the comparators beside it that its output changed.
  */
 public class PusherBlockEntity extends BlockEntity {
     private BlockCapabilityCache<IItemHandler, Direction> above;
@@ -27,6 +32,7 @@ public class PusherBlockEntity extends BlockEntity {
     private int invalidated;
     private boolean loaded;
     private boolean bounded;
+    private String chunk = "";
 
     public PusherBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.PUSHER.get(), pos, state);
@@ -46,6 +52,13 @@ public class PusherBlockEntity extends BlockEntity {
         pusher.first = handler == null ? -1 : handler.getStackInSlot(0).getCount();
         pusher.loaded = level.isLoaded(up);
         pusher.bounded = level.isInWorldBounds(up) && !level.isOutsideBuildHeight(up) && level.getMaxBuildHeight() > up.getY();
+        int cx = SectionPos.blockToSectionCoord(pos.getX()), cz = SectionPos.blockToSectionCoord(pos.getZ());
+        ChunkAccess own = level.getChunk(cx, cz, ChunkStatus.FULL, false);
+        if (own != null) own.setUnsaved(true);
+        pusher.chunk = own == null ? "none" : own.getPos().x + "," + own.getPos().z + "," + (own == level.getChunk(cx, cz, ChunkStatus.FULL, false)) + ","
+                + (level.getChunk(cx + 100, cz + 100, ChunkStatus.FULL, false) == null);
+        // As Mekanism's notifyComparatorChange: the comparators beside it told its output changed.
+        level.updateNeighbourForOutputSignal(pos, state.getBlock());
         pusher.setChanged();
     }
 
@@ -58,5 +71,6 @@ public class PusherBlockEntity extends BlockEntity {
         tag.putInt("invalidated", invalidated);
         tag.putBoolean("loaded", loaded);
         tag.putBoolean("bounded", bounded);
+        tag.putString("chunk", chunk);
     }
 }

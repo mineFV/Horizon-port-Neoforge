@@ -172,8 +172,12 @@ Xoroshiro, WorldgenRandom.
 Chunks (net/minecraft/world/level/chunk, 2026-11-22): whether a level has a chunk loaded (hasChunk), asked of Horizon's
 world, which answers the game's hasChunk with the chunks it holds (`game/raids.rs`); ChunkStatus.FULL, its name, text
 and index observed in a server; a level's getChunk null for a whole chunk not loaded and not made, as the game gives
-it (observed in a server). A chunk as an object (ChunkAccess, a type here) isn't modelled: getChunk refuses where the
-game would give one, and the other statuses aren't here. A block's stack for a player's pick (getCloneItemStack: a new
+it (observed in a server). Since 2026-12-10 a loaded one is an object (LevelChunk: its level and position, the same
+object asked again, observed in a server), which Mekanism marks to be saved each time a machine changes
+(WorldUtils.markChunkDirty): saving it is Horizon's world's, so marking it does nothing more here, and whether it is
+to be saved (which the game's answers from the chunk's past) refuses; what it holds is Horizon's (its blocks, block
+entities and heights refuse). One unloaded and loaded again is the same object here. Making a chunk, or asking another
+status, refuses. A block's stack for a player's pick (getCloneItemStack: a new
 stack of its item; NeoForge's, with a hit and a player, running the block's own) and a state's handleNeighborChanged
 (its block's neighborChanged, which does nothing unless the block says otherwise), observed in a server with blocks
 of the probe's that record what they are given: code that asks whether a chunk is loaded reaches them, and while one
@@ -394,7 +398,10 @@ game's (a chunk loaded, a block without a block entity placed or broken), so one
 listener of the first invalidation after it was asked, as the game's (observed: never before). Level.isLoaded and isInWorldBounds, and LevelReader's lowest block and height, are
 Horizon's own answers for the level the block entity ticks in (HorizonWorld: "isloaded", "bounds", "height");
 LevelHeightAccessor's defaults (the highest block, sections, isOutsideBuildHeight) observed on the probe's own heights,
-edges and overflows among them; a chunk's heights refuse (no chunk is made).
+edges and overflows among them; a chunk's heights refuse. Level.updateNeighbourForOutputSignal, which a machine calls
+each time its comparators' reading may change (Mekanism's notifyComparatorChange, at each change of energy), is
+Horizon's own update_neighbors with OutputSignal, done by Horizon's world for vanilla's ("outputsignal x y z"), the
+state there taken as the one that changed.
 
 What isn't here, and what it costs: BlockPos's getCenter, betweenClosed and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),

@@ -9,7 +9,8 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
  * Not the game's: a level's questions to Horizon's world (horizon-port-neoforge's bridge). `ask` is native: the
  * translation sends the question to the thread that holds Horizon's world (bridge.rs) and waits for the answer.
  * Its questions: the block at a position, by its id; setting a property of it; whether a chunk or a block is loaded;
- * whether a block is in the world's bounds; the level's key, heights and game time.
+ * whether a block is in the world's bounds; the level's key, heights and game time; telling the comparators beside a
+ * block that its output changed.
  */
 public final class HorizonWorld {
     private HorizonWorld() {}
@@ -58,6 +59,16 @@ public final class HorizonWorld {
         if (answer == null) throw new IllegalStateException("no world answers for its dimension");
         return (net.minecraft.resources.ResourceKey) net.minecraft.resources.ResourceKey.create((net.minecraft.resources.ResourceKey) net.minecraft.core.registries.Registries.DIMENSION,
                 net.minecraft.resources.ResourceLocation.parse(answer));
+    }
+
+    /**
+     * Tells the comparators beside a position that its output changed ("outputsignal x y z": Horizon's own
+     * update_neighbors with OutputSignal, which it does for vanilla's Level.updateNeighbourForOutputSignal; "false"
+     * where the position isn't loaded, which does nothing, as in the game).
+     */
+    public static void outputSignal(BlockPos pos) {
+        String answer = ask("outputsignal " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        if (answer == null) throw new IllegalStateException("no world answers for the output signal at " + pos);
     }
 
     /** The game time of Horizon's world ("time": its ticks, as Horizon counts the game's). */

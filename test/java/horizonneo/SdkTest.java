@@ -54,6 +54,9 @@ final class SdkTest {
                 lib.contains("[\"isloaded\", x, y, z] => level.is_loaded(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),")
                 && lib.contains("[\"bounds\", x, y, z] => level.in_world_bounds(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),")
                 && lib.contains("let (min, height) = level.height(&*host)?;"));
+        c.yes("the comparators beside a block told its output changed, as Horizon's own update_neighbors does it",
+                lib.contains("[\"outputsignal\", x, y, z] => {") && lib.contains("level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()")
+                && lib.contains("ModContainer, NeighbourUpdate, OnBlockPlacedByEvent,"));
         c.yes("a block removed, or its chunk unloaded on the server, lets the bridge's block entity go",
                 lib.contains("bridge::removed([event.pos.x, event.pos.y, event.pos.z]);") && lib.contains("if let HostSide::Server(_) = side {\n            bridge::removed(event.pos);"));
         c.yes("what the Java saved written back, else nothing changed",

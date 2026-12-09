@@ -1,11 +1,35 @@
 package net.minecraft.world.level.chunk;
 
 /**
- * The stand-in for the game's ChunkAccess: its supertypes alone (game/README.md, "What isn't here"). No chunk is
- * made: a level's getChunk gives null where the game does (Level), and refuses where it would give one.
+ * The stand-in for the game's ChunkAccess: a chunk of a level, its position, marked to be saved (a level's loaded
+ * chunk, Level.getChunk). What it holds is Horizon's world's: its blocks, heights and the rest aren't asked of it here
+ * (each refuses).
  */
 public abstract class ChunkAccess implements net.minecraft.world.level.BlockGetter, net.minecraft.world.level.biome.BiomeManager.NoiseBiomeSource, LightChunk, StructureAccess, net.neoforged.neoforge.attachment.IAttachmentHolder {
-    protected ChunkAccess() {}
+    private final net.minecraft.world.level.ChunkPos pos;
+
+    protected ChunkAccess() {
+        this(null);
+    }
+
+    ChunkAccess(net.minecraft.world.level.ChunkPos pos) {
+        this.pos = pos;
+    }
+
+    public net.minecraft.world.level.ChunkPos getPos() {
+        return pos;
+    }
+
+    /**
+     * Marked to be saved (Mekanism's WorldUtils.markChunkDirty): saving a chunk is Horizon's world's, which saves its
+     * block entities' data as the bridge writes it back, so there is nothing more to do here.
+     */
+    public void setUnsaved(boolean unsaved) {}
+
+    /** Refused: whether the game would save it depends on its past (a new chunk is, observed), which isn't known here. */
+    public boolean isUnsaved() {
+        throw new UnsupportedOperationException("whether a chunk is to be saved isn't modelled: Horizon's world saves it (horizon-port-neoforge)");
+    }
 
     /** Refused: no chunk is made here (a chunk's heights are its level's in the game). */
     public int getMinBuildHeight() {

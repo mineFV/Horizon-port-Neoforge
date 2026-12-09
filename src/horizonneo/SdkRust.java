@@ -141,7 +141,7 @@ final class SdkRust {
                 AffectNeighborsAfterRemovalEvent, BlockEntityPart, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
                 BlockPart, BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, DrawContext, Host, Hooks,
                 HostSide, InteractionResult, ItemPart, ItemStack, LevelHost, MenuContainer, MenuPart, MenuSlotRulesEvent,
-                ModContainer, OnBlockPlacedByEvent, OnChunkUnloadedEvent, Registrar, RegistrationContext, Screen, ScreenDrawEvent,
+                ModContainer, NeighbourUpdate, OnBlockPlacedByEvent, OnChunkUnloadedEvent, Registrar, RegistrationContext, Screen, ScreenDrawEvent,
                 ScreenEvent, ServerHost, UseWithoutItemEvent,
             };
 
@@ -296,7 +296,9 @@ final class SdkRust {
                 /// the block there set as Level.setBlock does ("true" when it changed); "loaded x z", whether the chunk at
                 /// those chunk coordinates is loaded; "isloaded x y z", whether a block's position is (Level.isLoaded);
                 /// "bounds x y z", whether it is within the world's bounds (Level.isInWorldBounds); "height", this level's
-                /// lowest y and height; "dimension", this level's key; "time", its game time.
+                /// lowest y and height; "dimension", this level's key; "time", its game time; "outputsignal x y z", the
+                /// comparators beside it told its output changed (Level.updateNeighbourForOutputSignal, as Horizon's own
+                /// update_neighbors does it).
                 fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
                     let Some(block) = self.block else {
                         *event.reply = BlockEntityTickReply::Unchanged;
@@ -328,6 +330,11 @@ final class SdkRust {
                                 ["height"] => {
                                     let (min, height) = level.height(&*host)?;
                                     format!("{} {}", min, height)
+                                }
+                                ["outputsignal", x, y, z] => {
+                                    let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
+                                    let state = level.block_state(&*host, pos)?;
+                                    level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()
                                 }
                                 ["dimension"] => host.dimension().to_string(),
                                 ["time"] => level.game_time(&*host)?.to_string(),

@@ -29,6 +29,8 @@ const COUNTERS: [(i32, i32, i32); 2] = [(1, 2, 3), (4, 5, 6)];
 const ABOVE: (i32, i32, i32) = (20, 21, 22);
 const PUSHER: (i32, i32, i32) = (20, 20, 22);
 static NEIGHBOUR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// How many times the comparators beside the Pusher were told its output changed ("outputsignal x y z").
+static OUTPUT_SIGNALS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 fn world(question: &[u16]) -> Option<Vec<u16>> {
     ASKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -69,6 +71,14 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
             (at.0.abs() < 30_000_000 && at.2.abs() < 30_000_000 && (-64..320).contains(&at.1)).to_string()
         }
         ["height"] => "-64 384".to_string(),
+        ["outputsignal", x, y, z] => {
+            if place(x, y, z)? == PUSHER {
+                OUTPUT_SIGNALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            "true".to_string()
+        }
+        // The chunk the Counter's blocks are in (blocks 16 to 31 on x and z) is loaded; no other is.
+        ["loaded", x, z] => (x.parse::<i32>().ok()? == 1 && z.parse::<i32>().ok()? == 1).to_string(),
         _ => return None,
     };
     Some(answer.encode_utf16().collect())
@@ -209,4 +219,5 @@ fn main() {
     NEIGHBOUR.store(0, std::sync::atomic::Ordering::Relaxed);
     bridge::tick("counter:counter", "counter:counter", above, &Compound::new(), &mut world);
     look("placed again", &mut pusher);
+    println!("pusher told the comparators beside it {} times", OUTPUT_SIGNALS.load(std::sync::atomic::Ordering::Relaxed));
 }
