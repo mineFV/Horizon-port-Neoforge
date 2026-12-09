@@ -218,6 +218,12 @@ public final class Gathered {
                 + attempt(() -> view.get(9)) + " " + attempt(() -> Collections.emptyIterator().next());
         Map<String, Integer> um = Collections.unmodifiableMap(new HashMap<>(Map.of("a", n)));
         s += " " + um + " " + attempt(() -> um.entrySet().iterator().next().setValue(5)) + " " + attempt(() -> um.remove("a"));
+        java.util.LinkedHashMap<String, Integer> ordered = new java.util.LinkedHashMap<>();
+        ordered.put("z", n);
+        ordered.put("a", 1);
+        java.util.SequencedMap<String, Integer> usm = Collections.unmodifiableSequencedMap(ordered);
+        s += " " + usm + " " + usm.firstEntry() + " " + usm.getClass().getName() + " " + (Collections.unmodifiableSequencedMap(usm) == usm) + " "
+                + attempt(() -> usm.pollFirstEntry()) + " " + attempt(() -> usm.put("q", 2)) + " " + usm.equals(ordered) + " " + usm.hashCode() + " " + usm.values();
         List<Integer> sorted = new ArrayList<>(List.of(4, 1, n, 9, -n));
         Collections.sort(sorted);
         s += " | " + sorted;

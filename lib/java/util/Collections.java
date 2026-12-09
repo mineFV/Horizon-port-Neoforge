@@ -345,6 +345,25 @@ public class Collections {
         return new UnmodifiableMap<>(m);
     }
 
+    /** A sequenced map's unmodifiable view (Java 21): one already is itself. */
+    @SuppressWarnings("unchecked")
+    public static <K, V> SequencedMap<K, V> unmodifiableSequencedMap(SequencedMap<? extends K, ? extends V> m) {
+        if (m instanceof UnmodifiableSequencedMap) return (SequencedMap<K, V>) m;
+        return new UnmodifiableSequencedMap<>(m);
+    }
+
+    /** Its first entry read through, as SequencedMap's default reads it; taking it refused, as every change. */
+    static class UnmodifiableSequencedMap<K, V> extends UnmodifiableMap<K, V> implements SequencedMap<K, V> {
+        UnmodifiableSequencedMap(SequencedMap<? extends K, ? extends V> m) {
+            super(m);
+        }
+
+        @Override
+        public Map.Entry<K, V> pollFirstEntry() {
+            throw new UnsupportedOperationException();
+        }
+    }
+
     static class UnmodifiableCollection<E> implements Collection<E>, java.io.Serializable {
         final Collection<? extends E> c;
 
