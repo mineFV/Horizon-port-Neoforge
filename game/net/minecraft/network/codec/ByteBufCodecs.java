@@ -11,6 +11,10 @@ import java.util.function.ToIntFunction;
 public interface ByteBufCodecs {
     StreamCodec<Object, byte[]> BYTE_ARRAY = new HorizonStreamCodecs.Opaque<>("BYTE_ARRAY");
 
+    static <T> StreamCodec<Object, T> idMapper(net.minecraft.core.IdMap<T> map) {
+        return new HorizonStreamCodecs.Opaque<>("idMapper");
+    }
+
     static StreamCodec<Object, byte[]> byteArray(int max) {
         return new HorizonStreamCodecs.Opaque<>("byteArray");
     }

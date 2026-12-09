@@ -54,6 +54,25 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
         return key;
     }
 
+    private final java.util.Map<net.minecraft.tags.TagKey<T>, HolderSet.Named> tags = new java.util.HashMap<>();
+    private HorizonRegistryLookup lookup;
+
+    @Override
+    public synchronized HolderSet.Named getOrCreateTag(net.minecraft.tags.TagKey<T> tag) {
+        return tags.computeIfAbsent(tag, t -> new HolderSet.Named(holderOwner(), t));
+    }
+
+    @Override
+    public synchronized HolderLookup.RegistryLookup asLookup() {
+        if (lookup == null) lookup = new HorizonRegistryLookup(key);
+        return lookup;
+    }
+
+    @Override
+    public HolderOwner holderOwner() {
+        return asLookup();
+    }
+
     /** The value of an id, without the default; null when there is none. */
     @SuppressWarnings("unchecked")
     private T find(ResourceLocation id) {

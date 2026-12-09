@@ -342,6 +342,30 @@ from the real classes' signatures by the helper (their supertypes the game's), t
 made (a block's item looked up: the game has made them all by then), one whose making throws (refusing what the
 translation lacks, with `--refuse-when-run`) is left unmade, the others made; asked for, it throws again.
 
+Making every item of a mod's (2026-12-08): Mekanism's capability registration asks for each of its items, so in
+Horizon, which makes a registered object when it is first asked, every item is made while the mod loads, with the
+blocks, fluids, component types and armour materials they name (CLAUDE.md, "making a mod's items"). What that needed:
+- an armour piece (ArmorItem with its material and piece) and an elytra (ElytraItem), each registered to be dispensed
+  with ArmorItem's behaviour when it is made, as the game does (observed: GearProbe, the game's dispenser registry read
+  by its name). DispenserBlock keeps what is registered here; the game's own items' behaviours (its bootstrap's) aren't
+  here, so its registry isn't declared and reading it refuses. Dispensing, wearing and flying refuse;
+- a tool's component (Tool and its Rule, records; DataComponents.TOOL), a rule denying a tag's drops being the tag's
+  named set of the blocks' registry (Registry.getOrCreateTag, one for each tag), the registry's lookup (asLookup, one,
+  which owns its holders) and NeoForge's AnyHolderSet over it (observed: ToolProbe). A named set's tag is known, its
+  contents aren't (the server's tags aren't modelled): what asks them refuses, and so does a tool's speed or drop;
+- a mod's own fluids (NeoForge's BaseFlowingFluid, Source and Flowing), made with their properties: a flowing one's
+  states have a level (IntegerProperty, FlowingFluid.LEVEL, 7 first) which is its amount, a source's is 8; their type,
+  source and flowing fluid, and whether another fluid is the same (observed: ModFluidProbe, a fluid of the probe's
+  registered in the server). What they do in a world refuses, as their liquid block does;
+- the glass sound type and the armour equip sound (a holder, as the game registers it), observed;
+- the codecs a component type is built with (ResourceKey's, a text's (ComponentSerialization), enchantments', a block
+  state's, and the network's: ByteBufCodecs.idMapper over the states' numbers, Block.BLOCK_STATE_REGISTRY), made, not
+  run, as the game's other codecs are here: encoding or decoding with one refuses, and so does asking the states'
+  numbers (IdMapper);
+- fastutil's sorted maps of ints and longs (an empty one, an unmodifiable view), its short map (made empty, a
+  synchronized view) and its reference set (made empty): made from their signatures by the helper of the refusing
+  stand-ins, what a mod makes of them working (HorizonFastutil's objects for those it hands out), using them refusing.
+
 Menus' slots (net/minecraft/world/inventory, net/minecraft/world, 2026-12-04): a Slot made with its container, its
 index there and its place on the screen keeps them (getContainerSlot and NeoForge's getSlotIndex give the index), its
 index in a menu 0 until a menu adds it; a SimpleContainer made with its size gives it, and its text empty ("[]");

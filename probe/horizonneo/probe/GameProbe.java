@@ -101,6 +101,9 @@ public final class GameProbe {
             ItemProbe.run();
             ComponentProbe.run();
             CapabilityProbe.run();
+            GearProbe.run();
+            ToolProbe.run();
+            ModFluidProbe.run();
             TextProbe.run();
             TagProbe.run();
             LogProbe.levels();

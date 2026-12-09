@@ -1,8 +1,14 @@
 package net.minecraft.world.level.block;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/**
+ * Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run, but its
+ * facing (the game's FACING, observed) and the behaviours registered here (an armour piece or an elytra registers
+ * ArmorItem's when it is made, observed: GearProbe). The game's own items' behaviours (its bootstrap's) aren't here, so
+ * its registry isn't declared: reading it refuses.
+ */
 public class DispenserBlock extends net.minecraft.world.level.block.BaseEntityBlock {
-    public static final net.minecraft.world.level.block.state.properties.DirectionProperty FACING = net.minecraft.HorizonRefused.<net.minecraft.world.level.block.state.properties.DirectionProperty>value("net.minecraft.world.level.block.DispenserBlock.FACING");
+    public static final net.minecraft.world.level.block.state.properties.DirectionProperty FACING = net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING;
+    private static final java.util.Map<net.minecraft.world.item.Item, net.minecraft.core.dispenser.DispenseItemBehavior> REGISTERED = new java.util.HashMap<>();
     protected DispenserBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(net.minecraft.HorizonRefused.<net.minecraft.world.level.block.state.BlockBehaviour.Properties>value("net.minecraft.world.level.block.DispenserBlock.<init>"));
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.<init>");
@@ -14,7 +20,16 @@ public class DispenserBlock extends net.minecraft.world.level.block.BaseEntityBl
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.neighborChanged");
     }
     public static void registerBehavior(net.minecraft.world.level.ItemLike p0, net.minecraft.core.dispenser.DispenseItemBehavior p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.registerBehavior");
+        synchronized (REGISTERED) {
+            REGISTERED.put(p0.asItem(), p1);
+        }
+    }
+
+    /** Not the game's API: the behaviour registered here for an item, null when none was (the game's own aren't here). */
+    public static net.minecraft.core.dispenser.DispenseItemBehavior horizonRegistered(net.minecraft.world.item.Item item) {
+        synchronized (REGISTERED) {
+            return REGISTERED.get(item);
+        }
     }
     public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(net.minecraft.core.BlockPos p0, net.minecraft.world.level.block.state.BlockState p1) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.newBlockEntity");

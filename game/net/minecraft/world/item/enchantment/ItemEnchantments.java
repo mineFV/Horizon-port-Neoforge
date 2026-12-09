@@ -8,6 +8,9 @@ import net.minecraft.world.item.component.TooltipProvider;
  */
 public class ItemEnchantments implements TooltipProvider {
     public static final ItemEnchantments EMPTY = new ItemEnchantments();
+    /** Made, not run: an enchantment's codec isn't modelled (HorizonCodecs.game refuses when it encodes or decodes). */
+    public static final com.mojang.serialization.Codec<ItemEnchantments> CODEC = com.mojang.serialization.HorizonCodecs.game("ItemEnchantments.CODEC");
+    public static final net.minecraft.network.codec.StreamCodec<Object, ItemEnchantments> STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("ItemEnchantments.STREAM_CODEC");
 
     private ItemEnchantments() {}
 

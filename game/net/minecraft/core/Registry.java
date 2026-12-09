@@ -29,6 +29,15 @@ public interface Registry<T> extends com.mojang.serialization.Keyable, IdMap<T>,
 
     Optional<ResourceKey<T>> getResourceKey(T value);
 
+    /** The named set of a tag, one for each (made before the server's tags bind it, whose contents aren't modelled). */
+    HolderSet.Named getOrCreateTag(net.minecraft.tags.TagKey<T> key);
+
+    /** What owns its holders: its lookup. */
+    HolderOwner holderOwner();
+
+    /** Its lookup: one, which owns its holders. */
+    HolderLookup.RegistryLookup asLookup();
+
     /** A tag's holders: refusing (the server's tags aren't modelled). */
     default Optional<HolderSet.Named> getTag(net.minecraft.tags.TagKey<T> key) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.core.Registry.getTag");

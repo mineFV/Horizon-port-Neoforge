@@ -1,12 +1,32 @@
 package net.minecraft.world.item;
 
 /**
- * The stand-in for the game's ArmorItem: its Type (observed in a server). An armour item itself isn't modelled: no
- * constructor of the game's is here, so a mod's armour isn't made.
+ * The stand-in for the game's ArmorItem: its Type, and an armour item made with its material and piece, their slot,
+ * registered to be dispensed (observed in a server: GearProbe). What wearing it does isn't modelled.
  */
 public class ArmorItem extends Item implements Equipable {
-    private ArmorItem() {
-        super(null);
+    /** Observed: what an armour piece and an elytra register to be dispensed (equipping isn't modelled: dispensing refuses). */
+    public static final net.minecraft.core.dispenser.DispenseItemBehavior DISPENSE_ITEM_BEHAVIOR = new net.minecraft.core.dispenser.DefaultDispenseItemBehavior();
+    private final net.minecraft.core.Holder<ArmorMaterial> material;
+    private final Type type;
+
+    public ArmorItem(net.minecraft.core.Holder<ArmorMaterial> material, Type type, Item.Properties properties) {
+        super(properties);
+        this.material = material;
+        this.type = type;
+        net.minecraft.world.level.block.DispenserBlock.registerBehavior(this, DISPENSE_ITEM_BEHAVIOR);
+    }
+
+    public Type getType() {
+        return type;
+    }
+
+    public net.minecraft.core.Holder<ArmorMaterial> getMaterial() {
+        return material;
+    }
+
+    public net.minecraft.world.entity.EquipmentSlot getEquipmentSlot() {
+        return type.getSlot();
     }
 
     /** The stand-in for ArmorItem.Type: the pieces of armour, their names, slots and durability (observed). */

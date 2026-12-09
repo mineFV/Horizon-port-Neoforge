@@ -6,13 +6,20 @@ import net.minecraft.world.level.material.FluidState;
 
 /**
  * The stand-in for NeoForge's BaseFlowingFluid. Its properties are kept as a mod gives them (Properties, made where a
- * mod registers its fluids, each setter giving them back, observed). The fluids themselves (Source, Flowing) are made
- * by a registry's supplier, which Horizon calls only when the fluid is asked for: making one refuses, a mod's own
- * fluids in a world not being modelled, and so does each of their members.
+ * mod registers its fluids, each setter giving them back, observed). Its fluids (Source, Flowing) are made with them, as
+ * a mod's buckets make them: their states (a flowing one's level, 7 first), amounts, whether they are sources, their
+ * type, source and flowing fluid and whether another is the same (observed: FluidProbe); what they do in a world isn't
+ * modelled (each other member refuses).
  */
 public abstract class BaseFlowingFluid extends net.minecraft.world.level.material.FlowingFluid {
+    private final Supplier<? extends FluidType> fluidType;
+    private final Supplier<? extends Fluid> still;
+    private final Supplier<? extends Fluid> flowing;
+
     protected BaseFlowingFluid(Properties properties) {
-        throw refused("<init>");
+        this.fluidType = properties.fluidType;
+        this.still = properties.still;
+        this.flowing = properties.flowing;
     }
 
     static UnsupportedOperationException refused(String member) {
@@ -21,22 +28,22 @@ public abstract class BaseFlowingFluid extends net.minecraft.world.level.materia
 
     @Override
     public FluidType getFluidType() {
-        throw refused("getFluidType");
+        return fluidType.get();
     }
 
     @Override
     public Fluid getFlowing() {
-        throw refused("getFlowing");
+        return flowing.get();
     }
 
     @Override
     public Fluid getSource() {
-        throw refused("getSource");
+        return still.get();
     }
 
     @Override
     public boolean isSame(Fluid fluid) {
-        throw refused("isSame");
+        return fluid == still.get() || fluid == flowing.get();
     }
 
     @Override
@@ -91,7 +98,7 @@ public abstract class BaseFlowingFluid extends net.minecraft.world.level.materia
         }
     }
 
-    /** The stand-in for BaseFlowingFluid.Source: made by a supplier, refusing (above). */
+    /** The stand-in for BaseFlowingFluid.Source: a source, of 8 (observed). */
     public static class Source extends BaseFlowingFluid {
         public Source(Properties properties) {
             super(properties);
@@ -99,34 +106,36 @@ public abstract class BaseFlowingFluid extends net.minecraft.world.level.materia
 
         @Override
         public int getAmount(FluidState state) {
-            throw refused("Source.getAmount");
+            return 8;
         }
 
         @Override
         public boolean isSource(FluidState state) {
-            throw refused("Source.isSource");
+            return true;
         }
     }
 
-    /** The stand-in for BaseFlowingFluid.Flowing: made by a supplier, refusing (above). */
+    /** The stand-in for BaseFlowingFluid.Flowing: its states' level, 7 first, which is its amount; not a source (observed). */
     public static class Flowing extends BaseFlowingFluid {
         public Flowing(Properties properties) {
             super(properties);
+            registerDefaultState(getStateDefinition().any().setValue(LEVEL, 7));
         }
 
         @Override
         protected void createFluidStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<Fluid, FluidState> builder) {
-            throw refused("Flowing.createFluidStateDefinition");
+            super.createFluidStateDefinition(builder);
+            builder.add(LEVEL);
         }
 
         @Override
         public int getAmount(FluidState state) {
-            throw refused("Flowing.getAmount");
+            return state.getValue(LEVEL);
         }
 
         @Override
         public boolean isSource(FluidState state) {
-            throw refused("Flowing.isSource");
+            return false;
         }
     }
 }

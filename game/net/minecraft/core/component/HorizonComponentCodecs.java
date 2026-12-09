@@ -145,7 +145,7 @@ public final class HorizonComponentCodecs {
 
     private static DataComponentType<?> byId(net.minecraft.resources.ResourceLocation id) {
         DataComponentType<?>[] game = {DataComponents.MAX_STACK_SIZE, DataComponents.MAX_DAMAGE, DataComponents.DAMAGE, DataComponents.LORE,
-            DataComponents.ENCHANTMENTS, DataComponents.REPAIR_COST, DataComponents.ATTRIBUTE_MODIFIERS, DataComponents.RARITY};
+            DataComponents.ENCHANTMENTS, DataComponents.REPAIR_COST, DataComponents.ATTRIBUTE_MODIFIERS, DataComponents.RARITY, DataComponents.TOOL};
         for (DataComponentType<?> t : game) if (id.equals(DataComponentType.horizonId(t))) return t;
         Object own = net.neoforged.neoforge.registries.HorizonRegistries.get(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DATA_COMPONENT_TYPE, id));
         if (own instanceof DataComponentType<?> t) return t;

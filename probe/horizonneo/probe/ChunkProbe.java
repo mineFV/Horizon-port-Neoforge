@@ -36,7 +36,7 @@ final class ChunkProbe {
         p("sound types", () -> {
             StringBuilder b = new StringBuilder();
             net.minecraft.world.level.block.SoundType[] types = {net.minecraft.world.level.block.SoundType.SAND, net.minecraft.world.level.block.SoundType.GRASS,
-                net.minecraft.world.level.block.SoundType.DEEPSLATE};
+                net.minecraft.world.level.block.SoundType.DEEPSLATE, net.minecraft.world.level.block.SoundType.GLASS};
             for (net.minecraft.world.level.block.SoundType t : types) {
                 b.append(t.getVolume()).append(' ').append(t.getPitch()).append(' ').append(t.volume).append(' ').append(t.pitch);
                 for (net.minecraft.sounds.SoundEvent e : new net.minecraft.sounds.SoundEvent[] {t.getBreakSound(), t.getStepSound(), t.getPlaceSound(), t.getHitSound(), t.getFallSound()}) {

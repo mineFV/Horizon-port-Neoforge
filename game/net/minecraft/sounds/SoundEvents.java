@@ -3,8 +3,8 @@ package net.minecraft.sounds;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The stand-in for the game's SoundEvents: the sounds of the blocks' sound types here (SoundType), their ids and range
- * observed in a server (`standins --horizon-src`, probe/ChunkProbe.java). Not here: the others, the registry they are in.
+ * The stand-in for the game's SoundEvents: the sounds of the blocks' sound types here (SoundType) and the ones a mod
+ * names, their ids and range observed in a server (`standins --horizon-src`, probe/ChunkProbe.java). Not here: the others, the registry they are in.
  */
 public class SoundEvents {
     public static final SoundEvent DEEPSLATE_BREAK = sound("block.deepslate.break");
@@ -31,6 +31,13 @@ public class SoundEvents {
     public static final SoundEvent SHULKER_TELEPORT = sound("entity.shulker.teleport");
     public static final SoundEvent SHOVEL_FLATTEN = sound("item.shovel.flatten");
     public static final SoundEvent HOE_TILL = sound("item.hoe.till");
+    public static final SoundEvent GLASS_BREAK = sound("block.glass.break");
+    public static final SoundEvent GLASS_FALL = sound("block.glass.fall");
+    public static final SoundEvent GLASS_HIT = sound("block.glass.hit");
+    public static final SoundEvent GLASS_PLACE = sound("block.glass.place");
+    public static final SoundEvent GLASS_STEP = sound("block.glass.step");
+    /** A holder, as the game registers it: its key and its sound (observed in a server, CubeProbe's equip sound). */
+    public static final net.minecraft.core.Holder<SoundEvent> ARMOR_EQUIP_GENERIC = holder("item.armor.equip_generic");
     public static final SoundEvent GOAT_MILK = sound("entity.goat.milk");
     public static final SoundEvent FOX_TELEPORT = sound("entity.fox.teleport");
     public static final SoundEvent ENDERMAN_TELEPORT = sound("entity.enderman.teleport");
@@ -50,5 +57,13 @@ public class SoundEvents {
 
     private static SoundEvent sound(String id) {
         return SoundEvent.createVariableRangeEvent(ResourceLocation.withDefaultNamespace(id));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static net.minecraft.core.Holder<SoundEvent> holder(String id) {
+        return net.neoforged.neoforge.registries.HorizonRegistries.bind(
+                (net.minecraft.resources.ResourceKey<SoundEvent>) (Object) net.minecraft.resources.ResourceKey.create(
+                        (net.minecraft.resources.ResourceKey) net.minecraft.core.registries.Registries.SOUND_EVENT, ResourceLocation.withDefaultNamespace(id)),
+                sound(id));
     }
 }

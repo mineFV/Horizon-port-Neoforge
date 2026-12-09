@@ -26,6 +26,9 @@ public final class InServer {
             throw new java.io.UncheckedIOException(e);
         }
         ConfigProbe.register(container, bus);
+        GearProbe.load();
+        ModFluidProbe.TYPES.register(bus);
+        ModFluidProbe.FLUIDS.register(bus);
         ComponentProbe.ITEMS.register(bus);
         ComponentProbe.TYPES.register(bus);
         EntityTypeProbe.ENTITIES.register(bus);

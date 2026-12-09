@@ -15,6 +15,8 @@ public class BlockStateProperties {
     // (getEnumConstants) would need every enum's values() in the translation, and this class is initialized everywhere.
     public static final EnumProperty<DoubleBlockHalf> DOUBLE_BLOCK_HALF = EnumProperty.create("half", DoubleBlockHalf.class, DoubleBlockHalf.UPPER, DoubleBlockHalf.LOWER);
     public static final EnumProperty<BedPart> BED_PART = EnumProperty.create("part", BedPart.class, BedPart.HEAD, BedPart.FOOT);
+    /** A flowing fluid's level (observed: FluidProbe). */
+    public static final IntegerProperty LEVEL_FLOWING = IntegerProperty.create("level", 1, 8);
     public static final DirectionProperty FACING = DirectionProperty.create("facing",
             net.minecraft.core.Direction.NORTH, net.minecraft.core.Direction.EAST, net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.WEST,
             net.minecraft.core.Direction.UP, net.minecraft.core.Direction.DOWN);

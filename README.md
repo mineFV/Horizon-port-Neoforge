@@ -1,13 +1,13 @@
 # horizon-port-neoforge
 
-**Mekanism, translated for Horizon: 93.7 %**
+**Mekanism, translated for Horizon: 93.9 %**
 
 ```
-█████████████████████████████████████░░░  93.7 %
+██████████████████████████████████████░░  93.9 %
 ```
 
-22,620 of the 24,149 methods of Mekanism 10.7.19 (NeoForge 1.21.1) are translated to Rust with nothing left that
-refuses (measured 2026-12-05). What the bar counts and what it doesn't: [below](#what-the-bar-measures).
+22,679 of the 24,149 methods of Mekanism 10.7.19 (NeoForge 1.21.1) are translated to Rust with nothing left that
+refuses (measured 2026-12-09). What the bar counts and what it doesn't: [below](#what-the-bar-measures).
 
 horizon-port-neoforge turns a **NeoForge** mod into a native mod for **Horizon** (playhorizon.dev), the rewrite of
 Minecraft: Java Edition in Rust. The goal is the whole mod, running on Horizon as it runs on NeoForge: its content,
@@ -19,12 +19,12 @@ its machines and their menus, its logic. Mekanism is the mod it is measured on.
 |---|---|
 | Facts | Read in NeoForge itself (`dump`): 200 blocks, 381 items, 1,578 recipes, 154 block entity types, 98 menus |
 | Content | 200 blocks, 199 items, 1,490 recipes, its creative tab, the energy cube's model; left out, each with why: its world generation, advancements, 88 recipes of crafting kinds of its own, and data only NeoForge or Mekanism reads |
-| Code | 23,846 of 24,149 methods translated from their bytecode; 22,620 with nothing that refuses (the bar) |
-| The game's API | 882 classes of the game stood in for by this tool's own, DataFixerUpper's codecs and NbtOps running; their probe gives the game's 24,810 answers, every one the same |
+| Code | 23,846 of 24,149 methods translated from their bytecode; 22,679 with nothing that refuses (the bar) |
+| The game's API | 915 classes of the game stood in for by this tool's own, DataFixerUpper's codecs and NbtOps running; their probe gives the game's 24,822 answers, every one the same |
 | Machines | 154 block entity types declared, 143 ticked by Mekanism's own Java, translated |
 | Menus | 72 machines with their item slots, kept in step with their Java, and a menu laid out as NeoForge's; the energy cubes' gauge drawn as Mekanism draws it |
 | Items' data | Mekanism's data component types registered with Horizon, their values written and read by Mekanism's own codecs (DataFixerUpper's, running); a placed machine takes its stack's components before its first tick, as NeoForge gives them (a charged cube keeps its energy); its creative tab as NeoForge lists it, the filled cubes included |
-| In the game | The energy cube placed in a world (2026-12-04), and its menu opening on use, drawn as Mekanism's (bundle-v15). Mekanism's own Java hadn't loaded in any game through bundle-v19 (its capability registration stopped on a missing method, then on iterating the game's entity types, found 2026-12-08 in the game's error output), so nothing it does, its energy among it, has run in the game yet |
+| In the game | The energy cube placed in a world (2026-12-04), and its menu opening on use, drawn as Mekanism's (bundle-v15). Mekanism's own Java hadn't loaded in any game through bundle-v20 (its capability registration stopped on a missing method, then on iterating the game's entity types, then on making its items, found 2026-12-08 in the game's error output), so nothing it does, its energy among it, has run in the game yet |
 | Not yet | Energy and fluids between blocks (cables, pipes), the slots' faces (hoppers), recipes run by machines, Mekanism's own screens and client code (290 of its methods refuse whole), its renderers, entities (the Robit), packets to clients |
 
 ## What the bar measures

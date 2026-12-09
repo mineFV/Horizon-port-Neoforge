@@ -1,0 +1,64 @@
+package horizonneo.probe;
+
+import java.util.function.Supplier;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.material.FlowingFluid;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
+import net.neoforged.neoforge.fluids.BaseFlowingFluid;
+import net.neoforged.neoforge.fluids.FluidType;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+/**
+ * A mod's own fluid, made as Mekanism's buckets make theirs (NeoForge's BaseFlowingFluid, a source and a flowing one
+ * over a type of the mod's), its states and what can be asked of it without a world; and the integer property a
+ * flowing fluid's level is.
+ */
+final class ModFluidProbe {
+    private ModFluidProbe() {}
+
+    static final DeferredRegister<FluidType> TYPES = DeferredRegister.create(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.FLUID_TYPES, "horizonprobe");
+    static final DeferredRegister<Fluid> FLUIDS = DeferredRegister.create(Registries.FLUID, "horizonprobe");
+    static final DeferredHolder<FluidType, FluidType> TYPE = TYPES.register("goo", () -> new FluidType(FluidType.Properties.create()));
+    static final DeferredHolder<Fluid, BaseFlowingFluid.Source> SOURCE = FLUIDS.register("goo", () -> new BaseFlowingFluid.Source(properties()));
+    static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING = FLUIDS.register("flowing_goo", () -> new BaseFlowingFluid.Flowing(properties()));
+
+    private static BaseFlowingFluid.Properties properties() {
+        return new BaseFlowingFluid.Properties(TYPE, SOURCE, FLOWING);
+    }
+
+    static void run() {
+        p("integer property", () -> {
+            IntegerProperty n = IntegerProperty.create("n", 1, 8);
+            return n.getPossibleValues() + " " + n.getName(3) + " " + n.getValue("3") + " " + n.getValue("9") + " " + n.getValue("x") + " " + n.getValue("+3") + " " + n.getValue("03")
+                    + " " + n.equals(IntegerProperty.create("n", 1, 8)) + " " + n.equals(IntegerProperty.create("n", 0, 8)) + " " + n.hashCode() + " " + n + " "
+                    + attempt(() -> IntegerProperty.create("n", -1, 2)) + " " + attempt(() -> IntegerProperty.create("n", 3, 3));
+        });
+        p("fluid level", () -> BlockStateProperties.LEVEL_FLOWING + " " + BlockStateProperties.LEVEL_FLOWING.getPossibleValues() + " " + (FlowingFluid.LEVEL == BlockStateProperties.LEVEL_FLOWING));
+        p("mod fluid", () -> {
+            BaseFlowingFluid.Source source = SOURCE.get();
+            BaseFlowingFluid.Flowing flowing = FLOWING.get();
+            FluidState s = source.defaultFluidState(), f = flowing.defaultFluidState();
+            return source.isSource(s) + " " + source.getAmount(s) + " " + s.getValue(FlowingFluid.FALLING) + " " + flowing.isSource(f) + " " + flowing.getAmount(f) + " "
+                    + f.getValue(FlowingFluid.LEVEL) + " " + f.getValue(FlowingFluid.FALLING) + " " + (source.getFluidType() == TYPE.get()) + " " + (flowing.getFluidType() == TYPE.get()) + " "
+                    + (source.getSource() == source) + " " + (source.getFlowing() == flowing) + " " + (flowing.getSource() == source) + " " + source.isSame(flowing) + " "
+                    + flowing.isSame(source) + " " + source.isSame(net.minecraft.world.level.material.Fluids.WATER) + " " + source.getStateDefinition().getProperties() + " "
+                    + flowing.getStateDefinition().getProperties();
+        });
+    }
+
+    private static String attempt(Supplier<Object> call) {
+        try {
+            return String.valueOf(call.get());
+        } catch (RuntimeException e) {
+            return e.getClass().getName() + ": " + e.getMessage();
+        }
+    }
+
+    static void p(String key, Supplier<Object> call) {
+        GameProbe.p(key, call);
+    }
+}

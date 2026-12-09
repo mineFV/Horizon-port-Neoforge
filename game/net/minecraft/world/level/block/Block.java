@@ -7,6 +7,8 @@ import net.neoforged.neoforge.common.extensions.IBlockExtension;
 
 /** The stand-in for the game's Block: its default state (one, as a block without properties has). */
 public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
+    /** The states' numbers: there, not modelled (each question refuses: IdMapper). */
+    public static final net.minecraft.core.IdMapper<BlockState> BLOCK_STATE_REGISTRY = new net.minecraft.core.IdMapper<>();
     /** Its states: those of the properties it adds (createBlockStateDefinition), one when it adds none. */
     protected final net.minecraft.world.level.block.state.StateDefinition<Block, BlockState> stateDefinition;
     private BlockState defaultState;

@@ -6,6 +6,7 @@ package net.minecraft.world.level.material;
  */
 public abstract class FlowingFluid extends Fluid {
     public static final net.minecraft.world.level.block.state.properties.BooleanProperty FALLING = net.minecraft.world.level.block.state.properties.BlockStateProperties.FALLING;
+    public static final net.minecraft.world.level.block.state.properties.IntegerProperty LEVEL = net.minecraft.world.level.block.state.properties.BlockStateProperties.LEVEL_FLOWING;
 
     protected FlowingFluid() {}
 
