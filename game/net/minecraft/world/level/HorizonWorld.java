@@ -10,7 +10,7 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
  * translation sends the question to the thread that holds Horizon's world (bridge.rs) and waits for the answer.
  * Its questions: the block at a position, by its id; setting a property of it; whether a chunk or a block is loaded;
  * whether a block is in the world's bounds; the level's key, heights and game time; telling the comparators beside a
- * block that its output changed.
+ * block that its output changed; whether a block of the game's has a block entity.
  */
 public final class HorizonWorld {
     private HorizonWorld() {}
@@ -69,6 +69,16 @@ public final class HorizonWorld {
     public static void outputSignal(BlockPos pos) {
         String answer = ask("outputsignal " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         if (answer == null) throw new IllegalStateException("no world answers for the output signal at " + pos);
+    }
+
+    /**
+     * Whether a block has a block entity ("blockentity id": Horizon's BlockStates::has_block_entity for the block's first
+     * state, "true" or "false"), for a block of the game's or of another mod's, whose properties the stand-ins don't know.
+     */
+    public static boolean hasBlockEntity(net.minecraft.resources.ResourceLocation id) {
+        String answer = ask("blockentity " + id);
+        if (answer == null) throw new IllegalStateException("no world answers whether " + id + " has a block entity");
+        return answer.equals("true");
     }
 
     /** The game time of Horizon's world ("time": its ticks, as Horizon counts the game's). */

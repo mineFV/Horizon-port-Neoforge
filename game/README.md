@@ -401,7 +401,12 @@ LevelHeightAccessor's defaults (the highest block, sections, isOutsideBuildHeigh
 edges and overflows among them; a chunk's heights refuse. Level.updateNeighbourForOutputSignal, which a machine calls
 each time its comparators' reading may change (Mekanism's notifyComparatorChange, at each change of energy), is
 Horizon's own update_neighbors with OutputSignal, done by Horizon's world for vanilla's ("outputsignal x y z"), the
-state there taken as the one that changed.
+state there taken as the one that changed. Whether a block of the game's or of another mod's (but air) has a block
+entity, which BlockCapability.getCapability asks of a machine's every neighbour, is Horizon's own answer (2026-12-11;
+HorizonWorld: "blockentity id", BlockStates::has_block_entity for the block's first state, the type being the one "a
+block of this state carries" in Horizon's documentation), asked once for each block: Mekanism's creative cube, placed
+on grass in the maintainer's game, refused it at its first tick and lost its stack's energy. Its other properties
+(air, fluid, destroy speed, occlusion, replaceable) still refuse.
 
 What isn't here, and what it costs: BlockPos's getCenter, betweenClosed and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),

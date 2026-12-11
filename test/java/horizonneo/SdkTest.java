@@ -57,6 +57,9 @@ final class SdkTest {
         c.yes("the comparators beside a block told its output changed, as Horizon's own update_neighbors does it",
                 lib.contains("[\"outputsignal\", x, y, z] => {") && lib.contains("level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()")
                 && lib.contains("ModContainer, NeighbourUpdate, OnBlockPlacedByEvent,"));
+        c.yes("whether a block of the game's has a block entity, as Horizon's has_block_entity answers it for its first state",
+                lib.contains("[\"blockentity\", id] => {") && lib.contains("let state = states.states_of(host.block_key(id)?)?.first();")
+                && lib.contains("states.has_block_entity(state)?.to_string()") && lib.contains("HostBlockStates, HostSide,"));
         c.yes("a block removed, or its chunk unloaded on the server, lets the bridge's block entity go",
                 lib.contains("bridge::removed([event.pos.x, event.pos.y, event.pos.z]);") && lib.contains("if let HostSide::Server(_) = side {\n            bridge::removed(event.pos);"));
         c.yes("what the Java saved written back, else nothing changed",

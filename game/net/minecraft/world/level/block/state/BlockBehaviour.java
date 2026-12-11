@@ -275,8 +275,13 @@ public abstract class BlockBehaviour implements FeatureElement {
             return own("whether it is air").isAir;
         }
 
-        /** Observed: whether its block makes block entities. */
+        /**
+         * Observed: whether its block makes block entities. A block of the game's or of another mod's (but air) has one
+         * as Horizon's world says (Block.horizonHasBlockEntity): what NeoForge's capability lookup asks of a machine's
+         * every neighbour (BlockCapability.getCapability).
+         */
         public boolean hasBlockEntity() {
+            if (owner.horizonOther() && !AIR.contains(String.valueOf(owner.horizonId()))) return owner.horizonHasBlockEntity();
             own("whether it has a block entity");
             return owner instanceof net.minecraft.world.level.block.EntityBlock;
         }

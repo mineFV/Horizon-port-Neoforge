@@ -140,9 +140,9 @@ final class SdkRust {
             use mod_api::{
                 AffectNeighborsAfterRemovalEvent, BlockEntityPart, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
                 BlockPart, BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, DrawContext, Host, Hooks,
-                HostSide, InteractionResult, ItemPart, ItemStack, LevelHost, MenuContainer, MenuPart, MenuSlotRulesEvent,
-                ModContainer, NeighbourUpdate, OnBlockPlacedByEvent, OnChunkUnloadedEvent, Registrar, RegistrationContext, Screen, ScreenDrawEvent,
-                ScreenEvent, ServerHost, UseWithoutItemEvent,
+                HostBlockStates, HostSide, InteractionResult, ItemPart, ItemStack, LevelHost, MenuContainer, MenuPart,
+                MenuSlotRulesEvent, ModContainer, NeighbourUpdate, OnBlockPlacedByEvent, OnChunkUnloadedEvent, Registrar,
+                RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ServerHost, UseWithoutItemEvent,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -298,7 +298,8 @@ final class SdkRust {
                 /// "bounds x y z", whether it is within the world's bounds (Level.isInWorldBounds); "height", this level's
                 /// lowest y and height; "dimension", this level's key; "time", its game time; "outputsignal x y z", the
                 /// comparators beside it told its output changed (Level.updateNeighbourForOutputSignal, as Horizon's own
-                /// update_neighbors does it).
+                /// update_neighbors does it); "blockentity id", whether that block has a block entity (BlockState.hasBlockEntity
+                /// for a block of the game's: Horizon's has_block_entity, for the block's first state).
                 fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
                     let Some(block) = self.block else {
                         *event.reply = BlockEntityTickReply::Unchanged;
@@ -335,6 +336,11 @@ final class SdkRust {
                                     let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
                                     let state = level.block_state(&*host, pos)?;
                                     level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()
+                                }
+                                ["blockentity", id] => {
+                                    let states = host.block_states();
+                                    let state = states.states_of(host.block_key(id)?)?.first();
+                                    states.has_block_entity(state)?.to_string()
                                 }
                                 ["dimension"] => host.dimension().to_string(),
                                 ["time"] => level.game_time(&*host)?.to_string(),

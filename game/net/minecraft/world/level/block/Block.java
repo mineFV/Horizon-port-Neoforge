@@ -103,6 +103,19 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
         return horizonOther;
     }
 
+    private Boolean horizonBlockEntity;
+
+    /**
+     * Whether this block, one of the game's or another mod's (horizonOther), has a block entity, as Horizon's world says
+     * (HorizonWorld.hasBlockEntity: Horizon's has_block_entity, for its first state; the block entity type is the one
+     * "a block of this state carries", in Horizon's documentation). Asked once: the game's blocks don't change while
+     * it runs. Not the game's API.
+     */
+    public synchronized boolean horizonHasBlockEntity() {
+        if (horizonBlockEntity == null) horizonBlockEntity = net.minecraft.world.level.HorizonWorld.hasBlockEntity(horizonId);
+        return horizonBlockEntity;
+    }
+
     /** HorizonRegistries': the id this block was registered under. Not the game's API. */
     public void horizonRegistered(net.minecraft.resources.ResourceLocation id) {
         this.horizonId = id;

@@ -21,7 +21,8 @@ fn shown(c: &Compound) -> String {
 
 /// A made-up world: stone below y = 2, air above, the Counter block at the positions ticked, with its `lit` kept;
 /// how many questions it was asked, and how many times it was lit. A Pusher below one more Counter, which is there
-/// (NEIGHBOUR 0), taken away (1), or there in a chunk that isn't loaded (2): no question about it is answered then.
+/// (NEIGHBOUR 0), taken away (1), or there in a chunk that isn't loaded (2): no question about it is answered then. In
+/// its place, a block of the game's with a block entity, a chest (3), or without, stone (4).
 static ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static LIT: std::sync::Mutex<Option<std::collections::HashMap<(i32, i32, i32), bool>>> = std::sync::Mutex::new(None);
 static LIT_ON: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -31,6 +32,8 @@ const PUSHER: (i32, i32, i32) = (20, 20, 22);
 static NEIGHBOUR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// How many times the comparators beside the Pusher were told its output changed ("outputsignal x y z").
 static OUTPUT_SIGNALS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// The blocks the world was asked whether they have a block entity ("blockentity id"), in order.
+static BLOCK_ENTITY_ASKED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 fn world(question: &[u16]) -> Option<Vec<u16>> {
     ASKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -46,7 +49,11 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
             if at == ABOVE && neighbour == 2 {
                 return None;
             }
-            if COUNTERS.contains(&at) || (at == ABOVE && neighbour == 0) {
+            if at == ABOVE && neighbour == 3 {
+                "minecraft:chest[facing=north,type=single,waterlogged=false]".to_string()
+            } else if at == ABOVE && neighbour == 4 {
+                "minecraft:stone".to_string()
+            } else if COUNTERS.contains(&at) || (at == ABOVE && neighbour == 0) {
                 format!("counter:counter[lit={}]", lit.get(&at).copied().unwrap_or(false))
             } else if at == PUSHER {
                 "counter:pusher".to_string()
@@ -76,6 +83,11 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
                 OUTPUT_SIGNALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
             "true".to_string()
+        }
+        // A chest has a block entity; no other block of the game's here has.
+        ["blockentity", id] => {
+            BLOCK_ENTITY_ASKED.lock().unwrap().push(id.to_string());
+            (*id == "minecraft:chest").to_string()
         }
         // The chunk the Counter's blocks are in (blocks 16 to 31 on x and z) is loaded; no other is.
         ["loaded", x, z] => (x.parse::<i32>().ok()? == 1 && z.parse::<i32>().ok()? == 1).to_string(),
@@ -207,17 +219,24 @@ fn main() {
         if let Some(next) = bridge::tick("counter:pusher", "counter:pusher", [PUSHER.0, PUSHER.1, PUSHER.2], pusher, &mut world) {
             *pusher = next;
         }
-        println!("pusher, the counter {}: {}", what, shown(pusher));
+        println!("pusher, {}: {}", what, shown(pusher));
     };
-    for (neighbour, what) in [(0, "there"), (1, "gone"), (2, "unloaded"), (0, "back")] {
+    for (neighbour, what) in [(0, "the counter there"), (1, "the counter gone"), (2, "the counter unloaded"), (0, "the counter back")] {
         NEIGHBOUR.store(neighbour, std::sync::atomic::Ordering::Relaxed);
         look(what, &mut pusher);
     }
     NEIGHBOUR.store(1, std::sync::atomic::Ordering::Relaxed);
     bridge::removed(above);
-    look("removed", &mut pusher);
+    look("the counter removed", &mut pusher);
     NEIGHBOUR.store(0, std::sync::atomic::Ordering::Relaxed);
     bridge::tick("counter:counter", "counter:counter", above, &Compound::new(), &mut world);
-    look("placed again", &mut pusher);
+    look("the counter placed again", &mut pusher);
+    // Blocks of the game's above it in the Counter's place: whether one has a block entity is Horizon's answer, asked
+    // once for each block however often it is looked at; a chest's block entity isn't the mod's, so none is found there.
+    for (neighbour, what) in [(3, "a chest above"), (3, "a chest above still"), (4, "stone above"), (4, "stone above still")] {
+        NEIGHBOUR.store(neighbour, std::sync::atomic::Ordering::Relaxed);
+        look(what, &mut pusher);
+    }
+    println!("asked whether a block has a block entity: {:?}", BLOCK_ENTITY_ASKED.lock().unwrap());
     println!("pusher told the comparators beside it {} times", OUTPUT_SIGNALS.load(std::sync::atomic::Ordering::Relaxed));
 }
