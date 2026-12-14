@@ -5,6 +5,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -23,8 +24,10 @@ import net.neoforged.neoforge.items.IItemHandler;
  * the level says the block above is loaded and in the world's bounds; and, as Mekanism's WorldUtils.markChunkDirty, its
  * own chunk as the level gives it (marked to be saved): its position, whether asked again it is the same, and whether a
  * chunk far away is none ("chunk"); whether the block above has a block entity, as NeoForge's capability lookup asks
- * a machine's every neighbour ("entity": its state's hasBlockEntity, "unloaded" where it isn't loaded); then it tells the
- * comparators beside it that its output changed.
+ * a machine's every neighbour ("entity": its state's hasBlockEntity, "unloaded" where it isn't loaded); two texts
+ * translated in the language of whoever runs it, one with what it found, one whose key that language has no text for
+ * ("text": in NeoForge, the game's language; in Horizon, the one its world gives, and none on a server, "unknown"); then
+ * it tells the comparators beside it that its output changed.
  */
 public class PusherBlockEntity extends BlockEntity {
     private BlockCapabilityCache<IItemHandler, Direction> above;
@@ -36,6 +39,7 @@ public class PusherBlockEntity extends BlockEntity {
     private boolean bounded;
     private String chunk = "";
     private String entity = "";
+    private String text = "";
 
     public PusherBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.PUSHER.get(), pos, state);
@@ -61,6 +65,11 @@ public class PusherBlockEntity extends BlockEntity {
         pusher.chunk = own == null ? "none" : own.getPos().x + "," + own.getPos().z + "," + (own == level.getChunk(cx, cz, ChunkStatus.FULL, false)) + ","
                 + (level.getChunk(cx + 100, cz + 100, ChunkStatus.FULL, false) == null);
         pusher.entity = level.isLoaded(up) ? String.valueOf(level.getBlockState(up).hasBlockEntity()) : "unloaded";
+        try {
+            pusher.text = Component.translatable("counter.pusher.found", pusher.found).getString() + "|" + Component.translatable("counter.pusher.none").getString();
+        } catch (IllegalStateException e) {
+            pusher.text = "unknown";
+        }
         // As Mekanism's notifyComparatorChange: the comparators beside it told its output changed.
         level.updateNeighbourForOutputSignal(pos, state.getBlock());
         pusher.setChanged();
@@ -77,5 +86,6 @@ public class PusherBlockEntity extends BlockEntity {
         tag.putBoolean("bounded", bounded);
         tag.putString("chunk", chunk);
         tag.putString("entity", entity);
+        tag.putString("text", text);
     }
 }

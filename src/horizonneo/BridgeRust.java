@@ -85,6 +85,12 @@ final class BridgeRust {
             new String[] {"glueMaxEnergy", "maxEnergy", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)J"});
 
     /**
+     * HorizonMekanism's method for the text its energy gauge shows, called when the translation has it, apart from the
+     * rest of the glue: without it, the gauge shows no text and the rest is as it was.
+     */
+    static final String[] GLUE_TEXT = {"glueEnergyText", "energyText", "(JJ)Ljava/lang/String;"};
+
+    /**
      * The function each needed method is in the translation, and each of the glue's it has; null (with `missing`
      * filled) when a needed one isn't translated.
      */
@@ -100,14 +106,35 @@ final class BridgeRust {
             String f = translation.functions().get(new JarRust.Id(MEKANISM, g[1], g[2]));
             if (f != null) out.put(g[0], f);
         }
+        String text = translation.functions().get(new JarRust.Id(MEKANISM, GLUE_TEXT[1], GLUE_TEXT[2]));
+        if (text != null) out.put(GLUE_TEXT[0], text);
         return missing.isEmpty() ? out : null;
     }
 
     /**
      * What the module asks of the mod's own API: a slot's rule as the mod's menu has it, and an energy container's
-     * energy. Through HorizonMekanism when the translation has all of its functions (`f`); else none answers.
+     * energy, through HorizonMekanism when the translation has all of those functions (`f`), else none answers; and its
+     * energy gauge's text, through HorizonMekanism.energyText when the translation has it, else none.
      */
     static String glue(Map<String, String> f) {
+        String text = f.containsKey(GLUE_TEXT[0]) ? """
+                /// The text the mod's energy gauge shows while the cursor is over it, for `energy` of `max` (Mekanism's
+                /// GuiEnergyGauge, through HorizonMekanism.energyText), in the language of whoever asked for it: None when
+                /// the Java gives no text.
+                fn energy_text_of(energy: i64, max: i64) -> j::JR<Option<String>> {
+                    let text = {glueEnergyText}(energy, max)?;
+                    Ok(j::jbridge_units(&text).map(|u| String::from_utf16_lossy(&u)))
+                }""" : """
+                /// An energy gauge's text: none known (the translation has no glue for the mod's own GUI's text).
+                fn energy_text_of(energy: i64, max: i64) -> j::JR<Option<String>> {
+                    let _ = (energy, max);
+                    Ok(None)
+                }""";
+        return api(f) + "\n\n" + text;
+    }
+
+    /** The slot rule and energy part of the glue (glue). */
+    private static String api(Map<String, String> f) {
         if (GLUE.stream().allMatch(g -> f.containsKey(g[0]))) {
             return """
                     /// How many of the stack (the mod's form of it) its slot `slot` takes, as the mod's menu asks the slot
@@ -388,6 +415,27 @@ final class BridgeRust {
             pub fn takes(pos: [i32; 3], slot: usize, stack: &Compound) -> Option<u32> {
                 let stack = stack.clone();
                 run(move || takes_here(pos, slot, &stack), &mut |_| None).flatten()
+            }
+
+            /// The text the mod's energy gauge shows while the cursor is over it, for `energy` of `max` (the mod's own GUI's,
+            /// through the glue for its API), in the language `world` gives texts in (the mod's Java asks "text key" for
+            /// each one it wasn't given: "=" and the text, or "-" when that language has none). None when the mod has no
+            /// such text or its Java couldn't give it.
+            pub fn energy_text(energy: i64, max: i64, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<String> {
+                run(move || energy_text_here(energy, max), world).flatten()
+            }
+
+            fn energy_text_here(energy: i64, max: i64) -> Option<String> {
+                if LOADED.is_err() {
+                    return None;
+                }
+                match energy_text_of(energy, max) {
+                    Ok(text) => text,
+                    Err(e) => {
+                        said(format!("the energy gauge's text couldn't be made: {}", j::jdescribe(&e)));
+                        None
+                    }
+                }
             }
 
             fn takes_here(pos: [i32; 3], slot: usize, stack: &Compound) -> Option<u32> {

@@ -567,7 +567,12 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   on the cubes' screen at 55,18, read with javap) is drawn as GuiGauge draws it: gui/gauge/normal.png nine-sliced over
   66 by 50, the energy texture (liquid/energy, its first frame) tiled up from the bottom as GuiUtils.drawTiledSprite
   tiles it, gui/gauge/wide.png over it; its level is Java's `(int)` of 48 times MathUtils.divideToLevel, at least 1.
-  The energy and the most go in 8 data slots, 16 bits each.
+  The energy and the most go in 8 data slots, 16 bits each. Its tooltip (2026-12-14, the maintainer's request: "the
+  number of RF under the mouse") is Mekanism's own text, made by its translated Java on the client's call
+  (`BlockEntityPart::screen_tooltip` over the gauge's 66 by 50 pixels, `bridge::energy_text`, HorizonMekanism.energyText:
+  GuiEnergyGauge.getTooltipText's MekanismLang.EMPTY or EnergyDisplay.of(energy, max), read with javap), each of its
+  translations asked of Horizon's client in the player's language ("text key", ClientHost::translate); kept while the
+  energy, the most and the language stay, Horizon asking for it each frame.
 - **horizon-port does things a NeoForge mod doesn't mean**: it converts every `@Mixin` class, listed or not; it
   turns a settings page on when a class extends a game screen; it copies decompiled Java into comments; it
   refuses lenient JSON. `StandIn` and `Bundle` are where each is dealt with.
@@ -616,7 +621,8 @@ Say so rather than assume it works:
   position, marked to be saved with nothing more to do, observed in a server), and Level.updateNeighbourForOutputSignal
   is Horizon's own update_neighbors with OutputSignal ("outputsignal x y z"); since 2026-12-11 whether a block of the
   game's has a block entity (NeoForge's capability lookup asks it of every neighbour) is Horizon's has_block_entity
-  ("blockentity id", asked once for each block). keep and
+  ("blockentity id", asked once for each block); since 2026-12-14 a translation's text the stand-ins weren't given is
+  asked of whoever runs the Java ("text key": a screen's tooltip asks Horizon's client; a tick, nothing). keep and
   forget invalidate the capabilities at their position, as NeoForge does when a block entity is created or removed
   (its documentation): Mekanism's own caches (BlockEnergyCapabilityCache) keep an answer, even none, until then, so
   without it a cube that asked before its neighbour's first tick would never see it. Horizon says when a mod's block

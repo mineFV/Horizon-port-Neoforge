@@ -84,6 +84,8 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
             }
             "true".to_string()
         }
+        // The language the Pusher's texts are in: one key has a text, any other none.
+        ["text", key] => if *key == "counter.pusher.found" { "=Found %s above".to_string() } else { "-".to_string() },
         // A chest has a block entity; no other block of the game's here has.
         ["blockentity", id] => {
             BLOCK_ENTITY_ASKED.lock().unwrap().push(id.to_string());
@@ -238,5 +240,7 @@ fn main() {
         look(what, &mut pusher);
     }
     println!("asked whether a block has a block entity: {:?}", BLOCK_ENTITY_ASKED.lock().unwrap());
+    // An energy gauge's text: none for a mod without the glue for its own GUI (Mekanism's alone has one).
+    println!("energy text without the mod's glue: {:?}", bridge::energy_text(1, 2, &mut world));
     println!("pusher told the comparators beside it {} times", OUTPUT_SIGNALS.load(std::sync::atomic::Ordering::Relaxed));
 }

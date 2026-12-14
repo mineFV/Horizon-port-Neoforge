@@ -10,8 +10,8 @@ import net.minecraft.world.item.ItemStack;
 /**
  * Not the game's: what the bridge asks of Mekanism's own API (its public mekanism.api, MIT), in Mekanism's
  * translation alone (Library.glue leaves this class out of any other mod's): a slot's rule as Mekanism's menu has it,
- * and an energy container's energy, for its screens. Compiled against apis/ (signatures alone): Mekanism's classes
- * stand where it names them.
+ * an energy container's energy, for its screens, and the text its energy gauge shows. Compiled against apis/
+ * (signatures alone): Mekanism's classes stand where it names them.
  */
 public final class HorizonMekanism {
     private HorizonMekanism() {}
@@ -41,5 +41,17 @@ public final class HorizonMekanism {
     public static long maxEnergy(BlockEntity entity) {
         if (!(entity instanceof IStrictEnergyHandler handler) || handler.getEnergyContainerCount() < 1) return -1;
         return handler.getMaxEnergy(0);
+    }
+
+    /**
+     * The text Mekanism's energy gauge shows while the cursor is over it, for `energy` of `max`, as GuiEnergyGauge's
+     * getTooltipText makes it (read with javap in 10.7.19): MekanismLang.EMPTY when it holds none, else
+     * EnergyDisplay.of(energy, max)'s text (Mekanism's own: infinite, or its energy and the most in the configured unit);
+     * then its plain text (Component.getString), in the language of whoever asks (HorizonLanguage).
+     */
+    public static String energyText(long energy, long max) {
+        net.minecraft.network.chat.Component text = energy == 0 ? mekanism.common.MekanismLang.EMPTY.translate()
+                : mekanism.common.util.text.EnergyDisplay.of(energy, max).getTextComponent();
+        return text.getString();
     }
 }

@@ -10,7 +10,7 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
  * translation sends the question to the thread that holds Horizon's world (bridge.rs) and waits for the answer.
  * Its questions: the block at a position, by its id; setting a property of it; whether a chunk or a block is loaded;
  * whether a block is in the world's bounds; the level's key, heights and game time; telling the comparators beside a
- * block that its output changed; whether a block of the game's has a block entity.
+ * block that its output changed; whether a block of the game's has a block entity; a translation key's text.
  */
 public final class HorizonWorld {
     private HorizonWorld() {}
@@ -79,6 +79,15 @@ public final class HorizonWorld {
         String answer = ask("blockentity " + id);
         if (answer == null) throw new IllegalStateException("no world answers whether " + id + " has a block entity");
         return answer.equals("true");
+    }
+
+    /**
+     * The text of a translation key in the language of whoever asks ("text key": "=" then the text, "-" when that
+     * language has none), as Horizon's client gives it for a screen's tooltip (ClientHost::translate, the player's
+     * language); null where no one answers (a server's tick: Horizon gives it no language).
+     */
+    public static String text(String key) {
+        return ask("text " + key);
     }
 
     /** The game time of Horizon's world ("time": its ticks, as Horizon counts the game's). */

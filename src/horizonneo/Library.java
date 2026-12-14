@@ -38,7 +38,8 @@ final class Library {
      * out of the model), with the classes of that API it names.
      */
     static final Map<String, List<String>> GLUE = Map.of("net/minecraft/world/level/block/entity/HorizonMekanism",
-            List.of("mekanism/api/inventory/IMekanismInventory", "mekanism/api/inventory/IInventorySlot", "mekanism/api/energy/IStrictEnergyHandler"));
+            List.of("mekanism/api/inventory/IMekanismInventory", "mekanism/api/inventory/IInventorySlot", "mekanism/api/energy/IStrictEnergyHandler",
+                    "mekanism/common/MekanismLang", "mekanism/common/util/text/EnergyDisplay"));
 
     /** The model to translate `jar` with: without the glue for a mod's API that the jar doesn't have, which it would name. */
     static Map<String, ClassData> glue(Map<String, ClassData> model, Map<String, ClassData> jar) {

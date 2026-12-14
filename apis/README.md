@@ -1,8 +1,11 @@
 # apis/: the mods' own APIs the bridge calls, as signatures
 
 What the bridge's glue for one mod calls of that mod's public API (`game/.../HorizonMekanism.java` and Mekanism's
-`mekanism.api`, MIT), declared with only the members it calls, so that javac compiles the glue. `build.sh` compiles
+`mekanism.api`, MIT), declared with only the members it calls, so that javac compiles the glue; and, for its energy
+gauge's text, two of Mekanism's own classes the gauge uses (`mekanism.common.MekanismLang`,
+`mekanism.common.util.text.EnergyDisplay`, MIT too). `build.sh` compiles
 them with the model and then drops them: they are never in the model. When the mod is translated, its own classes
 stand where the glue names them; the translation of any other mod leaves the glue out (`Library.glue`).
 
-They hold no behaviour and no code of the mod's: an interface's name and the signatures of the methods called.
+They hold no behaviour and no code of the mod's: a type's name and the signatures of the members named (a class's
+methods only throw, so that javac takes them).

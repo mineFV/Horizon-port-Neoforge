@@ -5,7 +5,9 @@ import java.util.Map;
 
 /**
  * Not the game's: the language Language.getInstance() gives, its texts as given (given): those of some keys, and
- * whether no other key has one (all). Asked a key it can't answer, it says so.
+ * whether no other key has one (all). A key it wasn't given is asked of whoever runs the mod's Java (HorizonWorld.text:
+ * Horizon's client, in the player's language, for a screen's tooltip); where no one answers (a server's tick), it says
+ * it can't.
  */
 public final class HorizonLanguage extends Language {
     static final HorizonLanguage INSTANCE = new HorizonLanguage();
@@ -29,6 +31,8 @@ public final class HorizonLanguage extends Language {
         String text = texts.get(key);
         if (text != null) return text;
         if (all) return fallback;
+        String asked = net.minecraft.world.level.HorizonWorld.text(key);
+        if (asked != null) return asked.startsWith("=") ? asked.substring(1) : fallback;
         throw new IllegalStateException("the game's text of " + key + " isn't known here (horizon-port-neoforge)");
     }
 
@@ -36,6 +40,8 @@ public final class HorizonLanguage extends Language {
     public synchronized boolean has(String key) {
         if (texts.containsKey(key)) return true;
         if (all) return false;
+        String asked = net.minecraft.world.level.HorizonWorld.text(key);
+        if (asked != null) return asked.startsWith("=");
         throw new IllegalStateException("the game's text of " + key + " isn't known here (horizon-port-neoforge)");
     }
 

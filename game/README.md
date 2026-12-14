@@ -71,7 +71,9 @@ place; each of the game's is made once from them (EntityType.horizonGame), the o
 Texts (net/minecraft/network/chat, 2026-11-17): literal and translated texts, their styles (colour and formats), their
 texts, equality and plain text (getString), observed; items' and blocks' names (description ids: a block's item's is
 its block's, given with the game's items' components). A translation's text is the language's (Language), which holds
-only what was given (HorizonLanguage): Horizon's language isn't reached yet, so a key not given says so. Not here: click
+what was given (HorizonLanguage) and asks Horizon for any other key (2026-12-14; HorizonWorld: "text key"): its client
+answers in the player's language (ClientHost::translate), for a screen's tooltip; a server's tick has no language to
+ask, so there a key not given says so. Not here: click
 and hover events, fonts, the other kinds of contents (keybinds, scores, selectors, NBT), visiting a text, its JSON.
 
 Tags (net/minecraft/tags, 2026-11-17): TagKey (one for each), what holds a value as `dump`'s facts list it, given by the

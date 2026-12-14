@@ -83,6 +83,15 @@ final class SdkTest {
         c.yes("its screen as types.rs lays it out", lib.contains("let &(_, size, slots, inventory) = types::SCREENS.iter().find(|s| s.0 == event.block)?;"));
         c.yes("a gauge's energy read back from 8 data slots", lib.contains("if data.len() < 8 {") && lib.contains("Some((read(0), read(4)))"));
         c.yes("Mekanism's gauge level: Java's (int), at least 1", lib.contains("std::cmp::max(1, (height as f64 * level) as i32)"));
+        c.yes("the gauge's text while the cursor is over its 66 by 50 pixels",
+                lib.contains("fn screen_tooltip(&self, host: &dyn ClientHost, event: &mut ScreenTooltipEvent<'_>) {")
+                && lib.contains("if x < at[0] || y < at[1] || x >= at[0] + 66.0 || y >= at[1] + 50.0 {")
+                && lib.contains("event.lines.push(text);") && lib.contains("ScreenTooltipEvent, ServerHost,"));
+        c.yes("made by the mod's Java, each text in the player's language",
+                lib.contains("let text = bridge::energy_text(stored, max, &mut world);") && lib.contains("let key = question.strip_prefix(\"text \")?;")
+                && lib.contains("let answer = match host.translate(key) {") && lib.contains("Some(text) => format!(\"={text}\"),") && lib.contains("None => \"-\".to_string(),"));
+        c.yes("kept while the energy, the most and the language stay", lib.contains("let language = host.translate(\"language.code\");")
+                && lib.contains("if *s == stored && *m == max && *l == language {"));
 
         // Horizon's side of the bridge, on mod_api: JavaString reached as Compound's key type; the retired format's unchanged.
         Map<String, String> f = new TreeMap<>();
@@ -105,6 +114,12 @@ final class SdkTest {
         c.yes("with it, the mod's menu slot asked", withGlue.contains("Ok(Some(j::g_slotTakes(object.clone(), slot as i32, stack)?))"));
         c.yes("and its energy", withGlue.contains("let (stored, max) = (j::g_energy(object.clone())?, j::g_maxEnergy(object.clone())?);"));
         c.yes("no placeholder left in either", !withGlue.contains("{GLUE}") && !sdk.contains("{GLUE}") && !withGlue.contains("{glue"));
+        c.yes("an energy gauge's text: none without its glue", withGlue.contains("fn energy_text_of(energy: i64, max: i64) -> j::JR<Option<String>> {\n    let _ = (energy, max);\n    Ok(None)")
+                && sdk.contains("pub fn energy_text(energy: i64, max: i64, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<String> {"));
+        g.put(BridgeRust.GLUE_TEXT[0], "g_" + BridgeRust.GLUE_TEXT[1]);
+        String withText = BridgeRust.module("crate::java", ModInfo.minimal("m"), g, Map.of(), false, BridgeRust.SDK_NBT);
+        c.yes("with it, the mod's own text, read back", withText.contains("let text = j::g_energyText(energy, max)?;")
+                && withText.contains("Ok(j::jbridge_units(&text).map(|u| String::from_utf16_lossy(&u)))") && !withText.contains("{glue"));
         // The glue is in Mekanism's translation alone: any other mod's model goes without it.
         Map<String, ClassData> model = new TreeMap<>();
         model.put(BridgeRust.MEKANISM, null);

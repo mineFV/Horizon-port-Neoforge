@@ -142,7 +142,7 @@ final class SdkRust {
                 BlockPart, BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, DrawContext, Host, Hooks,
                 HostBlockStates, HostSide, InteractionResult, ItemPart, ItemStack, LevelHost, MenuContainer, MenuPart,
                 MenuSlotRulesEvent, ModContainer, NeighbourUpdate, OnBlockPlacedByEvent, OnChunkUnloadedEvent, Registrar,
-                RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ServerHost, UseWithoutItemEvent,
+                RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ScreenTooltipEvent, ServerHost, UseWithoutItemEvent,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -407,6 +407,51 @@ final class SdkRust {
                         energy_gauge(&mut *event.draw, event.origin, at, event.data);
                     }
                 }
+
+                /// The text over the mod's energy gauge while the cursor is on the 66 by 50 pixels it is drawn on (left and
+                /// top edges in): the energy and the most, as the mod's GUI writes them (gauge_text).
+                fn screen_tooltip(&self, host: &dyn ClientHost, event: &mut ScreenTooltipEvent<'_>) {
+                    let Some(&(_, at)) = types::GAUGES.iter().find(|g| g.0 == event.block) else {
+                        return;
+                    };
+                    let [x, y] = event.at;
+                    if x < at[0] || y < at[1] || x >= at[0] + 66.0 || y >= at[1] + 50.0 {
+                        return;
+                    }
+                    let Some((stored, max)) = gauge_energy(event.data) else {
+                        return;
+                    };
+                    if let Some(text) = gauge_text(host, stored, max) {
+                        event.lines.push(text);
+                    }
+                }
+            }
+
+            /// The text Mekanism's energy gauge shows while the cursor is over it, `stored` of `max`: the mod's own Java
+            /// makes it (bridge.rs, energy_text: GuiEnergyGauge's text through the glue for its API), each translation in
+            /// the player's language (ClientHost::translate answers the Java's "text key"). Kept while neither the energy,
+            /// the most nor the language changes: Horizon asks for the tooltip each frame.
+            fn gauge_text(host: &dyn ClientHost, stored: i64, max: i64) -> Option<String> {
+                static LAST: std::sync::Mutex<Option<(i64, i64, Option<String>, Option<String>)>> = std::sync::Mutex::new(None);
+                let language = host.translate("language.code");
+                let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some((s, m, l, text)) = &*last {
+                    if *s == stored && *m == max && *l == language {
+                        return text.clone();
+                    }
+                }
+                let mut world = |question: &[u16]| -> Option<Vec<u16>> {
+                    let question = String::from_utf16_lossy(question);
+                    let key = question.strip_prefix("text ")?;
+                    let answer = match host.translate(key) {
+                        Some(text) => format!("={text}"),
+                        None => "-".to_string(),
+                    };
+                    Some(answer.encode_utf16().collect())
+                };
+                let text = bridge::energy_text(stored, max, &mut world);
+                *last = Some((stored, max, language, text.clone()));
+                text
             }
 
             /// The menu types' Part: what a slot of a machine's container takes, as the mod's menu slot takes it (its
