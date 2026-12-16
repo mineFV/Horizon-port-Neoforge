@@ -1070,7 +1070,7 @@ else
 fi
 says "$OUT" "Nothing was compiled or run"
 # The game's stand-ins (game/), translated with the mod where it reaches them.
-says "$OUT" "Stand-ins for the game: 915 classes, not checked against the game's (no --server)."
+says "$OUT" "Stand-ins for the game: 919 classes, not checked against the game's (no --server)."
 says "$TR/out/translation.md" '- `com.example.numbers.Places.keys(I)Ljava/lang/String;` as `places__keys`'
 says "$TR/out/translated.rs" '/// `net.minecraft.core.Vec3i.compareTo(Lnet/minecraft/core/Vec3i;)I`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'pub fn numbers__collatz(mut l0: i64) -> JR<i64> {'
@@ -1146,7 +1146,7 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.sounds()I` as `
 says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Soundish", "net.minecraft.client.Soundish"));'
 # Each stand-in checked against the server's class: one whose interfaces differ, one that would inherit a method the
 # game's declares, are left out.
-says "$OUT" "Stand-ins for the game: 912 classes, checked against the game's."
+says "$OUT" "Stand-ins for the game: 916 classes, checked against the game's."
 says "$OUT" "- left out: net.minecraft.core.Vec3i: its superclass or interfaces aren't the game's"
 # The test's own made-up MinecraftServer isn't the refusing stand-in's shape (that one's superclass is the game's loop).
 says "$OUT" "- left out: net.minecraft.server.MinecraftServer: its superclass or interfaces aren't the game's"
@@ -1340,8 +1340,8 @@ for v in same upper; do
   jar --create --file "$SI/$v/libraries/net/neoforged/neoforge/21.1.1/neoforge-21.1.1-server.jar" -C "$SI/$v-classes" .
 done
 exits 0 tool standins --server "$SI/same"
-says "$OUT" "ok: the 915 stand-ins have the supertypes and the methods of the server's classes"
-says "$OUT" "ok: the game and the stand-ins give the same 24201 answers to the probe"
+says "$OUT" "ok: the 919 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the game and the stand-ins give the same 24203 answers to the probe"
 says "$OUT" "no server, no world, no mod"
 no_file logs
 exits 1 tool standins --server "$SI/upper"
@@ -1370,7 +1370,7 @@ javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/c
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
-says "$OUT" "counter.jar: 51 of 51 methods translated from their bytecode"
+says "$OUT" "counter.jar: 59 of 59 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1415,6 +1415,11 @@ if command -v rustc > /dev/null; then
     # default); a start the codec refuses (below 0) left out of the stack: afresh.
     says "$BR/ran.txt" 'placed 100: below=String(JavaString([112, 108, 97, 99, 101, 100])) capabilities=Int(1) seconds=Long(100) ticks=Int(1)'
     says "$BR/ran.txt" 'placed -5: below=String(JavaString([])) capabilities=Int(1) seconds=Long(0) ticks=Int(1)'
+    # The counter's item draws its own looks (CounterItem): its bar from its start's seconds (13 at most), green, none
+    # without a start; its tooltip's own lines as the game's JSON texts, their translations left to Horizon's language.
+    says "$BR/ran.txt" 'item bar, started at 100: Some(Some((13, 5635925))); at 5: Some(Some((5, 5635925))); without a start: Some(None)'
+    says "$BR/ran.txt" 'item tooltip: {"translate":"counter.starts","with":[{"text":"100"}],"color":"green"}'
+    says "$BR/ran.txt" 'item tooltip: {"translate":"counter.unnamed","color":"gray","italic":true}'
     # Neighbours: a Pusher below a Counter that ticked once, five diamonds in its first slot, finds its block entity
     # (Level.getBlockEntity: the one the bridge keeps) and its item handler from below (BlockCapabilityCache); the Counter's
     # block gone, or its chunk not loaded, neither (above "none", no handler: -1); back, both. The level answers that the

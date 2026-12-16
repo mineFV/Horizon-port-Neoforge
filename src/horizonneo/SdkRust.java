@@ -45,6 +45,12 @@ final class SdkRust {
      */
     static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus, List<SdkPack.Tab> tabs,
             List<String> components, List<String> placed) {
+        return types(types, leftOut, serializers, menus, tabs, components, placed, SdkPack.ItemLooks.NONE);
+    }
+
+    /** As the above, with the mod's items whose own code draws their bar or their tooltip's lines (SdkPack.ItemLooks). */
+    static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus, List<SdkPack.Tab> tabs,
+            List<String> components, List<String> placed, SdkPack.ItemLooks looks) {
         StringBuilder b = new StringBuilder();
         b.append("// Each block entity type of the mod's, as NeoForge made them in a server (`dump`'s machines file): its id, the\n");
         b.append("// blocks whose newBlockEntity makes it, and the block the mod's Java makes it with when it ticks on the server (one\n");
@@ -112,6 +118,16 @@ final class SdkRust {
         b.append("/// stack to the mod's block entity, which takes its components (an energy cube's energy) before its first tick.\n");
         b.append("pub const PLACED_ITEMS: &[&str] = &[\n");
         for (String item : placed) b.append("    ").append(Machines.rust(item)).append(",\n");
+        b.append("];\n\n");
+        b.append("/// The mod's items whose own code draws the bar under them (their class overrides Item.isBarVisible): their Java\n");
+        b.append("/// gives it.\n");
+        b.append("pub const BAR_ITEMS: &[&str] = &[\n");
+        for (String item : looks.bars()) b.append("    ").append(Machines.rust(item)).append(",\n");
+        b.append("];\n\n");
+        b.append("/// The mod's items whose own code adds lines to their tooltip (their class overrides Item.appendHoverText): their\n");
+        b.append("/// Java gives them.\n");
+        b.append("pub const TOOLTIP_ITEMS: &[&str] = &[\n");
+        for (String item : looks.tooltips()) b.append("    ").append(Machines.rust(item)).append(",\n");
         return b.append("];\n").toString();
     }
 
@@ -140,9 +156,9 @@ final class SdkRust {
             use mod_api::{
                 AffectNeighborsAfterRemovalEvent, BlockEntityPart, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
                 BlockPart, BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, DrawContext, Host, Hooks,
-                HostBlockStates, HostSide, InteractionResult, ItemPart, ItemStack, LevelHost, MenuContainer, MenuPart,
+                HostBlockStates, HostSide, InteractionResult, ItemBarEvent, ItemPart, ItemStack, LevelHost, MenuContainer, MenuPart,
                 MenuSlotRulesEvent, ModContainer, NeighbourUpdate, OnBlockPlacedByEvent, OnChunkUnloadedEvent, Registrar,
-                RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ScreenTooltipEvent, ServerHost, UseWithoutItemEvent,
+                RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ScreenTooltipEvent, ServerHost, TooltipEvent, UseWithoutItemEvent,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -182,9 +198,17 @@ final class SdkRust {
                     for &menu in types::MENU_TYPES {
                         registrar.menu_part(menu, Slots);
                     }
-                    for &item in types::PLACED_ITEMS {
+                    let mut items: Vec<&str> = types::PLACED_ITEMS.iter().chain(types::BAR_ITEMS).chain(types::TOOLTIP_ITEMS).copied().collect();
+                    items.sort_unstable();
+                    items.dedup();
+                    for item in items {
                         let key = registrar.item_key(item);
-                        registrar.item_part(key, Placed);
+                        let part = Stacks {
+                            placed: types::PLACED_ITEMS.contains(&item),
+                            bar: types::BAR_ITEMS.contains(&item),
+                            tooltip: types::TOOLTIP_ITEMS.contains(&item),
+                        };
+                        registrar.item_part(key, part);
                     }
                 }
 
@@ -214,19 +238,102 @@ final class SdkRust {
                 }
             }
 
-            /// The Part of the items whose block's block entity ticks here (types.rs): placing one hands its stack to it.
-            struct Placed;
+            /// The Part of the mod's items that the package answers for (types.rs): those whose block's block entity ticks here
+            /// (`placed`: placing one hands its stack to it), and those whose own code draws their bar (`bar`) or adds lines
+            /// to their tooltip (`tooltip`): their Java gives them, each kept for the stack it was asked for (Horizon asks
+            /// each frame).
+            struct Stacks {
+                placed: bool,
+                bar: bool,
+                tooltip: bool,
+            }
 
             #[mod_api::horizon_part]
-            impl ItemPart for Placed {
+            impl ItemPart for Stacks {
                 /// The block was placed from this stack: the mod's block entity there takes the stack's components (an energy
                 /// cube's energy) before its first tick, as the game's BlockItem.place gives them to it once the block is set
                 /// (applyComponentsFromItemStack, then setChanged; the bridge, at its next tick).
                 fn on_block_placed_by(&self, host: &mut dyn ServerHost, event: &mut OnBlockPlacedByEvent<'_>) {
+                    if !self.placed {
+                        return;
+                    }
                     match event.stack.to_nbt(&*host) {
                         Some(stack) => bridge::placed(event.pos, stack),
                         None => bridge::said(format!("the stack placed at {:?} has no saved form", event.pos)),
                     }
+                }
+
+                /// The bar under the stack, as the mod's item draws it (bridge.rs, item_bar: Item.isBarVisible, getBarWidth,
+                /// getBarColor); Horizon's own when its Java couldn't say.
+                fn item_bar(&self, host: &dyn ClientHost, event: &mut ItemBarEvent<'_>) {
+                    if !self.bar {
+                        return;
+                    }
+                    let Some(stack) = event.stack.to_nbt(host) else {
+                        return;
+                    };
+                    static BARS: Looked<Option<Option<(i32, u32)>>> = Looked::new();
+                    if let Some(bar) = BARS.get(format!("{stack:?}"), || bridge::item_bar(&stack)) {
+                        *event.bar = bar;
+                    }
+                }
+
+                /// The item's own lines in the stack's tooltip, as the mod's item adds them (bridge.rs, item_tooltip:
+                /// Item.appendHoverText), each a text in the game's JSON form, which Horizon reads, its translations in the
+                /// player's language and its styles as the mod set them.
+                fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_>) {
+                    if !self.tooltip {
+                        return;
+                    }
+                    let Some(stack) = event.stack.to_nbt(host) else {
+                        return;
+                    };
+                    static TOOLTIPS: Looked<Option<Vec<String>>> = Looked::new();
+                    let language = host.translate("language.code").unwrap_or_default();
+                    let lines = TOOLTIPS.get(format!("{language} {stack:?}"), || bridge::item_tooltip(&stack, &mut texts(host)));
+                    for line in lines.unwrap_or_default() {
+                        if let Ok(Some(text)) = host.text_from_json(&line) {
+                            event.lines.push((text, u32::MAX));
+                        }
+                    }
+                }
+            }
+
+            /// What the mod's Java gave for a stack (its saved form, and what else it depends on), kept: Horizon asks for an
+            /// item's bar and tooltip each frame it draws them. Forgotten once it holds 4096.
+            struct Looked<T>(std::sync::Mutex<Option<std::collections::HashMap<String, T>>>);
+
+            impl<T: Clone> Looked<T> {
+                const fn new() -> Self {
+                    Looked(std::sync::Mutex::new(None))
+                }
+
+                fn get(&self, key: String, make: impl FnOnce() -> T) -> T {
+                    if let Some(found) = self.0.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&key)) {
+                        return found.clone();
+                    }
+                    let made = make();
+                    let mut kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
+                    let map = kept.get_or_insert_with(std::collections::HashMap::new);
+                    if map.len() >= 4096 {
+                        map.clear();
+                    }
+                    map.insert(key, made.clone());
+                    made
+                }
+            }
+
+            /// What the mod's Java asks of the client: each translation's text it wasn't given ("text key"), in the player's
+            /// language ("=" and the text, or "-" when that language has none); nothing else.
+            fn texts(host: &dyn ClientHost) -> impl FnMut(&[u16]) -> Option<Vec<u16>> + '_ {
+                move |question: &[u16]| {
+                    let question = String::from_utf16_lossy(question);
+                    let key = question.strip_prefix("text ")?;
+                    let answer = match host.translate(key) {
+                        Some(text) => format!("={text}"),
+                        None => "-".to_string(),
+                    };
+                    Some(answer.encode_utf16().collect())
                 }
             }
 
@@ -440,16 +547,7 @@ final class SdkRust {
                         return text.clone();
                     }
                 }
-                let mut world = |question: &[u16]| -> Option<Vec<u16>> {
-                    let question = String::from_utf16_lossy(question);
-                    let key = question.strip_prefix("text ")?;
-                    let answer = match host.translate(key) {
-                        Some(text) => format!("={text}"),
-                        None => "-".to_string(),
-                    };
-                    Some(answer.encode_utf16().collect())
-                };
-                let text = bridge::energy_text(stored, max, &mut world);
+                let text = bridge::energy_text(stored, max, &mut texts(host));
                 *last = Some((stored, max, language, text.clone()));
                 text
             }

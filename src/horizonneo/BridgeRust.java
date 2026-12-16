@@ -91,6 +91,14 @@ final class BridgeRust {
     static final String[] GLUE_TEXT = {"glueEnergyText", "energyText", "(JJ)Ljava/lang/String;"};
 
     /**
+     * HorizonBridge's methods for the mod's items' looks, called when the translation has them, by the placeholder each
+     * fills: without one, the module gives none of what it answers.
+     */
+    static final List<String[]> LOOKS = List.of(
+            new String[] {"itemBar", "(Lnet/minecraft/nbt/CompoundTag;)J"},
+            new String[] {"itemTooltip", "(Lnet/minecraft/nbt/CompoundTag;)Ljava/lang/String;"});
+
+    /**
      * The function each needed method is in the translation, and each of the glue's it has; null (with `missing`
      * filled) when a needed one isn't translated.
      */
@@ -108,6 +116,10 @@ final class BridgeRust {
         }
         String text = translation.functions().get(new JarRust.Id(MEKANISM, GLUE_TEXT[1], GLUE_TEXT[2]));
         if (text != null) out.put(GLUE_TEXT[0], text);
+        for (String[] l : LOOKS) {
+            String f = translation.functions().get(new JarRust.Id(BRIDGE, l[0], l[1]));
+            if (f != null) out.put(l[0], f);
+        }
         return missing.isEmpty() ? out : null;
     }
 
@@ -131,6 +143,37 @@ final class BridgeRust {
                     Ok(None)
                 }""";
         return api(f) + "\n\n" + text;
+    }
+
+    /**
+     * How the module asks the mod's Java for its items' looks (HorizonBridge.itemBar and itemTooltip), when the
+     * translation has them (`f`); else it gives none.
+     */
+    static String looks(Map<String, String> f) {
+        String bar = f.containsKey("itemBar") ? """
+                /// The bar the mod's item draws under a stack (its Java's form: HorizonBridge.itemBar): -1 for none, else
+                /// its width in the high 32 bits and its colour (RGB) in the low.
+                fn item_bar_of(tag: j::Ref) -> j::JR<Option<Option<(i32, u32)>>> {
+                    let bar = {itemBar}(tag)?;
+                    Ok(Some(if bar < 0 { None } else { Some(((bar >> 32) as i32, (bar & 0xFFFFFF) as u32)) }))
+                }""" : """
+                /// An item's bar: none known (the translation has no HorizonBridge.itemBar).
+                fn item_bar_of(tag: j::Ref) -> j::JR<Option<Option<(i32, u32)>>> {
+                    let _ = tag;
+                    Ok(None)
+                }""";
+        String tooltip = f.containsKey("itemTooltip") ? """
+                /// The mod's item's own lines in a stack's tooltip (its Java's form: HorizonBridge.itemTooltip), one a line.
+                fn item_tooltip_of(tag: j::Ref) -> j::JR<Option<String>> {
+                    let text = {itemTooltip}(tag)?;
+                    Ok(j::jbridge_units(&text).map(|u| String::from_utf16_lossy(&u)))
+                }""" : """
+                /// An item's tooltip lines: none known (the translation has no HorizonBridge.itemTooltip).
+                fn item_tooltip_of(tag: j::Ref) -> j::JR<Option<String>> {
+                    let _ = tag;
+                    Ok(None)
+                }""";
+        return bar + "\n\n" + tooltip;
     }
 
     /** The slot rule and energy part of the glue (glue). */
@@ -223,7 +266,7 @@ final class BridgeRust {
             if (given.length() > 0) given.append("\n    ");
             given.append("{known}(text(").append(Machines.rust(e.getKey())).append("), text(").append(Machines.rust(e.getValue())).append(")).map_err(|e| j::jdescribe(&e))?;");
         }
-        String t = TEMPLATE.replace("{GLUE}", glue(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
+        String t = TEMPLATE.replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
                 .replace("{MOD_ID_TEXT}", Machines.rust(info.id())).replace("{MOD_VERSION_TEXT}", Machines.rust(info.version()))
                 .replace("{MOD_NAME_TEXT}", Machines.rust(info.name()));
         for (Map.Entry<String, String> e : f.entrySet()) t = t.replace("{" + e.getKey() + "}", "j::" + e.getValue());
@@ -416,6 +459,69 @@ final class BridgeRust {
                 let stack = stack.clone();
                 run(move || takes_here(pos, slot, &stack), &mut |_| None).flatten()
             }
+
+            /// The bar the mod's item draws under the stack saved as `stack` (Horizon's own form), as its Java gives it
+            /// (Item.isBarVisible, getBarWidth, getBarColor, which the item overrides): Some(None) when it draws none,
+            /// Some(Some((width, colour))) when it does; None when its Java couldn't say (said once).
+            pub fn item_bar(stack: &Compound) -> Option<Option<(i32, u32)>> {
+                let stack = stack.clone();
+                run(move || item_bar_here(&stack), &mut |_| None).flatten()
+            }
+
+            fn item_bar_here(stack: &Compound) -> Option<Option<(i32, u32)>> {
+                if LOADED.is_err() {
+                    return None;
+                }
+                let tag = to_java(&Tag::Compound(stack.clone())).ok()?;
+                match item_bar_of(tag) {
+                    Ok(bar) => bar,
+                    Err(e) => {
+                        said(format!("{}: its bar couldn't be drawn: {}", item_id(stack), j::jdescribe(&e)));
+                        None
+                    }
+                }
+            }
+
+            /// The mod's item's own lines in the tooltip of the stack saved as `stack` (Horizon's own form), each in the
+            /// game's JSON text form, as its Java adds them (Item.appendHoverText, which the item overrides); `world`
+            /// answers what the Java asks. Lines its code added before it threw are kept, and what it threw is said once.
+            /// None when its Java couldn't give them.
+            pub fn item_tooltip(stack: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Vec<String>> {
+                let stack = stack.clone();
+                run(move || item_tooltip_here(&stack), world).flatten()
+            }
+
+            fn item_tooltip_here(stack: &Compound) -> Option<Vec<String>> {
+                if LOADED.is_err() {
+                    return None;
+                }
+                let tag = to_java(&Tag::Compound(stack.clone())).ok()?;
+                let text = match item_tooltip_of(tag) {
+                    Ok(text) => text?,
+                    Err(e) => {
+                        said(format!("{}: its tooltip couldn't be made: {}", item_id(stack), j::jdescribe(&e)));
+                        return None;
+                    }
+                };
+                let mut lines = Vec::new();
+                for line in text.split('\\n').filter(|l| !l.is_empty()) {
+                    match line.strip_prefix('!') {
+                        Some(stopped) => said(format!("{}: its tooltip stopped: {}", item_id(stack), stopped)),
+                        None => lines.push(line.to_string()),
+                    }
+                }
+                Some(lines)
+            }
+
+            /// A saved stack's item id, for what is said of it.
+            fn item_id(stack: &Compound) -> String {
+                match stack.get(&JavaString::from("id")) {
+                    Some(Tag::String(id)) => String::from_utf16_lossy(&id.0),
+                    _ => "an item".to_string(),
+                }
+            }
+
+            {LOOKS}
 
             /// The text the mod's energy gauge shows while the cursor is over it, for `energy` of `max` (the mod's own GUI's,
             /// through the glue for its API), in the language `world` gives texts in (the mod's Java asks "text key" for

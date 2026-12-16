@@ -189,4 +189,37 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
     public ItemStack getDefaultInstance() {
         return new ItemStack(this);
     }
+
+    /**
+     * Whether the item draws a bar under it, and its width and colour: the game's own (a damaged tool's) is Horizon's,
+     * which draws it, so asking it refuses; an item of a mod's that draws one says so itself (HorizonBridge.itemBar).
+     */
+    public boolean isBarVisible(ItemStack stack) {
+        throw new UnsupportedOperationException("an item's own bar is Horizon's: isBarVisible (horizon-port-neoforge)");
+    }
+
+    public int getBarWidth(ItemStack stack) {
+        throw new UnsupportedOperationException("an item's own bar is Horizon's: getBarWidth (horizon-port-neoforge)");
+    }
+
+    public int getBarColor(ItemStack stack) {
+        throw new UnsupportedOperationException("an item's own bar is Horizon's: getBarColor (horizon-port-neoforge)");
+    }
+
+    /**
+     * The item's own lines in its tooltip: the game's are Horizon's, so asking them refuses; an item of a mod's adds
+     * its own (HorizonBridge.itemTooltip).
+     */
+    public void appendHoverText(ItemStack stack, TooltipContext context, java.util.List<net.minecraft.network.chat.Component> tooltip, TooltipFlag flag) {
+        throw new UnsupportedOperationException("an item's own tooltip is Horizon's: appendHoverText (horizon-port-neoforge)");
+    }
+
+    /** The stand-in for Item.TooltipContext: where a tooltip is shown. EMPTY's answers aren't modelled (HorizonTooltipContext). */
+    public interface TooltipContext {
+        TooltipContext EMPTY = new HorizonTooltipContext();
+
+        net.minecraft.core.HolderLookup.Provider registries();
+
+        float tickRate();
+    }
 }

@@ -67,4 +67,92 @@ public final class HorizonText {
         }
         return true;
     }
+
+    /**
+     * A text in the game's JSON form, as /tellraw and ComponentSerialization take it (its public format), for Horizon to
+     * draw (TextHost::text_from_json): "text" for a literal, "translate" with "fallback" and "with" for a translation (an
+     * argument that isn't a text as the literal of its String.valueOf, as a translation formats it), the style's colour
+     * (TextColor.serialize: a name or #RRGGBB) and formats where they are set, the siblings in "extra". Click and hover
+     * events aren't written.
+     */
+    public static String json(Component c) {
+        StringBuilder out = new StringBuilder();
+        json(c, out);
+        return out.toString();
+    }
+
+    private static void json(Component c, StringBuilder out) {
+        ComponentContents contents = c.getContents();
+        out.append('{');
+        if (contents instanceof PlainTextContents plain) {
+            out.append("\"text\":");
+            quote(plain.text(), out);
+        } else if (contents instanceof TranslatableContents t) {
+            out.append("\"translate\":");
+            quote(t.getKey(), out);
+            if (t.getFallback() != null) {
+                out.append(",\"fallback\":");
+                quote(t.getFallback(), out);
+            }
+            Object[] args = t.getArgs();
+            if (args.length > 0) {
+                out.append(",\"with\":[");
+                for (int i = 0; i < args.length; i++) {
+                    if (i > 0) out.append(',');
+                    if (args[i] instanceof Component arg) {
+                        json(arg, out);
+                    } else {
+                        out.append("{\"text\":");
+                        quote(String.valueOf(args[i]), out);
+                        out.append('}');
+                    }
+                }
+                out.append(']');
+            }
+        } else {
+            throw new UnsupportedOperationException("the JSON of " + contents + " isn't modelled (horizon-port-neoforge)");
+        }
+        Style style = c.getStyle();
+        if (style.color != null) {
+            out.append(",\"color\":");
+            quote(style.color.serialize(), out);
+        }
+        flag("bold", style.bold, out);
+        flag("italic", style.italic, out);
+        flag("underlined", style.underlined, out);
+        flag("strikethrough", style.strikethrough, out);
+        flag("obfuscated", style.obfuscated, out);
+        java.util.List<Component> siblings = c.getSiblings();
+        if (!siblings.isEmpty()) {
+            out.append(",\"extra\":[");
+            for (int i = 0; i < siblings.size(); i++) {
+                if (i > 0) out.append(',');
+                json(siblings.get(i), out);
+            }
+            out.append(']');
+        }
+        out.append('}');
+    }
+
+    private static void flag(String name, Boolean value, StringBuilder out) {
+        if (value != null) out.append(",\"").append(name).append("\":").append(value.booleanValue());
+    }
+
+    /** A JSON string: quotes and backslashes escaped, control characters as \\u escapes. */
+    private static void quote(String text, StringBuilder out) {
+        out.append('"');
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch == '"' || ch == '\\') {
+                out.append('\\').append(ch);
+            } else if (ch < 0x20) {
+                out.append("\\u00").append(HEX[ch >> 4]).append(HEX[ch & 15]);
+            } else {
+                out.append(ch);
+            }
+        }
+        out.append('"');
+    }
+
+    private static final char[] HEX = "0123456789abcdef".toCharArray();
 }

@@ -73,8 +73,18 @@ final class SdkTest {
         c.yes("the mod's component types registered", lib.contains("fn component_types(&self, _: &RegistrationContext, event: &mut ComponentTypesEvent<'_>) {")
                 && lib.contains("event.types.push(id.to_string());"));
         c.yes("its tabs' stacks pushed in order, each read as saved", lib.contains("match host.item_from_snbt(snbt) {") && lib.contains("Some(stack) => event.items.push(stack),"));
-        c.yes("a placed stack handed to the bridge", lib.contains("impl ItemPart for Placed {") && lib.contains("Some(stack) => bridge::placed(event.pos, stack),")
-                && lib.contains("registrar.item_part(key, Placed);"));
+        c.yes("a placed stack handed to the bridge", lib.contains("impl ItemPart for Stacks {") && lib.contains("Some(stack) => bridge::placed(event.pos, stack),")
+                && lib.contains("registrar.item_part(key, part);") && lib.contains("placed: types::PLACED_ITEMS.contains(&item),"));
+        c.yes("one part for each item the package answers for", lib.contains("types::PLACED_ITEMS.iter().chain(types::BAR_ITEMS).chain(types::TOOLTIP_ITEMS).copied().collect();")
+                && lib.contains("items.dedup();"));
+        c.yes("an item's own bar, from its Java, kept for the stack", lib.contains("fn item_bar(&self, host: &dyn ClientHost, event: &mut ItemBarEvent<'_>) {")
+                && lib.contains("if let Some(bar) = BARS.get(format!(\"{stack:?}\"), || bridge::item_bar(&stack)) {") && lib.contains("*event.bar = bar;"));
+        c.yes("its tooltip's own lines, read as the game's JSON texts", lib.contains("fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_>) {")
+                && lib.contains("bridge::item_tooltip(&stack, &mut texts(host))") && lib.contains("if let Ok(Some(text)) = host.text_from_json(&line) {")
+                && lib.contains("event.lines.push((text, u32::MAX));") && lib.contains("format!(\"{language} {stack:?}\")"));
+        c.yes("kept, at most 4096", lib.contains("struct Looked<T>(std::sync::Mutex<Option<std::collections::HashMap<String, T>>>);") && lib.contains("if map.len() >= 4096 {"));
+        c.yes("the client's texts, for the gauge's text and the tooltip alike", lib.contains("fn texts(host: &dyn ClientHost) -> impl FnMut(&[u16]) -> Option<Vec<u16>> + '_ {")
+                && lib.contains("let text = bridge::energy_text(stored, max, &mut texts(host));"));
         c.yes("using the block opens its menu, as the mod's own code does (Horizon's world opens only the game's containers')",
                 lib.contains("match player.open_menu(&mut *host, entity) {") && lib.contains("Ok(true) => Some(InteractionResult::Consume),"));
         c.yes("not while the player sneaks", lib.contains("if player.is_secondary_use_active(&*host) == Some(true) {\n            return Some(InteractionResult::Pass);"));
@@ -88,7 +98,7 @@ final class SdkTest {
                 && lib.contains("if x < at[0] || y < at[1] || x >= at[0] + 66.0 || y >= at[1] + 50.0 {")
                 && lib.contains("event.lines.push(text);") && lib.contains("ScreenTooltipEvent, ServerHost,"));
         c.yes("made by the mod's Java, each text in the player's language",
-                lib.contains("let text = bridge::energy_text(stored, max, &mut world);") && lib.contains("let key = question.strip_prefix(\"text \")?;")
+                lib.contains("let text = bridge::energy_text(stored, max, &mut texts(host));") && lib.contains("let key = question.strip_prefix(\"text \")?;")
                 && lib.contains("let answer = match host.translate(key) {") && lib.contains("Some(text) => format!(\"={text}\"),") && lib.contains("None => \"-\".to_string(),"));
         c.yes("kept while the energy, the most and the language stay", lib.contains("let language = host.translate(\"language.code\");")
                 && lib.contains("if *s == stored && *m == max && *l == language {"));
@@ -120,6 +130,17 @@ final class SdkTest {
         String withText = BridgeRust.module("crate::java", ModInfo.minimal("m"), g, Map.of(), false, BridgeRust.SDK_NBT);
         c.yes("with it, the mod's own text, read back", withText.contains("let text = j::g_energyText(energy, max)?;")
                 && withText.contains("Ok(j::jbridge_units(&text).map(|u| String::from_utf16_lossy(&u)))") && !withText.contains("{glue"));
+        c.yes("no item looks without HorizonBridge's", withText.contains("fn item_bar_of(tag: j::Ref) -> j::JR<Option<Option<(i32, u32)>>> {\n    let _ = tag;\n    Ok(None)")
+                && withText.contains("fn item_tooltip_of(tag: j::Ref) -> j::JR<Option<String>> {\n    let _ = tag;\n    Ok(None)") && !withText.contains("{LOOKS}"));
+        for (String[] l : BridgeRust.LOOKS) g.put(l[0], "b_" + l[0]);
+        String withLooks = BridgeRust.module("crate::java", ModInfo.minimal("m"), g, Map.of(), false, BridgeRust.SDK_NBT);
+        c.yes("with them, the item's own bar asked", withLooks.contains("let bar = j::b_itemBar(tag)?;")
+                && withLooks.contains("Ok(Some(if bar < 0 { None } else { Some(((bar >> 32) as i32, (bar & 0xFFFFFF) as u32)) }))"));
+        c.yes("and its tooltip's lines, what stopped it said", withLooks.contains("let text = j::b_itemTooltip(tag)?;")
+                && withLooks.contains("Some(stopped) => said(format!(\"{}: its tooltip stopped: {}\", item_id(stack), stopped)),")
+                && withLooks.contains("for line in text.split('\\n').filter(|l| !l.is_empty()) {")
+                && withLooks.contains("pub fn item_bar(stack: &Compound) -> Option<Option<(i32, u32)>> {")
+                && withLooks.contains("pub fn item_tooltip(stack: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Vec<String>> {"));
         // The glue is in Mekanism's translation alone: any other mod's model goes without it.
         Map<String, ClassData> model = new TreeMap<>();
         model.put(BridgeRust.MEKANISM, null);
@@ -293,6 +314,26 @@ final class SdkTest {
             c.yes("the stacks in types.rs", withTabs.contains("pub const TAB_STACKS: &[(&str, &[&str])] = &[\n    (\"m:main\", &[\n        \"{count:1,id:\\\"m:cube\\\"}\",\n"));
             c.yes("the component types in types.rs", withTabs.contains("pub const COMPONENT_TYPES: &[&str] = &[\n    \"m:energy\",\n];"));
             c.yes("the placed items in types.rs", withTabs.contains("pub const PLACED_ITEMS: &[&str] = &[\n    \"m:cube\",\n];"));
+            c.yes("no item looks without them", withTabs.contains("pub const BAR_ITEMS: &[&str] = &[\n];") && withTabs.contains("pub const TOOLTIP_ITEMS: &[&str] = &[\n];"));
+            String typesWithLooks = SdkRust.types(List.of(), List.of(), List.of(), List.of(), hooked, List.of(), List.of(), new SdkPack.ItemLooks(List.of("m:cube"), List.of("m:cube", "m:tool")));
+            c.yes("the items with their own bar and tooltip in types.rs", typesWithLooks.contains("pub const BAR_ITEMS: &[&str] = &[\n    \"m:cube\",\n];")
+                    && typesWithLooks.contains("pub const TOOLTIP_ITEMS: &[&str] = &[\n    \"m:cube\",\n    \"m:tool\",\n];"));
+
+            // The items whose class, or one of the jar's above it, declares their own bar or tooltip lines, not abstract.
+            Map<String, ClassData> standIns = Library.classes();
+            c.yes("a class declaring the method", SdkPack.declares(standIns, "net/minecraft/world/item/Item", "isBarVisible", SdkPack.BAR));
+            c.yes("one above it declaring it", SdkPack.declares(standIns, "net/minecraft/world/item/BlockItem", "isBarVisible", SdkPack.BAR));
+            c.yes("not an abstract one", !SdkPack.declares(standIns, "java/util/AbstractList", "get", "(I)Ljava/lang/Object;")
+                    && SdkPack.declares(standIns, "java/util/ArrayList", "get", "(I)Ljava/lang/Object;"));
+            c.yes("nor a class that isn't there", !SdkPack.declares(standIns, "m/Nowhere", "isBarVisible", SdkPack.BAR));
+            Path lookFacts = Files.writeString(savedDir.resolve("look-facts.json"), "{\"items\": {\"m:block\": {\"class\": \"net.minecraft.world.item.BlockItem\"}, "
+                    + "\"m:plain\": {\"class\": \"java.lang.Object\"}, \"minecraft:stick\": {\"class\": \"net.minecraft.world.item.Item\"}, \"m:nameless\": {}}}");
+            SdkPack.writeItemLooks(savedDir, lookFacts, standIns);
+            SdkPack.ItemLooks itemLooks = SdkPack.itemLooks(savedDir.resolve(SdkPack.ITEM_LOOKS), Set.of("m:block", "m:plain"));
+            c.same("the mod's items with their own bar", List.of("m:block"), itemLooks.bars());
+            c.same("and with their own tooltip lines", List.of("m:block"), itemLooks.tooltips());
+            c.same("only those the content declares", List.of(), SdkPack.itemLooks(savedDir.resolve(SdkPack.ITEM_LOOKS), Set.of()).bars());
+            c.same("none without the file", SdkPack.ItemLooks.NONE, SdkPack.itemLooks(savedDir.resolve("none.json"), Set.of("m:block")));
 
             // The mod's data component types (the machines file's game_ids), of its namespaces.
             SdkPack.writeComponentTypes(savedDir, Json.object(Json.parse("{\"namespaces\": [\"m\"], \"game_ids\": {\"component\": \"m:energy,minecraft:damage,m:config,x:other\"}}")));

@@ -220,6 +220,43 @@ public final class HorizonBridge {
      * Its slot `slot` set to the stack saved as `tag` (an empty compound: nothing), as its handler sets a slot
      * (IItemHandlerModifiable.setStackInSlot); false when its handler sets none.
      */
+    /**
+     * The bar an item draws under it, as the mod's item gives it for the stack saved as `tag` (Item.isBarVisible,
+     * getBarWidth, getBarColor, which the item overrides): -1 when it draws none, else its width (0 to 13, as the game
+     * clamps it) in the high 32 bits and its colour (RGB) in the low 32.
+     */
+    public static long itemBar(CompoundTag tag) {
+        net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag);
+        net.minecraft.world.item.Item item = stack.getItem();
+        if (!item.isBarVisible(stack)) return -1;
+        int width = Math.max(0, Math.min(13, item.getBarWidth(stack)));
+        return ((long) width << 32) | (item.getBarColor(stack) & 0xFFFFFFL);
+    }
+
+    /**
+     * The item's own lines in its tooltip, as the mod's item adds them for the stack saved as `tag`
+     * (Item.appendHoverText, with no context and the normal flag), each in the game's JSON form (HorizonText.json), one
+     * a line. When the item's code throws before it is done (it may ask what isn't modelled: the client's keys, a
+     * context), the lines it added before are kept, and a first line, "!" and what it threw, says so.
+     */
+    public static String itemTooltip(CompoundTag tag) {
+        net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag);
+        java.util.List<net.minecraft.network.chat.Component> lines = new java.util.ArrayList<>();
+        String stopped = null;
+        try {
+            stack.getItem().appendHoverText(stack, net.minecraft.world.item.Item.TooltipContext.EMPTY, lines, net.minecraft.world.item.TooltipFlag.NORMAL);
+        } catch (RuntimeException | Error e) {
+            stopped = "!" + e;
+        }
+        StringBuilder out = new StringBuilder();
+        if (stopped != null) out.append(stopped.replace('\n', ' '));
+        for (net.minecraft.network.chat.Component line : lines) {
+            if (out.length() > 0) out.append('\n');
+            out.append(net.minecraft.network.chat.HorizonText.json(line));
+        }
+        return out.toString();
+    }
+
     public static boolean setSlotItem(BlockEntity entity, int slot, CompoundTag tag) {
         if (!(entity instanceof net.neoforged.neoforge.items.IItemHandlerModifiable h)) return false;
         h.setStackInSlot(slot, net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag));

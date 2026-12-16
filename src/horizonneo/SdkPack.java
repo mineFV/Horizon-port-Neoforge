@@ -164,8 +164,10 @@ final class SdkPack {
             }
         }
         List<String> components = componentTypes(code.resolve(COMPONENTS), owned);
-        List<String> placed = placedItems(types, blockItems(code.resolve(BLOCK_ITEMS)), knownItems(resources));
-        sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed).getBytes(StandardCharsets.UTF_8));
+        Set<String> known = knownItems(resources);
+        List<String> placed = placedItems(types, blockItems(code.resolve(BLOCK_ITEMS)), known);
+        ItemLooks looks = itemLooks(code.resolve(ITEM_LOOKS), known);
+        sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks).getBytes(StandardCharsets.UTF_8));
         sources.put("README.md", readme(id, content2, tabs, models.notes(), kept).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
         for (byte[] b : sources.values()) sourceBytes += b.length;
@@ -496,6 +498,69 @@ final class SdkPack {
         root.put("schema", 1);
         root.put("items", items);
         Files.writeString(folder.resolve(BLOCK_ITEMS), Json.write(root) + "\n", StandardCharsets.UTF_8);
+    }
+
+    /** The file, in the bundle's sdk/, that `port` writes: the mod's items whose own code draws their bar or tooltip. */
+    static final String ITEM_LOOKS = "item_looks.json";
+
+    /** Item.isBarVisible's and Item.appendHoverText's descriptors: what an item of the mod's overrides to draw its own. */
+    static final String BAR = "(Lnet/minecraft/world/item/ItemStack;)Z";
+    static final String TOOLTIP = "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/Item$TooltipContext;Ljava/util/List;Lnet/minecraft/world/item/TooltipFlag;)V";
+
+    /** The mod's items whose own code draws their bar (`bars`), and their tooltip's own lines (`tooltips`). */
+    record ItemLooks(List<String> bars, List<String> tooltips) {
+        static final ItemLooks NONE = new ItemLooks(List.of(), List.of());
+    }
+
+    /**
+     * Writes sdk/item_looks.json from the facts (each item's class, as NeoForge made it) and the jar's classes: the items
+     * of the mod's namespaces whose class, or a class of the jar above it, declares isBarVisible (its bar) or
+     * appendHoverText (its tooltip's own lines), not abstract; the game's own are Horizon's.
+     */
+    static void writeItemLooks(Path folder, Path facts, Map<String, ClassData> classes) throws IOException {
+        Map<String, Object> items;
+        try {
+            items = Json.object(Json.object(Json.parse(Files.readString(facts, StandardCharsets.UTF_8))).get("items"));
+        } catch (Json.Invalid e) {
+            throw new IOException(facts + " can't be read: " + e.getMessage());
+        }
+        List<String> bars = new ArrayList<>(), tooltips = new ArrayList<>();
+        for (Map.Entry<String, Object> e : new TreeMap<>(items).entrySet()) {
+            if (namespace(e.getKey()).equals("minecraft") || !(e.getValue() instanceof Map<?, ?>)) continue;
+            String cls = Json.text(Json.object(e.getValue()), "class");
+            if (cls == null) continue;
+            if (declares(classes, cls.replace('.', '/'), "isBarVisible", BAR)) bars.add(e.getKey());
+            if (declares(classes, cls.replace('.', '/'), "appendHoverText", TOOLTIP)) tooltips.add(e.getKey());
+        }
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("schema", 1);
+        root.put("bars", bars);
+        root.put("tooltips", tooltips);
+        Files.writeString(folder.resolve(ITEM_LOOKS), Json.write(root) + "\n", StandardCharsets.UTF_8);
+    }
+
+    /** Whether the class, or a class of the jar's above it, declares the method, not abstract. */
+    static boolean declares(Map<String, ClassData> classes, String cls, String name, String descriptor) {
+        for (ClassData c = classes.get(cls); c != null; c = c.superName == null ? null : classes.get(c.superName)) {
+            for (ClassData.Method m : c.methods) {
+                if (m.name().equals(name) && m.descriptor().equals(descriptor) && (m.access() & 0x0400) == 0) return true;
+            }
+        }
+        return false;
+    }
+
+    /** The items of sdk/item_looks.json that the content declares; none without the file. */
+    static ItemLooks itemLooks(Path file, Set<String> known) throws IOException {
+        if (!Files.isRegularFile(file)) return ItemLooks.NONE;
+        try {
+            Map<String, Object> root = Json.object(Json.parse(Files.readString(file, StandardCharsets.UTF_8)));
+            List<String> bars = new ArrayList<>(), tooltips = new ArrayList<>();
+            for (Object o : Json.array(root.get("bars"))) if (o instanceof String i && known.contains(i)) bars.add(i);
+            for (Object o : Json.array(root.get("tooltips"))) if (o instanceof String i && known.contains(i)) tooltips.add(i);
+            return new ItemLooks(bars, tooltips);
+        } catch (Json.Invalid e) {
+            throw new IOException(file + " can't be read: " + e.getMessage());
+        }
     }
 
     /** Each block's item, from sdk/block_items.json; none without the file. */

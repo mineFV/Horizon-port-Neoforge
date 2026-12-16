@@ -75,6 +75,17 @@ what was given (HorizonLanguage) and asks Horizon for any other key (2026-12-14;
 answers in the player's language (ClientHost::translate), for a screen's tooltip; a server's tick has no language to
 ask, so there a key not given says so. Not here: click
 and hover events, fonts, the other kinds of contents (keybinds, scores, selectors, NBT), visiting a text, its JSON.
+A text in the game's JSON form is written for Horizon to draw (2026-12-16; HorizonText.json, not the game's API: the
+public format /tellraw takes): "text" or "translate" with "fallback" and "with", the style's colour and formats where
+set, the siblings in "extra"; click and hover events aren't written.
+
+Items' looks (2026-12-16, the maintainer's request: an energy cube's charge seen in the inventory): Item's
+isBarVisible, getBarWidth, getBarColor and appendHoverText, and BlockItem's appendHoverText, refuse (the game's own bar
+and lines are Horizon's, which draws them); an item of the mod's that overrides them gives its own, asked by the bridge
+on the client's call (HorizonBridge.itemBar, its width kept within 0 to 13 as the game draws it, and itemTooltip, its
+lines as JSON texts, with no context and the normal flag; lines added before the item's code threw are kept, and what
+it threw is said). TooltipFlag (NORMAL, ADVANCED, Default's record members and asCreative) observed (TooltipProbe);
+NeoForge's TooltipFlagExtension asks the client's keys, refused; Item.TooltipContext.EMPTY's answers refused.
 
 Tags (net/minecraft/tags, 2026-11-17): TagKey (one for each), what holds a value as `dump`'s facts list it, given by the
 bridge (HorizonTags): every tag holding one of the mod's values, the "c" ones and the mod's own whole, the fluids' all

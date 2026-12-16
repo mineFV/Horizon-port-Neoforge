@@ -208,6 +208,26 @@ fn main() {
         ticks(at, 1, &mut nbt);
         println!("placed {}: {}", seconds, shown(&nbt));
     }
+    // The counter's item draws its own looks (CounterItem), as its Java gives them: a bar as long as its start's seconds
+    // (13 at most), in green, and none without a start; its tooltip's own lines, each a text in the game's JSON form.
+    let item = |seconds: Option<i64>| {
+        let mut c = Compound::new();
+        c.insert(JavaString::from("id"), Tag::String(JavaString::from("counter:counter")));
+        c.insert(JavaString::from("count"), Tag::Int(1));
+        if let Some(seconds) = seconds {
+            let mut start = Compound::new();
+            start.insert(JavaString::from("seconds"), Tag::Long(seconds));
+            let mut components = Compound::new();
+            components.insert(JavaString::from("counter:start"), Tag::Compound(start));
+            c.insert(JavaString::from("components"), Tag::Compound(components));
+        }
+        c
+    };
+    println!("item bar, started at 100: {:?}; at 5: {:?}; without a start: {:?}", bridge::item_bar(&item(Some(100))), bridge::item_bar(&item(Some(5))),
+        bridge::item_bar(&item(None)));
+    for line in bridge::item_tooltip(&item(Some(100)), &mut world).unwrap_or_default() {
+        println!("item tooltip: {}", line);
+    }
     // Neighbours: a Pusher below a Counter that ticked once, with five diamonds in its first slot, finds it as
     // Mekanism's machines find theirs: its block entity (the one kept since its first tick) and its item handler from
     // below (a capability's cache); the Counter's block taken away, neither; there in a chunk that isn't loaded,

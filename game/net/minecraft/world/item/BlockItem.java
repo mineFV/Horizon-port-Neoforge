@@ -18,6 +18,12 @@ public class BlockItem extends Item {
         return block;
     }
 
+    /** A block item's own lines in its tooltip: the game's are Horizon's, so asking them refuses (as Item's). */
+    @Override
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, java.util.List<net.minecraft.network.chat.Component> tooltip, TooltipFlag flag) {
+        throw new UnsupportedOperationException("a block item's own tooltip is Horizon's: appendHoverText (horizon-port-neoforge)");
+    }
+
     /** Observed (`standins --horizon-src`): its block's, unless it is the game's and its own was given. */
     @Override
     public String getDescriptionId() {

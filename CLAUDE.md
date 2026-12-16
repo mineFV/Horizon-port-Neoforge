@@ -573,6 +573,17 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   GuiEnergyGauge.getTooltipText's MekanismLang.EMPTY or EnergyDisplay.of(energy, max), read with javap), each of its
   translations asked of Horizon's client in the player's language ("text key", ClientHost::translate); kept while the
   energy, the most and the language stay, Horizon asking for it each frame.
+- **An item's bar and tooltip lines are its own code's** (2026-12-16, the maintainer's request after taking a full
+  cube for an empty one): `port` lists in `sdk/item_looks.json` the mod's items whose class, or one of the jar's above
+  it, overrides Item.isBarVisible (the bar) or appendHoverText (the tooltip's own lines), as `dump`'s facts name each
+  item's class; `pack --sdk` attaches one `ItemPart` to each item it answers for (`Stacks`: placed, bar, tooltip;
+  whether an item takes two Parts isn't documented), whose `item_bar` and `tooltip` ask the Java on the client's call
+  (`bridge::item_bar`, `item_tooltip`; HorizonBridge.itemBar and itemTooltip), kept for each stack's saved form (and the
+  language), Horizon asking each frame. The lines come as the game's JSON texts (HorizonText.json), which Horizon reads
+  (TextHost::text_from_json), so it translates them in the player's language and draws the mod's colours. Mekanism's
+  energy cube's bar shows for a single stack only (its own isBarVisible); its tooltip's first lines (stored energy,
+  capacity) come before ItemBlockTooltip's, which ask the client's keys (MekanismKeyHandler, a client class): the item's
+  code stops there, its lines before kept and what stopped it said once.
 - **horizon-port does things a NeoForge mod doesn't mean**: it converts every `@Mixin` class, listed or not; it
   turns a settings page on when a class extends a game screen; it copies decompiled Java into comments; it
   refuses lenient JSON. `StandIn` and `Bundle` are where each is dealt with.

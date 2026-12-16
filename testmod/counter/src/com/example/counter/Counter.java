@@ -9,7 +9,7 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 
 /**
- * The mod: its blocks, block entity types and data component type, registered on the mod's bus, and a capability provider registered when
+ * The mod: its blocks, its counter's item, block entity types and data component type, registered on the mod's bus, and a capability provider registered when
  * NeoForge fires its event (a listener given as a method reference, without its event's class, as Mekanism's are): the
  * counter is its own item handler, from any side.
  */
@@ -30,6 +30,7 @@ public final class Counter {
     public Counter(IEventBus bus, ModContainer container) {
         container.registerConfig(ModConfig.Type.COMMON, SPEC);
         ModBlocks.BLOCKS.register(bus);
+        ModItems.ITEMS.register(bus);
         ModBlockEntities.TYPES.register(bus);
         ModComponents.TYPES.register(bus);
         bus.addListener(Counter::capabilities);

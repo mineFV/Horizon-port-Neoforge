@@ -109,6 +109,8 @@ final class Port {
             if (o.facts() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeRecipeTypes(bundle.resolve(Machines.SDK_FOLDER), o.facts());
             // Its blocks' items, whose placing gives their block entity the stack's components (pack --sdk): from the facts.
             if (o.facts() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeBlockItems(bundle.resolve(Machines.SDK_FOLDER), o.facts());
+            // Its items whose own code draws their bar or their tooltip's lines (pack --sdk asks the Java for them).
+            if (o.facts() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeItemLooks(bundle.resolve(Machines.SDK_FOLDER), o.facts(), JarRust.classes(jar));
             // Its creative tabs, as NeoForge built them (the machines file).
             if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeCreativeTabs(bundle.resolve(Machines.SDK_FOLDER), machines);
             // Its data component types, which the package registers with Horizon (pack --sdk; the machines file).
