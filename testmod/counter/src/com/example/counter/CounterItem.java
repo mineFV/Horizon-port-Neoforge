@@ -2,17 +2,20 @@ package com.example.counter;
 
 import java.util.List;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.block.Block;
 
 /**
  * The counter block's item, whose own code draws its looks, as Mekanism's energy items do: a stack with a start (its
- * component) draws a bar under it, as long as the seconds it starts at (13 at most), in green; its tooltip says, in
- * green, where it starts, then, in italic grey, a text whose key no language has.
+ * component) draws a bar under it, as long as the seconds it starts at (13 at most), in green when it is uncommon (its
+ * default, once the mod patched it: Counter), else red; its tooltip says, in green, where it starts, then, in italic
+ * grey, a text whose key no language has.
  */
 public class CounterItem extends BlockItem {
     public CounterItem(Block block, Item.Properties properties) {
@@ -32,7 +35,7 @@ public class CounterItem extends BlockItem {
 
     @Override
     public int getBarColor(ItemStack stack) {
-        return 0x55FF55;
+        return stack.get(DataComponents.RARITY) == Rarity.UNCOMMON ? 0x55FF55 : 0xFF5555;
     }
 
     @Override

@@ -1070,7 +1070,7 @@ else
 fi
 says "$OUT" "Nothing was compiled or run"
 # The game's stand-ins (game/), translated with the mod where it reaches them.
-says "$OUT" "Stand-ins for the game: 919 classes, not checked against the game's (no --server)."
+says "$OUT" "Stand-ins for the game: 922 classes, not checked against the game's (no --server)."
 says "$TR/out/translation.md" '- `com.example.numbers.Places.keys(I)Ljava/lang/String;` as `places__keys`'
 says "$TR/out/translated.rs" '/// `net.minecraft.core.Vec3i.compareTo(Lnet/minecraft/core/Vec3i;)I`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'pub fn numbers__collatz(mut l0: i64) -> JR<i64> {'
@@ -1146,7 +1146,7 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.sounds()I` as `
 says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Soundish", "net.minecraft.client.Soundish"));'
 # Each stand-in checked against the server's class: one whose interfaces differ, one that would inherit a method the
 # game's declares, are left out.
-says "$OUT" "Stand-ins for the game: 916 classes, checked against the game's."
+says "$OUT" "Stand-ins for the game: 919 classes, checked against the game's."
 says "$OUT" "- left out: net.minecraft.core.Vec3i: its superclass or interfaces aren't the game's"
 # The test's own made-up MinecraftServer isn't the refusing stand-in's shape (that one's superclass is the game's loop).
 says "$OUT" "- left out: net.minecraft.server.MinecraftServer: its superclass or interfaces aren't the game's"
@@ -1340,7 +1340,7 @@ for v in same upper; do
   jar --create --file "$SI/$v/libraries/net/neoforged/neoforge/21.1.1/neoforge-21.1.1-server.jar" -C "$SI/$v-classes" .
 done
 exits 0 tool standins --server "$SI/same"
-says "$OUT" "ok: the 919 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the 922 stand-ins have the supertypes and the methods of the server's classes"
 says "$OUT" "ok: the game and the stand-ins give the same 24203 answers to the probe"
 says "$OUT" "no server, no world, no mod"
 no_file logs
@@ -1370,7 +1370,8 @@ javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/c
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
-says "$OUT" "counter.jar: 59 of 59 methods translated from their bytecode"
+# 63: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
+says "$OUT" "counter.jar: 62 of 63 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1387,7 +1388,8 @@ if command -v rustc > /dev/null; then
     lacks "$BR/rustc.txt" "warning"
     "$BR/check" > "$BR/ran.txt" 2> "$BR/said.txt"
     # A new block entity: 45 ticks, 2 seconds; Horizon's own key kept; the capabilities registered once, by the mod's
-    # listener given as a method reference (HorizonEventBus.post, the lambda's event class).
+    # listener given as a method reference (HorizonEventBus.post, the lambda's event class), after the items' RegisterEvent
+    # came once, the counter's item made by then (HorizonBridge.capabilities fires them in NeoForge's order).
     says "$BR/ran.txt" 'new: 45 changes; below=String(JavaString([66, 108, 111, 99, 107, 123, 109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 115, 116, 111, 110, 101, 125])) capabilities=Int(1) horizon=Int(7) seconds=Long(2) ticks=Int(45)'
     # Loaded elsewhere from that compound: it goes on counting.
     says "$BR/ran.txt" 'loaded: below=String(JavaString([66, 108, 111, 99, 107, 123, 109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 97, 105, 114, 125])) capabilities=Int(1) horizon=Int(7) seconds=Long(3) ticks=Int(70)'
@@ -1415,9 +1417,13 @@ if command -v rustc > /dev/null; then
     # default); a start the codec refuses (below 0) left out of the stack: afresh.
     says "$BR/ran.txt" 'placed 100: below=String(JavaString([112, 108, 97, 99, 101, 100])) capabilities=Int(1) seconds=Long(100) ticks=Int(1)'
     says "$BR/ran.txt" 'placed -5: below=String(JavaString([])) capabilities=Int(1) seconds=Long(0) ticks=Int(1)'
-    # The counter's item draws its own looks (CounterItem): its bar from its start's seconds (13 at most), green, none
-    # without a start; its tooltip's own lines as the game's JSON texts, their translations left to Horizon's language.
+    # The counter's item draws its own looks (CounterItem): its bar from its start's seconds (13 at most), green (the
+    # item uncommon by default: the mod patched it in ModifyDefaultComponentsEvent, after the capabilities), none without
+    # a start; its tooltip's own lines as the game's JSON texts, their translations left to Horizon's language.
     says "$BR/ran.txt" 'item bar, started at 100: Some(Some((13, 5635925))); at 5: Some(Some((5, 5635925))); without a start: Some(None)'
+    # Counter.chance, a ModifyDefaultComponentsEvent listener before the one that makes the item uncommon, refuses: the
+    # bridge passes it by and says so, and the next one ran (the bar above is green).
+    says "$BR/said.txt" 'ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: '
     says "$BR/ran.txt" 'item tooltip: {"translate":"counter.starts","with":[{"text":"100"}],"color":"green"}'
     says "$BR/ran.txt" 'item tooltip: {"translate":"counter.unnamed","color":"gray","italic":true}'
     # Neighbours: a Pusher below a Counter that ticked once, five diamonds in its first slot, finds its block entity
@@ -1442,7 +1448,13 @@ if command -v rustc > /dev/null; then
     says "$BR/ran.txt" 'pusher, stone above still: above=String(JavaString([110, 111, 110, 101])) bounded=Byte(1) chunk=String(JavaString([49, 44, 49, 44, 116, 114, 117, 101, 44, 116, 114, 117, 101])) entity=String(JavaString([102, 97, 108, 115, 101])) first=Int(-1) invalidated=Int(2) loaded=Byte(1) slots=Int(-1) text=String(JavaString([70, 111, 117, 110, 100, 32, 110, 111, 110, 101, 32, 97, 98, 111, 118, 101, 124, 99, 111, 117, 110, 116, 101, 114, 46, 112, 117, 115, 104, 101, 114, 46, 110, 111, 110, 101]))'
     says "$BR/ran.txt" 'asked whether a block has a block entity: ["minecraft:chest", "minecraft:stone"]'
     says "$BR/ran.txt" "energy text without the mod's glue: None"
-    no_text "$BR/said.txt"
+    # The bridge's one word: Counter's listener whose lambda refuses (Counter.chance), passed by. Nothing else.
+    SAID="[WARN] ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: a lambda's method isn't translated: com.example.counter.Counter.chance(Lnet/neoforged/neoforge/event/ModifyDefaultComponentsEvent;)V (horizon-port-neoforge)"
+    if [ "$(cat "$BR/said.txt")" = "$SAID" ]; then
+      echo "  ok: the bridge said that alone"
+    else
+      echo "  FAIL: the bridge said otherwise:"; head -5 "$BR/said.txt"; failures=$((failures + 1))
+    fi
   else
     echo "  FAIL: the bridge doesn't compile:"; head -30 "$BR/rustc.txt"; failures=$((failures + 1))
   fi
@@ -1459,7 +1471,7 @@ if command -v rustc > /dev/null; then
     lacks "$BR/rustc-sdk.txt" "warning"
     "$BR/check-sdk" > "$BR/ran-sdk.txt" 2> "$BR/said-sdk.txt"
     if cmp -s "$BR/ran.txt" "$BR/ran-sdk.txt"; then echo "  ok: it runs as the other bridge does, to the byte"; else echo "  FAIL: the SDK package's bridge runs otherwise:"; diff "$BR/ran.txt" "$BR/ran-sdk.txt" | head -10; failures=$((failures + 1)); fi
-    no_text "$BR/said-sdk.txt"
+    if cmp -s "$BR/said.txt" "$BR/said-sdk.txt"; then echo "  ok: and says the same"; else echo "  FAIL: the SDK package's bridge says otherwise:"; head -5 "$BR/said-sdk.txt"; failures=$((failures + 1)); fi
   else
     echo "  FAIL: the SDK package's bridge doesn't compile:"; head -30 "$BR/rustc-sdk.txt"; failures=$((failures + 1))
   fi

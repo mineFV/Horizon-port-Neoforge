@@ -40,6 +40,9 @@ public final class InServer {
         BuiltInProbe.WORD_ENTRIES.register(bus);
         RegisterProbe.BY_ID.register(bus);
         RegisterProbe.RECORDING.register(bus);
+        EventProbe.ITEMS.register(bus);
+        bus.addListener(EventPriority.LOWEST, net.neoforged.neoforge.registries.RegisterEvent.class, EventProbe::registered);
+        bus.addListener(net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.class, EventProbe::modify);
         bus.addListener(net.neoforged.neoforge.registries.NewRegistryEvent.class, e -> {
             e.register(BuiltInProbe.WORDS);
             e.register(IntrusiveProbe.THINGS);

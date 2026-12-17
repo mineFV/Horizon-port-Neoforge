@@ -58,14 +58,31 @@ public final class HorizonBridge {
     }
 
     /**
-     * Fires on the mod's bus, once it is loaded, what NeoForge fires then: NewRegistryEvent, its configs' loading
-     * (ModConfigEvent.Loading: the order against the registries' isn't observed), then RegisterCapabilitiesEvent.
-     * RegisterEvent isn't fired: DeferredRegister registers without it (HorizonRegistries).
+     * Fires on the mod's bus, once it is loaded, what NeoForge fires then, in its order (the trace of Mekanism's loading
+     * in NeoForge, essais/mekanism/trace-v98): NewRegistryEvent, a RegisterEvent for each registry of the model (the
+     * mod's DeferredRegisters register without it: HorizonRegistries; its own listeners run, Mekanism's attaching its
+     * items' containers), its configs' loading (ModConfigEvent.Loading), RegisterCapabilitiesEvent, then
+     * ModifyDefaultComponentsEvent (Mekanism's items' default containers). There, a listener that refuses (what the
+     * translation lacks: Mekanism's heat capacitors' fastutil DoubleArrayList, bundle-v26, 2026-12-17) is passed by and
+     * said once for each reason, the others run (HorizonEventBus.postPassingRefusals): the items it would have given
+     * their defaults go without them, as all did before this event was fired.
      */
     public static void capabilities(net.neoforged.bus.api.IEventBus bus, boolean loadConfigs) {
         bus.post(net.neoforged.neoforge.registries.HorizonRegistries.newRegistryEvent());
+        for (net.neoforged.neoforge.registries.RegisterEvent event : net.neoforged.neoforge.registries.HorizonRegistries.registerEvents()) bus.post(event);
         if (loadConfigs && own() != null) own().horizonLoadConfigs();
         bus.post(net.neoforged.neoforge.capabilities.HorizonCapabilities.event());
+        net.neoforged.neoforge.event.ModifyDefaultComponentsEvent defaults = new net.neoforged.neoforge.event.ModifyDefaultComponentsEvent();
+        if (!(bus instanceof net.neoforged.bus.api.HorizonEventBus own)) {
+            bus.post(defaults);
+            return;
+        }
+        java.util.Map<String, Integer> refused = new java.util.LinkedHashMap<>();
+        own.postPassingRefusals(defaults, e -> refused.merge(String.valueOf(e.getMessage()), 1, Integer::sum));
+        for (java.util.Map.Entry<String, Integer> r : refused.entrySet()) {
+            com.mojang.logging.LogUtils.getLogger().warn("ModifyDefaultComponentsEvent: " + r.getValue() + (r.getValue() == 1 ? " listener" : " listeners")
+                    + " passed by, the others ran: " + r.getKey());
+        }
     }
 
     private static net.neoforged.fml.HorizonModContainer own() {

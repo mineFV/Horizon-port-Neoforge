@@ -73,6 +73,17 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
     }
 
     /**
+     * ModifyDefaultComponentsEvent's: its default components patched, in a new map over the ones it had, so that a
+     * stack made before keeps those; an empty patch leaves its map as it is (observed: EventProbe). Not the game's API.
+     */
+    public void horizonPatchComponents(net.minecraft.core.component.DataComponentPatch patch) {
+        if (patch.isEmpty()) return;
+        net.minecraft.core.component.PatchedDataComponentMap patched = new net.minecraft.core.component.PatchedDataComponentMap(components);
+        patched.applyPatch(patch);
+        this.components = patched;
+    }
+
+    /**
      * HorizonRegistries': what an item of the game's leaves in a crafting grid, as given (`dump`'s "remainders"), or that
      * it wasn't given. Not the game's API.
      */

@@ -215,9 +215,14 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
         return a.getItem() == b.getItem();
     }
 
+    /**
+     * Observed: their components compared whole, as their maps compare (PatchedDataComponentMap: prototype and changes),
+     * so that a stack made before its item's defaults were patched (ModifyDefaultComponentsEvent) differs from one made
+     * after, even when their components read the same (EventProbe).
+     */
     public static boolean isSameItemSameComponents(ItemStack a, ItemStack b) {
         if (a.getItem() != b.getItem()) return false;
-        return a.isEmpty() && b.isEmpty() || a.getComponentsPatch().equals(b.getComponentsPatch());
+        return a.isEmpty() && b.isEmpty() || java.util.Objects.equals(a.getComponents(), b.getComponents());
     }
 
     /** Only whether two are equal was observed (an item's hash is its identity's). */

@@ -392,6 +392,48 @@ public final class HorizonRegistries {
         return new NewRegistryEvent();
     }
 
+    /** The registries the mod gave NewRegistryEvent, in that order. */
+    private static final List<net.minecraft.core.Registry<?>> NEW = new java.util.ArrayList<>();
+
+    /** NewRegistryEvent's: a registry of the mod's, whose RegisterEvent is fired after the game's. */
+    static synchronized void newRegistry(net.minecraft.core.Registry<?> registry) {
+        if (!NEW.contains(registry)) NEW.add(registry);
+    }
+
+    /**
+     * One RegisterEvent for each registry of the model, in the order the bridge fires them: the game's that the model
+     * has (BuiltInRegistries', in the order the game makes them), then the mod's, in the order NewRegistryEvent was
+     * given them. NeoForge fires one for every registry, the game's and NeoForge's that the model hasn't too; between
+     * the game's and the mods' its order isn't observed (Mekanism's listeners only compare the key). Not the game's API.
+     */
+    @SuppressWarnings("unchecked")
+    public static synchronized List<RegisterEvent> registerEvents() {
+        List<net.minecraft.core.Registry<?>> all = new java.util.ArrayList<>(List.of(
+                net.minecraft.core.registries.BuiltInRegistries.FLUID, net.minecraft.core.registries.BuiltInRegistries.BLOCK,
+                net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE, net.minecraft.core.registries.BuiltInRegistries.ITEM,
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE, net.minecraft.core.registries.BuiltInRegistries.MENU,
+                net.minecraft.core.registries.BuiltInRegistries.RECIPE_TYPE, net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE));
+        all.addAll(NEW);
+        List<RegisterEvent> events = new java.util.ArrayList<>();
+        for (net.minecraft.core.Registry<?> registry : all) {
+            events.add(new RegisterEvent((ResourceKey<? extends net.minecraft.core.Registry<?>>) registry.key(), registry));
+        }
+        return events;
+    }
+
+    /**
+     * RegisterEvent's: a value a listener registers itself, made by then, registered at once as the mod's entries are
+     * when they are first asked (its id, holder and the rest: get). Registering an id twice is refused, as NeoForge's
+     * registry refuses a duplicate key.
+     */
+    static void registerNow(ResourceKey<?> key, Object value) {
+        synchronized (HorizonRegistries.class) {
+            if (SUPPLIERS.containsKey(key) || VALUES.containsKey(key)) throw new IllegalStateException("Adding duplicate key '" + key + "' to registry");
+            SUPPLIERS.put(key, () -> value);
+        }
+        get(key);
+    }
+
     /** The item registered under an id (the mod's own or the game's); null when there is none. */
     public static net.minecraft.world.item.Item knownItem(String id) {
         net.minecraft.resources.ResourceLocation location = net.minecraft.resources.ResourceLocation.parse(id);

@@ -84,8 +84,24 @@ public final class HorizonEventBus implements IEventBus {
     }
 
     @Override
-    @SuppressWarnings({"unchecked", "rawtypes"})
     public <T extends Event> T post(EventPriority priority, T event) {
+        return post(priority, event, null);
+    }
+
+    /**
+     * Not NeoForge's: post, except that a listener which throws an UnsupportedOperationException (what the translation
+     * throws where it lacks a part of the game, a library or Java) is passed by and given to `refused`, and the next
+     * listeners still run. NeoForge would stop the game's loading on any listener that throws; here such a listener
+     * stands for code that can't run yet, and stopping on it would keep the mod from loading for one item's sake (the
+     * bridge's ModifyDefaultComponentsEvent: Mekanism adds one listener per item).
+     */
+    public <T extends Event> T postPassingRefusals(T event, Consumer<UnsupportedOperationException> refused) {
+        for (EventPriority priority : EventPriority.values()) post(priority, event, refused);
+        return event;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private <T extends Event> T post(EventPriority priority, T event, Consumer<UnsupportedOperationException> refused) {
         if (!registered.isEmpty()) throw new UnsupportedOperationException("the listeners of objects registered on a bus aren't modelled (horizon-port-neoforge)");
         for (Listener l : new ArrayList<>(listeners)) {
             if (l.priority() != priority) continue;
@@ -93,7 +109,15 @@ public final class HorizonEventBus implements IEventBus {
             if (type == null) throw new IllegalStateException("the event class of a listener given without it isn't known (horizon-port-neoforge)");
             if (!type.isInstance(event)) continue;
             if (event.isCanceled && !l.receiveCanceled()) continue;
-            ((Consumer) l.consumer()).accept(event);
+            if (refused == null) {
+                ((Consumer) l.consumer()).accept(event);
+                continue;
+            }
+            try {
+                ((Consumer) l.consumer()).accept(event);
+            } catch (UnsupportedOperationException e) {
+                refused.accept(e);
+            }
         }
         return event;
     }

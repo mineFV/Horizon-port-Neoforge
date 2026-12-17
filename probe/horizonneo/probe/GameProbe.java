@@ -100,6 +100,7 @@ public final class GameProbe {
         // What needs the game started: in a server only (InServer gives "server").
         if (args.length > 0 && args[0].equals("server")) {
             ItemProbe.run();
+            EventProbe.fire();
             ComponentProbe.run();
             CapabilityProbe.run();
             GearProbe.run();
@@ -124,6 +125,7 @@ public final class GameProbe {
             OpsProbe.run();
             CubeProbe.server();
             MenuSlotProbe.run();
+            EventProbe.run();
         }
     }
 

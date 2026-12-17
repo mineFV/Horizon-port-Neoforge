@@ -68,6 +68,23 @@ NeoForge (`game_ids.entity_type`, each type's builder values: HorizonRegistries.
 place; each of the game's is made once from them (EntityType.horizonGame), the one stood in for where there is one
 (ARMOR_STAND...). Observed: the probe's server iterates the same 132 types, the same objects where there are.
 
+Registration events (2026-12-17): the bridge fires on the mod's bus, once it is loaded, what NeoForge fires then and in
+its order (HorizonBridge.capabilities, from the trace of Mekanism's loading in NeoForge): NewRegistryEvent, a
+RegisterEvent for each registry of the model (BuiltInRegistries' eight in the game's order, then the mod's own, which
+NewRegistryEvent recorded), the configs' loading, RegisterCapabilitiesEvent, then ModifyDefaultComponentsEvent. The
+mod's DeferredRegisters still register without RegisterEvent (HorizonRegistries makes an entry when first asked): a
+listener that asks for one makes it. What a listener registers itself is made at once, a key already there refused as
+the game refuses it; its supplier is asked at its registry's event only (RegisterEvent.register). An item's default
+components patched (ModifyDefaultComponentsEvent.modify, Item.horizonPatchComponents) give the item a new map over the
+old one, so that a stack made before keeps its old prototype and isn't the same as one made after, though they read the
+same (ItemStack.isSameItemSameComponents compares the maps whole); an empty patch changes nothing. Observed
+(EventProbe): the same answers in the probe's server, where NeoForge fires them for the probe as a mod. Not NeoForge's:
+a ModifyDefaultComponentsEvent listener that refuses (the translation lacking what it runs: one of Mekanism's heat
+items', bundle-v26) is passed by, said once for each reason, and the others run (HorizonEventBus.postPassingRefusals),
+where NeoForge stops the mod's loading on a listener that throws: the items it would have patched keep their defaults.
+Not here: modifyMatching and getAllItems (every item of the game isn't modelled), NeoForge's order between the game's
+registries and a mod's.
+
 Texts (net/minecraft/network/chat, 2026-11-17): literal and translated texts, their styles (colour and formats), their
 texts, equality and plain text (getString), observed; items' and blocks' names (description ids: a block's item's is
 its block's, given with the game's items' components). A translation's text is the language's (Language), which holds
