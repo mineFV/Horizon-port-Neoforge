@@ -217,10 +217,6 @@ public final class HorizonBridge {
     }
 
     /**
-     * Its slot `slot` set to the stack saved as `tag` (an empty compound: nothing), as its handler sets a slot
-     * (IItemHandlerModifiable.setStackInSlot); false when its handler sets none.
-     */
-    /**
      * The bar an item draws under it, as the mod's item gives it for the stack saved as `tag` (Item.isBarVisible,
      * getBarWidth, getBarColor, which the item overrides): -1 when it draws none, else its width (0 to 13, as the game
      * clamps it) in the high 32 bits and its colour (RGB) in the low 32.
@@ -257,6 +253,11 @@ public final class HorizonBridge {
         return out.toString();
     }
 
+    /**
+     * Its slot `slot` set to the stack saved as `tag` (an empty compound: nothing), as its handler sets a slot
+     * (IItemHandlerModifiable.setStackInSlot, on the block entity itself: through its capability with no side,
+     * Mekanism's proxy is read-only); false when its handler sets none.
+     */
     public static boolean setSlotItem(BlockEntity entity, int slot, CompoundTag tag) {
         if (!(entity instanceof net.neoforged.neoforge.items.IItemHandlerModifiable h)) return false;
         h.setStackInSlot(slot, net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag));
