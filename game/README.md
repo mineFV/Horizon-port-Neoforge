@@ -173,6 +173,17 @@ own AbstractIntList's iterator, for a list of a mod's that extends it, isn't fas
 in bulk (getElements, setElements...), IntComparator, IntConsumer and IntPredicate of fastutil's, replaceAll and
 unstableSort of its own, other kinds of lists.
 
+DoubleArrayList (2026-12-17): fastutil's list of doubles and what it is made of (AbstractDoubleList,
+AbstractDoubleCollection, DoubleList, DoubleCollection, DoubleIterable, DoubleStack, DoubleArrays, their iterators),
+made as IntArrayList's (above), for Mekanism's heat items (HeatCapacitorsBuilder: their default components' listener
+refused without it, bundle-v26). A double is found (contains, indexOf, rem) by its bits (Double.doubleToLongBits: -0.0
+isn't 0.0, a NaN is any NaN), two lists of doubles are equal when their doubles are == (0.0 is -0.0, a NaN equals
+nothing), a list's hash adds each double's raw bits' halves xored (HashCommon.double2int: a NaN's own bits), the order
+is Double.compare's. Observed against fastutil (DoubleListProbe): growing and capacities, index errors and their texts,
+boxed methods, the odd doubles (zeros, NaNs, a subnormal, infinity), the list iterator, bulk methods, texts. What
+differs: as IntArrayList's, and a spliterator (so a stream) and sorting refuse. Not here: DoubleArrayList's clone and
+wrap, the elements in bulk, other kinds of collections of doubles.
+
 Object2ObjectArrayMap (2026-11-24): keys and values in two arrays (protected, as fastutil's: a mod's subclass reads
 them, Mekanism's CustomObjectToObjectArrayMap), in the order they were put, a key looked for from the last one back,
 the arrays doubling when full, a removal (from the map, a view or an iterator) moving the following ones down; its

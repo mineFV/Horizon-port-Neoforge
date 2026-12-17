@@ -91,6 +91,7 @@ public final class GameProbe {
         AbsentProbe.run();
         ListProbe.run();
         IntListProbe.run();
+        DoubleListProbe.run();
         ValueProbe.run();
         AbilityProbe.run();
         RefusedProbe.run();

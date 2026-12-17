@@ -20,6 +20,12 @@ public class HashCommon {
         return (int) (l ^ (l >>> 32));
     }
 
+    /** A double's int hash: its bits (raw: a NaN's own) with their halves xored. */
+    public static int double2int(double d) {
+        long l = Double.doubleToRawLongBits(d);
+        return (int) (l ^ (l >>> 32));
+    }
+
     public static long mix(long x) {
         long h = x * LONG_PHI;
         h ^= h >>> 32;
