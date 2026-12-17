@@ -85,6 +85,20 @@ where NeoForge stops the mod's loading on a listener that throws: the items it w
 Not here: modifyMatching and getAllItems (every item of the game isn't modelled), NeoForge's order between the game's
 registries and a mod's.
 
+The game's events (observed 2026-12-17 with a trace mod in the maintainer's NeoForge server, its bus 8.0.5:
+essais/mekanism/trace-v116; not modelled yet, the bus refusing to post once an object or class is registered on it): FML
+registers a mod's @EventBusSubscriber classes once its constructor has run, in the order of its scan data (for
+Mekanism's nine, the reverse of their order in its jar); Mekanism's common setup (FMLCommonSetupEvent, which the bridge
+doesn't fire) registers four objects of its own. A class's static @SubscribeEvent methods, private ones too, are called
+in the order getDeclaredMethods gives, not the class file's: two of one class on one event at one priority have no order
+to know, and are to refuse. register(Class) with instance methods, register(object) with static ones or with
+@SubscribeEvent methods in a supertype, and either without any, throw an IllegalArgumentException (its texts in the
+trace); a target registered again, or one equal to it, counts once; unregister takes its listeners away. At each
+priority, an event's own class's listeners come before its superclasses', each in the order registered, addListener's
+among them (HorizonEventBus.post keeps one list for all: not so), and a cancelled event reaches only the listeners that
+receive cancelled ones. Mekanism's energy cables form their networks at ServerTickEvent.Post
+(TransmitterNetworkRegistry.onTick, an @EventBusSubscriber class's), which the bridge doesn't fire.
+
 Texts (net/minecraft/network/chat, 2026-11-17): literal and translated texts, their styles (colour and formats), their
 texts, equality and plain text (getString), observed; items' and blocks' names (description ids: a block's item's is
 its block's, given with the game's items' components). A translation's text is the language's (Language), which holds
