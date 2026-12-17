@@ -147,6 +147,18 @@ final class Declarations {
         Set<Object> occlude = values(states, "can_occlude");
         if (occlude.equals(Set.of(false))) props.put("occludes", false);
         else if (occlude.size() > 1) why.add("it occludes in some states and not others; Horizon takes one answer, so it occludes as the template does");
+        else if (hollow(states, true)) {
+            // A declared block occludes as its template does, whatever shape it declares (Horizon's docs/mods.md,
+            // "render_shape"), and the plain templates are full cubes: the faces beside it were hidden, the floor
+            // under a frame not drawn and the ground below seen through its gaps (Mekanism's energy cube: seen in the
+            // game, 2026-12-17). Occluding nothing, the faces beside it are drawn; those its shape would hide whole are
+            // behind it.
+            props.put("occludes", false);
+            why.add("its shape doesn't fill the cube in any state: it occludes nothing, so the faces beside it are drawn; light passes it "
+                    + "as Horizon lets it pass a block that occludes nothing (dampened by 1 on this template)");
+        } else if (hollow(states, false)) {
+            why.add("its shape fills the cube in some states and not others; Horizon takes one answer, so it occludes as the template does");
+        }
         file.put("properties", props);
 
         if (!properties.isEmpty()) {
@@ -279,6 +291,48 @@ final class Declarations {
             return null;
         }
         return table(states, properties, defaultState, s -> boxes(Json.array(s.get(key))));
+    }
+
+    /**
+     * Whether the outline's boxes together don't fill the cube, in every state (all) or in some: each cell between the
+     * boxes' planes is looked at by its centre.
+     */
+    static boolean hollow(Map<String, Object> states, boolean all) {
+        for (Object s : states.values()) {
+            boolean hollow = !fills(boxes(Json.array(Json.object(s).get("outline"))));
+            if (hollow != all) return !all;
+        }
+        return all && !states.isEmpty();
+    }
+
+    private static boolean fills(List<List<Double>> boxes) {
+        List<List<Double>> planes = new ArrayList<>();
+        for (int axis = 0; axis < 3; axis++) {
+            java.util.TreeSet<Double> at = new java.util.TreeSet<>(List.of(0.0, 1.0));
+            for (List<Double> b : boxes) {
+                at.add(Math.min(1, Math.max(0, b.get(axis))));
+                at.add(Math.min(1, Math.max(0, b.get(axis + 3))));
+            }
+            planes.add(new ArrayList<>(at));
+        }
+        for (int i = 0; i + 1 < planes.get(0).size(); i++) {
+            double x = (planes.get(0).get(i) + planes.get(0).get(i + 1)) / 2;
+            for (int j = 0; j + 1 < planes.get(1).size(); j++) {
+                double y = (planes.get(1).get(j) + planes.get(1).get(j + 1)) / 2;
+                for (int k = 0; k + 1 < planes.get(2).size(); k++) {
+                    double z = (planes.get(2).get(k) + planes.get(2).get(k + 1)) / 2;
+                    boolean in = false;
+                    for (List<Double> b : boxes) {
+                        if (x > b.get(0) && x < b.get(3) && y > b.get(1) && y < b.get(4) && z > b.get(2) && z < b.get(5)) {
+                            in = true;
+                            break;
+                        }
+                    }
+                    if (!in) return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static boolean sameShapes(Map<String, Object> states, String a, String b) {

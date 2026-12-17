@@ -38,6 +38,9 @@ final class DeclarationsTest {
         List<Object> many = new ArrayList<>();
         for (int i = 0; i < 17; i++) many.add(List.of(0.0, 0.0, 0.0, 1.0, (i + 1) / 17.0, 1.0));
         blocks.put("m:crowded", modBlock(PLAIN, Map.of(), "", Map.of("", state(0, false, Map.of("break", "m:own.break"), many, CUBE(), true)), "minecraft:air"));
+        // A frame: it occludes in the facts, but its boxes don't fill the cube in any state.
+        List<Object> frame = List.of(List.of(0.0, 0.0, 0.0, 1.0, 0.25, 1.0), List.of(0.0, 0.75, 0.0, 1.0, 1.0, 1.0), List.of(0.0, 0.25, 0.0, 0.25, 0.75, 1.0));
+        blocks.put("m:frame", modBlock(PLAIN, Map.of(), "", Map.of("", state(0, true, STONE_SOUND, frame, frame, false)), "minecraft:air"));
         blocks.put("m:stair", modBlock(List.of("com.example.Stair", "net.minecraft.world.level.block.StairBlock", Declarations.BLOCK, Declarations.BEHAVIOUR),
                 Map.of(), "", Map.of("", state(0, true, STONE_SOUND, CUBE(), CUBE(), false)), "m:stair"));
         Map<String, Object> sticky = new LinkedHashMap<>(modBlock(PLAIN, Map.of(), "", Map.of("", state(0, true, STONE_SOUND, CUBE(), CUBE(), false)), "m:sticky"));
@@ -56,8 +59,8 @@ final class DeclarationsTest {
 
         Path dir = Files.createTempDirectory("declarations-test-");
         try {
-            Declarations.Made made = Declarations.declare(facts, dir, List.of("m:machine", "m:crowded", "m:stair", "m:sticky", "m:gone"));
-            c.same("declared: the plain ones", List.of("m:machine", "m:crowded"), made.declared());
+            Declarations.Made made = Declarations.declare(facts, dir, List.of("m:machine", "m:crowded", "m:frame", "m:stair", "m:sticky", "m:gone"));
+            c.same("declared: the plain ones", List.of("m:machine", "m:crowded", "m:frame"), made.declared());
             c.yes("a block of a vanilla subclass stays left out, with why", String.valueOf(made.left().get("m:stair")).contains("StairBlock"));
             c.yes("so does one no plain template has the factors of", String.valueOf(made.left().get("m:sticky")).contains("speed and jump factors"));
             c.same("and one the facts don't have", "not in the facts", made.left().get("m:gone"));
@@ -77,7 +80,9 @@ final class DeclarationsTest {
                     "default", List.of(List.of(0L, 0L, 0L, 1L, 1L, 1L))), roundNumbers(machine.get("shapes")));
             c.same("no collision table when it is the outline", null, machine.get("collision_shapes"));
             c.same("its item's stack size and rarity", Map.of("minecraft:max_stack_size", 16L, "minecraft:rarity", "rare"), machine.get("components"));
+            c.same("a shape that fills the cube in some states only: it occludes as its template", null, Json.object(machine.get("properties")).get("occludes"));
             List<String> notes = made.notes().get("m:machine");
+            c.yes("said", notes.stream().anyMatch(n -> n.contains("fills the cube in some states and not others")));
             c.yes("its class's code is said", notes.stream().anyMatch(n -> n.contains("com.example.Machine")));
             c.yes("and its item's own components", notes.stream().anyMatch(n -> n.contains("m:energy")));
 
@@ -90,6 +95,14 @@ final class DeclarationsTest {
             c.yes("sounds no vanilla block has: the template's are kept, and said", !Json.object(crowded.get("properties")).containsKey("sounds")
                     && made.notes().get("m:crowded").stream().anyMatch(n -> n.contains("m:own.break")));
             c.same("its item isn't one of the same id: none", false, crowded.get("item"));
+            Map<String, Object> framed = read(dir.resolve("data/m/horizon/block/frame.json"));
+            c.same("a frame that occludes in the facts but doesn't fill the cube: it occludes nothing in Horizon, its template a full cube",
+                    false, Json.object(framed.get("properties")).get("occludes"));
+            c.yes("and why", made.notes().get("m:frame").stream().anyMatch(n -> n.contains("doesn't fill the cube in any state")));
+            c.same("boxes that fill the cube together: a full cube", false, Declarations.hollow(Map.of("", Map.of("outline", List.of(
+                    List.of(0.0, 0.0, 0.0, 1.0, 0.5, 1.0), List.of(0.0, 0.5, 0.0, 0.5, 1.0, 1.0), List.of(0.5, 0.5, 0.0, 1.0, 1.0, 1.0)))), true));
+            c.same("seventeen slabs stacked: a full cube too", false, Declarations.hollow(Map.of("", Map.of("outline", many)), true));
+            c.same("no box: hollow", true, Declarations.hollow(Map.of("", Map.of("outline", List.of())), true));
             c.yes("no file for a block left out", !Files.exists(dir.resolve("data/m/horizon/block/stair.json")));
         } finally {
             Checks.delete(dir);
