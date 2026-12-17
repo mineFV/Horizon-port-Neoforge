@@ -108,6 +108,11 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
    `dump` itself never accepts Minecraft's EULA: it stops when the server's eula.txt doesn't say eula=true.
    The maintainer has read the EULA and accepts it (2026-11-14): for a NeoForge server of theirs that `dump`
    uses, an agent may write eula=true in its eula.txt, and says so.
+   A second exception, decided by the maintainer (2026-12-17: "build, launch the game and run the tests yourself"):
+   an agent may build the SDK packages this tool makes with the launcher (`native-build --trust-native-code`) into
+   the test instance `mekanism-test`, play them there (`horizon-launcher play`) and drive the game with Horizon's own
+   agent control (`horizon-ctl`, beside the installed version; the launcher's `mcp`) to check them. Only this tool's
+   packages, only that instance: the maintainer's own instances and worlds aren't touched.
 3. **Ask before downloading anything**: mods, NeoForge's installer or jars, the game, tools. Each time.
 4. **No guessed correspondence.** Something is switched on only when it is certain (the catalogue names one
    hook point for the event, the target is in the source, ...). Anything else is written commented out with a
