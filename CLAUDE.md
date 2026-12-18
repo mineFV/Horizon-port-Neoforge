@@ -150,7 +150,7 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `tools/NumberFormats.java` (not in `src/`) | Run by `build.sh`: each locale's number formats from the JDK that builds the tool (`numbers.rs` in the jar), which the model's NumberFormat reads; the keys Java 21 and 25 disagree on refused |
 | `Bytecode`, `MethodRust`, `JarRust`, `JavaWorld` | `translate`, our own translator: every opcode decoded; a method's bytecode as a Rust function (its blocks as labelled loops and blocks, or as arms of a `match` in a `loop` when the flow is irreducible) and what it needs; the classes as the JVM resolves them (field slots, call selection, subtypes, class ids); the jar's methods, kept until what each needs is translated, as one module with the object model's runtime, dispatchers, type tests, class initializers and lambda classes, and why for the rest |
 | `Tickers` | Which of the mod's methods a block entity's ticker runs: read in the ticker's class as the JVM wrote it during `dump` (else by its class's name), in `report/machines.md` |
-| `BridgeRust`, `game/.../HorizonBridge.java` | The bridge (step d, decision 4): HorizonBridge, translated with the mod, makes, ticks, loads and saves its block entities as the game does; BridgeRust writes Horizon's side, `bridge.rs`, which keeps the objects by position and turns NBT both ways; `jexport_mod` (JarRust) makes the mod's @Mod object first |
+| `BridgeRust`, `game/.../HorizonBridge.java` | The bridge (step d, decision 4): HorizonBridge, translated with the mod, makes, ticks, loads and saves its block entities as the game does, and fires the server's ticks; BridgeRust writes Horizon's side, `bridge.rs`, which keeps the objects by position and turns NBT both ways; `jexport_mod` (JarRust) makes the mod's @Mod object first, and HorizonSubscribers registers its @EventBusSubscriber classes |
 | `testmod/counter/` (not in `src/`) | A made-up NeoForge mod (MIT) whose block entity counts its ticks and saves them: the end-to-end test, built against NeoForge (`build.sh`) or against the stand-ins (the tests) |
 | `Pack` | `pack`: the bundle as a `.hnmod`, written as Horizon's `docs/api/mod-files.md` says |
 | `SdkRust`, `SdkPack` | `pack --sdk`: the bundle as an SDK package (a folder and its `.hmod`): the content, `[native]` pinned to an SDK's build, a crate on `horizon-mod-api` whose `impl Hooks` declares each block entity type with a Part that ticks it through the bridge (`lib.rs`, `types.rs`), the bridge on `mod_api` (BridgeRust.SDK_NBT) and the translation, which `port` leaves in `sdk/` and `mixins/<id>/`; the mod's creative tabs (`sdk/creative_tabs.json`, from the machines file) as Horizon's content declares one |
@@ -652,7 +652,16 @@ Say so rather than assume it works:
   besides (setRemoved, onChunkUnloaded) isn't done yet; kept positions don't know their dimension. The native path's
   bridged tick (Machines.bridgedTick, retired with `.hnmod`) doesn't answer the three new questions. Tested by
   Counter's Pusher in bridge_check.rs (a neighbour there, gone, unloaded, back, removed, placed again, with the
-  invalidations its cache is told); Mekanism's bundle
+  invalidations its cache is told). Since 2026-12-18 the bridge fires the server's ticks, NeoForge's ServerTickEvent.Pre
+  and Post at the start and end of Horizon's (Hooks::server_tick, which says whether the world runs: the server's tick
+  rate manager), on NeoForge.EVENT_BUS, the bus now registering objects and classes as bus 8.0.5 does (trace-v116), and
+  registers the mod's @EventBusSubscriber classes once its constructor has run, as FML does (HorizonSubscribers, from
+  tables the translator writes, JarRust.subscriberTables: each class's sides, mod and bus, and its @SubscribeEvent
+  methods' events, priorities and calls); a listener that refuses is passed by, named, and said once. What a listener
+  asks of the world there is answered from the level the mod's block entities tick in (none before the first has
+  ticked, nor once they tick in two dimensions: the Java keeps one level). Tested by Counter's ServerTicks in
+  bridge_check.rs (priorities, an object registered twice, another mod's and the client's subscribers, two of one class
+  on one event, a refusing listener, the frozen world); Mekanism's bundle
   with its cube on the bridge (`essais/mekanism/bundle-v7`: dump, `port --facts --server --refuse-when-run`, pack) hasn't
   been built nor played;
 - the exporter's `ticker` and `ticker_class` ran in `dump` on Mekanism once (2026-11-16, facts-v3): all 143 ticking blocks

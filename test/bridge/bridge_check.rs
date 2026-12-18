@@ -93,6 +93,9 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
         }
         // The chunk the Counter's blocks are in (blocks 16 to 31 on x and z) is loaded; no other is.
         ["loaded", x, z] => (x.parse::<i32>().ok()? == 1 && z.parse::<i32>().ok()? == 1).to_string(),
+        // The server's tick has time; its view distance is 10 chunks.
+        ["hastime"] => "true".to_string(),
+        ["viewdistance"] => "10".to_string(),
         _ => return None,
     };
     Some(answer.encode_utf16().collect())
@@ -263,4 +266,17 @@ fn main() {
     // An energy gauge's text: none for a mod without the glue for its own GUI (Mekanism's alone has one).
     println!("energy text without the mod's glue: {:?}", bridge::energy_text(1, 2, &mut world));
     println!("pusher told the comparators beside it {} times", OUTPUT_SIGNALS.load(std::sync::atomic::Ordering::Relaxed));
+    // The server's ticks, as Horizon's server_tick gives them: two where the world runs, then one where it doesn't (a
+    // frozen world). Their listeners on the game's bus say what they saw; a counter ticked afterwards saves it.
+    for running in [true, true, false] {
+        bridge::server_tick(false, running, &mut world);
+        bridge::server_tick(true, running, &mut world);
+    }
+    let mut after = Compound::new();
+    ticks([40, 41, 42], 1, &mut after);
+    let server = match after.get(&JavaString::from("server")) {
+        Some(Tag::String(text)) => String::from_utf16_lossy(&text.0),
+        other => format!("{:?}", other),
+    };
+    println!("server ticks: {}", server);
 }

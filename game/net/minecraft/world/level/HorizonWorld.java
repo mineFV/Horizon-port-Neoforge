@@ -10,7 +10,8 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
  * translation sends the question to the thread that holds Horizon's world (bridge.rs) and waits for the answer.
  * Its questions: the block at a position, by its id; setting a property of it; whether a chunk or a block is loaded;
  * whether a block is in the world's bounds; the level's key, heights and game time; telling the comparators beside a
- * block that its output changed; whether a block of the game's has a block entity; a translation key's text.
+ * block that its output changed; whether a block of the game's has a block entity; a translation key's text; the
+ * server's view distance and whether its tick still has time.
  */
 public final class HorizonWorld {
     private HorizonWorld() {}
@@ -88,6 +89,26 @@ public final class HorizonWorld {
      */
     public static String text(String key) {
         return ask("text " + key);
+    }
+
+    /**
+     * The server's view distance in chunks ("viewdistance": Horizon's ConfigServerHost::server_view_distance, which its API
+     * gives as PlayerList.getViewDistance's, the `view-distance` property).
+     */
+    public static int viewDistance() {
+        String answer = ask("viewdistance");
+        if (answer == null) throw new IllegalStateException("no world answers for the view distance");
+        return Integer.parseInt(answer);
+    }
+
+    /**
+     * Whether the server's current tick still has time before the next is due ("hastime": Horizon's
+     * ConfigHost::server_has_time, which its API gives as MinecraftServer.haveTime, ServerTickEvent.hasTime's).
+     */
+    public static boolean hasTime() {
+        String answer = ask("hastime");
+        if (answer == null) throw new IllegalStateException("no world answers whether the tick has time");
+        return answer.equals("true");
     }
 
     /** The game time of Horizon's world ("time": its ticks, as Horizon counts the game's). */

@@ -49,7 +49,7 @@ final class SdkTest {
         c.yes("the state there as the game serializes it", lib.contains("host.block_state_string(state)?"));
         c.yes("a property set as Level.setBlock does", lib.contains(".set_block_property_with("));
         c.yes("a chunk loaded or not, at chunk coordinates", lib.contains(".chunk_ref(&*host, [x.parse().ok()?, z.parse().ok()?])"));
-        c.yes("the level's key and its game time", lib.contains("[\"dimension\"] => host.dimension().to_string(),") && lib.contains("[\"time\"] => level.game_time(&*host)?.to_string(),"));
+        c.yes("the level's key and its game time", lib.contains("[\"dimension\"] => dimension?.to_string(),") && lib.contains("[\"time\"] => level.game_time(&*host)?.to_string(),"));
         c.yes("whether a block is loaded and in the world's bounds, and the level's heights, as Horizon answers them",
                 lib.contains("[\"isloaded\", x, y, z] => level.is_loaded(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),")
                 && lib.contains("[\"bounds\", x, y, z] => level.in_world_bounds(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),")

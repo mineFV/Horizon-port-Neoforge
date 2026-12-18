@@ -92,7 +92,22 @@ final class JarRust {
 
     /** refuseWhenRun: what can't be translated refuses when it runs, rather than keeping out what needs it (JavaWorld). */
     static Result translate(ModJar jar, Map<String, ClassData> model, Map<String, ClassData> outside, boolean refuseWhenRun) throws IOException {
-        return translate(classes(jar), model, outside, services(jar), carried(jar), refuseWhenRun);
+        return translate(classes(jar), model, outside, services(jar), carried(jar), order(jar), refuseWhenRun);
+    }
+
+    /** The jar's classes in the order of its entries, by internal name (as `classes` reads them). */
+    static List<String> order(ModJar jar) throws IOException {
+        List<String> out = new ArrayList<>();
+        try (ZipFile zip = new ZipFile(jar.path().toFile())) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry e = entries.nextElement();
+                String name = e.getName();
+                if (e.isDirectory() || !name.endsWith(".class") || name.startsWith("META-INF/") || name.endsWith("module-info.class")) continue;
+                out.add(name.substring(0, name.length() - ".class".length()));
+            }
+        }
+        return out;
     }
 
     /**
@@ -190,9 +205,16 @@ final class JarRust {
 
     static Result translate(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside, Map<String, List<String>> services,
             Set<String> carried, boolean refuseWhenRun) {
+        return translate(jar, model, outside, services, carried, List.of(), refuseWhenRun);
+    }
+
+    /** order: the jar's classes in the order of its entries (`order`), for FML's @EventBusSubscriber classes. */
+    static Result translate(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside, Map<String, List<String>> services,
+            Set<String> carried, List<String> order, boolean refuseWhenRun) {
         JavaWorld world = new JavaWorld(jar, Library.glue(model, jar), outside);
         world.services.putAll(services);
         world.carried.addAll(carried);
+        world.order.addAll(order);
         world.refuseWhenRun = refuseWhenRun;
         // With refuseWhenRun: the methods written though they can't be translated (refusing when called), and the
         // instructions of the others that refuse when they run.
@@ -1026,7 +1048,8 @@ final class JarRust {
         /** The natives that read the class objects' tables: when one is written, the tables are. */
         static final Set<String> CLASS_NATIVES = Set.of("jnative_object_get_class", "jnative_class_name", "jnative_class_simple_name",
                 "jnative_class_canonical_name", "jnative_class_instance", "jnative_class_assignable", "jnative_class_flags", "jnative_class_super",
-                "jnative_class_enum_values", "jnative_class_primitive", "jnative_system_arraycopy", "jnative_class_component");
+                "jnative_class_enum_values", "jnative_class_primitive", "jnative_system_arraycopy", "jnative_class_component",
+                "jnative_horizon_event_type", "jnative_horizon_subscriber", "jnative_horizon_subscriber_event", "jnative_horizon_bus_subscriber_type");
 
         /** The class objects' tables, over every type with an id and their supertypes (each given an id here). */
         String classTables() {
@@ -1258,15 +1281,125 @@ final class JarRust {
                     + "\n/// A provider made.\n#[allow(dead_code)]\nfn jservice_make(c: u32, i: i32) -> JR<Ref> {\n    match (c, i) {\n" + make + "        _ => Ok(None),\n    }\n}\n";
         }
 
+        /** The event bus's priorities, in their order (EventPriority's ordinals). */
+        static final List<String> PRIORITIES = List.of("HIGHEST", "HIGH", "NORMAL", "LOW", "LOWEST");
+
+        /**
+         * The jar's @SubscribeEvent methods, for the bridge's event bus (HorizonEventBus: register), and its
+         * @EventBusSubscriber classes, for FML's registering them (HorizonSubscribers). A method's id is its place among
+         * all the jar's, its classes by name, each class's in its class file's order; a class's annotation's members
+         * absent are their defaults (read in FML 4.0.45's annotation: both sides, no mod named, the game's bus). The
+         * classes come in the order of FML's scan, observed for Mekanism's nine as the reverse of the jar's entries
+         * (essais/mekanism/trace-v116), taken so for any jar (its names' order when the entries weren't read): a probe of
+         * another jar's order is to do. A method that isn't translated, or a class whose initializer isn't, refuses when
+         * called.
+         */
+        String subscriberTables() {
+            StringBuilder ofClass = new StringBuilder(), event = new StringBuilder(), flags = new StringBuilder(), names = new StringBuilder(),
+                    calls = new StringBuilder();
+            int next = 0;
+            for (String c : new TreeSet<>(world.jar)) {
+                ClassData data = world.cls(c);
+                List<String> ids = new ArrayList<>();
+                for (ClassData.Method m : data.methods) {
+                    ClassData.Annotation subscribe = m.annotation(Analyzer.SUBSCRIBE);
+                    if (subscribe == null) continue;
+                    int id = next++;
+                    ids.add(String.valueOf(id));
+                    List<String> taken = ClassData.parameters(m.descriptor());
+                    String type = taken.size() == 1 && taken.get(0).startsWith("L") ? ClassData.internal(taken.get(0)) : null;
+                    if (type != null) event.append("        ").append(id).append(" => ").append(world.id(type)).append(",\n");
+                    int f = m.isStatic() ? 1 : 0;
+                    if (Boolean.TRUE.equals(subscribe.values().get("receiveCanceled"))) f |= 2;
+                    int priority = subscribe.values().get("priority") instanceof ClassData.EnumConstant e ? PRIORITIES.indexOf(e.name()) : PRIORITIES.indexOf("NORMAL");
+                    if (priority < 0) throw new IllegalStateException(c + "." + m.name() + ": a priority the bus hasn't");
+                    f |= priority << 2;
+                    flags.append("        ").append(id).append(" => ").append(f).append(",\n");
+                    names.append("        ").append(id).append(" => ").append(MethodRust.rustText(c.replace('/', '.') + "." + m.name())).append(",\n");
+                    String fn = type == null ? null : functions.get(new Id(c, m.name(), m.descriptor()));
+                    String ret = ClassData.returns(m.descriptor());
+                    if (fn == null) {
+                        String why = type == null ? "doesn't take one event" : "isn't translated";
+                        calls.append("        ").append(id).append(" => Err(jexception(JID_UNSUPPORTED, Some(")
+                                .append(MethodRust.rustText(c.replace('/', '.') + "." + m.name() + m.descriptor() + " " + why + " (horizon-port-neoforge)")).append("))),\n");
+                    } else {
+                        calls.append("        ").append(id).append(" => ").append(fn).append(m.isStatic() ? "(event)" : "(target, event)").append(ret.equals("V") ? "" : ".map(|_| ())")
+                                .append(",\n");
+                    }
+                }
+                if (!ids.isEmpty()) ofClass.append("        ").append(world.id(c)).append(" => &[").append(String.join(", ", ids)).append("],\n");
+            }
+            List<String> scan = new ArrayList<>();
+            for (String c : world.order) if (world.jar.contains(c) && !scan.contains(c)) scan.add(c);
+            for (String c : new TreeSet<>(world.jar)) if (!scan.contains(c)) scan.add(c);
+            java.util.Collections.reverse(scan);
+            StringBuilder types = new StringBuilder(), busFlags = new StringBuilder(), modids = new StringBuilder(), inits = new StringBuilder();
+            int i = 0;
+            for (String c : scan) {
+                ClassData data = world.cls(c);
+                ClassData.Annotation a = data.annotation(Analyzer.SUBSCRIBER);
+                if (a == null) continue;
+                types.append(world.id(c)).append(", ");
+                int f = 0;
+                List<Object> sides = a.values().containsKey("value") ? a.list("value") : List.of(new ClassData.EnumConstant("", "CLIENT"), new ClassData.EnumConstant("", "DEDICATED_SERVER"));
+                for (Object side : sides) {
+                    if (!(side instanceof ClassData.EnumConstant e)) continue;
+                    if (e.name().equals("CLIENT")) f |= 1;
+                    if (e.name().equals("DEDICATED_SERVER")) f |= 2;
+                }
+                if (a.values().get("bus") instanceof ClassData.EnumConstant b && b.name().equals("MOD")) f |= 4;
+                String modid = a.text("modid");
+                if (modid != null && !modid.isEmpty()) {
+                    f |= 8;
+                    modids.append("        ").append(i).append(" => Some(").append(MethodRust.rustText(modid)).append("),\n");
+                }
+                busFlags.append("        ").append(i).append(" => ").append(f).append(",\n");
+                boolean initialized = !world.initLeaves(c);
+                for (String up : world.initOrder(c)) {
+                    if (world.declared(up, "<clinit>", "()V") != null && functions.get(new Id(up, "<clinit>", "()V")) == null) initialized = false;
+                }
+                if (initialized) {
+                    inits.append("        ").append(i).append(" => ").append(init(c)).append("(),\n");
+                } else {
+                    inits.append("        ").append(i).append(" => Err(jexception(JID_UNSUPPORTED, Some(")
+                            .append(MethodRust.rustText("initializing " + c.replace('/', '.') + ": its initializer, or a superclass's, isn't translated (horizon-port-neoforge)"))
+                            .append("))),\n");
+                }
+                i++;
+            }
+            return "\n// ---- the jar's @SubscribeEvent methods and @EventBusSubscriber classes ----\n"
+                    + "\n/// The ids of the @SubscribeEvent methods a class declares, in its class file's order.\n#[allow(dead_code)]\nfn jsubscribers(c: u32) -> &'static [i32] {\n    match c {\n"
+                    + ofClass + "        _ => &[],\n    }\n}\n"
+                    + "\n/// A @SubscribeEvent method's one parameter's class (0: it hasn't one parameter of a class).\n#[allow(dead_code)]\nfn jsubscriber_event(id: i32) -> u32 {\n    match id {\n"
+                    + event + "        _ => 0,\n    }\n}\n"
+                    + "\n/// 1: static; 2: it takes cancelled events; 4 times its priority's ordinal.\n#[allow(dead_code)]\nfn jsubscriber_flags(id: i32) -> i32 {\n    match id {\n"
+                    + flags + "        _ => 0,\n    }\n}\n"
+                    + "\n/// Its class's binary name, a dot and its name.\n#[allow(dead_code)]\nfn jsubscriber_name(id: i32) -> &'static str {\n    match id {\n"
+                    + names + "        _ => \"?\",\n    }\n}\n"
+                    + "\n/// The method called with the event: on target, unless it is static.\n#[allow(dead_code, unused_variables)]\nfn jsubscriber_call(id: i32, target: Ref, event: Ref) -> JR<()> {\n    match id {\n"
+                    + calls + "        _ => Ok(()),\n    }\n}\n"
+                    + "\n/// The jar's @EventBusSubscriber classes, in the order of FML's scan.\n#[allow(dead_code)]\nconst JBUS_SUBSCRIBERS: &[u32] = &[" + types + "];\n"
+                    + "\n/// 1: its sides hold the client; 2: the dedicated server; 4: it names the mod's bus; 8: it names a mod.\n#[allow(dead_code)]\nfn jbus_subscriber_flags(i: i32) -> i32 {\n    match i {\n"
+                    + busFlags + "        _ => 0,\n    }\n}\n"
+                    + "\n/// The mod it names.\n#[allow(dead_code)]\nfn jbus_subscriber_modid(i: i32) -> Option<&'static str> {\n    match i {\n"
+                    + modids + "        _ => None,\n    }\n}\n"
+                    + "\n/// Its class initialized (Class.forName with initialize true).\n#[allow(dead_code)]\nfn jbus_subscriber_init(i: i32) -> JR<()> {\n    match i {\n"
+                    + inits + "        _ => Ok(()),\n    }\n}\n";
+        }
+
         /**
          * The part of the runtime that the model's classes shape: the ids of the exceptions the runtime throws, how
          * their message and cause are kept, how a String keeps its units, each class's name.
          */
         String worldRuntime() {
-            // The class objects' tables first: they give ids to supertypes, which jclass_name then names.
+            // The subscribers' tables first, which give the jar's classes and events ids; then the class objects' tables,
+            // which give ids to supertypes, which jclass_name then names.
+            String subscribers = natives.stream().anyMatch(n -> n.startsWith("jnative_horizon_subscriber") || n.startsWith("jnative_horizon_bus_subscriber"))
+                    ? subscriberTables() : "";
             String classes = natives.stream().anyMatch(CLASS_NATIVES::contains) ? classTables() : "";
             StringBuilder b = new StringBuilder("\n// ---- the runtime's exceptions and texts, from the library model ----\n");
             b.append(classes);
+            b.append(subscribers);
             if (natives.stream().anyMatch(n -> n.startsWith("jnative_class_service"))) b.append(serviceTables());
             StringBuilder layouts = new StringBuilder();
             for (Map.Entry<String, String> e : Library.THROWN.entrySet()) {

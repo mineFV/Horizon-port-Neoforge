@@ -1,0 +1,34 @@
+package net.minecraft.server;
+
+/**
+ * Not the game's: Horizon's server as a mod sees it (MinecraftServer), the one there is, made by the bridge at its
+ * first server tick (HorizonBridge.serverTick): from then on NeoForge's ServerLifecycleHooks.getCurrentServer gives it,
+ * as NeoForge's gives the server once it is about to start, after every mod is loaded (null before). Running a task on
+ * its thread and closing it aren't modelled.
+ */
+public final class HorizonServer extends MinecraftServer {
+    private static HorizonServer current;
+
+    private HorizonServer() {}
+
+    /** The server, made at the first call. */
+    public static synchronized HorizonServer start() {
+        if (current == null) current = new HorizonServer();
+        return current;
+    }
+
+    /** The server once started (start), else null. */
+    public static synchronized HorizonServer current() {
+        return current;
+    }
+
+    @Override
+    public void execute(Runnable task) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.util.thread.BlockableEventLoop.execute");
+    }
+
+    @Override
+    public void close() {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.close");
+    }
+}

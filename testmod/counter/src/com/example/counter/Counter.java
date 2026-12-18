@@ -11,6 +11,7 @@ import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
@@ -18,7 +19,8 @@ import net.neoforged.neoforge.registries.RegisterEvent;
  * The mod: its blocks, its counter's item, block entity types and data component type, registered on the mod's bus, and a capability provider registered when
  * NeoForge fires its event (a listener given as a method reference, without its event's class, as Mekanism's are): the
  * counter is its own item handler, from any side. As Mekanism does, it listens to the items' RegisterEvent last
- * (LOWEST, its item there by then), and patches its item's default components (ModifyDefaultComponentsEvent).
+ * (LOWEST, its item there by then), and patches its item's default components (ModifyDefaultComponentsEvent). Objects
+ * of its own listen to the server's ticks on the game's bus (ServerTicks.Watcher), beside its @EventBusSubscriber classes.
  */
 @Mod(Counter.MODID)
 public final class Counter {
@@ -44,6 +46,15 @@ public final class Counter {
         bus.addListener(EventPriority.LOWEST, RegisterEvent.class, Counter::registered);
         bus.addListener(Counter::chance);
         bus.addListener(Counter::defaults);
+        // Objects listening on the game's bus: one registered twice and one equal to it count once; one taken away again
+        // never listens.
+        ServerTicks.Watcher watcher = new ServerTicks.Watcher("watcher");
+        NeoForge.EVENT_BUS.register(watcher);
+        NeoForge.EVENT_BUS.register(watcher);
+        NeoForge.EVENT_BUS.register(new ServerTicks.Watcher("watcher"));
+        ServerTicks.Watcher gone = new ServerTicks.Watcher("gone");
+        NeoForge.EVENT_BUS.register(gone);
+        NeoForge.EVENT_BUS.unregister(gone);
     }
 
     /** How many RegisterEvents of the items' registry came, its counter's item made by then (NeoForge fires one for each registry). */

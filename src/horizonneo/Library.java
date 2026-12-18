@@ -132,6 +132,83 @@ final class Library {
                         Ok(if t == 0 { None } else { jclass_object(t) })
                     }
                     """)),
+            Map.entry("net/neoforged/bus/api/HorizonEventBus.subscriber(Ljava/lang/Class;I)I", new Native("jnative_horizon_subscriber", """
+                    /// HorizonEventBus.subscriber: the id of the i-th @SubscribeEvent method a class of the jar declares, in
+                    /// its class file's order (JarRust.subscriberTables); -1 past the last.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_subscriber(c: Ref, i: i32) -> JR<i32> {
+                        let Value::I(c) = jget(&c, JCLASS_ID)? else { return Ok(-1) };
+                        let ids = jsubscribers(c as u32);
+                        Ok(if i >= 0 && (i as usize) < ids.len() { ids[i as usize] } else { -1 })
+                    }
+                    """)),
+            Map.entry("net/neoforged/bus/api/HorizonEventBus.subscriberEvent(I)Ljava/lang/Class;", new Native("jnative_horizon_subscriber_event", """
+                    /// HorizonEventBus.subscriberEvent: a @SubscribeEvent method's one parameter's class; null when it
+                    /// hasn't one parameter of a class.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_subscriber_event(id: i32) -> JR<Ref> {
+                        let t = jsubscriber_event(id);
+                        Ok(if t == 0 { None } else { jclass_object(t) })
+                    }
+                    """)),
+            Map.entry("net/neoforged/bus/api/HorizonEventBus.subscriberFlags(I)I", new Native("jnative_horizon_subscriber_flags", """
+                    /// HorizonEventBus.subscriberFlags: 1 static, 2 receiveCanceled, 4 times its priority's ordinal.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_subscriber_flags(id: i32) -> JR<i32> {
+                        Ok(jsubscriber_flags(id))
+                    }
+                    """)),
+            Map.entry("net/neoforged/bus/api/HorizonEventBus.subscriberName(I)Ljava/lang/String;", new Native("jnative_horizon_subscriber_name", """
+                    /// HorizonEventBus.subscriberName: its class's binary name, a dot and its name.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_subscriber_name(id: i32) -> JR<Ref> {
+                        Ok(jstring(jsubscriber_name(id)))
+                    }
+                    """)),
+            Map.entry("net/neoforged/bus/api/HorizonEventBus.subscriberCall(ILjava/lang/Object;Ljava/lang/Object;)V", new Native("jnative_horizon_subscriber_call", """
+                    /// HorizonEventBus.subscriberCall: the @SubscribeEvent method called with the event, on target unless
+                    /// it is static.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_subscriber_call(id: i32, target: Ref, event: Ref) -> JR<()> {
+                        jsubscriber_call(id, target, event)
+                    }
+                    """)),
+            Map.entry("net/neoforged/fml/common/HorizonSubscribers.count()I", new Native("jnative_horizon_bus_subscriber_count", """
+                    /// HorizonSubscribers.count: how many @EventBusSubscriber classes the jar has.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_bus_subscriber_count() -> JR<i32> {
+                        Ok(JBUS_SUBSCRIBERS.len() as i32)
+                    }
+                    """)),
+            Map.entry("net/neoforged/fml/common/HorizonSubscribers.type(I)Ljava/lang/Class;", new Native("jnative_horizon_bus_subscriber_type", """
+                    /// HorizonSubscribers.type: the i-th @EventBusSubscriber class, in the order of FML's scan.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_bus_subscriber_type(i: i32) -> JR<Ref> {
+                        Ok(usize::try_from(i).ok().and_then(|i| JBUS_SUBSCRIBERS.get(i)).and_then(|c| jclass_object(*c)))
+                    }
+                    """)),
+            Map.entry("net/neoforged/fml/common/HorizonSubscribers.flags(I)I", new Native("jnative_horizon_bus_subscriber_flags", """
+                    /// HorizonSubscribers.flags: 1 the client among its sides, 2 the dedicated server, 4 the mod's bus, 8 a mod named.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_bus_subscriber_flags(i: i32) -> JR<i32> {
+                        Ok(jbus_subscriber_flags(i))
+                    }
+                    """)),
+            Map.entry("net/neoforged/fml/common/HorizonSubscribers.modid(I)Ljava/lang/String;", new Native("jnative_horizon_bus_subscriber_modid", """
+                    /// HorizonSubscribers.modid: the mod an @EventBusSubscriber class names; null when none.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_bus_subscriber_modid(i: i32) -> JR<Ref> {
+                        Ok(jbus_subscriber_modid(i).map(jstring).unwrap_or(None))
+                    }
+                    """)),
+            Map.entry("net/neoforged/fml/common/HorizonSubscribers.initialize(I)V", new Native("jnative_horizon_bus_subscriber_init", """
+                    /// HorizonSubscribers.initialize: an @EventBusSubscriber class initialized, as Class.forName with
+                    /// initialize true does.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_bus_subscriber_init(i: i32) -> JR<()> {
+                        jbus_subscriber_init(i)
+                    }
+                    """)),
             Map.entry("com/mojang/logging/HorizonLog.write(Ljava/lang/String;Ljava/lang/String;)V", new Native("jnative_horizon_log", """
                     /// HorizonLog.write: a log line of the mod's, to Horizon's output (the standard error), with its level.
                     #[allow(dead_code)]

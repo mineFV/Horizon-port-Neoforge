@@ -58,8 +58,9 @@ public final class HorizonBridge {
     }
 
     /**
-     * Fires on the mod's bus, once it is loaded, what NeoForge fires then, in its order (the trace of Mekanism's loading
-     * in NeoForge, essais/mekanism/trace-v98): NewRegistryEvent, a RegisterEvent for each registry of the model (the
+     * Registers the mod's @EventBusSubscriber classes, as FML does once the mod's constructor has run
+     * (HorizonSubscribers: one that can't be is said, the others are), then fires on the mod's bus what NeoForge fires
+     * then, in its order (the trace of Mekanism's loading in NeoForge, essais/mekanism/trace-v98): NewRegistryEvent, a RegisterEvent for each registry of the model (the
      * mod's DeferredRegisters register without it: HorizonRegistries; its own listeners run, Mekanism's attaching its
      * items' containers), its configs' loading (ModConfigEvent.Loading), RegisterCapabilitiesEvent, then
      * ModifyDefaultComponentsEvent (Mekanism's items' default containers). There, a listener that refuses (what the
@@ -68,6 +69,10 @@ public final class HorizonBridge {
      * their defaults go without them, as all did before this event was fired.
      */
     public static void capabilities(net.neoforged.bus.api.IEventBus bus, boolean loadConfigs) {
+        if (own() != null) {
+            net.neoforged.fml.common.HorizonSubscribers.register(own().getModId(), bus,
+                    e -> com.mojang.logging.LogUtils.getLogger().warn("@EventBusSubscriber: " + e.getMessage()));
+        }
         bus.post(net.neoforged.neoforge.registries.HorizonRegistries.newRegistryEvent());
         for (net.neoforged.neoforge.registries.RegisterEvent event : net.neoforged.neoforge.registries.HorizonRegistries.registerEvents()) bus.post(event);
         if (loadConfigs && own() != null) own().horizonLoadConfigs();
@@ -119,15 +124,49 @@ public final class HorizonBridge {
     }
 
     /**
+     * Horizon's server tick, its start (NeoForge's ServerTickEvent.Pre, before any level ticks) or its end (Post, after
+     * the last), on NeoForge.EVENT_BUS, the server's tick rate manager told first whether the world runs this tick
+     * (Horizon's `world_running`, its own TickRateManager.runsNormally). The server is made at the first (HorizonServer):
+     * NeoForge's ServerLifecycleHooks.getCurrentServer gives it from then on. A listener that refuses (what the
+     * translation lacks) is passed by, said once for each reason, and the others run (HorizonEventBus.postPassingRefusals),
+     * as at the mod's loading: one stopping the rest would stop Mekanism's cable networks for a radiation listener.
+     */
+    public static void serverTick(boolean post, boolean running) {
+        net.minecraft.server.HorizonServer server = net.minecraft.server.HorizonServer.start();
+        server.tickRateManager().horizonRuns(running);
+        java.util.function.BooleanSupplier hasTime = net.minecraft.world.level.HorizonWorld::hasTime;
+        net.neoforged.neoforge.event.tick.ServerTickEvent event = post ? new net.neoforged.neoforge.event.tick.ServerTickEvent.Post(hasTime, server)
+                : new net.neoforged.neoforge.event.tick.ServerTickEvent.Pre(hasTime, server);
+        net.neoforged.bus.api.IEventBus bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+        if (!(bus instanceof net.neoforged.bus.api.HorizonEventBus own)) {
+            bus.post(event);
+            return;
+        }
+        own.postPassingRefusals(event, e -> {
+            String reason = (post ? "ServerTickEvent.Post" : "ServerTickEvent.Pre") + ": passed by, the others ran: " + e.getMessage();
+            if (SAID.add(reason)) com.mojang.logging.LogUtils.getLogger().warn(reason);
+        });
+    }
+
+    /** What the server's ticks have said: each once. */
+    private static final java.util.Set<String> SAID = new java.util.HashSet<>();
+
+    /**
      * The block entity the block registered under `blockId` makes at that position (EntityBlock.newBlockEntity, with
-     * the block's default state), in the level; null when no such block is registered or it makes none.
+     * the block's default state), in the level, and told it is no longer removed (clearRemoved), as the level does once it
+     * holds one: observed when a block is placed (essais/mekanism/trace-v117: the constructor, setLevel, clearRemoved,
+     * then the placed stack's components); one loaded with its chunk isn't observed. Mekanism's transmitters join their
+     * network at their next tick once told (TileEntityTransmitter.clearRemoved). Null when no such block is registered or
+     * it makes none.
      */
     public static BlockEntity make(String blockId, int x, int y, int z) {
         Object value = HorizonRegistries.get(ResourceKey.create(Registries.BLOCK, ResourceLocation.parse(blockId)));
         if (!(value instanceof Block block) || !(block instanceof EntityBlock entityBlock)) return null;
         BlockState state = block.defaultBlockState();
         BlockEntity made = entityBlock.newBlockEntity(new BlockPos(x, y, z), state);
-        if (made != null) made.setLevel(LEVEL);
+        if (made == null) return null;
+        made.setLevel(LEVEL);
+        made.clearRemoved();
         return made;
     }
 

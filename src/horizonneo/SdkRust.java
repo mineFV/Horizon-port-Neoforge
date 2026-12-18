@@ -156,9 +156,10 @@ final class SdkRust {
             use mod_api::{
                 AffectNeighborsAfterRemovalEvent, BlockEntityPart, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
                 BlockPart, BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, DrawContext, Host, Hooks,
-                HostBlockStates, HostSide, InteractionResult, ItemBarEvent, ItemPart, ItemStack, LevelHost, MenuContainer, MenuPart,
-                MenuSlotRulesEvent, ModContainer, NeighbourUpdate, OnBlockPlacedByEvent, OnChunkUnloadedEvent, Registrar,
-                RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ScreenTooltipEvent, ServerHost, TooltipEvent, UseWithoutItemEvent,
+                HostBlockStates, HostSide, InteractionResult, ItemBarEvent, ItemPart, ItemStack, LevelHost, LevelRef, MenuContainer,
+                MenuPart, MenuSlotRulesEvent, ModContainer, NeighbourUpdate, OnBlockPlacedByEvent, OnChunkUnloadedEvent, Registrar,
+                RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ScreenTooltipEvent, ServerHost, ServerTickEvent, ServerTickPhase,
+                TooltipEvent, UseWithoutItemEvent,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -236,6 +237,100 @@ final class SdkRust {
                         }
                     }
                 }
+
+                /// The server's tick, its start (NeoForge's ServerTickEvent.Pre, before any level ticks) and its end (.Post,
+                /// after the last), with whether the world runs this tick: the mod's listeners on the game's bus run
+                /// (bridge.rs, server_tick), Mekanism's cable networks among them. Which level the host holds here isn't
+                /// defined: what they ask of the world is answered from the level the mod's block entities tick in, when
+                /// they tick in one (`ticked_in`: the Java keeps one level for all; none before any has ticked), a block's
+                /// property not set (the host's own level, which `set` writes, isn't one here).
+                fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
+                    let (post, running) = match event.phase {
+                        ServerTickPhase::ServerTickStart { world_running } => (false, world_running),
+                        ServerTickPhase::ServerTickEnd { world_running } => (true, world_running),
+                        _ => return,
+                    };
+                    let dimension = ticked_in();
+                    let level = dimension.and_then(|d| host.level(d));
+                    let mut world = |question: &[u16]| answer(&mut *host, level, dimension, question, false);
+                    bridge::server_tick(post, running, &mut world);
+                }
+            }
+
+            /// The dimensions the mod's block entities have ticked in, each once.
+            static TICKED_IN: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+
+            /// A block entity of the mod's ticks in this dimension.
+            fn ticks_in(dimension: &'static str) {
+                let mut kept = TICKED_IN.lock().unwrap_or_else(|e| e.into_inner());
+                if !kept.contains(&dimension) {
+                    kept.push(dimension);
+                }
+            }
+
+            /// The one dimension the mod's block entities have ticked in: None before any has, and once they have in two
+            /// (the bridge's Java keeps one level for all, so the server's tick can't tell which a question is about).
+            fn ticked_in() -> Option<&'static str> {
+                let kept = TICKED_IN.lock().unwrap_or_else(|e| e.into_inner());
+                if kept.len() == 1 { Some(kept[0]) } else { None }
+            }
+
+            /// What the mod's Java asks of the world (HorizonWorld), answered from `level`, of the dimension `dimension`:
+            /// "block x y z", the state there as `BlockStateParser.serialize` writes it ("id[key=value,...]"); "set x y z
+            /// key value flags", a property of the block there set as Level.setBlock does ("true" when it changed), only
+            /// while a block entity of the level ticks (`ticking`: the host's own level is its level then); "loaded x z",
+            /// whether the chunk at those chunk coordinates is loaded; "isloaded x y z", whether a block's position is
+            /// (Level.isLoaded); "bounds x y z", whether it is within the world's bounds (Level.isInWorldBounds);
+            /// "height", this level's lowest y and height; "dimension", this level's key; "time", its game time;
+            /// "outputsignal x y z", the comparators beside it told its output changed (Level.updateNeighbourForOutputSignal,
+            /// as Horizon's own update_neighbors does it); "blockentity id", whether that block has a block entity
+            /// (BlockState.hasBlockEntity for a block of the game's: Horizon's has_block_entity, for the block's first
+            /// state). And of the server, wherever it is asked: "hastime", whether its tick still has time
+            /// (ConfigHost::server_has_time, which Horizon gives as ServerTickEvent.hasTime's); "viewdistance", its view
+            /// distance in chunks (ConfigServerHost::server_view_distance: PlayerList.getViewDistance's).
+            fn answer(host: &mut dyn ServerHost, level: Option<LevelRef>, dimension: Option<&'static str>, question: &[u16], ticking: bool) -> Option<Vec<u16>> {
+                let question = String::from_utf16_lossy(question);
+                let words: Vec<&str> = question.split(' ').collect();
+                let answer = match words.as_slice() {
+                    ["hastime"] => host.server_has_time().to_string(),
+                    ["viewdistance"] => host.server_view_distance()?.to_string(),
+                    _ => {
+                        let level = level?;
+                        match words.as_slice() {
+                            ["block", x, y, z] => {
+                                let state = level.block_state(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?;
+                                host.block_state_string(state)?
+                            }
+                            ["set", x, y, z, key, value, flags] if ticking => host
+                                .set_block_property_with([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], key, value, flags.parse().ok()?)
+                                .to_string(),
+                            ["loaded", x, z] => level
+                                .chunk_ref(&*host, [x.parse().ok()?, z.parse().ok()?])
+                                .is_some_and(|chunk| chunk.loaded(&*host))
+                                .to_string(),
+                            ["isloaded", x, y, z] => level.is_loaded(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
+                            ["bounds", x, y, z] => level.in_world_bounds(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
+                            ["height"] => {
+                                let (min, height) = level.height(&*host)?;
+                                format!("{} {}", min, height)
+                            }
+                            ["outputsignal", x, y, z] => {
+                                let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
+                                let state = level.block_state(&*host, pos)?;
+                                level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()
+                            }
+                            ["blockentity", id] => {
+                                let states = host.block_states();
+                                let state = states.states_of(host.block_key(id)?)?.first();
+                                states.has_block_entity(state)?.to_string()
+                            }
+                            ["dimension"] => dimension?.to_string(),
+                            ["time"] => level.game_time(&*host)?.to_string(),
+                            _ => return None,
+                        }
+                    }
+                };
+                Some(answer.encode_utf16().collect())
             }
 
             /// The Part of the mod's items that the package answers for (types.rs): those whose block's block entity ticks here
@@ -398,15 +493,8 @@ final class SdkRust {
                 /// A server tick: the mod's Java ticks the block entity, made from its saved compound, and what it saves is
                 /// written back (bridge.rs). Its item slots in Horizon go to the Java first where they changed there, and
                 /// those the Java changed come back; a screen with a gauge gets its energy in the menu's data slots. What
-                /// the Java asks of the world (HorizonWorld) is answered from this level: "block x y z", the state there as
-                /// `BlockStateParser.serialize` writes it ("id[key=value,...]"); "set x y z key value flags", a property of
-                /// the block there set as Level.setBlock does ("true" when it changed); "loaded x z", whether the chunk at
-                /// those chunk coordinates is loaded; "isloaded x y z", whether a block's position is (Level.isLoaded);
-                /// "bounds x y z", whether it is within the world's bounds (Level.isInWorldBounds); "height", this level's
-                /// lowest y and height; "dimension", this level's key; "time", its game time; "outputsignal x y z", the
-                /// comparators beside it told its output changed (Level.updateNeighbourForOutputSignal, as Horizon's own
-                /// update_neighbors does it); "blockentity id", whether that block has a block entity (BlockState.hasBlockEntity
-                /// for a block of the game's: Horizon's has_block_entity, for the block's first state).
+                /// the Java asks of the world is answered from this level (`answer`), whose dimension is kept for the
+                /// server's tick.
                 fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
                     let Some(block) = self.block else {
                         *event.reply = BlockEntityTickReply::Unchanged;
@@ -416,45 +504,10 @@ final class SdkRust {
                     let items: Vec<Option<Compound>> = event.entity.items.iter().map(|s| s.as_ref().and_then(|s| s.to_nbt(&*host))).collect();
                     let energy = types::GAUGES.iter().any(|g| g.0 == block);
                     let ticked = {
-                        let level = host.level(host.dimension());
-                        let mut world = |question: &[u16]| -> Option<Vec<u16>> {
-                            let question = String::from_utf16_lossy(question);
-                            let words: Vec<&str> = question.split(' ').collect();
-                            let level = level?;
-                            let answer = match words.as_slice() {
-                                ["block", x, y, z] => {
-                                    let state = level.block_state(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?;
-                                    host.block_state_string(state)?
-                                }
-                                ["set", x, y, z, key, value, flags] => host
-                                    .set_block_property_with([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], key, value, flags.parse().ok()?)
-                                    .to_string(),
-                                ["loaded", x, z] => level
-                                    .chunk_ref(&*host, [x.parse().ok()?, z.parse().ok()?])
-                                    .is_some_and(|chunk| chunk.loaded(&*host))
-                                    .to_string(),
-                                ["isloaded", x, y, z] => level.is_loaded(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
-                                ["bounds", x, y, z] => level.in_world_bounds(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
-                                ["height"] => {
-                                    let (min, height) = level.height(&*host)?;
-                                    format!("{} {}", min, height)
-                                }
-                                ["outputsignal", x, y, z] => {
-                                    let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
-                                    let state = level.block_state(&*host, pos)?;
-                                    level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()
-                                }
-                                ["blockentity", id] => {
-                                    let states = host.block_states();
-                                    let state = states.states_of(host.block_key(id)?)?.first();
-                                    states.has_block_entity(state)?.to_string()
-                                }
-                                ["dimension"] => host.dimension().to_string(),
-                                ["time"] => level.game_time(&*host)?.to_string(),
-                                _ => return None,
-                            };
-                            Some(answer.encode_utf16().collect())
-                        };
+                        let dimension = host.dimension();
+                        ticks_in(dimension);
+                        let level = host.level(dimension);
+                        let mut world = |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true);
                         bridge::tick_slots(block, &id, event.pos, &event.entity.nbt, items, energy, &mut world)
                     };
                     let mut changed = false;

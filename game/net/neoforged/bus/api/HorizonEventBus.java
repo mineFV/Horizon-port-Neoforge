@@ -1,29 +1,108 @@
 package net.neoforged.bus.api;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Not NeoForge's: horizon-port-neoforge's event bus, the mod's and NeoForge.EVENT_BUS. It keeps what the mod registers,
- * with its priority, its event class when given and whether it takes cancelled events; NeoForge finds a listener's
- * event class from its generic type, which isn't known here. Nothing is fired yet: Horizon's hook points will, as
- * they are wired (post isn't modelled, so a mod's own post isn't translated).
+ * Not NeoForge's: horizon-port-neoforge's event bus, the mod's and NeoForge.EVENT_BUS, which posts as NeoForge's bus
+ * 8.0.5 does (observed with a trace mod in the maintainer's NeoForge server, essais/mekanism/trace-v116: game/README.md,
+ * "The game's events"). It keeps, in the order given, the listeners given to addListener and the @SubscribeEvent
+ * methods of what is registered (a class: its static ones; an object: its class's instance ones), each with its
+ * priority, its event class and whether it takes cancelled events. A listener given without its event's class has its
+ * lambda's: the class its site instantiates its parameter to, as NeoForge reads it. A class's @SubscribeEvent methods
+ * are the translation's table of the jar's (the natives below): outside a translation, registering finds none.
  */
 public final class HorizonEventBus implements IEventBus {
-    /** A listener as given. type: its event class, null when the mod didn't say. */
+    /** A listener as given. type: its event class, null when the mod didn't say (its lambda's, found when posting). */
     public record Listener(EventPriority priority, boolean receiveCanceled, Class<?> type, Consumer<?> consumer) {}
 
-    private final List<Listener> listeners = new ArrayList<>();
-    private final List<Object> registered = new ArrayList<>();
+    /**
+     * A listener and what it came with: the target registered (null for addListener's) and its group, one for each
+     * registration: the methods of one have no order among themselves (NeoForge calls them in the order
+     * getDeclaredMethods gives). type: its event class once known.
+     */
+    private static final class Entry {
+        final Listener listener;
+        final Object target;
+        final int group;
+        Class<?> type;
 
-    public List<Listener> listeners() {
-        return listeners;
+        Entry(Listener listener, Object target, int group) {
+            this.listener = listener;
+            this.target = target;
+            this.group = group;
+            this.type = listener.type();
+        }
     }
 
+    private final List<Entry> entries = new ArrayList<>();
+    /** The targets registered, each with its group: one equal to a target registered is the same (observed). */
+    private final Map<Object, Integer> targets = new HashMap<>();
+    private int groups;
+
+    /** The listeners, in the order given. */
+    public List<Listener> listeners() {
+        List<Listener> out = new ArrayList<>();
+        for (Entry e : entries) out.add(e.listener);
+        return out;
+    }
+
+    /**
+     * A class's static @SubscribeEvent methods, or an object's class's instance ones (private ones too), as listeners.
+     * A target registered again, or one equal to one registered, counts once (observed). What NeoForge refuses with an
+     * IllegalArgumentException (a class with instance @SubscribeEvent methods; an object with static ones, or whose
+     * superclass has some; either with none) is refused here, its message not modelled; and so is what wasn't
+     * observed: a class registered whose superclass has some, a method that doesn't take one event.
+     */
     @Override
     public void register(Object target) {
-        registered.add(target);
+        if (targets.containsKey(target)) return;
+        boolean isClass = target instanceof Class<?>;
+        Class<?> c = isClass ? (Class<?>) target : target.getClass();
+        List<Listener> found = new ArrayList<>();
+        String wrong = null;
+        for (int i = 0; ; i++) {
+            int id = subscriber(c, i);
+            if (id < 0) break;
+            int flags = subscriberFlags(id);
+            if (((flags & 1) != 0) != isClass) {
+                if (wrong == null) wrong = subscriberName(id);
+                continue;
+            }
+            Class<?> type = subscriberEvent(id);
+            if (type == null || !Event.class.isAssignableFrom(type)) {
+                throw refused(c, "its @SubscribeEvent method " + subscriberName(id) + " doesn't take one event, which isn't observed");
+            }
+            found.add(new Listener(EventPriority.values()[(flags >> 2) & 7], (flags & 2) != 0, type, new Subscriber(id, isClass ? null : target)));
+        }
+        if (wrong != null) {
+            throw refused(c, "NeoForge refuses it (an IllegalArgumentException), its @SubscribeEvent method " + wrong
+                    + (isClass ? " being an instance method and the class registered" : " being static and an object registered"));
+        }
+        for (Class<?> up = c.getSuperclass(); up != null; up = up.getSuperclass()) {
+            if (subscriber(up, 0) < 0) continue;
+            throw refused(c, isClass ? "its superclass " + up.getName() + " has @SubscribeEvent methods, which isn't observed"
+                    : "NeoForge refuses it (an IllegalArgumentException), its superclass " + up.getName() + " having @SubscribeEvent methods");
+        }
+        if (found.isEmpty()) throw refused(c, "NeoForge refuses it (an IllegalArgumentException), as it has no @SubscribeEvent methods");
+        int group = ++groups;
+        targets.put(target, group);
+        for (Listener l : found) entries.add(new Entry(l, target, group));
+    }
+
+    private static UnsupportedOperationException refused(Class<?> c, String why) {
+        return new UnsupportedOperationException("registering " + c.getName() + " on a bus: " + why + " (horizon-port-neoforge)");
+    }
+
+    /** A @SubscribeEvent method of the translation's table, called on its target (none when it is static). */
+    private record Subscriber(int id, Object target) implements Consumer<Object> {
+        @Override
+        public void accept(Object event) {
+            subscriberCall(id, target, event);
+        }
     }
 
     @Override
@@ -53,7 +132,7 @@ public final class HorizonEventBus implements IEventBus {
 
     @Override
     public <T extends Event> void addListener(EventPriority priority, boolean receiveCanceled, Class<T> type, Consumer<T> listener) {
-        listeners.add(new Listener(priority, receiveCanceled, type, listener));
+        entries.add(new Entry(new Listener(priority, receiveCanceled, type, listener), null, ++groups));
     }
 
     @Override
@@ -66,20 +145,34 @@ public final class HorizonEventBus implements IEventBus {
         addListener(EventPriority.NORMAL, receiveCanceled, type, listener);
     }
 
+    /**
+     * A target registered loses its listeners (observed); nothing was registered as it: nothing. Not modelled, and
+     * refused: a listener given to addListener taken away by unregistering it.
+     */
     @Override
     public void unregister(Object target) {
-        registered.remove(target);
+        Integer group = targets.remove(target);
+        if (group != null) {
+            entries.removeIf(e -> e.group == group);
+            return;
+        }
+        for (Entry e : entries) {
+            if (e.target == null && e.listener.consumer() == target) {
+                throw new UnsupportedOperationException("unregistering a listener given to addListener isn't modelled (horizon-port-neoforge)");
+            }
+        }
     }
 
     /**
-     * The event to each listener of its class, by priority (HIGHEST first), then in the order they were added. A listener
-     * given without its event's class has its lambda's: the class its site instantiates its parameter to, as NeoForge
-     * reads it; once a listener cancelled it (ICancellableEvent), only those that take cancelled events. Not modelled, and
-     * refused: the objects registered (their @SubscribeEvent methods).
+     * The event to its listeners as NeoForge's bus gives it (observed): by priority, HIGHEST first; at each, the
+     * listeners of the event's own class, then of its superclass, and so on up to Event's, each in the order given; once
+     * one cancelled it (ICancellableEvent), only those that take cancelled events. Two methods of one registration
+     * listening to the same class at the same priority have no order to know (NeoForge's is getDeclaredMethods'): the
+     * post refuses there.
      */
     @Override
     public <T extends Event> T post(T event) {
-        for (EventPriority priority : EventPriority.values()) post(priority, event);
+        for (EventPriority priority : EventPriority.values()) post(priority, event, null);
         return event;
     }
 
@@ -91,9 +184,10 @@ public final class HorizonEventBus implements IEventBus {
     /**
      * Not NeoForge's: post, except that a listener which throws an UnsupportedOperationException (what the translation
      * throws where it lacks a part of the game, a library or Java) is passed by and given to `refused`, and the next
-     * listeners still run. NeoForge would stop the game's loading on any listener that throws; here such a listener
-     * stands for code that can't run yet, and stopping on it would keep the mod from loading for one item's sake (the
-     * bridge's ModifyDefaultComponentsEvent: Mekanism adds one listener per item).
+     * listeners still run (one registered by its class or object named); two of one registration whose order isn't known
+     * are both passed by, said once. NeoForge would stop on any listener that throws (the game's loading, its tick); here
+     * such a listener stands for code that can't run yet, and stopping on it would keep the rest from running for its
+     * sake (the bridge's ModifyDefaultComponentsEvent: Mekanism adds one listener per item).
      */
     public <T extends Event> T postPassingRefusals(T event, Consumer<UnsupportedOperationException> refused) {
         for (EventPriority priority : EventPriority.values()) post(priority, event, refused);
@@ -102,28 +196,79 @@ public final class HorizonEventBus implements IEventBus {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private <T extends Event> T post(EventPriority priority, T event, Consumer<UnsupportedOperationException> refused) {
-        if (!registered.isEmpty()) throw new UnsupportedOperationException("the listeners of objects registered on a bus aren't modelled (horizon-port-neoforge)");
-        for (Listener l : new ArrayList<>(listeners)) {
-            if (l.priority() != priority) continue;
-            Class<?> type = l.type() != null ? l.type() : eventType(l.consumer());
-            if (type == null) throw new IllegalStateException("the event class of a listener given without it isn't known (horizon-port-neoforge)");
-            if (!type.isInstance(event)) continue;
-            if (event.isCanceled && !l.receiveCanceled()) continue;
-            if (refused == null) {
-                ((Consumer) l.consumer()).accept(event);
-                continue;
+        List<Entry> all = new ArrayList<>(entries);
+        for (Class<?> level = event.getClass(); level != null; level = level.getSuperclass()) {
+            List<Entry> here = new ArrayList<>();
+            for (Entry e : all) if (e.listener.priority() == priority && typeOf(e) == level) here.add(e);
+            java.util.Set<Integer> unknown = unordered(here), told = new java.util.HashSet<>();
+            for (Entry e : here) {
+                if (!unknown.contains(e.group) || !told.add(e.group)) continue;
+                UnsupportedOperationException x = new UnsupportedOperationException("two @SubscribeEvent methods of " + registered(e.target) + " listen to "
+                        + level.getName() + " at " + priority + ": NeoForge calls them in the order getDeclaredMethods gives, which isn't known (horizon-port-neoforge)");
+                if (refused == null) throw x;
+                refused.accept(x);
             }
-            try {
-                ((Consumer) l.consumer()).accept(event);
-            } catch (UnsupportedOperationException e) {
-                refused.accept(e);
+            for (Entry e : here) {
+                if (unknown.contains(e.group)) continue;
+                if (event.isCanceled && !e.listener.receiveCanceled()) continue;
+                if (refused == null) {
+                    ((Consumer) e.listener.consumer()).accept(event);
+                    continue;
+                }
+                try {
+                    ((Consumer) e.listener.consumer()).accept(event);
+                } catch (UnsupportedOperationException x) {
+                    // A method registered by its class or object is named; a listener given alone says what it can.
+                    refused.accept(e.listener.consumer() instanceof Subscriber s
+                            ? new UnsupportedOperationException("the listener " + subscriberName(s.id()) + " refused: " + x.getMessage(), x) : x);
+                }
             }
+            if (level == Event.class) break;
         }
         return event;
     }
 
+    /** What a registration registered, for a message: a class, or an object of one. */
+    private static String registered(Object target) {
+        return target instanceof Class<?> c ? c.getName() : "an object of " + target.getClass().getName();
+    }
+
+    /** The groups with two listeners or more among these. */
+    private static java.util.Set<Integer> unordered(List<Entry> here) {
+        java.util.Set<Integer> seen = new java.util.HashSet<>(), twice = new java.util.HashSet<>();
+        for (Entry e : here) if (!seen.add(e.group)) twice.add(e.group);
+        return twice;
+    }
+
+    /** A listener's event class: given, or its lambda's (refused when that isn't known). */
+    private static Class<?> typeOf(Entry e) {
+        if (e.type == null) {
+            e.type = eventType(e.listener.consumer());
+            if (e.type == null) throw new IllegalStateException("the event class of a listener given without it isn't known (horizon-port-neoforge)");
+        }
+        return e.type;
+    }
+
     /** A lambda's first parameter's class, as its site instantiates it; null for any other object (the translation's). */
     static native Class<?> eventType(Object listener);
+
+    /**
+     * The translation's table of the jar's @SubscribeEvent methods (JarRust.subscriberTables): the id of the i-th one
+     * the class declares, in its class file's order; -1 past the last, and for a class that isn't the jar's.
+     */
+    static native int subscriber(Class<?> c, int i);
+
+    /** Its one parameter's class; null when it hasn't one parameter of a class. */
+    static native Class<?> subscriberEvent(int id);
+
+    /** 1: static; 2: it takes cancelled events (receiveCanceled); 4 times its priority's ordinal (EventPriority). */
+    static native int subscriberFlags(int id);
+
+    /** Its class's binary name, a dot and its name. */
+    static native String subscriberName(int id);
+
+    /** The method called with the event: on target, unless it is static. */
+    static native void subscriberCall(int id, Object target, Object event);
 
     @Override
     public void start() {}

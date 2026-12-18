@@ -1,10 +1,19 @@
 package net.minecraft.server;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/**
+ * The stand-in for the game's MinecraftServer: Horizon's server as the bridge stands for it (HorizonServer, the one there
+ * is), with its tick rate manager (whose runsNormally is Horizon's, set at each tick) and its player list (players not
+ * modelled: PlayerList). What a mod names of the rest refuses when run.
+ */
 public abstract class MinecraftServer extends net.minecraft.util.thread.ReentrantBlockableEventLoop implements net.minecraft.server.ServerInfo, net.minecraft.world.level.chunk.storage.ChunkIOErrorReporter, net.minecraft.commands.CommandSource, java.lang.AutoCloseable {
+    private final ServerTickRateManager tickRateManager;
+    private final net.minecraft.server.players.PlayerList playerList;
+
+    /** HorizonServer's: the game's own constructor takes what makes a server, which isn't modelled. */
     protected MinecraftServer() {
-        super(net.minecraft.HorizonRefused.<java.lang.String>value("net.minecraft.server.MinecraftServer.<init>"));
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.<init>");
+        super(null);
+        tickRateManager = new ServerTickRateManager(this);
+        playerList = new net.minecraft.server.players.HorizonPlayerList(this);
     }
     public net.minecraft.server.ServerAdvancementManager getAdvancements() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getAdvancements");
@@ -19,7 +28,7 @@ public abstract class MinecraftServer extends net.minecraft.util.thread.Reentran
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getLevel");
     }
     public net.minecraft.server.players.PlayerList getPlayerList() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getPlayerList");
+        return playerList;
     }
     public net.minecraft.server.players.GameProfileCache getProfileCache() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getProfileCache");
@@ -40,6 +49,6 @@ public abstract class MinecraftServer extends net.minecraft.util.thread.Reentran
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.registryAccess");
     }
     public net.minecraft.server.ServerTickRateManager tickRateManager() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.tickRateManager");
+        return tickRateManager;
     }
 }

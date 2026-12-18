@@ -86,18 +86,31 @@ Not here: modifyMatching and getAllItems (every item of the game isn't modelled)
 registries and a mod's.
 
 The game's events (observed 2026-12-17 with a trace mod in the maintainer's NeoForge server, its bus 8.0.5:
-essais/mekanism/trace-v116; not modelled yet, the bus refusing to post once an object or class is registered on it): FML
-registers a mod's @EventBusSubscriber classes once its constructor has run, in the order of its scan data (for
-Mekanism's nine, the reverse of their order in its jar); Mekanism's common setup (FMLCommonSetupEvent, which the bridge
-doesn't fire) registers four objects of its own. A class's static @SubscribeEvent methods, private ones too, are called
-in the order getDeclaredMethods gives, not the class file's: two of one class on one event at one priority have no order
-to know, and are to refuse. register(Class) with instance methods, register(object) with static ones or with
-@SubscribeEvent methods in a supertype, and either without any, throw an IllegalArgumentException (its texts in the
-trace); a target registered again, or one equal to it, counts once; unregister takes its listeners away. At each
-priority, an event's own class's listeners come before its superclasses', each in the order registered, addListener's
-among them (HorizonEventBus.post keeps one list for all: not so), and a cancelled event reaches only the listeners that
-receive cancelled ones. Mekanism's energy cables form their networks at ServerTickEvent.Post
-(TransmitterNetworkRegistry.onTick, an @EventBusSubscriber class's), which the bridge doesn't fire.
+essais/mekanism/trace-v116; modelled since 2026-12-18, HorizonEventBus): FML registers a mod's @EventBusSubscriber
+classes once its constructor has run, in the order of its scan data (for Mekanism's nine, the reverse of their order in
+its jar); the bridge does it there too (HorizonSubscribers, HorizonBridge.capabilities), from tables the translator
+writes (JarRust.subscriberTables): each class's sides (`value`; a client's alone isn't registered on a server), its mod
+(`modid`; another mod's isn't registered, and one naming none is refused: which mod FML gives it isn't observed) and its
+bus (`bus`), FML 4.0.45's defaults where a member is absent (read with javap). Mekanism's common setup
+(FMLCommonSetupEvent, which the bridge doesn't fire) registers four objects of its own. A class's static
+@SubscribeEvent methods, private ones too, are called in the order getDeclaredMethods gives, not the class file's: two
+of one class on one event at one priority have no order to know, and are refused (posting passes both by). register(Class)
+with instance methods, register(object) with static ones or with @SubscribeEvent methods in a supertype, and either
+without any, throw an IllegalArgumentException (its texts in the trace): refused here; a target registered again, or
+one equal to it, counts once; unregister takes its listeners away (a listener given alone can't be taken away here:
+refused). At each priority, an event's own class's listeners come before its superclasses', each in the order
+registered, addListener's among them, and a cancelled event reaches only the listeners that receive cancelled ones.
+
+The server's ticks (2026-12-18): the bridge posts ServerTickEvent.Pre at the start of Horizon's server tick and Post
+at its end (Hooks::server_tick), on NeoForge.EVENT_BUS (HorizonBridge.serverTick), a listener that refuses passed by,
+named, and said once for each reason. Their server (HorizonServer, made at the first tick, then
+ServerLifecycleHooks.getCurrentServer's) holds a tick rate manager whose runsNormally is whether Horizon's world runs
+that tick (its own TickRateManager's, `world_running`), and a player list with no players (Horizon's players aren't
+modelled: what a mod sends to the players tracking a chunk goes to none) whose view distance is Horizon's server's
+("viewdistance"); the rest of the server refuses. hasTime is Horizon's (`server_has_time`, "hastime"), asked at each
+call as the game's supplier is (TickProbe). Mekanism's energy cables form their networks at ServerTickEvent.Post
+(TransmitterNetworkRegistry.onTick, an @EventBusSubscriber class's). LevelTickEvent, EntityTickEvent and
+ChunkTicketLevelUpdatedEvent aren't fired.
 
 Texts (net/minecraft/network/chat, 2026-11-17): literal and translated texts, their styles (colour and formats), their
 texts, equality and plain text (getString), observed; items' and blocks' names (description ids: a block's item's is

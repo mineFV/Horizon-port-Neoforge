@@ -493,6 +493,12 @@ final class JavaWorld {
     final Set<String> carried = new HashSet<>();
 
     /**
+     * The jar's classes in the order of its entries (JarRust.order), for the order FML registers its
+     * @EventBusSubscriber classes in; empty when not read (their names' order is taken then).
+     */
+    final List<String> order = new ArrayList<>();
+
+    /**
      * Whether what can't be translated refuses when it runs rather than keeping out what needs it (the maintainer's
      * plan for the first working block, 2026-12-01): an instruction whose need can't be met throws an
      * UnsupportedOperationException naming it, when it runs, and a method none of whose body can be (its bytecode, a

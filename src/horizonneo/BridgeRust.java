@@ -27,6 +27,7 @@ final class BridgeRust {
             new String[] {"container", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lnet/neoforged/bus/api/IEventBus;)Lnet/neoforged/fml/ModContainer;"},
             new String[] {"known", "(Ljava/lang/String;Ljava/lang/String;)V"},
             new String[] {"capabilities", "(Lnet/neoforged/bus/api/IEventBus;Z)V"},
+            new String[] {"serverTick", "(ZZ)V"},
             new String[] {"configCount", "()I"},
             new String[] {"configKind", "(I)Ljava/lang/String;"},
             new String[] {"configFile", "(I)Ljava/lang/String;"},
@@ -450,6 +451,32 @@ final class BridgeRust {
             /// the Java's object there is let go at the next tick, and one placed there again is made anew.
             pub fn removed(pos: [i32; 3]) {
                 lock(&REMOVED).push(pos);
+            }
+
+            /// Horizon's server tick, its start (`post` false: NeoForge's ServerTickEvent.Pre, before any level ticks) or
+            /// its end (`post`: .Post, after the last), `running` whether the world runs this tick (Horizon's
+            /// `world_running`): the mod's listeners on the game's bus run (HorizonBridge.serverTick), `world` answering
+            /// what they ask. The mod is loaded at the first, as it is before a server starts; the block entities
+            /// Horizon dropped are let go first, as at a block entity's tick.
+            pub fn server_tick(post: bool, running: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                run(move || server_tick_here(post, running), world);
+            }
+
+            fn server_tick_here(post: bool, running: bool) {
+                if let Err(e) = &*LOADED {
+                    said(format!("the mod couldn't be loaded: {}", e));
+                    return;
+                }
+                {
+                    let mut kept = lock(&KEPT);
+                    let gone = std::mem::take(&mut *lock(&REMOVED));
+                    for at in gone {
+                        forget(&mut kept, at);
+                    }
+                }
+                if let Err(e) = {serverTick}(post, running) {
+                    said(format!("the server tick's {} stopped in the mod's Java: {}", if post { "end" } else { "start" }, j::jdescribe(&e)));
+                }
             }
 
             /// How many of the stack saved as `stack` the item slot `slot` of the block entity at `pos` takes, as the
