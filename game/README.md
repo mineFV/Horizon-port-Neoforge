@@ -433,9 +433,13 @@ exception whose message is String.valueOf the one given); NeoForge's DatagenModL
 data); LootContextParams.BLOCK_ENTITY ("<parameter minecraft:block_entity>"); RegistryFileCodec.create and
 RegistryCodecs.homogeneousList, made, as the game's codecs are here (running them refuses); Guava's HashMultimap and
 fastutil's Object2BooleanOpenHashMap, made (Mekanism's TransmitterNetworkRegistry makes one of each in its initializer,
-which its construction runs), using them refusing; a server level's chunk cache and chunk map, whose players' map knows
+which its construction runs), used since 2026-12-18 (above); a server level's chunk cache and chunk map, whose players' map knows
 none: players aren't modelled, so no player tracks a chunk (a server without players gives none, observed), and
-Mekanism's machines build no update payload, which would be dropped anyway (payloads to clients, 2026-11-19). Each made
+Mekanism's machines build no update payload, which would be dropped anyway (payloads to clients, 2026-11-19). Its
+networks make the packets of theirs before they look for the players tracking them (PacketUtils.sendToAllTracking, at
+each energy transfer, 2026-12-18): ClientboundCustomPayloadPacket, a record of its payload (null too), and
+ClientboundBundlePacket, its packets copied into an ArrayList of its own (null among them kept, a null Iterable
+throwing NullPointerException), observed in a server (IdProbe); none is sent, there being no player. Each made
 from the real classes' signatures by the helper (their supertypes the game's), the rest refusing. When the mod's items are all
 made (a block's item looked up: the game has made them all by then), one whose making throws (refusing what the
 translation lacks, with `--refuse-when-run`) is left unmade, the others made; asked for, it throws again.

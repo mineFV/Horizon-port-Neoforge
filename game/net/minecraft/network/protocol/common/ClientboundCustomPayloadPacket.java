@@ -1,8 +1,9 @@
 package net.minecraft.network.protocol.common;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/**
+ * The stand-in for the game's packet of a custom payload: a record of the payload it is made with, null too (observed,
+ * IdProbe), which a mod makes before it sends it to the players it finds (Mekanism's networks, PacketUtils). Its type
+ * and handling, the network's, aren't modelled.
+ */
 public record ClientboundCustomPayloadPacket(net.minecraft.network.protocol.common.custom.CustomPacketPayload payload) implements net.minecraft.network.protocol.Packet {
-    public ClientboundCustomPayloadPacket {
-        if (true) throw net.minecraft.HorizonRefused.of("net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket.<init>");
-    }
 }

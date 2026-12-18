@@ -129,6 +129,7 @@ public final class GameProbe {
             CubeProbe.server();
             MenuSlotProbe.run();
             EventProbe.run();
+            IdProbe.packets();
         }
     }
 
