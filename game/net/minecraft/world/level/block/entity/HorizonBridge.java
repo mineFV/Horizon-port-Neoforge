@@ -148,6 +148,18 @@ public final class HorizonBridge {
         });
     }
 
+    /**
+     * The side the bridge's calls on this thread stand for from here, as NeoForge's EffectiveSide.get gives it on the
+     * thread NeoForge runs them on (observed: essais/mekanism/trace-v118): 1 the server's (its ticks, its block
+     * entities'), 2 the client's (the mod's loading, on NeoForge's loading threads), 0 not known (EffectiveSide.get
+     * refuses). The one they stood for before.
+     */
+    public static int side(int which) {
+        net.neoforged.fml.LogicalSide was = net.neoforged.fml.util.thread.HorizonSide.set(
+                which == 1 ? net.neoforged.fml.LogicalSide.SERVER : which == 2 ? net.neoforged.fml.LogicalSide.CLIENT : null);
+        return was == net.neoforged.fml.LogicalSide.SERVER ? 1 : was == net.neoforged.fml.LogicalSide.CLIENT ? 2 : 0;
+    }
+
     /** What the server's ticks have said: each once. */
     private static final java.util.Set<String> SAID = new java.util.HashSet<>();
 

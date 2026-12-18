@@ -8,7 +8,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 /**
  * The server's tick events as a listener sees them (ServerTickEvent.Pre and Post: whether the tick has time, asked of
  * their supplier at each call; their server, as given; not cancellable), and a tick rate manager just made, which runs
- * normally.
+ * normally; NeoForge's logical sides (isClient, isServer).
  */
 final class TickProbe {
     private TickProbe() {}
@@ -22,6 +22,9 @@ final class TickProbe {
         ServerTickEvent.Post post = new ServerTickEvent.Post(() -> false, null);
         p("tick post", () -> post.hasTime() + " " + post.getServer() + " " + (post instanceof ICancellableEvent) + " " + post.getClass().getName());
         p("tick rate manager", () -> new TickRateManager().runsNormally());
+        for (net.neoforged.fml.LogicalSide side : net.neoforged.fml.LogicalSide.values()) {
+            p("logical side " + side, () -> side.isClient() + " " + side.isServer());
+        }
     }
 
     static void p(String key, java.util.function.Supplier<Object> call) {

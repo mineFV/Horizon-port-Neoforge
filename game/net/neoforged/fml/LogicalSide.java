@@ -1,13 +1,17 @@
 package net.neoforged.fml;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/**
+ * NeoForge's logical sides, the client's and the server's: isClient is true of CLIENT alone, isServer of SERVER alone
+ * (observed in its server: essais/mekanism/trace-v118, and TickProbe).
+ */
 public enum LogicalSide {
     CLIENT, SERVER;
 
     public boolean isClient() {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.fml.LogicalSide.isClient");
+        return this == CLIENT;
     }
+
     public boolean isServer() {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.fml.LogicalSide.isServer");
+        return this == SERVER;
     }
 }

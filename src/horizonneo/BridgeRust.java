@@ -28,6 +28,7 @@ final class BridgeRust {
             new String[] {"known", "(Ljava/lang/String;Ljava/lang/String;)V"},
             new String[] {"capabilities", "(Lnet/neoforged/bus/api/IEventBus;Z)V"},
             new String[] {"serverTick", "(ZZ)V"},
+            new String[] {"side", "(I)I"},
             new String[] {"configCount", "()I"},
             new String[] {"configKind", "(I)Ljava/lang/String;"},
             new String[] {"configFile", "(I)Ljava/lang/String;"},
@@ -340,12 +341,30 @@ final class BridgeRust {
             const CONFIG_FILES: bool = {CONFIG_FILES};
 
             static LOADED: LazyLock<Result<(), String>> = LazyLock::new(|| {
+                // NeoForge loads a mod on its loading threads: the client's side, as EffectiveSide.get says there.
+                let _side = Side::enter(2);
                 {GIVEN}
                 let bus = {bus}().map_err(|e| j::jdescribe(&e))?;
                 let container = {container}(text({MOD_ID_TEXT}), text({MOD_VERSION_TEXT}), text({MOD_NAME_TEXT}), bus.clone()).map_err(|e| j::jdescribe(&e))?;
                 j::jexport_mod(bus.clone(), container).map_err(|e| j::jdescribe(&e))?;
                 {capabilities}(bus, !CONFIG_FILES).map_err(|e| j::jdescribe(&e))
             });
+
+            /// The side the Java's calls stand for while this lives, as NeoForge's EffectiveSide.get gives it there
+            /// (HorizonBridge.side: 1 the server's, 2 the client's while the mod loads); the one before put back when it goes.
+            struct Side(i32);
+
+            impl Side {
+                fn enter(which: i32) -> Side {
+                    Side({side}(which).unwrap_or(0))
+                }
+            }
+
+            impl Drop for Side {
+                fn drop(&mut self) {
+                    let _ = {side}(self.0);
+                }
+            }
 
             // The mod's Java runs on a thread of its own. What it asks of the world (HorizonWorld.ask) goes to the thread
             // that ticks, which holds Horizon's world and answers, until the tick is done: no world is shared.
@@ -467,6 +486,8 @@ final class BridgeRust {
                     said(format!("the mod couldn't be loaded: {}", e));
                     return;
                 }
+                // The server's tick events run on its thread.
+                let _side = Side::enter(1);
                 {
                     let mut kept = lock(&KEPT);
                     let gone = std::mem::take(&mut *lock(&REMOVED));
@@ -725,6 +746,8 @@ final class BridgeRust {
                     said(format!("the mod couldn't be loaded: {}", e));
                     return out;
                 }
+                // A block entity ticks on the server's thread.
+                let _side = Side::enter(1);
                 let placed = lock(&PLACED).remove(&pos);
                 let mut kept = lock(&KEPT);
                 let gone = std::mem::take(&mut *lock(&REMOVED));

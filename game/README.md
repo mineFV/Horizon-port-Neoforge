@@ -112,6 +112,18 @@ call as the game's supplier is (TickProbe). Mekanism's energy cables form their 
 (TransmitterNetworkRegistry.onTick, an @EventBusSubscriber class's). LevelTickEvent, EntityTickEvent and
 ChunkTicketLevelUpdatedEvent aren't fired.
 
+NeoForge's sides (2026-12-18, observed in its server: essais/mekanism/trace-v118): LogicalSide's isClient is true of
+CLIENT alone, isServer of SERVER alone (TickProbe). EffectiveSide.get is the side of the thread that asks: SERVER on the
+server's thread (its lifecycle and tick events, a server config's loading, its levels' ticks) and on threads made there
+(a Thread, a single thread executor, which take its thread group), CLIENT anywhere else: the mod's construction and its
+loading events (NewRegistryEvent, RegisterEvent, a common config's loading, FMLCommonSetupEvent,
+RegisterCapabilitiesEvent, ModifyDefaultComponentsEvent, on NeoForge's loading threads), the common pool. The bridge
+runs the mod's Java on one thread and says which side each of its calls stands for (HorizonBridge.side, HorizonSide):
+the client's while it loads the mod, the server's while it ticks the server and the block entities. Anywhere else (the
+client's own calls, such as an item's bar or tooltip; a config read; a thread the mod made, which NeoForge would put on
+the server's side when made on its thread) EffectiveSide.get refuses. Mekanism asks it where a cable network has no
+level yet (DynamicNetwork.isRemote, when a network is made: the server's, so it registers it), and for owners' names.
+
 Texts (net/minecraft/network/chat, 2026-11-17): literal and translated texts, their styles (colour and formats), their
 texts, equality and plain text (getString), observed; items' and blocks' names (description ids: a block's item's is
 its block's, given with the game's items' components). A translation's text is the language's (Language), which holds

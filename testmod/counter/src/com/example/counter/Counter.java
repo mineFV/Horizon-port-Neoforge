@@ -8,6 +8,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.util.thread.EffectiveSide;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
@@ -21,6 +22,7 @@ import net.neoforged.neoforge.registries.RegisterEvent;
  * counter is its own item handler, from any side. As Mekanism does, it listens to the items' RegisterEvent last
  * (LOWEST, its item there by then), and patches its item's default components (ModifyDefaultComponentsEvent). Objects
  * of its own listen to the server's ticks on the game's bus (ServerTicks.Watcher), beside its @EventBusSubscriber classes.
+ * It notes NeoForge's effective side where it runs (SIDES).
  */
 @Mod(Counter.MODID)
 public final class Counter {
@@ -37,6 +39,7 @@ public final class Counter {
     }
 
     public Counter(IEventBus bus, ModContainer container) {
+        side("made");
         container.registerConfig(ModConfig.Type.COMMON, SPEC);
         ModBlocks.BLOCKS.register(bus);
         ModItems.ITEMS.register(bus);
@@ -57,6 +60,24 @@ public final class Counter {
         NeoForge.EVENT_BUS.unregister(gone);
     }
 
+    /**
+     * NeoForge's effective side where the mod first asked it at each place, in order (EffectiveSide.get; "refused" where
+     * it threw): at its construction, its capabilities' registration, its counter's tick and on a thread made there. The
+     * server's tick listeners say it (ServerTicks).
+     */
+    static final java.util.Map<String, String> SIDES = new java.util.LinkedHashMap<>();
+
+    static void side(String where) {
+        if (SIDES.containsKey(where)) return;
+        String side;
+        try {
+            side = String.valueOf(EffectiveSide.get());
+        } catch (RuntimeException e) {
+            side = "refused";
+        }
+        SIDES.put(where, side);
+    }
+
     /** How many RegisterEvents of the items' registry came, its counter's item made by then (NeoForge fires one for each registry). */
     static int itemsRegistered;
 
@@ -71,6 +92,7 @@ public final class Counter {
     static int capabilities;
 
     private static void capabilities(RegisterCapabilitiesEvent event) {
+        side("capabilities");
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.COUNTER.get(), (counter, side) -> counter);
         if (itemsRegistered == 1 && event.isBlockRegistered(Capabilities.ItemHandler.BLOCK, ModBlocks.COUNTER.get())) capabilities++;
     }

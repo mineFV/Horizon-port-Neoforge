@@ -1070,7 +1070,7 @@ else
 fi
 says "$OUT" "Nothing was compiled or run"
 # The game's stand-ins (game/), translated with the mod where it reaches them.
-says "$OUT" "Stand-ins for the game: 938 classes, not checked against the game's (no --server)."
+says "$OUT" "Stand-ins for the game: 949 classes, not checked against the game's (no --server)."
 says "$TR/out/translation.md" '- `com.example.numbers.Places.keys(I)Ljava/lang/String;` as `places__keys`'
 says "$TR/out/translated.rs" '/// `net.minecraft.core.Vec3i.compareTo(Lnet/minecraft/core/Vec3i;)I`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'pub fn numbers__collatz(mut l0: i64) -> JR<i64> {'
@@ -1146,7 +1146,7 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.sounds()I` as `
 says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Soundish", "net.minecraft.client.Soundish"));'
 # Each stand-in checked against the server's class: one whose interfaces differ, one that would inherit a method the
 # game's declares, are left out.
-says "$OUT" "Stand-ins for the game: 935 classes, checked against the game's."
+says "$OUT" "Stand-ins for the game: 946 classes, checked against the game's."
 says "$OUT" "- left out: net.minecraft.core.Vec3i: its superclass or interfaces aren't the game's"
 # The test's own made-up MinecraftServer isn't the refusing stand-in's shape (that one's superclass is the game's loop).
 says "$OUT" "- left out: net.minecraft.server.MinecraftServer: its superclass or interfaces aren't the game's"
@@ -1340,8 +1340,8 @@ for v in same upper; do
   jar --create --file "$SI/$v/libraries/net/neoforged/neoforge/21.1.1/neoforge-21.1.1-server.jar" -C "$SI/$v-classes" .
 done
 exits 0 tool standins --server "$SI/same"
-says "$OUT" "ok: the 938 stand-ins have the supertypes and the methods of the server's classes"
-says "$OUT" "ok: the game and the stand-ins give the same 24226 answers to the probe"
+says "$OUT" "ok: the 949 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the game and the stand-ins give the same 24253 answers to the probe"
 says "$OUT" "no server, no world, no mod"
 no_file logs
 exits 1 tool standins --server "$SI/upper"
@@ -1370,8 +1370,8 @@ javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/c
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
-# 84: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
-says "$OUT" "counter.jar: 83 of 84 methods translated from their bytecode"
+# 87: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
+says "$OUT" "counter.jar: 86 of 87 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1453,9 +1453,12 @@ if command -v rustc > /dev/null; then
     # equal one once more; the one taken away never), then the @EventBusSubscriber class's method, which FML registers
     # after the constructor. It reads the server's tick rate manager (Horizon's world_running), hasTime, the current
     # server, no players, the view distance, and the mod's bus subscriber's count of RegisterCapabilitiesEvent (1: it was
-    # registered before the event). Another mod's subscriber, the client's alone, and the two of one class on one event
-    # at one priority (their order unknown) never ran; the one asking for the overworld refused, passed by.
-    says "$BR/ran.txt" "server ticks: pre early watcher post:true,true,true,0,10,1 pre early watcher post:true,true,true,0,10,1 pre early watcher post:false,true,true,0,10,1 "
+    # registered before the event), and NeoForge's effective side: the server's, as on its server's thread. Another mod's
+    # subscriber, the client's alone, and the two of one class on one event at one priority (their order unknown) never
+    # ran; the one asking for the overworld refused, passed by. Before them, where the mod noted its effective side first:
+    # the client's while it loads (made, its capabilities), as on NeoForge's loading threads; the server's at its block
+    # entity's tick; refused on a thread made there (NeoForge: the server's, a thread made on its thread being in its group).
+    says "$BR/ran.txt" "server ticks: sides:{made=CLIENT, capabilities=CLIENT, tick=SERVER, thread=refused} pre early watcher post:true,true,true,0,10,1,SERVER pre early watcher post:true,true,true,0,10,1,SERVER pre early watcher post:false,true,true,0,10,1,SERVER "
     # The bridge's words: Counter's listener whose lambda refuses (Counter.chance), passed by; the server ticks' two of one
     # class whose order is unknown, and its listener asking for the overworld, each said once. Nothing else.
     SAID="[WARN] ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: a lambda's method isn't translated: com.example.counter.Counter.chance(Lnet/neoforged/neoforge/event/ModifyDefaultComponentsEvent;)V (horizon-port-neoforge)

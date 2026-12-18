@@ -3,6 +3,7 @@ package com.example.counter;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.util.thread.EffectiveSide;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
@@ -11,7 +12,8 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
  * listener saw, in the order they ran (the counter's block entity saves it once there is any). At HIGH first; then, at
  * NORMAL, the Watcher the mod's constructor registered (before FML registers this class) and this class's own, which
  * reads whether the world runs (the server's tick rate manager), whether the tick has time, the current server, its
- * players and view distance; at LOW one that asks the server for its overworld, which isn't modelled: passed by.
+ * players and view distance, and NeoForge's effective side; at LOW one that asks the server for its overworld, which
+ * isn't modelled: passed by. The first tick's start says where the mod noted its effective side (Counter.SIDES).
  */
 @EventBusSubscriber(modid = Counter.MODID)
 public final class ServerTicks {
@@ -22,6 +24,7 @@ public final class ServerTicks {
 
     @SubscribeEvent
     static void pre(ServerTickEvent.Pre event) {
+        if (SEEN.isEmpty()) SEEN.append("sides:").append(Counter.SIDES).append(' ');
         SEEN.append("pre ");
     }
 
@@ -34,7 +37,8 @@ public final class ServerTicks {
     private static void post(ServerTickEvent.Post event) {
         SEEN.append("post:").append(event.getServer().tickRateManager().runsNormally()).append(',').append(event.hasTime()).append(',')
                 .append(ServerLifecycleHooks.getCurrentServer() == event.getServer()).append(',').append(event.getServer().getPlayerList().getPlayers().size())
-                .append(',').append(event.getServer().getPlayerList().getViewDistance()).append(',').append(ModBusListener.capabilities).append(' ');
+                .append(',').append(event.getServer().getPlayerList().getViewDistance()).append(',').append(ModBusListener.capabilities).append(',')
+                .append(EffectiveSide.get()).append(' ');
     }
 
     @SubscribeEvent(priority = EventPriority.LOW)
