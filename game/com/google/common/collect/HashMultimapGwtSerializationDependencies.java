@@ -1,11 +1,8 @@
 package com.google.common.collect;
 
-/**
- * The stand-in for Guava's HashMultimapGwtSerializationDependencies: made, as HashMultimap.create makes one (Mekanism's construction makes one in
- * TransmitterNetworkRegistry's initializer); its other members, made from its signatures, refusing.
- */
-abstract class HashMultimapGwtSerializationDependencies extends com.google.common.collect.AbstractSetMultimap {
-    HashMultimapGwtSerializationDependencies(java.util.Map map) {
+/** The stand-in for Guava's HashMultimapGwtSerializationDependencies: HashMultimap's superclass, nothing of its own. */
+abstract class HashMultimapGwtSerializationDependencies<K, V> extends AbstractSetMultimap<K, V> {
+    HashMultimapGwtSerializationDependencies(java.util.Map<K, java.util.Collection<V>> map) {
         super(map);
     }
 }

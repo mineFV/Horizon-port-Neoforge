@@ -63,6 +63,122 @@ final class GuavaProbe {
             return r.append(b.build());
         });
         tables();
+        multimaps();
+    }
+
+    /**
+     * Guava's HashMultimap (Mekanism's transmitters by chunk): pairs put and removed, a key gone with its last value, null
+     * keys and values, the order of keys and of a key's values (their hashes chosen so that the tables' sizes show, as
+     * they grow), a key's values read through after the multimap changed, its text.
+     */
+    static void multimaps() {
+        p("guava multimap puts", () -> {
+            com.google.common.collect.HashMultimap<Object, Object> m = com.google.common.collect.HashMultimap.create();
+            StringBuilder b = new StringBuilder().append(m.isEmpty()).append(' ').append(m.size()).append(' ').append(m).append(' ');
+            for (int i = 0; i < 40; i++) b.append(m.put(i % 7 * 13, "v" + (i * 5 % 11)) ? '+' : '-');
+            b.append(' ').append(m).append(' ').append(m.size()).append(' ').append(m.isEmpty()).append(' ').append(m.containsKey(26)).append(' ').append(m.containsKey(27))
+                    .append(' ').append(m.containsValue("v3")).append(' ').append(m.containsValue("v99")).append(' ').append(m.containsEntry(26, "v3"))
+                    .append(' ').append(m.containsEntry(26, "v99")).append(' ').append(m.containsEntry(99, "v3"));
+            java.util.Set<Object> values = m.get(13);
+            b.append(' ').append(values).append(' ').append(values.size()).append(' ').append(values.contains("v5")).append(' ').append(values.isEmpty())
+                    .append(' ').append(m.get(99)).append(' ').append(m.get(99).size()).append(' ').append(m.get(99).isEmpty());
+            StringBuilder walk = new StringBuilder();
+            for (Object v : m.get(0)) walk.append(v).append(',');
+            return b.append(' ').append(walk);
+        });
+        // Keys 17, 1, 33, 65 share a bin in a table of 16 or 32 and not in one of 64; values 3 and 1, 4 0 8 likewise for 2, 4, 8.
+        p("guava multimap orders", () -> {
+            com.google.common.collect.HashMultimap<Object, Object> m = com.google.common.collect.HashMultimap.create();
+            StringBuilder b = new StringBuilder();
+            int[] keys = {17, 1, 33, 65, 49, 5, 21, 97, 129, 81};
+            for (int k : keys) {
+                m.put(k, 3);
+                m.put(k, 1);
+                b.append(m).append(' ');
+            }
+            for (int v : new int[] {4, 0, 8, 12, 16, 2, 6}) {
+                m.put(1, v);
+                b.append(m.get(1)).append(' ');
+            }
+            for (int k = 200; k < 230; k++) {
+                m.put(k * 32 + 1, "x");
+                if (k % 5 == 0) b.append(m).append(' ');
+            }
+            return b.append(m.size());
+        });
+        // Keys 9 then 1 share a bin in a table of 8, not in one of 16; 5 then 1 in a table of 4, not 8 (few keys: none grows).
+        p("guava multimap first table", () -> {
+            com.google.common.collect.HashMultimap<Object, Object> m = com.google.common.collect.HashMultimap.create();
+            m.put(9, "a");
+            m.put(1, "b");
+            String first = m.toString();
+            com.google.common.collect.HashMultimap<Object, Object> n = com.google.common.collect.HashMultimap.create();
+            n.put(5, "a");
+            n.put(1, "b");
+            n.put(17, "c");
+            n.put(33, "d");
+            n.put(49, "e");
+            n.put(65, "f");
+            return first + " " + n;
+        });
+        p("guava multimap colliding", () -> {
+            com.google.common.collect.HashMultimap<Object, Object> m = com.google.common.collect.HashMultimap.create();
+            for (int i = 0; i < 12; i++) m.put(new FastutilProbe.Keyed(i % 3 == 0 ? 7 : i * 64, "k" + i), new FastutilProbe.Keyed(i % 2 == 0 ? 5 : i, "v" + i));
+            String before = m.toString();
+            m.remove(new FastutilProbe.Keyed(7, "k3"), new FastutilProbe.Keyed(3, "v3"));
+            m.remove(new FastutilProbe.Keyed(7, "k0"), new FastutilProbe.Keyed(5, "v0"));
+            return before + " | " + m + " " + m.size();
+        });
+        p("guava multimap removes", () -> {
+            com.google.common.collect.HashMultimap<String, String> m = com.google.common.collect.HashMultimap.create();
+            for (String pair : new String[] {"a1", "a2", "b1", "c1", "c2", "c3"}) m.put(pair.substring(0, 1), pair);
+            StringBuilder b = new StringBuilder().append(m).append(' ');
+            b.append(m.remove("a", "a1")).append(m.remove("a", "a1")).append(m.remove("z", "a1")).append(m.remove("b", "b1")).append(m.remove("c", "zz")).append(' ');
+            b.append(m).append(' ').append(m.size()).append(' ').append(m.containsKey("b")).append(' ').append(m.get("b")).append(' ').append(m.containsValue("b1"));
+            b.append(m.remove("a", "a2")).append(m.remove("c", "c1")).append(m.remove("c", "c2")).append(m.remove("c", "c3")).append(' ').append(m).append(' ')
+                    .append(m.size()).append(' ').append(m.isEmpty()).append(' ').append(m.remove(null, null));
+            return b;
+        });
+        p("guava multimap nulls", () -> {
+            com.google.common.collect.HashMultimap<String, String> m = com.google.common.collect.HashMultimap.create();
+            StringBuilder b = new StringBuilder();
+            b.append(m.put(null, "a")).append(m.put("k", null)).append(m.put(null, null)).append(m.put(null, null)).append(' ').append(m).append(' ').append(m.size())
+                    .append(' ').append(m.containsKey(null)).append(' ').append(m.containsValue(null)).append(' ').append(m.containsEntry(null, null)).append(' ')
+                    .append(m.get(null)).append(' ').append(m.get(null).contains(null)).append(' ').append(m.get("absent").contains(null));
+            b.append(m.remove(null, null)).append(m.remove("k", null)).append(' ').append(m).append(' ').append(m.size());
+            return b;
+        });
+        // A key's values asked for before it has any, kept while it loses them all, has them again, and after a clear.
+        p("guava multimap views", () -> {
+            com.google.common.collect.HashMultimap<String, Object> m = com.google.common.collect.HashMultimap.create();
+            java.util.Set<Object> view = m.get("k");
+            StringBuilder b = new StringBuilder().append(view).append(view.size()).append(view.isEmpty()).append(' ');
+            m.put("k", 1);
+            m.put("k", 2);
+            b.append(view).append(view.size()).append(view.contains(2)).append(view.equals(java.util.Set.of(1, 2))).append(view.hashCode()).append(' ');
+            java.util.Set<Object> held = m.get("k");
+            m.remove("k", 1);
+            m.remove("k", 2);
+            b.append(view).append(held).append(held.size()).append(m.containsKey("k")).append(view.equals(java.util.Set.of())).append(held.hashCode()).append(' ');
+            m.put("k", 3);
+            b.append(view).append(held).append(held.contains(3)).append(' ');
+            m.put("j", 4);
+            m.clear();
+            b.append(view).append(held).append(m).append(m.size()).append(m.isEmpty()).append(m.get("j")).append(' ');
+            m.put("k", 5);
+            StringBuilder walk = new StringBuilder();
+            for (Object v : held) walk.append(v);
+            return b.append(view).append(held).append(walk).append(' ').append(m).append(m.size());
+        });
+        p("guava multimap changed while iterated", () -> {
+            com.google.common.collect.HashMultimap<String, Object> m = com.google.common.collect.HashMultimap.create();
+            m.put("k", 1);
+            m.put("k", 2);
+            java.util.Iterator<Object> it = m.get("k").iterator();
+            Object first = it.next();
+            m.put("k", 3);
+            return first + " " + FastutilProbe.t(() -> it.next()) + " " + m;
+        });
     }
 
     /** Guava's HashBasedTable: cells put, replaced and removed, asked of with null, its views, texts and equality. */

@@ -1,9 +1,15 @@
 package com.google.common.collect;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public interface SetMultimap extends com.google.common.collect.Multimap {
-    java.util.Set entries();
-    boolean equals(java.lang.Object p0);
-    java.util.Set get(java.lang.Object p0);
-    java.util.Set removeAll(java.lang.Object p0);
+/** The stand-in for Guava's SetMultimap: a multimap whose values of a key are a set. */
+public interface SetMultimap<K, V> extends Multimap<K, V> {
+    @Override
+    java.util.Set<V> get(K key);
+
+    @Override
+    java.util.Set<V> removeAll(Object key);
+
+    java.util.Set<java.util.Map.Entry<K, V>> entries();
+
+    @Override
+    boolean equals(Object o);
 }

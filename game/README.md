@@ -228,6 +228,14 @@ changes refused) and empty iterator. Observed against fastutil, the arrays' grow
 clone refuses (Object.clone of an object isn't translated); the views' spliterators are Java's defaults (their
 characteristics aren't fastutil's).
 
+Object2BooleanOpenHashMap (2026-12-18, Mekanism's chunks whose tickets changed): Object2ObjectOpenHashMap's open table
+with a boolean beside each key, the same orders, growth, shrinking and removals while iterating, its default return
+value, getOrDefault, putIfAbsent, remove and replace of a pair, computeIfAbsent with a Predicate (none put when it
+throws), its entries (fastutil's MapEntry, a pair too; the fast iterator's one reused), keys, text and hash; and
+Object2BooleanMaps.fastIterator (a map's fast iterator where its entry set has one, its plain one otherwise). Observed
+against fastutil (FastutilProbe). Refusing: the boxed methods (get, put, remove, getOrDefault, containsValue of a
+Boolean, the entries' getValue), the values as a collection, putAll, the other computes and merge; clone isn't here.
+
 IntOpenHashSet and Int2ObjectArrayMap (2026-11-25), with IntSet, AbstractIntSet and Int2ObjectMap's family: the long set's
 open table and the object array map's arrays for ints (0 kept apart in the set), their orders, removals while
 iterating, views, texts, hashes and errors, observed against fastutil.
@@ -277,6 +285,15 @@ values refused and asked of with null answering nothing, its views (cellSet, val
 their iterators, its cells (Tables.immutableCell), texts, equality and hash. Observed against Guava itself; each
 class has Guava's name, supertypes and declared methods (AbstractTable, StandardTable, their views, TransformedIterator),
 as the check against the server's classes asks. A row's view refuses; Tables' other tables aren't here.
+HashMultimap (2026-12-18, Mekanism's transmitters by chunk): its keys in a HashMap of 16 bins at first, each key's values
+in a HashSet of 4, so that keys and values are gone through in Guava's orders, as they grow too (observed: the tables'
+sizes show in the orders of chosen hashes); null keys and values taken, a pair put twice kept once, a key gone with its
+last value, its size the pairs', clear emptying each key's values; a key's values (get) read through as Guava's view
+reads them (HorizonMultimapValues: the key's values while it has any, so values put afterwards show), their text,
+equality and hash the values'; its text the map's. Observed against Guava 32 (GuavaProbe). Refusing: removeAll,
+replaceValues, entries and the other views, its equality and hash, changing it through a key's values, and an
+iterator over them once that key's values are another collection than the one it began with (Guava's throws
+ConcurrentModificationException there).
 
 Particles (net/minecraft/core/particles, 2026-11-23): the kinds a mod names (Mekanism's: smoke, portal and redstone's
 dust), one object each, whether they ignore the particle limit, dust's color and its scale clamped between its bounds,

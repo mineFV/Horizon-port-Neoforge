@@ -1,35 +1,22 @@
 package com.google.common.collect;
 
 /**
- * The stand-in for Guava's HashMultimap: made, as HashMultimap.create makes one (Mekanism's construction makes one in
- * TransmitterNetworkRegistry's initializer); its other members, made from its signatures, refusing.
+ * The stand-in for Guava's HashMultimap (create()): its keys in a HashMap of 16 bins at first, each key's values in a
+ * HashSet of 4, so gone through in the orders Guava 32's are (observed, GuavaProbe: the tables' sizes show in the orders
+ * of a few keys and values, and as they grow); null keys and values taken, a pair already there not added again. Mekanism keeps its
+ * transmitters by chunk in one (TransmitterNetworkRegistry). Not modelled: create with sizes or from another multimap.
  */
-public final class HashMultimap extends com.google.common.collect.HashMultimapGwtSerializationDependencies {
+public final class HashMultimap<K, V> extends HashMultimapGwtSerializationDependencies<K, V> {
     private HashMultimap() {
-        super(new java.util.HashMap<>());
+        super(new java.util.HashMap<>(16));
     }
-    public static com.google.common.collect.HashMultimap create() {
-        return new HashMultimap();
+
+    public static <K, V> HashMultimap<K, V> create() {
+        return new HashMultimap<>();
     }
-    public void clear() {
-        throw net.minecraft.HorizonRefused.of("com.google.common.collect.HashMultimap.clear");
-    }
-    public boolean containsKey(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("com.google.common.collect.HashMultimap.containsKey");
-    }
-    public java.util.Set entries() {
-        throw net.minecraft.HorizonRefused.of("com.google.common.collect.HashMultimap.entries");
-    }
-    public java.util.Set get(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("com.google.common.collect.HashMultimap.get");
-    }
-    public boolean put(java.lang.Object p0, java.lang.Object p1) {
-        throw net.minecraft.HorizonRefused.of("com.google.common.collect.HashMultimap.put");
-    }
-    public boolean remove(java.lang.Object p0, java.lang.Object p1) {
-        throw net.minecraft.HorizonRefused.of("com.google.common.collect.HashMultimap.remove");
-    }
-    public java.util.Set removeAll(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("com.google.common.collect.HashMultimap.removeAll");
+
+    @Override
+    java.util.Set<V> createCollection() {
+        return new java.util.HashSet<>(3);
     }
 }

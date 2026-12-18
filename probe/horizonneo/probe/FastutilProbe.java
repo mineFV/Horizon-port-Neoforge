@@ -22,6 +22,7 @@ final class FastutilProbe {
     }
 
     static void run() {
+        booleanMaps();
         chars();
         longs();
         int[] counts = {0, 1, 5, 12, 13, 24, 25, 40, 100, 300};
@@ -165,6 +166,170 @@ final class FastutilProbe {
             m.forEach((k, v) -> b.append(k).append(v));
             return m + " " + c + " " + b + " " + new it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap<>(new String[] {"p", "q"}, new Integer[] {7, 8});
         });
+    }
+
+    /**
+     * fastutil's map to booleans (Mekanism's chunks whose tickets changed): orders after puts and removals, growing and
+     * shrinking, collisions, null, defaults, removals while iterating (fast or not), its entries, keys, text and hash.
+     */
+    static void booleanMaps() {
+        int[] counts = {0, 1, 13, 25, 100};
+        for (int n : counts) {
+            p("boolean map ints " + n, () -> {
+                var m = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<Object>();
+                for (int i = 0; i < n; i++) m.put(Integer.valueOf(i * 11 - 30), i % 3 == 0);
+                for (int i = 0; i < n; i += 4) m.removeBoolean(i * 11 - 30);
+                return m + " " + m.size() + " " + m.isEmpty() + " " + m.hashCode() + " " + m.keySet() + " " + m.getBoolean(-30) + " " + m.getBoolean(-19)
+                        + " " + m.containsValue(true) + " " + m.containsValue(false) + " " + m.containsKey(3) + " " + m.containsKey(-8);
+            });
+            p("boolean map shrink " + n, () -> {
+                var m = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<Integer>(4);
+                for (int i = 0; i < n; i++) m.put(Integer.valueOf(i), true);
+                for (int i = 0; i < n - 2; i++) m.removeBoolean(i);
+                m.put(Integer.valueOf(1000), false);
+                return m.toString();
+            });
+        }
+        p("boolean map collisions", () -> {
+            var m = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<Keyed>();
+            for (int i = 0; i < 20; i++) m.put(new Keyed(i % 3 == 0 ? 42 : i * 31, "e" + i), i % 2 == 0);
+            String before = m.toString();
+            m.removeBoolean(new Keyed(42, "e3"));
+            m.removeBoolean(new Keyed(42, "e0"));
+            return before + " | " + m;
+        });
+        p("boolean map null and defaults", () -> {
+            var m = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<String>();
+            StringBuilder b = new StringBuilder();
+            b.append(m.defaultReturnValue()).append(' ').append(m.put("a", true)).append(' ').append(m.put(null, true)).append(' ').append(m.put("a", false)).append(' ')
+                    .append(m.getBoolean("z")).append(' ').append(m.getBoolean(null)).append(' ').append(m.getOrDefault("z", true)).append(' ').append(m.getOrDefault("a", true))
+                    .append(' ').append(m.getOrDefault(null, false)).append(' ').append(m).append(' ');
+            m.defaultReturnValue(true);
+            b.append(m.getBoolean("z")).append(' ').append(m.removeBoolean("z")).append(' ').append(m.put("b", false)).append(' ').append(m.getOrDefault("q", false)).append(' ')
+                    .append(m.putIfAbsent("a", true)).append(' ').append(m.putIfAbsent("c", false)).append(' ').append(m.remove("b", true)).append(' ').append(m.remove("b", false))
+                    .append(' ').append(m.replace("a", false, true)).append(' ').append(m.replace("q", true)).append(' ').append(m.replace("c", true)).append(' ').append(m)
+                    .append(' ').append(m.removeBoolean(null)).append(' ').append(m.removeBoolean(null)).append(' ').append(m.size()).append(' ').append(m.test("a"))
+                    .append(' ').append(m.test("nothing"));
+            m.clear();
+            b.append(' ').append(m).append(' ').append(m.size()).append(' ').append(m.isEmpty()).append(' ').append(m.getBoolean("a"));
+            return b;
+        });
+        p("boolean map compute", () -> {
+            var m = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<String>();
+            StringBuilder b = new StringBuilder();
+            // Typed: a lambda alone would fit Map's computeIfAbsent and fastutil's other one as well.
+            java.util.function.Predicate<String> longer = k -> k.length() > 2, yes = k -> true, fails = k -> {
+                throw new IllegalStateException("no");
+            };
+            b.append(m.computeIfAbsent("ab", longer)).append(' ').append(m.computeIfAbsent("abc", longer)).append(' ').append(m.computeIfAbsent("ab", yes)).append(' ');
+            b.append(m.computeIfAbsent(null, yes)).append(' ').append(m).append(' ');
+            b.append(t(() -> m.computeIfAbsent("x", fails))).append(' ').append(m).append(' ')
+                    .append(t(() -> m.computeIfAbsent("y", (java.util.function.Predicate<String>) null))).append(' ').append(m.size());
+            return b;
+        });
+        p("boolean map entries", () -> {
+            var m = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<Keyed>();
+            for (int i = 0; i < 30; i++) m.put(new Keyed(i % 5 == 0 ? 3 : i * 17, "k" + i), i % 4 == 0);
+            m.put(null, true);
+            StringBuilder b = new StringBuilder();
+            for (var e : m.object2BooleanEntrySet()) b.append(e).append(':').append(e.hashCode()).append(' ');
+            var fast = m.object2BooleanEntrySet().fastIterator();
+            var first = fast.next();
+            b.append("| ").append(first == fast.next()).append(' ');
+            var plain = m.object2BooleanEntrySet().iterator();
+            b.append(plain.next() == plain.next()).append(' ');
+            var viaMaps = it.unimi.dsi.fastutil.objects.Object2BooleanMaps.fastIterator(m);
+            b.append(viaMaps.next() == viaMaps.next()).append(' ');
+            int k = 0;
+            for (ObjectIterator<it.unimi.dsi.fastutil.objects.Object2BooleanMap.Entry<Keyed>> walk = m.object2BooleanEntrySet().iterator(); walk.hasNext();) {
+                var e = walk.next();
+                if (k++ % 3 == 0) walk.remove();
+                else e.setValue(!e.getBooleanValue());
+            }
+            b.append("| ").append(m).append(' ').append(m.size()).append(' ');
+            k = 0;
+            for (var walk = m.object2BooleanEntrySet().fastIterator(); walk.hasNext();) {
+                walk.next();
+                if (k++ % 2 == 0) walk.remove();
+            }
+            b.append("| ").append(m).append(' ').append(m.size()).append(' ').append(m.keySet().remove(new Keyed(34, "k2"))).append(' ').append(m.keySet().remove(new Keyed(1, "none")));
+            StringBuilder fe = new StringBuilder();
+            m.object2BooleanEntrySet().fastForEach(e -> fe.append(e.getKey()).append(e.getBooleanValue() ? '+' : '-'));
+            m.keySet().forEach(x -> fe.append(x));
+            return b.append(' ').append(m).append(' ').append(fe).append(' ').append(m.hashCode());
+        });
+        // A removal behind the iterator: keys moved past its position are still gone through, once.
+        p("boolean map iterator wraps", () -> {
+            // A table of 16 slots: five keys whose first slot is the last one, kept there and past the end, from slot 0.
+            var m = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<Keyed>(8);
+            java.util.List<Integer> last = new java.util.ArrayList<>();
+            for (int h = 0; last.size() < 5; h++) if ((it.unimi.dsi.fastutil.HashCommon.mix(h) & 15) == 15) last.add(h);
+            for (int i = 0; i < 5; i++) m.put(new Keyed(last.get(i), "w" + i), i % 2 == 0);
+            for (int i = 5; i < 9; i++) m.put(new Keyed(i * 1000, "w" + i), i % 2 == 0);
+            StringBuilder b = new StringBuilder(m.toString()).append(' ').append(last).append(" |");
+            for (var walk = m.keySet().iterator(); walk.hasNext();) {
+                Keyed x = walk.next();
+                b.append(' ').append(x);
+                if (x.name().endsWith("0") || x.name().endsWith("2") || x.name().endsWith("6")) walk.remove();
+            }
+            return b.append(" | ").append(m).append(' ').append(m.size());
+        });
+        p("boolean map iterator errors", () -> {
+            var m = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<String>();
+            m.put("a", true);
+            var walk = m.object2BooleanEntrySet().iterator();
+            String before = t(() -> {
+                walk.remove();
+                return "removed";
+            });
+            walk.next();
+            String after = t(() -> walk.next());
+            walk.remove();
+            return before + " " + after + " " + t(() -> {
+                walk.remove();
+                return "removed";
+            }) + " " + m;
+        });
+        // A map whose entry set isn't a fast one: Object2BooleanMaps.fastIterator gives its plain iterator.
+        p("boolean maps fast iterator", () -> {
+            var plain = new Plain();
+            var walk = it.unimi.dsi.fastutil.objects.Object2BooleanMaps.fastIterator(plain);
+            var a = walk.next();
+            return (a == walk.next()) + " " + a.getKey() + " " + a.getBooleanValue();
+        });
+    }
+
+    /** A map to booleans of the probe's own, whose entry set is a plain one (two fixed entries). */
+    static final class Plain extends it.unimi.dsi.fastutil.objects.AbstractObject2BooleanMap<String> {
+        record E(String getKey, boolean getBooleanValue) implements it.unimi.dsi.fastutil.objects.Object2BooleanMap.Entry<String> {
+            @Override
+            public boolean setValue(boolean value) {
+                throw new UnsupportedOperationException();
+            }
+        }
+
+        @Override
+        public boolean getBoolean(Object key) {
+            return "x".equals(key);
+        }
+
+        @Override
+        public int size() {
+            return 2;
+        }
+
+        @Override
+        public it.unimi.dsi.fastutil.objects.ObjectSet<it.unimi.dsi.fastutil.objects.Object2BooleanMap.Entry<String>> object2BooleanEntrySet() {
+            var s = new it.unimi.dsi.fastutil.objects.ObjectOpenHashSet<it.unimi.dsi.fastutil.objects.Object2BooleanMap.Entry<String>>();
+            s.add(new E("x", true));
+            s.add(new E("y", false));
+            return s;
+        }
+
+        @Override
+        public it.unimi.dsi.fastutil.objects.ObjectSet<String> keySet() {
+            throw new UnsupportedOperationException();
+        }
     }
 
     static void p(String key, Supplier<Object> call) {
