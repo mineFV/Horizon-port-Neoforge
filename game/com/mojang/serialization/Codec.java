@@ -16,9 +16,9 @@ import java.util.function.UnaryOperator;
  * The stand-in for DataFixerUpper's Codec (MIT): an encoder and a decoder. Codecs are built as DataFixerUpper builds
  * them (fields, lists, maps, records of their getters and constructor, alternatives, dispatches), with the game's texts,
  * and encode and decode as it does: each composition observed through the game's NbtOps (`standins`, CodecRunProbe),
- * results, errors, partial values and lifecycles. Not modelled: Dynamic, pairs, xor, compound lists, simple and
- * dispatched maps, recursive codecs by name, sized strings, and a field's lifecycles (optionalFieldOf with them is the
- * same as without).
+ * results, errors, partial values and lifecycles; dispatched maps through the game's DataComponentPatch.CODEC
+ * (StackCodecProbe). Not modelled: Dynamic, pairs, xor, compound lists, simple maps, recursive codecs by name, sized
+ * strings, and a field's lifecycles (optionalFieldOf with them is the same as without).
  */
 public interface Codec<A> extends Encoder<A>, Decoder<A> {
     PrimitiveCodec<Boolean> BOOL = new HorizonCodecs.Primitive<>("Bool", 0);
@@ -90,6 +90,10 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
 
     static <K, V> UnboundedMapCodec<K, V> unboundedMap(Codec<K> key, Codec<V> element) {
         return new UnboundedMapCodec<>(key, element);
+    }
+
+    static <K, V> Codec<java.util.Map<K, V>> dispatchedMap(Codec<K> keyCodec, Function<K, Codec<? extends V>> valueCodecFunction) {
+        return new com.mojang.serialization.codecs.DispatchedMapCodec<>(keyCodec, valueCodecFunction);
     }
 
     /** Observed: a name the function doesn't know, or a value it gives none for, is an error naming it. */

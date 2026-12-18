@@ -18,6 +18,13 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
     public static final com.mojang.serialization.Codec<ItemStack> SINGLE_ITEM_CODEC = com.mojang.serialization.HorizonCodecs.game("ItemStack.SINGLE_ITEM_CODEC");
     public static final com.mojang.serialization.Codec<ItemStack> STRICT_CODEC = com.mojang.serialization.HorizonCodecs.game("ItemStack.STRICT_CODEC");
     public static final com.mojang.serialization.Codec<ItemStack> SIMPLE_ITEM_CODEC = com.mojang.serialization.HorizonCodecs.game("ItemStack.SIMPLE_ITEM_CODEC");
+    /**
+     * Observed (StackCodecProbe): an item's id (ResourceLocation.CODEC), read as the item's own holder when it has one,
+     * "Unknown registry key in " the item registry's key and the id when it hasn't; air refused both ways.
+     */
+    public static final com.mojang.serialization.Codec<net.minecraft.core.Holder<Item>> ITEM_NON_AIR_CODEC = net.minecraft.resources.ResourceLocation.CODEC
+            .<net.minecraft.core.Holder<Item>>comapFlatMap(ItemStack::horizonItem, ItemStack::horizonItemId)
+            .validate(h -> h.value() == Items.AIR ? com.mojang.serialization.DataResult.error(() -> "Item must not be minecraft:air") : com.mojang.serialization.DataResult.success(h));
     public static final net.minecraft.network.codec.StreamCodec<Object, ItemStack> STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("ItemStack.STREAM_CODEC");
     public static final net.minecraft.network.codec.StreamCodec<Object, ItemStack> OPTIONAL_STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("ItemStack.OPTIONAL_STREAM_CODEC");
     public static final net.minecraft.network.codec.StreamCodec<Object, java.util.List<ItemStack>> LIST_STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("ItemStack.LIST_STREAM_CODEC");
@@ -281,5 +288,15 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
     @Override
     public String toString() {
         return getCount() + " " + getItem();
+    }
+
+    private static com.mojang.serialization.DataResult<net.minecraft.core.Holder<Item>> horizonItem(net.minecraft.resources.ResourceLocation id) {
+        Item item = net.neoforged.neoforge.registries.HorizonRegistries.knownItem(id.toString());
+        if (item == null) return com.mojang.serialization.DataResult.error(() -> "Unknown registry key in " + net.minecraft.core.registries.Registries.ITEM + ": " + id);
+        return com.mojang.serialization.DataResult.success(item.builtInRegistryHolder());
+    }
+
+    private static net.minecraft.resources.ResourceLocation horizonItemId(net.minecraft.core.Holder<Item> holder) {
+        return holder.unwrapKey().orElseThrow(() -> new IllegalStateException("writing an item's holder without a key isn't modelled (horizon-port-neoforge)")).location();
     }
 }

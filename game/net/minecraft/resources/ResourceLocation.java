@@ -9,7 +9,8 @@ import net.minecraft.ResourceLocationException;
  */
 public final class ResourceLocation implements Comparable<ResourceLocation> {
     // The game's codecs: built as objects that don't run yet (HorizonCodecs, HorizonStreamCodecs).
-    public static final com.mojang.serialization.Codec<ResourceLocation> CODEC = com.mojang.serialization.HorizonCodecs.game("ResourceLocation.CODEC");
+    /** Observed (StackCodecProbe): a string read as read(String) reads it, written as toString; its results stable. */
+    public static final com.mojang.serialization.Codec<ResourceLocation> CODEC = com.mojang.serialization.Codec.STRING.<ResourceLocation>comapFlatMap(ResourceLocation::read, ResourceLocation::toString).stable();
     public static final net.minecraft.network.codec.StreamCodec<Object, ResourceLocation> STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("ResourceLocation.STREAM_CODEC");
 
     public static final char NAMESPACE_SEPARATOR = ':';
@@ -38,6 +39,15 @@ public final class ResourceLocation implements Comparable<ResourceLocation> {
 
     public static ResourceLocation withDefaultNamespace(String path) {
         return new ResourceLocation(DEFAULT_NAMESPACE, validPath(DEFAULT_NAMESPACE, path));
+    }
+
+    /** Observed (StackCodecProbe): parse's id, or the error "Not a valid resource location: ", the text and parse's message. */
+    public static com.mojang.serialization.DataResult<ResourceLocation> read(String text) {
+        try {
+            return com.mojang.serialization.DataResult.success(parse(text));
+        } catch (net.minecraft.ResourceLocationException e) {
+            return com.mojang.serialization.DataResult.error(() -> "Not a valid resource location: " + text + " " + e.getMessage());
+        }
     }
 
     /** Observed: as parse, null rather than an error. */

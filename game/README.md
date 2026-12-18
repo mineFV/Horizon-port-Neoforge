@@ -129,21 +129,30 @@ Codecs (com/mojang/serialization, com/mojang/datafixers, 2026-11-18): DataFixerU
 game does), their texts observed (a lambda's and an identity hash's parts change from run to run); DataResult,
 Lifecycle and Codec.checkRange whole. Since 2026-12-05 they encode and decode, as DataFixerUpper (MIT) does: primitives,
 lists, fields and optional fields, records of one to sixteen fields, xmaps and validations, alternatives and eithers,
-orElse and promotePartial, units, lazy codecs, dispatches and unbounded maps; DynamicOps' defaults, MapLike, and the list
+orElse and promotePartial, units, lazy codecs, dispatches, unbounded and dispatched maps (the last since 2026-12-18:
+a key that can't be read fails its value with it, so its message comes twice); DynamicOps' defaults, MapLike, and the list
 and record builders; the game's NbtOps (EndTag its empty value; lists of bytes, ints and longs as arrays, mixed kinds
 as compounds wrapping each tag under ""), RegistryOps (its delegate's, but DataFixerUpper's own builders on it) and a
 StringRepresentable's codec (by name). Each observed through NbtOps (CodecRunProbe, OpsProbe in a server): results,
 errors' messages (joined the last first, a record's fields the last first, its writing level by level as
 DataFixerUpper applies them), partial values, lifecycles, keys and texts; ListBuilder.addAll adds nothing, as
 DataFixerUpper's. Not modelled: Dynamic, compressed maps (KeyCompressor), converting between ops, JsonOps, pairs, xor,
-compound lists, simple and dispatched maps, sized strings, and a field's own lifecycles. The compositions of encoders,
+compound lists, simple maps, sized strings, and a field's own lifecycles. The compositions of encoders,
 decoders and codecs are in HorizonCodecs (and a record's map codec in HorizonRecords, NbtOps' lists in
 HorizonListCollectors): a stand-in's anonymous class would be named as one of the game's (Codec$3) whose supertypes
 differ. The network's codecs (StreamCodec, ByteBufCodecs) are objects that say the network isn't modelled if run; the
-game's codec fields (ItemStack.CODEC...) are codecs of no structure, by name, which refuse to run.
+game's codec fields (ItemStack.CODEC...) are codecs of no structure, by name, which refuse to run. Those a mod builds a
+stack's own codec from run since 2026-12-18 (Mekanism's SerializerHelper writes and reads the items in a machine's slots
+with one: an item's id that isn't air, a count of any size, the changed components): ResourceLocation.CODEC (read(String)'s
+messages, its results stable), ItemStack.ITEM_NON_AIR_CODEC (an id's item, the registry's "Unknown registry key" when none,
+air refused both ways), DataComponentPatch.CODEC (below) and ExtraCodecs' positive and non-negative ints, whose messages
+are their own ("Value must be positive: 0"; Codec.intRange's had been guessed). Observed in a server through RegistryOps
+and NbtOps (StackCodecProbe: 217 answers, Mekanism's record of the three among them).
 
 Items' components and a block entity's (2026-12-05): a stack's changed components are written and read by their types'
-codecs (HorizonComponentCodecs), through RegistryOps over NbtOps as the game saves a stack: the game's four number
+codecs (HorizonComponentCodecs; DataComponentPatch.CODEC since 2026-12-18, a dispatched map of "id" or "!id" keys whose
+errors say "No component with type: '...'" or "'...' is not a persistent component"), through RegistryOps over NbtOps as
+the game saves a stack: the game's four number
 types by their ranges, a mod's own types by the codecs it gave them (Mekanism's energy, side configuration...); several
 errors' messages in the patch's order (DataFixerUpper's record builder on RegistryOps), what can't be read left out, a
 value's partial one taken. A block entity is given a stack's components as BlockItem.place gives them

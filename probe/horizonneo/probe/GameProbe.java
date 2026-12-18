@@ -124,6 +124,7 @@ public final class GameProbe {
             ChunkProbe.run();
             ValueProbe.properties();
             OpsProbe.run();
+            StackCodecProbe.run();
             CubeProbe.server();
             MenuSlotProbe.run();
             EventProbe.run();

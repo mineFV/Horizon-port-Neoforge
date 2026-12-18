@@ -359,7 +359,11 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   one. NbtOps keeps its one anonymous class, a MapLike, as the game's `NbtOps$1` is. DataFixerUpper's behaviour is
   MIT's to read, but each one here is also observed (CodecRunProbe: about 650 answers through NbtOps, records of one
   to sixteen fields among them); NbtOps' (game code) only observed. Mekanism, measured: 2849 instructions refusing in
-  1252 methods (from 3176 in 1356 with the inert codecs): 22594 of 24149 with nothing that refuses.
+  1252 methods (from 3176 in 1356 with the inert codecs): 22594 of 24149 with nothing that refuses. The game's codecs
+  a mod builds a stack's own codec from run since 2026-12-18 (Mekanism saves the items in a machine's slots with
+  SerializerHelper's): ResourceLocation.CODEC, ItemStack.ITEM_NON_AIR_CODEC, DataComponentPatch.CODEC (DataFixerUpper's
+  dispatched map, modelled for it) and ExtraCodecs' two int codecs (their own messages; `Codec.intRange` had been
+  guessed), each observed in a server (StackCodecProbe).
 - **A stack's components are written through RegistryOps, whose record builder isn't NbtOps'**: DelegatingOps hands
   everything to NbtOps but its builders, which are DataFixerUpper's own on the RegistryOps (observed: OpsProbe), so
   several components' errors come in the patch's order (DataFixerUpper's MapBuilder joins them first to last; NbtOps'
