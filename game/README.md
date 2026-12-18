@@ -260,8 +260,12 @@ and index observed in a server; a level's getChunk null for a whole chunk not lo
 it (observed in a server). Since 2026-12-10 a loaded one is an object (LevelChunk: its level and position, the same
 object asked again, observed in a server), which Mekanism marks to be saved each time a machine changes
 (WorldUtils.markChunkDirty): saving it is Horizon's world's, so marking it does nothing more here, and whether it is
-to be saved (which the game's answers from the chunk's past) refuses; what it holds is Horizon's (its blocks, block
-entities and heights refuse). One unloaded and loaded again is the same object here. Making a chunk, or asking another
+to be saved (which the game's answers from the chunk's past) refuses; what it holds is Horizon's (its blocks and
+heights refuse). Since 2026-12-18 a loaded chunk gives the block entity at one of its positions (getBlockEntity, which
+Mekanism's cables ask through BlockGetter with a MutableBlockPos when they find their network): the level's own object
+there, and none for a position in another chunk though one is there, outside the build height, where there is none, and
+for null (observed in a server, `essais/mekanism/trace-v118`); one marked removed while its block stays (the game's
+chunk gives none, and its level makes another) refuses. One unloaded and loaded again is the same object here. Making a chunk, or asking another
 status, refuses. A block's stack for a player's pick (getCloneItemStack: a new
 stack of its item; NeoForge's, with a hit and a player, running the block's own) and a state's handleNeighborChanged
 (its block's neighborChanged, which does nothing unless the block says otherwise), observed in a server with blocks

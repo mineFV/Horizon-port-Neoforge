@@ -7,6 +7,7 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -23,7 +24,10 @@ import net.neoforged.neoforge.items.IItemHandler;
  * other or none), the handler's slots and what its first slot holds (-1: no handler), those invalidations, and whether
  * the level says the block above is loaded and in the world's bounds; and, as Mekanism's WorldUtils.markChunkDirty, its
  * own chunk as the level gives it (marked to be saved): its position, whether asked again it is the same, and whether a
- * chunk far away is none ("chunk"); whether the block above has a block entity, as NeoForge's capability lookup asks
+ * chunk far away is none ("chunk"); as Mekanism's OrphanPathFinder finds its cables, the block entity above asked of its
+ * chunk (through BlockGetter, with a MutableBlockPos), whether it is the level's, the chunk beside's answer for that
+ * position (in a chunk it isn't, none), and a null position's ("inchunk"); whether the block above has a block entity,
+ * as NeoForge's capability lookup asks
  * a machine's every neighbour ("entity": its state's hasBlockEntity, "unloaded" where it isn't loaded); two texts
  * translated in the language of whoever runs it, one with what it found, one whose key that language has no text for
  * ("text": in NeoForge, the game's language; in Horizon, the one its world gives, and none on a server, "unknown"); then
@@ -38,6 +42,7 @@ public class PusherBlockEntity extends BlockEntity {
     private boolean loaded;
     private boolean bounded;
     private String chunk = "";
+    private String inchunk = "";
     private String entity = "";
     private String text = "";
 
@@ -64,6 +69,15 @@ public class PusherBlockEntity extends BlockEntity {
         if (own != null) own.setUnsaved(true);
         pusher.chunk = own == null ? "none" : own.getPos().x + "," + own.getPos().z + "," + (own == level.getChunk(cx, cz, ChunkStatus.FULL, false)) + ","
                 + (level.getChunk(cx + 100, cz + 100, ChunkStatus.FULL, false) == null);
+        if (own != null) {
+            // Where the level says the block above is loaded: the test's world unloads one position, not its chunk.
+            BlockEntity viaChunk = pusher.loaded ? ((BlockGetter) own).getBlockEntity(new BlockPos.MutableBlockPos().setWithOffset(pos, Direction.UP)) : null;
+            ChunkAccess beside = level.getChunk(cx + 1, cz, ChunkStatus.FULL, false);
+            BlockEntity besideAnswer = beside == null ? null : beside.getBlockEntity(up);
+            pusher.inchunk = kind(viaChunk) + "," + (viaChunk == there) + "," + (beside == null ? "unloaded" : kind(besideAnswer)) + "," + kind(own.getBlockEntity(null));
+        } else {
+            pusher.inchunk = "none";
+        }
         pusher.entity = level.isLoaded(up) ? String.valueOf(level.getBlockState(up).hasBlockEntity()) : "unloaded";
         try {
             pusher.text = Component.translatable("counter.pusher.found", pusher.found).getString() + "|" + Component.translatable("counter.pusher.none").getString();
@@ -73,6 +87,10 @@ public class PusherBlockEntity extends BlockEntity {
         // As Mekanism's notifyComparatorChange: the comparators beside it told its output changed.
         level.updateNeighbourForOutputSignal(pos, state.getBlock());
         pusher.setChanged();
+    }
+
+    static String kind(BlockEntity entity) {
+        return entity == null ? "none" : entity instanceof CounterBlockEntity ? "counter" : "other";
     }
 
     @Override
@@ -85,6 +103,7 @@ public class PusherBlockEntity extends BlockEntity {
         tag.putBoolean("loaded", loaded);
         tag.putBoolean("bounded", bounded);
         tag.putString("chunk", chunk);
+        tag.putString("inchunk", inchunk);
         tag.putString("entity", entity);
         tag.putString("text", text);
     }

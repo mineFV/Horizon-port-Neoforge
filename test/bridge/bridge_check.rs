@@ -91,8 +91,8 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
             BLOCK_ENTITY_ASKED.lock().unwrap().push(id.to_string());
             (*id == "minecraft:chest").to_string()
         }
-        // The chunk the Counter's blocks are in (blocks 16 to 31 on x and z) is loaded; no other is.
-        ["loaded", x, z] => (x.parse::<i32>().ok()? == 1 && z.parse::<i32>().ok()? == 1).to_string(),
+        // The chunk the Counter's blocks are in (blocks 16 to 31 on x and z) is loaded, and the one east of it; no other is.
+        ["loaded", x, z] => (matches!(x.parse::<i32>().ok()?, 1 | 2) && z.parse::<i32>().ok()? == 1).to_string(),
         // The server's tick has time; its view distance is 10 chunks.
         ["hastime"] => "true".to_string(),
         ["viewdistance"] => "10".to_string(),
@@ -232,7 +232,8 @@ fn main() {
         println!("item tooltip: {}", line);
     }
     // Neighbours: a Pusher below a Counter that ticked once, with five diamonds in its first slot, finds it as
-    // Mekanism's machines find theirs: its block entity (the one kept since its first tick) and its item handler from
+    // Mekanism's machines find theirs: its block entity (the one kept since its first tick, the same object asked of its
+    // chunk as Mekanism's cables ask, none from the chunk beside) and its item handler from
     // below (a capability's cache); the Counter's block taken away, neither; there in a chunk that isn't loaded,
     // neither; back, both again. Then Horizon says the Counter was removed (its block broken): let go at the next tick,
     // which tells the Pusher's cache (it asked since); a new Counter placed there, made at its first tick, tells it

@@ -2,7 +2,8 @@ package net.minecraft.world.level.chunk;
 
 /**
  * Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run, but a
- * level's loaded chunk, made with its level and position (Level.getChunk), which it gives back (observed).
+ * level's loaded chunk, made with its level and position (Level.getChunk), which it gives back (observed), and the block
+ * entity at one of its positions (observed).
  */
 public class LevelChunk extends net.minecraft.world.level.chunk.ChunkAccess implements net.neoforged.neoforge.attachment.IAttachmentHolder {
     private final net.minecraft.world.level.Level level;
@@ -15,8 +16,22 @@ public class LevelChunk extends net.minecraft.world.level.chunk.ChunkAccess impl
     public net.minecraft.world.level.Level getLevel() {
         return level;
     }
-    public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(net.minecraft.core.BlockPos p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.chunk.LevelChunk.getBlockEntity");
+    /**
+     * The block entity at a position of this chunk: the level's own object there (Level.getBlockEntity: the bridge's,
+     * from its first tick in Horizon), whatever the position's class (a MutableBlockPos, as Mekanism's OrphanPathFinder
+     * passes); null for a position in another chunk though one is there, outside the build height, with none, and for a
+     * null position (observed in a server, essais/mekanism/trace-v118, 2026-12-18). One marked removed while its block
+     * stays isn't given by the game's chunk, and the level then makes another: refused here, not modelled.
+     */
+    public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(net.minecraft.core.BlockPos pos) {
+        if (pos == null) return null;
+        net.minecraft.world.level.ChunkPos here = getPos();
+        if (net.minecraft.core.SectionPos.blockToSectionCoord(pos.getX()) != here.x || net.minecraft.core.SectionPos.blockToSectionCoord(pos.getZ()) != here.z) return null;
+        net.minecraft.world.level.block.entity.BlockEntity found = level.getBlockEntity(pos);
+        if (found != null && found.isRemoved()) {
+            throw new UnsupportedOperationException("a block entity marked removed while its block stays isn't modelled (horizon-port-neoforge): LevelChunk.getBlockEntity at " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ());
+        }
+        return found;
     }
     public net.minecraft.world.level.block.state.BlockState getBlockState(net.minecraft.core.BlockPos p0) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.chunk.LevelChunk.getBlockState");
