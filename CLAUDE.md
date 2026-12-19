@@ -121,7 +121,8 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
    class file, game file or prepared resource is ever committed (`.gitignore` refuses `*.jar`, `*.class`, `*-src/`).
 6. **The Fabric path is not ours to change.** A Fabric jar goes to `horizon-port` as it is. The Translator's own
    tests (`bash mod-converter/test/run-test.sh` in its clone) must still pass after any change here.
-7. **Git**: small commits that say one thing; don't push unless asked.
+7. **Git**: small commits that say one thing. Push to origin each time five commits are waiting (the maintainer's
+   rule, 2026-12-19), once the tests that came with them passed, and say so; otherwise only when asked.
 8. **Language**: code, comments, README and commits are in English. The maintainer writes in French: answer in French.
 
 ## Where things are
