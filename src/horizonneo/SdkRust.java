@@ -57,6 +57,12 @@ final class SdkRust {
     /** As the above, with the blocks drawn through Mekanism's transmitter model loader by their block entity (Models.Transmitter). */
     static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus, List<SdkPack.Tab> tabs,
             List<String> components, List<String> placed, SdkPack.ItemLooks looks, List<Models.Transmitter> transmitters) {
+        return types(types, leftOut, serializers, menus, tabs, components, placed, looks, transmitters, List.of());
+    }
+
+    /** As the above, with the blocks drawn by their block entity as a renderer of the mod's draws an entity model layer (Models.Layered). */
+    static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus, List<SdkPack.Tab> tabs,
+            List<String> components, List<String> placed, SdkPack.ItemLooks looks, List<Models.Transmitter> transmitters, List<Models.Layered> layered) {
         StringBuilder b = new StringBuilder();
         b.append("// Each block entity type of the mod's, as NeoForge made them in a server (`dump`'s machines file): its id, the\n");
         b.append("// blocks whose newBlockEntity makes it, and the block the mod's Java makes it with when it ticks on the server (one\n");
@@ -142,6 +148,15 @@ final class SdkRust {
         for (Models.Transmitter t : transmitters) {
             b.append("    (").append(Machines.rust(t.block())).append(", ").append(Machines.rust(t.parts())).append(", ").append(t.diversion()).append("),\n");
         }
+        b.append("];\n\n");
+        b.append("/// The blocks drawn by their block entity as a renderer of the mod's draws an entity model layer (Models.Layered): each\n");
+        b.append("/// with the layer, the texture its faces take, and its parts in the order drawn.\n");
+        b.append("pub const LAYERED: &[(&str, &str, &str, &[&str])] = &[\n");
+        for (Models.Layered l : layered) {
+            b.append("    (").append(Machines.rust(l.block())).append(", ").append(Machines.rust(l.layer())).append(", ").append(Machines.rust(l.sprite())).append(", &[");
+            for (int i = 0; i < l.parts().size(); i++) b.append(i == 0 ? "" : ", ").append(Machines.rust(l.parts().get(i)));
+            b.append("]),\n");
+        }
         return b.append("];\n").toString();
     }
 
@@ -172,7 +187,7 @@ final class SdkRust {
                 BlockEntityTickReply, BlockEntityTicksEvent, BlockEntityUpdateTagEvent, BlockEntityViewDistanceEvent, BlockPart,
                 BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, DrawContext, Host, Hooks, HostBlockStates,
                 HostSide, Identifier, InteractionResult, ItemBarEvent, ItemPart, ItemStack, LevelHost, LevelRef, MenuContainer, MenuPart,
-                MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelRef, NeighbourUpdate, OnBlockPlacedByEvent,
+                MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef, NeighbourUpdate, OnBlockPlacedByEvent,
                 OnChunkUnloadedEvent, Registrar, RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ScreenTooltipEvent, ServerHost,
                 ServerTickEvent, ServerTickPhase, StandaloneModelsEvent, Tag, TerrainMaterial, TerrainModelOptions, TerrainShade,
                 TooltipEvent, UseWithoutItemEvent,
@@ -265,8 +280,23 @@ final class SdkRust {
                     }
                 }
 
-                /// A resource load's models are baked: the transmitters' pieces are looked up once, and kept until the next.
+                /// A resource load's models are baked: the transmitters' pieces are looked up once, and the entity model layers
+                /// some blocks are drawn as (types.rs, LAYERED) baked once, each kept until the next.
                 fn model_baking_completed(&self, host: &mut dyn ClientHost, _: &mut ModelBakingCompletedEvent) {
+                    let mut layers = LAYERS.lock().unwrap_or_else(|e| e.into_inner());
+                    layers.clear();
+                    for &(_, layer, _, _) in types::LAYERED {
+                        if layers.contains_key(layer) {
+                            continue;
+                        }
+                        match host.bake_layer(layer) {
+                            Some(root) => {
+                                layers.insert(layer.to_string(), root);
+                            }
+                            None => bridge::said(format!("{layer}: no such entity model layer, its blocks aren't drawn")),
+                        }
+                    }
+                    drop(layers);
                     let mut models = PIECES.lock().unwrap_or_else(|e| e.into_inner());
                     models.clear();
                     for name in transmitter_models() {
@@ -609,11 +639,17 @@ final class SdkRust {
                 }
 
                 /// A transmitter is drawn as its block entity's connections give it (draw_transmitter), from what the server
-                /// sent; the other blocks draw nothing here, once.
-                fn block_entity_submit(&self, _: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
-                    match types::TRANSMITTERS.iter().find(|t| t.0 == event.block) {
-                        Some(&(_, parts, diversion)) => draw_transmitter(&mut *event.draw, &event.entity.nbt, parts, diversion),
-                        None => event.draw.keep(),
+                /// sent; a block drawn as an entity model layer as its renderer draws it (draw_layered), turned by its
+                /// `facing`; the other blocks draw nothing here, once.
+                fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
+                    if let Some(&(_, parts, diversion)) = types::TRANSMITTERS.iter().find(|t| t.0 == event.block) {
+                        draw_transmitter(&mut *event.draw, &event.entity.nbt, parts, diversion);
+                    } else if let Some(&(block, layer, sprite, parts)) = types::LAYERED.iter().find(|l| l.0 == event.block) {
+                        let states = host.block_states();
+                        let facing = event.state.property(&states, "facing").ok().flatten();
+                        draw_layered(&mut *event.draw, facing, block, layer, sprite, parts);
+                    } else {
+                        event.draw.keep();
                     }
                 }
 
@@ -690,6 +726,53 @@ final class SdkRust {
                 all.sort();
                 all.dedup();
                 all
+            }
+
+            /// The entity model layers of the blocks drawn as one (types.rs, LAYERED), as this resource load baked them
+            /// (model_baking_completed), by name.
+            static LAYERS: std::sync::Mutex<std::collections::BTreeMap<String, ModelPart>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+            /// `Direction.toYRot` of a horizontal facing (south 0, west 90, north 180, east 270), as Horizon's own block-entity
+            /// renderers take it (horizon-client-render's block_entity_render.rs, y_rot); None for another.
+            fn y_rot(facing: &str) -> Option<f32> {
+                match facing {
+                    "south" => Some(0.0),
+                    "west" => Some(90.0),
+                    "north" => Some(180.0),
+                    "east" => Some(270.0),
+                    _ => None,
+                }
+            }
+
+            /// Draws a block entity as a renderer of the mod's draws an entity model layer (types.rs, LAYERED): turned about
+            /// the block's centre by minus its facing's y rotation, then each part in the renderer's order as the layer was
+            /// baked (a lid closed), its faces from `sprite`, untinted, in the block's light. Kept until the block entity or its
+            /// state changes, once every part was drawn.
+            fn draw_layered(draw: &mut dyn BlockEntityDrawContext, facing: Option<&str>, block: &str, layer: &str, sprite: &str, parts: &[&str]) {
+                let layers = LAYERS.lock().unwrap_or_else(|e| e.into_inner());
+                let Some(root) = layers.get(layer) else {
+                    return;
+                };
+                let Some(degrees) = facing.and_then(y_rot) else {
+                    bridge::said(format!("{block}: no horizontal facing to turn it by, not drawn"));
+                    return;
+                };
+                draw.push();
+                draw.rotate_about([0.0, 1.0, 0.0], -degrees, [0.5; 3]);
+                let mut whole = true;
+                for &name in parts {
+                    match root.get_child(name) {
+                        Some(part) => whole &= draw.model_part(part, sprite, 0xFFFFFF),
+                        None => {
+                            bridge::said(format!("{layer}: no part {name}, {block} drawn without it"));
+                            whole = false;
+                        }
+                    }
+                }
+                draw.pop();
+                if whole {
+                    draw.keep();
+                }
             }
 
             /// The transmitters' pieces as this resource load baked them (model_baking_completed), by name.

@@ -87,7 +87,25 @@ final class Models {
     record Transmitter(String block, String parts, boolean diversion) {}
 
     /** The files rewritten, by their path in the package, and what was done, said once each; the transmitters drawn by their block entity. */
-    record Rewritten(Map<String, byte[]> files, List<String> notes, List<Transmitter> transmitters) {}
+    record Rewritten(Map<String, byte[]> files, List<String> notes, List<Transmitter> transmitters, List<Layered> layered) {}
+
+    /**
+     * A block entity drawn by a renderer of the mod's that draws an entity model layer, its block's own model drawing
+     * nothing: the block, the layer (`<ns>:<model>#<layer>`, as Horizon's `bake_layer` names one), the texture its faces
+     * take (`<ns>:<path>`, the content's `assets/<ns>/textures/<path>.png`), and its parts in the order the renderer draws
+     * them, after turning it about the block's centre by minus its `facing`'s y rotation.
+     */
+    record Layered(String block, String layer, String sprite, List<String> parts) {}
+
+    /**
+     * The mod's renderers of that kind that the tool knows (read with javap in Mekanism 10.7.19): RenderPersonalChest bakes
+     * the game's chest layer (`ModelLayers.CHEST`, its parts `bottom`, `lid` and `lock`), turns it about the block's
+     * centre by minus its direction's `toYRot`, gives the lid and the lock the x rotation of the lid's openness (none while
+     * no player has the chest open), and draws the lid, the lock and the bottom with `RenderType.entityCutout` of
+     * `mekanism:textures/block/models/personal_chest.png`; the block's model is `mekanism:block/nothing`.
+     */
+    static final List<Layered> LAYERED = List.of(new Layered("mekanism:personal_chest", "minecraft:chest#main",
+            "mekanism:block/models/personal_chest", List.of("lid", "lock", "bottom")));
 
     /** The models of `content` (assets/<namespace>/models/...) drawn through a known loader, rewritten, and the items drawn from them. */
     static Rewritten rewrite(Map<String, Path> content) throws IOException {
@@ -153,7 +171,18 @@ final class Models {
                     + String.join(", ", dataBased) + "); the models drawn with it (a QIO redstone adapter emitting a signal: its lit one) aren't");
         }
         List<Transmitter> transmitters = transmitters(content, models, fileOf, files, notes);
-        return new Rewritten(files, notes, transmitters);
+        // The renderers drawing an entity model layer: those whose block and texture the content has.
+        List<Layered> layered = new ArrayList<>();
+        for (Layered l : LAYERED) {
+            String[] block = l.block().split(":", 2), sprite = l.sprite().split(":", 2);
+            if (content.containsKey("assets/" + block[0] + "/blockstates/" + block[1] + ".json")
+                    && content.containsKey("assets/" + sprite[0] + "/textures/" + sprite[1] + ".png")) {
+                layered.add(l);
+                notes.add(l.block() + " drawn by its block entity as its renderer draws the model layer " + l.layer() + " (" + String.join(", ", l.parts())
+                        + ") with " + l.sprite() + ", the lid closed: a lid opening isn't drawn");
+            }
+        }
+        return new Rewritten(files, notes, transmitters, layered);
     }
 
     /**

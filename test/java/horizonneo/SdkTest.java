@@ -96,7 +96,16 @@ final class SdkTest {
         c.yes("sent again when they change in a tick", lib.contains("let look = self.transmitter.then(|| transmitter_look(&event.entity.nbt));")
                 && lib.contains("if look.is_some_and(|look| look != transmitter_look(&event.entity.nbt)) {\n            host.block_entity_sync(event.pos);"));
         c.yes("drawn by the transmitters, the others kept empty",
-                lib.contains("Some(&(_, parts, diversion)) => draw_transmitter(&mut *event.draw, &event.entity.nbt, parts, diversion),") && lib.contains("None => event.draw.keep(),"));
+                lib.contains("if let Some(&(_, parts, diversion)) = types::TRANSMITTERS.iter().find(|t| t.0 == event.block) {\n            draw_transmitter(&mut *event.draw, &event.entity.nbt, parts, diversion);")
+                && lib.contains("} else {\n            event.draw.keep();"));
+        // A block drawn as its renderer draws an entity model layer (Mekanism's personal chest).
+        c.yes("the layers baked once each load", lib.contains("match host.bake_layer(layer) {") && lib.contains("layers.clear();")
+                && lib.contains("None => bridge::said(format!(\"{layer}: no such entity model layer, its blocks aren't drawn\")),"));
+        c.yes("turned by its facing", lib.contains("let facing = event.state.property(&states, \"facing\").ok().flatten();")
+                && lib.contains("\"south\" => Some(0.0),\n        \"west\" => Some(90.0),\n        \"north\" => Some(180.0),\n        \"east\" => Some(270.0),")
+                && lib.contains("draw.rotate_about([0.0, 1.0, 0.0], -degrees, [0.5; 3]);"));
+        c.yes("its parts in the renderer's order, untinted, kept once whole", lib.contains("Some(part) => whole &= draw.model_part(part, sprite, 0xFFFFFF),")
+                && lib.contains("for &name in parts {"));
         c.yes("seen as far as the game's longest render distance", lib.contains("event.distance = 512.0;"));
         c.yes("the mod's component types registered", lib.contains("fn component_types(&self, _: &RegistrationContext, event: &mut ComponentTypesEvent<'_>) {")
                 && lib.contains("event.types.push(id.to_string());"));
@@ -357,6 +366,10 @@ final class SdkTest {
             c.yes("each transmitter with its pieces' folder and whether it is the diversion transporter",
                     typesWithTransmitters.contains("pub const TRANSMITTERS: &[(&str, &str, bool)] = &[\n    (\"m:pipe\", \"m:horizon_port/block/pipe/basic\", false),\n"
                             + "    (\"mekanism:diversion_transporter\", \"mekanism:horizon_port/d\", true),\n];"));
+            c.yes("no block drawn as a model layer without them", typesWithTransmitters.contains("pub const LAYERED: &[(&str, &str, &str, &[&str])] = &[\n];"));
+            String typesWithLayers = SdkRust.types(List.of(), List.of(), List.of(), List.of(), hooked, List.of(), List.of(), SdkPack.ItemLooks.NONE, List.of(), Models.LAYERED);
+            c.yes("each block drawn as a model layer, with its layer, texture and parts", typesWithLayers.contains("pub const LAYERED: &[(&str, &str, &str, &[&str])] = &[\n"
+                    + "    (\"mekanism:personal_chest\", \"minecraft:chest#main\", \"mekanism:block/models/personal_chest\", &[\"lid\", \"lock\", \"bottom\"]),\n];"));
 
             // The items whose class, or one of the jar's above it, declares their own bar or tooltip lines, not abstract.
             Map<String, ClassData> standIns = Library.classes();
@@ -416,7 +429,9 @@ final class SdkTest {
                     {"assets/m/blockstates/turned_pipe.json", "{\"variants\": {\"\": {\"model\": \"m:block/pipe/basic\", \"y\": 90}}}"},
                     {"assets/mekanism/blockstates/diversion_transporter.json", "{\"variants\": {\"\": {\"model\": \"m:block/pipe/basic\"}}}"},
                     {"assets/m/models/item/basic_pipe.json", "{\"parent\": \"m:block/pipe/basic\"}"},
-                    {"assets/m/models/block/adapter.json", "{\"loader\": \"mekanism:data_based\", \"no_data\": \"m:block/adapter_unlit\", \"emitting\": \"m:block/adapter_lit\"}"}};
+                    {"assets/m/models/block/adapter.json", "{\"loader\": \"mekanism:data_based\", \"no_data\": \"m:block/adapter_unlit\", \"emitting\": \"m:block/adapter_lit\"}"},
+                    {"assets/mekanism/blockstates/personal_chest.json", "{\"variants\": {\"facing=north\": {\"model\": \"mekanism:block/nothing\"}}}"},
+                    {"assets/mekanism/textures/block/models/personal_chest.png", "not read"}};
             for (String[] one : files) {
                 Path file = tabsDir.resolve(one[0]);
                 Files.createDirectories(file.getParent());
@@ -461,7 +476,10 @@ final class SdkTest {
             c.yes("the turned one said", rewritten.notes().stream().anyMatch(n -> n.contains("drawn as the model without data (m:turned_pipe)")));
             c.same("a data-based model written as the one drawn without data", "{\n  \"parent\": \"m:block/adapter_unlit\"\n}",
                     new String(rewritten.files().get("assets/m/models/block/adapter.json")).strip());
-            c.same("what was done, said", 5, rewritten.notes().size());
+            c.same("the personal chest drawn as its renderer draws the chest layer", Models.LAYERED, rewritten.layered());
+            c.same("what was done, said", 6, rewritten.notes().size());
+            Files.delete(assets.remove("assets/mekanism/textures/block/models/personal_chest.png"));
+            c.same("not without its texture", List.of(), Models.rewrite(assets).layered());
         } finally {
             Port.delete(tabsDir);
         }
