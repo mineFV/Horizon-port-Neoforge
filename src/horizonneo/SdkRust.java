@@ -51,6 +51,12 @@ final class SdkRust {
     /** As the above, with the mod's items whose own code draws their bar or their tooltip's lines (SdkPack.ItemLooks). */
     static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus, List<SdkPack.Tab> tabs,
             List<String> components, List<String> placed, SdkPack.ItemLooks looks) {
+        return types(types, leftOut, serializers, menus, tabs, components, placed, looks, List.of());
+    }
+
+    /** As the above, with the blocks drawn through Mekanism's transmitter model loader by their block entity (Models.Transmitter). */
+    static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus, List<SdkPack.Tab> tabs,
+            List<String> components, List<String> placed, SdkPack.ItemLooks looks, List<Models.Transmitter> transmitters) {
         StringBuilder b = new StringBuilder();
         b.append("// Each block entity type of the mod's, as NeoForge made them in a server (`dump`'s machines file): its id, the\n");
         b.append("// blocks whose newBlockEntity makes it, and the block the mod's Java makes it with when it ticks on the server (one\n");
@@ -128,6 +134,14 @@ final class SdkRust {
         b.append("/// Java gives them.\n");
         b.append("pub const TOOLTIP_ITEMS: &[&str] = &[\n");
         for (String item : looks.tooltips()) b.append("    ").append(Machines.rust(item)).append(",\n");
+        b.append("];\n\n");
+        b.append("/// The blocks drawn through Mekanism's transmitter model loader, by their block entity (Models.TRANSMITTER): each\n");
+        b.append("/// with the folder of its pieces' models, and whether its model data is the diversion transporter's (no straight\n");
+        b.append("/// run's face).\n");
+        b.append("pub const TRANSMITTERS: &[(&str, &str, bool)] = &[\n");
+        for (Models.Transmitter t : transmitters) {
+            b.append("    (").append(Machines.rust(t.block())).append(", ").append(Machines.rust(t.parts())).append(", ").append(t.diversion()).append("),\n");
+        }
         return b.append("];\n").toString();
     }
 
@@ -154,11 +168,13 @@ final class SdkRust {
             #![deny(unsafe_code)]
 
             use mod_api::{
-                AffectNeighborsAfterRemovalEvent, BlockEntityPart, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
-                BlockPart, BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, DrawContext, Host, Hooks,
-                HostBlockStates, HostSide, InteractionResult, ItemBarEvent, ItemPart, ItemStack, LevelHost, LevelRef, MenuContainer,
-                MenuPart, MenuSlotRulesEvent, ModContainer, NeighbourUpdate, OnBlockPlacedByEvent, OnChunkUnloadedEvent, Registrar,
-                RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ScreenTooltipEvent, ServerHost, ServerTickEvent, ServerTickPhase,
+                AffectNeighborsAfterRemovalEvent, BlockEntityDrawContext, BlockEntityPart, BlockEntitySubmitEvent, BlockEntityTickEvent,
+                BlockEntityTickReply, BlockEntityTicksEvent, BlockEntityUpdateTagEvent, BlockEntityViewDistanceEvent, BlockPart,
+                BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, DrawContext, Host, Hooks, HostBlockStates,
+                HostSide, Identifier, InteractionResult, ItemBarEvent, ItemPart, ItemStack, LevelHost, LevelRef, MenuContainer, MenuPart,
+                MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelRef, NeighbourUpdate, OnBlockPlacedByEvent,
+                OnChunkUnloadedEvent, Registrar, RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ScreenTooltipEvent, ServerHost,
+                ServerTickEvent, ServerTickPhase, StandaloneModelsEvent, Tag, TerrainMaterial, TerrainModelOptions, TerrainShade,
                 TooltipEvent, UseWithoutItemEvent,
             };
 
@@ -187,7 +203,8 @@ final class SdkRust {
                     }
                     for &(id, blocks, ticker) in types::TYPES {
                         let key = registrar.block_entity_type(id).blocks(blocks).build();
-                        if let Err(e) = registrar.block_entity_part(&key, Machine { block: ticker }) {
+                        let transmitter = blocks.iter().any(|b| types::TRANSMITTERS.iter().any(|t| t.0 == *b));
+                        if let Err(e) = registrar.block_entity_part(&key, Machine { block: ticker, transmitter }) {
                             eprintln!("[{MOD}] {id}: its part couldn't be attached: {e:?}");
                         }
                     }
@@ -234,6 +251,31 @@ final class SdkRust {
                         match host.item_from_snbt(snbt) {
                             Some(stack) => event.items.push(stack),
                             None => eprintln!("[{MOD}] {}: a stack of its tab can't be read: {snbt}", event.tab),
+                        }
+                    }
+                }
+
+                /// The pieces of the transmitters' models (types.rs, TRANSMITTERS), which no blockstate names: baked for their
+                /// block entities to draw.
+                fn standalone_models(&self, _: &RegistrationContext, event: &mut StandaloneModelsEvent<'_>) {
+                    for model in transmitter_models() {
+                        if !event.models.contains(&model) {
+                            event.models.push(model);
+                        }
+                    }
+                }
+
+                /// A resource load's models are baked: the transmitters' pieces are looked up once, and kept until the next.
+                fn model_baking_completed(&self, host: &mut dyn ClientHost, _: &mut ModelBakingCompletedEvent) {
+                    let mut models = PIECES.lock().unwrap_or_else(|e| e.into_inner());
+                    models.clear();
+                    for name in transmitter_models() {
+                        match Identifier::try_from(name.clone()).map(|id| host.render_assets().model(&id)) {
+                            Ok(Ok(model)) => {
+                                models.insert(name, model);
+                            }
+                            Ok(Err(e)) => bridge::said(format!("{name}: a transmitter's piece can't be drawn: {e:?}")),
+                            Err(e) => bridge::said(format!("{name}: a transmitter's piece can't be drawn: {e:?}")),
                         }
                     }
                 }
@@ -432,9 +474,11 @@ final class SdkRust {
                 }
             }
 
-            /// A block entity type's Part: the block the mod's Java makes it with, when it ticks on the server.
+            /// A block entity type's Part: the block the mod's Java makes it with, when it ticks on the server, and whether its
+            /// blocks are transmitters (types.rs, TRANSMITTERS), drawn by it.
             struct Machine {
                 block: Option<&'static str>,
+                transmitter: bool,
             }
 
             #[mod_api::horizon_part]
@@ -501,6 +545,7 @@ final class SdkRust {
                         return;
                     };
                     let id = event.entity.id().to_string();
+                    let look = self.transmitter.then(|| transmitter_look(&event.entity.nbt));
                     let items: Vec<Option<Compound>> = event.entity.items.iter().map(|s| s.as_ref().and_then(|s| s.to_nbt(&*host))).collect();
                     let energy = types::GAUGES.iter().any(|g| g.0 == block);
                     let ticked = {
@@ -543,8 +588,40 @@ final class SdkRust {
                             changed = true;
                         }
                     }
+                    // A transmitter whose connections changed is sent to the clients again, as Mekanism sends its update
+                    // packet then: they draw it from them.
+                    if look.is_some_and(|look| look != transmitter_look(&event.entity.nbt)) {
+                        host.block_entity_sync(event.pos);
+                    }
                     if !changed {
                         *event.reply = BlockEntityTickReply::Unchanged;
+                    }
+                }
+
+                /// What clients get of a transmitter's block entity: what its look depends on (transmitter_look). Nothing of
+                /// the others: the package draws nothing else from their data.
+                fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
+                    if !self.transmitter {
+                        return None;
+                    }
+                    let look = transmitter_look(&event.entity.nbt);
+                    if look.is_empty() { None } else { Some(look) }
+                }
+
+                /// A transmitter is drawn as its block entity's connections give it (draw_transmitter), from what the server
+                /// sent; the other blocks draw nothing here, once.
+                fn block_entity_submit(&self, _: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
+                    match types::TRANSMITTERS.iter().find(|t| t.0 == event.block) {
+                        Some(&(_, parts, diversion)) => draw_transmitter(&mut *event.draw, &event.entity.nbt, parts, diversion),
+                        None => event.draw.keep(),
+                    }
+                }
+
+                /// A transmitter is drawn as far as its chunk is, as NeoForge draws it with the chunk's blocks: 512 blocks, the
+                /// game's longest render distance (32 chunks).
+                fn block_entity_view_distance(&self, _: &dyn ClientHost, event: &mut BlockEntityViewDistanceEvent<'_>) {
+                    if types::TRANSMITTERS.iter().any(|t| t.0 == event.block) {
+                        event.distance = 512.0;
                     }
                 }
 
@@ -584,6 +661,140 @@ final class SdkRust {
                     if let Some(text) = gauge_text(host, stored, max) {
                         event.lines.push(text);
                     }
+                }
+            }
+
+            /// A compound's key: horizon-core's JavaString, which the API names as Compound's key type alone (bridge.rs).
+            fn key(name: &str) -> <Compound as bridge::Keyed>::Key {
+                name.into()
+            }
+
+            /// The sides, in Direction's order (a transmitter's connection bits), by their serialized names.
+            const SIDES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+
+            /// Mekanism's ConnectionType, in its order (what a transmitter saves in `connection`), by name in lower case.
+            const CONNECTIONS: [&str; 4] = ["normal", "push", "pull", "none"];
+
+            /// The transmitters' pieces, each a model (Models.TRANSMITTER): `<parts>/<side>_<type>` for each object of their
+            /// OBJ, and `<parts>/<side>_none_side` with the texture `#side`.
+            fn transmitter_models() -> Vec<String> {
+                let mut all = Vec::new();
+                for &(_, parts, _) in types::TRANSMITTERS {
+                    for side in SIDES {
+                        for connection in CONNECTIONS {
+                            all.push(format!("{parts}/{side}_{connection}"));
+                        }
+                        all.push(format!("{parts}/{side}_none_side"));
+                    }
+                }
+                all.sort();
+                all.dedup();
+                all
+            }
+
+            /// The transmitters' pieces as this resource load baked them (model_baking_completed), by name.
+            static PIECES: std::sync::Mutex<std::collections::BTreeMap<String, ModelRef>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+            /// What a transmitter's look depends on, as its Java saved it (Mekanism's Transmitter.write): which sides connect
+            /// to another transmitter (`connections`, a bit for each side in Direction's order) and to an acceptor
+            /// (`acceptors`), and each side's connection type as set (`connection`, ConnectionType's ordinals).
+            fn transmitter_look(nbt: &Compound) -> Compound {
+                let mut look = Compound::new();
+                for name in ["connections", "acceptors", "connection"] {
+                    if let Some(tag) = nbt.get(&key(name)) {
+                        look.insert(key(name), tag.clone());
+                    }
+                }
+                look
+            }
+
+            /// Each side's connection (CONNECTIONS' index), as Mekanism's Transmitter.getConnectionType gives it: none where
+            /// neither a transmitter nor an acceptor connects, normal where a transmitter does, else the side's type as set:
+            /// normal unless `connection` says otherwise (readRawConnections reads as many as it holds, up to six, each by
+            /// ConnectionType.BY_ID, which wraps).
+            fn transmitter_connections(look: &Compound) -> [usize; 6] {
+                let bits = |name: &str| match look.get(&key(name)) {
+                    Some(Tag::Byte(b)) => *b as u8,
+                    _ => 0,
+                };
+                let (transmitters, acceptors) = (bits("connections"), bits("acceptors"));
+                let mut set = [0usize; 6];
+                if let Some(Tag::IntArray(raw)) = look.get(&key("connection")) {
+                    for (i, &v) in raw.iter().take(6).enumerate() {
+                        set[i] = v.rem_euclid(4) as usize;
+                    }
+                }
+                let mut sides = [3usize; 6];
+                for (i, side) in sides.iter_mut().enumerate() {
+                    let bit = 1u8 << i;
+                    if (transmitters | acceptors) & bit == 0 {
+                        continue;
+                    }
+                    *side = if transmitters & bit != 0 { 0 } else { set[i] };
+                }
+                sides
+            }
+
+            /// Whether a side with no connection shows the texture `#side` on its centre face, and turned (Mekanism's
+            /// TransmitterModelConfiguration.getIconStatus): when the four sides around it connect along one axis alone, the
+            /// first pair unturned (NO_ROTATION), the second turned 270 degrees (ROTATE_270); None otherwise (NO_SHOW).
+            fn straight_face(side: usize, sides: &[usize; 6]) -> Option<bool> {
+                // The pairs getIconStatus asks: down and up, north-south then east-west; north and south, up-down then
+                // east-west; west and east, up-down then north-south.
+                let [a, b, c, d] = match side {
+                    0 | 1 => [2, 3, 5, 4],
+                    2 | 3 => [1, 0, 5, 4],
+                    _ => [1, 0, 2, 3],
+                };
+                let on = |s: usize| sides[s] != 3;
+                if (on(a) || on(b)) == (on(c) || on(d)) {
+                    None
+                } else if on(a) && on(b) {
+                    Some(false)
+                } else if on(c) && on(d) {
+                    Some(true)
+                } else {
+                    None
+                }
+            }
+
+            /// Draws a transmitter as Mekanism's TransmitterBakedModel draws it with its block entity's model data, from what
+            /// the server sent (`look`): each side's connection's piece, cut out; a side with no connection on a straight run
+            /// shows the texture `#side` on its centre face (straight_face, unless the model data is the diversion
+            /// transporter's), turned 270 degrees about the side's opposite direction through the block's centre for the second
+            /// pair, as the baked model turns that piece's model state (Quaternionf.setAngleAxis of 270 degrees about the
+            /// side's normal times -1). Kept until the block entity changes; drawn again once every piece is there.
+            fn draw_transmitter(draw: &mut dyn BlockEntityDrawContext, look: &Compound, parts: &str, diversion: bool) {
+                const NORMALS: [[f32; 3]; 6] = [[0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]];
+                let sides = transmitter_connections(look);
+                let pieces = PIECES.lock().unwrap_or_else(|e| e.into_inner());
+                let mut whole = true;
+                for (i, &connection) in sides.iter().enumerate() {
+                    let straight = if connection == 3 && !diversion { straight_face(i, &sides) } else { None };
+                    let name = match straight {
+                        Some(_) => format!("{parts}/{}_none_side", SIDES[i]),
+                        None => format!("{parts}/{}_{}", SIDES[i], CONNECTIONS[connection]),
+                    };
+                    let Some(&piece) = pieces.get(&name) else {
+                        whole = false;
+                        continue;
+                    };
+                    draw.push();
+                    if straight == Some(true) {
+                        let n = NORMALS[i];
+                        draw.rotate_about([-n[0], -n[1], -n[2]], 270.0, [0.5; 3]);
+                    }
+                    let mut options = TerrainModelOptions::default();
+                    options.material = TerrainMaterial::Cutout;
+                    options.shade = TerrainShade::Model;
+                    if let Err(e) = draw.terrain_model(piece, options) {
+                        bridge::said(format!("{name}: a transmitter's piece couldn't be drawn: {e:?}"));
+                        whole = false;
+                    }
+                    draw.pop();
+                }
+                if whole {
+                    draw.keep();
                 }
             }
 

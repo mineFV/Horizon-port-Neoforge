@@ -167,7 +167,8 @@ final class SdkPack {
         Set<String> known = knownItems(resources);
         List<String> placed = placedItems(types, blockItems(code.resolve(BLOCK_ITEMS)), known);
         ItemLooks looks = itemLooks(code.resolve(ITEM_LOOKS), known);
-        sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks).getBytes(StandardCharsets.UTF_8));
+        sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks, models.transmitters())
+                .getBytes(StandardCharsets.UTF_8));
         sources.put("README.md", readme(id, content2, tabs, models.notes(), kept).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
         for (byte[] b : sources.values()) sourceBytes += b.length;

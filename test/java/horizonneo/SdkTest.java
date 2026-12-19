@@ -40,7 +40,7 @@ final class SdkTest {
         c.yes("the mod's name in its doc", lib.startsWith("//! Machines 1.0 for Horizon, made by horizon-port-neoforge"));
         c.yes("no unsafe code of its own", lib.contains("#![deny(unsafe_code)]"));
         c.yes("its Hooks declare each type for its blocks, with a Part",
-                lib.contains("let key = registrar.block_entity_type(id).blocks(blocks).build();") && lib.contains("registrar.block_entity_part(&key, Machine { block: ticker })"));
+                lib.contains("let key = registrar.block_entity_type(id).blocks(blocks).build();") && lib.contains("registrar.block_entity_part(&key, Machine { block: ticker, transmitter })"));
         c.yes("what goes wrong said with the mod's id", lib.contains("eprintln!(\"[m] {id}: its part couldn't be attached: {e:?}\");"));
         c.yes("each recipe type declared once, its serializers registered raw",
                 lib.contains("if kinds.insert(kind) {\n                registrar.register_recipe_type(kind);") && lib.contains("registrar.register_raw_recipe_serializer(serializer, kind);"));
@@ -56,10 +56,10 @@ final class SdkTest {
                 && lib.contains("let (min, height) = level.height(&*host)?;"));
         c.yes("the comparators beside a block told its output changed, as Horizon's own update_neighbors does it",
                 lib.contains("[\"outputsignal\", x, y, z] => {") && lib.contains("level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()")
-                && lib.contains("ModContainer, NeighbourUpdate, OnBlockPlacedByEvent,"));
+                && lib.contains("ModelRef, NeighbourUpdate, OnBlockPlacedByEvent,"));
         c.yes("whether a block of the game's has a block entity, as Horizon's has_block_entity answers it for its first state",
                 lib.contains("[\"blockentity\", id] => {") && lib.contains("let state = states.states_of(host.block_key(id)?)?.first();")
-                && lib.contains("states.has_block_entity(state)?.to_string()") && lib.contains("HostBlockStates, HostSide,"));
+                && lib.contains("states.has_block_entity(state)?.to_string()") && lib.contains("Hooks, HostBlockStates,\n    HostSide,"));
         c.yes("a block removed, or its chunk unloaded on the server, lets the bridge's block entity go",
                 lib.contains("bridge::removed([event.pos.x, event.pos.y, event.pos.z]);") && lib.contains("if let HostSide::Server(_) = side {\n            bridge::removed(event.pos);"));
         c.yes("what the Java saved written back, else nothing changed",
@@ -70,6 +70,34 @@ final class SdkTest {
         c.yes("each machine's container, with its menu type", lib.contains("let container = ModContainer { slots, menu: Some(menu.to_string()), ..Default::default() };")
                 && lib.contains("registrar.block_container(&key, container);"));
         c.yes("each menu type's Part", lib.contains("registrar.menu_part(menu, Slots);"));
+        // Mekanism's transmitters, drawn by their block entity from the connections the server sends.
+        c.yes("a type whose blocks are transmitters marked so", lib.contains("let transmitter = blocks.iter().any(|b| types::TRANSMITTERS.iter().any(|t| t.0 == *b));"));
+        c.yes("the transmitters' pieces registered as standalone models, looked up once each load",
+                lib.contains("fn standalone_models(&self, _: &RegistrationContext, event: &mut StandaloneModelsEvent<'_>) {")
+                && lib.contains("fn model_baking_completed(&self, host: &mut dyn ClientHost, _: &mut ModelBakingCompletedEvent) {")
+                && lib.contains("match Identifier::try_from(name.clone()).map(|id| host.render_assets().model(&id)) {") && lib.contains("models.clear();"));
+        c.yes("each side's piece, `<side>_<type>`, and a straight run's face with `#side`",
+                lib.contains("all.push(format!(\"{parts}/{side}_{connection}\"));") && lib.contains("all.push(format!(\"{parts}/{side}_none_side\"));")
+                && lib.contains("const CONNECTIONS: [&str; 4] = [\"normal\", \"push\", \"pull\", \"none\"];"));
+        c.yes("a side's connection as Transmitter.getConnectionType gives it",
+                lib.contains("if (transmitters | acceptors) & bit == 0 {\n            continue;\n        }\n        *side = if transmitters & bit != 0 { 0 } else { set[i] };")
+                && lib.contains("set[i] = v.rem_euclid(4) as usize;") && lib.contains("let mut sides = [3usize; 6];"));
+        c.yes("a straight run's face as getIconStatus gives it, the pairs in its order",
+                lib.contains("0 | 1 => [2, 3, 5, 4],\n        2 | 3 => [1, 0, 5, 4],\n        _ => [1, 0, 2, 3],")
+                && lib.contains("if (on(a) || on(b)) == (on(c) || on(d)) {\n        None\n    } else if on(a) && on(b) {\n        Some(false)\n    } else if on(c) && on(d) {\n        Some(true)"));
+        c.yes("never for the diversion transporter", lib.contains("let straight = if connection == 3 && !diversion { straight_face(i, &sides) } else { None };"));
+        c.yes("the second pair's face turned 270 degrees about the side's opposite direction, through the centre",
+                lib.contains("draw.rotate_about([-n[0], -n[1], -n[2]], 270.0, [0.5; 3]);") && lib.contains("if straight == Some(true) {"));
+        c.yes("cut out, shaded as the model is, kept once whole",
+                lib.contains("options.material = TerrainMaterial::Cutout;") && lib.contains("options.shade = TerrainShade::Model;") && lib.contains("if whole {\n        draw.keep();"));
+        c.yes("clients get a transmitter's connections, nothing of the others",
+                lib.contains("fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {")
+                && lib.contains("for name in [\"connections\", \"acceptors\", \"connection\"] {") && lib.contains("if !self.transmitter {\n            return None;"));
+        c.yes("sent again when they change in a tick", lib.contains("let look = self.transmitter.then(|| transmitter_look(&event.entity.nbt));")
+                && lib.contains("if look.is_some_and(|look| look != transmitter_look(&event.entity.nbt)) {\n            host.block_entity_sync(event.pos);"));
+        c.yes("drawn by the transmitters, the others kept empty",
+                lib.contains("Some(&(_, parts, diversion)) => draw_transmitter(&mut *event.draw, &event.entity.nbt, parts, diversion),") && lib.contains("None => event.draw.keep(),"));
+        c.yes("seen as far as the game's longest render distance", lib.contains("event.distance = 512.0;"));
         c.yes("the mod's component types registered", lib.contains("fn component_types(&self, _: &RegistrationContext, event: &mut ComponentTypesEvent<'_>) {")
                 && lib.contains("event.types.push(id.to_string());"));
         c.yes("its tabs' stacks pushed in order, each read as saved", lib.contains("match host.item_from_snbt(snbt) {") && lib.contains("Some(stack) => event.items.push(stack),"));
@@ -318,6 +346,12 @@ final class SdkTest {
             String typesWithLooks = SdkRust.types(List.of(), List.of(), List.of(), List.of(), hooked, List.of(), List.of(), new SdkPack.ItemLooks(List.of("m:cube"), List.of("m:cube", "m:tool")));
             c.yes("the items with their own bar and tooltip in types.rs", typesWithLooks.contains("pub const BAR_ITEMS: &[&str] = &[\n    \"m:cube\",\n];")
                     && typesWithLooks.contains("pub const TOOLTIP_ITEMS: &[&str] = &[\n    \"m:cube\",\n    \"m:tool\",\n];"));
+            c.yes("no transmitters without them", typesWithLooks.contains("pub const TRANSMITTERS: &[(&str, &str, bool)] = &[\n];"));
+            String typesWithTransmitters = SdkRust.types(List.of(), List.of(), List.of(), List.of(), hooked, List.of(), List.of(), SdkPack.ItemLooks.NONE,
+                    List.of(new Models.Transmitter("m:pipe", "m:horizon_port/block/pipe/basic", false), new Models.Transmitter("mekanism:diversion_transporter", "mekanism:horizon_port/d", true)));
+            c.yes("each transmitter with its pieces' folder and whether it is the diversion transporter",
+                    typesWithTransmitters.contains("pub const TRANSMITTERS: &[(&str, &str, bool)] = &[\n    (\"m:pipe\", \"m:horizon_port/block/pipe/basic\", false),\n"
+                            + "    (\"mekanism:diversion_transporter\", \"mekanism:horizon_port/d\", true),\n];"));
 
             // The items whose class, or one of the jar's above it, declares their own bar or tooltip lines, not abstract.
             Map<String, ClassData> standIns = Library.classes();
@@ -370,21 +404,55 @@ final class SdkTest {
                     {"assets/m/blockstates/basic_cube.json", "{\"variants\": {\"facing=north\": {\"model\": \"m:block/cube/basic\"}, \"facing=up\": {\"model\": \"m:block/cube/basic\", \"x\": -90}}}"},
                     {"assets/m/models/item/basic_cube.json", "{\"parent\": \"builtin/entity\", \"display\": {\"gui\": {\"scale\": [0.6, 0.6, 0.6]}}}"},
                     {"assets/m/models/item/tank.json", "{\"parent\": \"builtin/entity\"}"},
-                    {"assets/m/models/block/pipe.json", "{\"loader\": \"mekanism:transmitter\"}"}};
+                    {"assets/m/models/block/pipe.json", "{\"parent\": \"block/block\", \"loader\": \"mekanism:transmitter\", \"model\": \"m:models/block/pipe.obj\", "
+                            + "\"flip_v\": true, \"glass\": {\"model\": \"m:models/block/pipe.obj\"}, \"textures\": {\"particle\": \"#center_down\", \"center_up\": \"#center_down\"}}"},
+                    {"assets/m/models/block/pipe/basic.json", "{\"parent\": \"m:block/pipe\", \"textures\": {\"side\": \"m:block/s\", \"center_down\": \"m:block/c\"}}"},
+                    {"assets/m/blockstates/basic_pipe.json", "{\"variants\": {\"\": {\"model\": \"m:block/pipe/basic\"}}}"},
+                    {"assets/m/blockstates/turned_pipe.json", "{\"variants\": {\"\": {\"model\": \"m:block/pipe/basic\", \"y\": 90}}}"},
+                    {"assets/mekanism/blockstates/diversion_transporter.json", "{\"variants\": {\"\": {\"model\": \"m:block/pipe/basic\"}}}"},
+                    {"assets/m/models/item/basic_pipe.json", "{\"parent\": \"m:block/pipe/basic\"}"}};
             for (String[] one : files) {
                 Path file = tabsDir.resolve(one[0]);
                 Files.createDirectories(file.getParent());
                 assets.put(one[0], Files.writeString(file, one[1]));
             }
             Models.Rewritten rewritten = Models.rewrite(assets);
-            c.same("the cube's base and its item rewritten, nothing else", Set.of("assets/m/models/block/cube/base.json", "assets/m/models/item/basic_cube.json"), rewritten.files().keySet());
+            Set<String> cubeFiles = Set.of("assets/m/models/block/cube/base.json", "assets/m/models/item/basic_cube.json");
+            c.yes("the cube's base and its item rewritten", rewritten.files().keySet().containsAll(cubeFiles));
+            c.same("besides, the transmitter's model, its two blockstates drawn by their block entity and its pieces, nothing else",
+                    Set.of("assets/m/models/block/pipe.json", "assets/m/blockstates/basic_pipe.json", "assets/mekanism/blockstates/diversion_transporter.json"),
+                    rewritten.files().keySet().stream().filter(n -> !cubeFiles.contains(n) && !n.startsWith("assets/m/models/horizon_port/")).collect(java.util.stream.Collectors.toSet()));
             String base = new String(rewritten.files().get("assets/m/models/block/cube/base.json"));
             c.yes("its frame and its LEDs as elements", base.contains("\"elements\": [\n    {\n      \"from\": [\n        0,") && base.contains("\"from\": [\n        2,"));
             c.yes("not its port, nor the loader and the groups", !base.contains("\"from\": [\n        4,") && !base.contains("loader") && !base.contains("topPort") && !base.contains("frame"));
             c.yes("its textures kept", base.contains("\"1\": \"m:block/x\""));
             String item = new String(rewritten.files().get("assets/m/models/item/basic_cube.json"));
             c.yes("the item given its block's model, its display kept", item.contains("\"parent\": \"m:block/cube/basic\"") && item.contains("\"gui\""));
-            c.same("what was done, said", 2, rewritten.notes().size());
+            // A transmitter: its model the OBJ through NeoForge's loader, cut out, showing the centre; each piece a model of its own.
+            String pipe = new String(rewritten.files().get("assets/m/models/block/pipe.json"));
+            c.yes("the transmitter's model read by NeoForge's obj loader, its OBJ and textures kept, its glass dropped",
+                    pipe.contains("\"loader\": \"neoforge:obj\"") && pipe.contains("\"model\": \"m:models/block/pipe.obj\"") && pipe.contains("\"flip_v\": true")
+                    && pipe.contains("\"center_up\": \"#center_down\"") && !pipe.contains("glass") && pipe.contains("\"render_type\": \"minecraft:cutout\""));
+            c.yes("showing the six centre faces alone, every object named",
+                    pipe.contains("\"downNORMAL\": false,\n    \"downPUSH\": false,\n    \"downPULL\": false,\n    \"downNONE\": true,") && pipe.contains("\"eastNONE\": true\n"));
+            Set<String> pieces = rewritten.files().keySet().stream().filter(n -> n.startsWith("assets/m/models/horizon_port/block/pipe/basic/")).collect(java.util.stream.Collectors.toSet());
+            c.same("24 pieces, six straight run's faces and an empty model", 31, pieces.size());
+            c.yes("each a path Horizon takes", pieces.stream().allMatch(n -> SdkPack.pathProblem(n) == null));
+            String north = new String(rewritten.files().get("assets/m/models/horizon_port/block/pipe/basic/north_push.json"));
+            c.yes("a piece shows its object alone", north.contains("\"parent\": \"m:block/pipe/basic\"") && north.contains("\"northPUSH\": true")
+                    && north.contains("\"northNONE\": false") && !north.contains("textures"));
+            String straight = new String(rewritten.files().get("assets/m/models/horizon_port/block/pipe/basic/west_none_side.json"));
+            c.yes("a straight run's face shows the centre face with the texture #side", straight.contains("\"center_west\": \"#side\"") && straight.contains("\"westNONE\": true")
+                    && straight.contains("\"westNORMAL\": false"));
+            String empty = new String(rewritten.files().get("assets/m/models/horizon_port/block/pipe/basic/empty.json"));
+            c.yes("the empty model shows nothing", empty.contains("\"parent\": \"m:block/pipe/basic\"") && !empty.contains("true"));
+            String state = new String(rewritten.files().get("assets/m/blockstates/basic_pipe.json"));
+            c.yes("the block names the empty model", state.contains("\"model\": \"m:horizon_port/block/pipe/basic/empty\""));
+            c.same("the blocks drawn by their block entity, the diversion transporter's model data said, a turned one not",
+                    List.of(new Models.Transmitter("m:basic_pipe", "m:horizon_port/block/pipe/basic", false),
+                            new Models.Transmitter("mekanism:diversion_transporter", "m:horizon_port/block/pipe/basic", true)), rewritten.transmitters());
+            c.yes("the turned one said", rewritten.notes().stream().anyMatch(n -> n.contains("drawn as the model without data (m:turned_pipe)")));
+            c.same("what was done, said", 4, rewritten.notes().size());
         } finally {
             Port.delete(tabsDir);
         }
