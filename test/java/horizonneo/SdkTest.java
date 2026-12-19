@@ -232,6 +232,11 @@ final class SdkTest {
                 "a~1/b", "`~`", "data/m/con.json", "device name", "data/m/lpt3", "device name", "data/m/trailing.", "dot or space", "x/" + "a".repeat(256), "255 bytes");
         refused.forEach((name, part) -> c.yes("refused: " + name + " (" + part + ")", String.valueOf(SdkPack.pathProblem(name)).contains(part)));
         c.same("com0 isn't a device", null, SdkPack.pathProblem("data/m/com0.json"));
+        // A content file's path: vanilla's resource characters (horizon-mods' content.rs, check_path).
+        for (String no : List.of("assets/m/models/block/downNONE.json", "assets/M/x.json", "data/m/a b.json", "data/m", "assets/m/x+y.png")) {
+            c.yes("refused, not a resource's path: " + no, String.valueOf(SdkPack.pathProblem(no)).contains("check_path"));
+        }
+        c.same("a source's isn't one", null, SdkPack.pathProblem("src/Upper.rs"));
 
         // The content's namespaces (content.rs at f1bb66f).
         c.yes("its own", SdkPack.allowedNamespace("data", "m", "recipe/x.json", owned));

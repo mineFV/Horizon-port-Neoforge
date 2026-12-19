@@ -836,8 +836,14 @@ final class SdkPack {
             }
             if (part.getBytes(StandardCharsets.UTF_8).length > 255) return "no part of an entry name may be longer than 255 bytes";
         }
+        if ((name.startsWith("assets/") || name.startsWith("data/")) && !CONTENT_PATH.matcher(name).matches()) {
+            return "a content file's path is `assets/` or `data/` then a namespace and a path of `[a-z0-9_.-]` (Horizon's check_path), as a resource's is";
+        }
         return null;
     }
+
+    /** A content file's path as Horizon takes one (horizon-mods' content.rs, check_path): vanilla's resource characters. */
+    private static final java.util.regex.Pattern CONTENT_PATH = java.util.regex.Pattern.compile("(assets|data)(/[a-z0-9_.-]+){2,}");
 
     /** The crate's manifest: the dependency on the SDK, as the launcher wants it, and nothing else. */
     static String cargo(String id, String version) {
