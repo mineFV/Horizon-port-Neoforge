@@ -27,6 +27,8 @@ import java.util.function.Predicate;
  * every side is inactive: the frame and the six sides' unlit LEDs. Its item (RenderEnergyCubeItem) draws that block
  * model with the side states its stored configuration gives, then the energy core: here, the model without data.
  *
+ * Mekanism's `mekanism:data_based` (DATA_BASED) is written as the model it draws without data.
+ *
  * And Mekanism's `mekanism:transmitter` (TransmitterLoader, TransmitterModel, TransmitterBakedModel,
  * TransmitterModelConfiguration and TileEntityTransmitter, read with javap in Mekanism 10.7.19), whose pieces depend on
  * the block entity's connections: see TRANSMITTER. Its model becomes the OBJ it wraps, read by NeoForge's obj loader
@@ -58,6 +60,15 @@ final class Models {
      * TransmitterModelData.Diversion (DIVERSION).
      */
     static final String TRANSMITTER = "mekanism:transmitter";
+
+    /**
+     * Mekanism's `mekanism:data_based` loader (DataBasedModelLoader and DataBasedBakedModel, read with javap in Mekanism
+     * 10.7.19): `no_data` names the model drawn without model data, or with none of the properties named by its other keys
+     * (the QIO redstone adapter's `emitting`), each of which names the model drawn when the block entity's model data has
+     * that property; the baked model draws the chosen one whole (quads, particle, render types). Written as its `no_data`
+     * model.
+     */
+    static final String DATA_BASED = "mekanism:data_based";
 
     /** The sides, in Direction's order (ordinal: a transmitter's connection bits), by their serialized names. */
     static final List<String> SIDES = List.of("down", "up", "north", "south", "west", "east");
@@ -127,6 +138,19 @@ final class Models {
         if (!items.isEmpty()) {
             notes.add(items.size() + " item" + (items.size() == 1 ? "" : "s") + " the mod draws itself from its block's model given that model (" + String.join(", ", items)
                     + "); what its renderer adds (the side configuration's ports and LEDs, an energy core) isn't drawn");
+        }
+        // Mekanism's data-based models: the one drawn without data.
+        List<String> dataBased = new ArrayList<>();
+        for (Map.Entry<String, Map<String, Object>> e : models.entrySet()) {
+            if (!DATA_BASED.equals(Json.text(e.getValue(), "loader")) || Json.text(e.getValue(), "no_data") == null) continue;
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("parent", Json.text(e.getValue(), "no_data"));
+            files.put(fileOf.get(e.getKey()), bytes(out));
+            dataBased.add(e.getKey());
+        }
+        if (!dataBased.isEmpty()) {
+            notes.add(dataBased.size() + " model" + (dataBased.size() == 1 ? "" : "s") + " drawn through " + DATA_BASED + ", written as the model drawn without the block entity's data ("
+                    + String.join(", ", dataBased) + "); the models drawn with it (a QIO redstone adapter emitting a signal: its lit one) aren't");
         }
         List<Transmitter> transmitters = transmitters(content, models, fileOf, files, notes);
         return new Rewritten(files, notes, transmitters);

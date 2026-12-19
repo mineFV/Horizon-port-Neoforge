@@ -415,7 +415,8 @@ final class SdkTest {
                     {"assets/m/blockstates/basic_pipe.json", "{\"variants\": {\"\": {\"model\": \"m:block/pipe/basic\"}}}"},
                     {"assets/m/blockstates/turned_pipe.json", "{\"variants\": {\"\": {\"model\": \"m:block/pipe/basic\", \"y\": 90}}}"},
                     {"assets/mekanism/blockstates/diversion_transporter.json", "{\"variants\": {\"\": {\"model\": \"m:block/pipe/basic\"}}}"},
-                    {"assets/m/models/item/basic_pipe.json", "{\"parent\": \"m:block/pipe/basic\"}"}};
+                    {"assets/m/models/item/basic_pipe.json", "{\"parent\": \"m:block/pipe/basic\"}"},
+                    {"assets/m/models/block/adapter.json", "{\"loader\": \"mekanism:data_based\", \"no_data\": \"m:block/adapter_unlit\", \"emitting\": \"m:block/adapter_lit\"}"}};
             for (String[] one : files) {
                 Path file = tabsDir.resolve(one[0]);
                 Files.createDirectories(file.getParent());
@@ -425,7 +426,8 @@ final class SdkTest {
             Set<String> cubeFiles = Set.of("assets/m/models/block/cube/base.json", "assets/m/models/item/basic_cube.json");
             c.yes("the cube's base and its item rewritten", rewritten.files().keySet().containsAll(cubeFiles));
             c.same("besides, the transmitter's model, its two blockstates drawn by their block entity and its pieces, nothing else",
-                    Set.of("assets/m/models/block/pipe.json", "assets/m/blockstates/basic_pipe.json", "assets/mekanism/blockstates/diversion_transporter.json"),
+                    Set.of("assets/m/models/block/pipe.json", "assets/m/blockstates/basic_pipe.json", "assets/mekanism/blockstates/diversion_transporter.json",
+                            "assets/m/models/block/adapter.json"),
                     rewritten.files().keySet().stream().filter(n -> !cubeFiles.contains(n) && !n.startsWith("assets/m/models/horizon_port/")).collect(java.util.stream.Collectors.toSet()));
             String base = new String(rewritten.files().get("assets/m/models/block/cube/base.json"));
             c.yes("its frame and its LEDs as elements", base.contains("\"elements\": [\n    {\n      \"from\": [\n        0,") && base.contains("\"from\": [\n        2,"));
@@ -457,7 +459,9 @@ final class SdkTest {
                     List.of(new Models.Transmitter("m:basic_pipe", "m:horizon_port/block/pipe/basic", false),
                             new Models.Transmitter("mekanism:diversion_transporter", "m:horizon_port/block/pipe/basic", true)), rewritten.transmitters());
             c.yes("the turned one said", rewritten.notes().stream().anyMatch(n -> n.contains("drawn as the model without data (m:turned_pipe)")));
-            c.same("what was done, said", 4, rewritten.notes().size());
+            c.same("a data-based model written as the one drawn without data", "{\n  \"parent\": \"m:block/adapter_unlit\"\n}",
+                    new String(rewritten.files().get("assets/m/models/block/adapter.json")).strip());
+            c.same("what was done, said", 5, rewritten.notes().size());
         } finally {
             Port.delete(tabsDir);
         }
