@@ -256,6 +256,18 @@ Reference2ObjectArrayMap (2026-11-25): Object2ObjectArrayMap's arrays with its k
 another key), its key set one by identity, its entries AbstractReference2ObjectMap's (their text `key->value`), observed
 against fastutil. The game's DataComponentPatch holds one.
 
+Int2ObjectOpenHashMap (2026-12-19, the items a logistical transporter carries and those it must tell its clients of):
+the long map's open table for ints (0 kept apart), its orders, growth, shrinking, removals while iterating, views,
+texts and hashes; a map made from another map; Int2ObjectMaps.fastIterator (an entry set's fast iterator where it has
+one) and IntObjectPair. Observed against fastutil (FastutilProbe.intMaps).
+
+Long2ReferenceRBTreeMap (2026-12-19, LogisticalTransporterBase's cache of fallback handlers, which it uses through
+computeIfAbsent and clear alone), with Long2ReferenceSortedMap, Long2ReferenceMap, Long2ReferenceFunction and their
+abstract classes: put, get (boxed too), remove, containsKey, getOrDefault, the default return value, computeIfAbsent with
+a Long2ReferenceFunction (a value the function gives as null is put, and asked again it isn't called) or a LongFunction,
+size, isEmpty and clear, observed against fastutil (FastutilProbe.longReferenceTree). What the tree's order decides (its
+first and last keys, entries, keys, values, comparator) and its equality, hash and text refuse.
+
 Its other collections (other primitive keys, linked and sorted ones) aren't here yet.
 
 Random numbers (net/minecraft/util/RandomSource, net/minecraft/world/level/levelgen, 2026-11-22): the Java generator

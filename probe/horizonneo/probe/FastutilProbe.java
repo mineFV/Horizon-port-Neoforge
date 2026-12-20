@@ -25,6 +25,8 @@ final class FastutilProbe {
         booleanMaps();
         chars();
         longs();
+        intMaps();
+        longReferenceTree();
         int[] counts = {0, 1, 5, 12, 13, 24, 25, 40, 100, 300};
         for (int n : counts) {
             p("set ints " + n, () -> {
@@ -918,5 +920,110 @@ final class FastutilProbe {
                 return b.append(' ').append(walk).append(' ').append(m).append(' ').append(m.size()).append(' ').append(entry).append(' ').append(m.keySet().contains(7));
             });
         }
+    }
+    /**
+     * fastutil's map of ints, as Mekanism's logistical transporters keep their stacks in transit: orders, 0, growth and
+     * shrinking, a removal behind the iterator that wraps round the table's end, texts, hashes, its views and functions.
+     */
+    static void intMaps() {
+        int[] wrapping = new int[6];
+        for (int k = 1, found = 0; found < wrapping.length; k++) if ((it.unimi.dsi.fastutil.HashCommon.mix(k) & 31) == 31) wrapping[found++] = k;
+        int[][] inputs = {{}, {7}, {0, 5, -5, 5}, {Integer.MIN_VALUE, Integer.MAX_VALUE, 0, 1, -1, 1 << 20, -(1 << 13)},
+            java.util.stream.IntStream.range(0, 40).map(i -> i * 0x9E3779B9).toArray(), wrapping,
+            java.util.stream.IntStream.concat(java.util.Arrays.stream(wrapping), java.util.stream.IntStream.of(0, 1, 2, 3)).toArray()};
+        for (int n = 0; n < inputs.length; n++) {
+            int[] in = inputs[n];
+            p("int map " + n, () -> {
+                it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<String> m = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+                StringBuilder b = new StringBuilder().append(m.isEmpty()).append(' ');
+                for (int i = 0; i < in.length; i++) m.put(in[i], "v" + i);
+                b.append(m).append(' ').append(m.size()).append(' ').append(m.isEmpty()).append(' ').append(m.hashCode()).append(' ').append(m.get(5)).append(' ').append(m.get(12345))
+                        .append(' ').append(m.containsKey(0)).append(' ').append(m.containsKey(7)).append(' ').append(m.keySet()).append(' ').append(m.values()).append(' ')
+                        .append(m.keySet().hashCode()).append(' ').append(m.get((Object) 7)).append(' ').append(m.get((Object) null)).append(' ').append(m.getOrDefault(12345, "d"))
+                        .append(' ').append(m.put((Integer) 7, "x")).append(' ').append(m.putIfAbsent(8, "p")).append(' ').append(m.putIfAbsent(8, "q")).append(' ')
+                        .append(m.remove(5)).append(' ').append(m.remove(12345)).append(' ').append(m.computeIfAbsent(9, k -> "c" + k)).append(' ')
+                        .append(m.computeIfAbsent(9, (java.util.function.IntFunction<String>) k -> "z")).append(' ')
+                        .append(m.computeIfAbsent(11, (it.unimi.dsi.fastutil.ints.Int2ObjectFunction<String>) k -> "f" + k)).append(' ')
+                        .append(m.merge(8, "m", (a, c) -> a + c)).append(' ').append(m.compute(10, (k, v) -> v == null ? "n" : null)).append(' ').append(m);
+                java.util.Map<Integer, String> h = new java.util.HashMap<>(m);
+                b.append(' ').append(m.equals(h)).append(' ').append(h.equals(m)).append(' ').append(m.hashCode() == h.hashCode());
+                it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<String> copy = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>(m);
+                it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<String> sized = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>(3);
+                for (int v : in) sized.put(v, "s" + v);
+                b.append(' ').append(copy).append(' ').append(copy.equals(m)).append(' ').append(sized);
+                it.unimi.dsi.fastutil.objects.ObjectIterator<it.unimi.dsi.fastutil.ints.Int2ObjectMap.Entry<String>> fast = it.unimi.dsi.fastutil.ints.Int2ObjectMaps.fastIterator(m);
+                StringBuilder walk = new StringBuilder();
+                while (fast.hasNext()) {
+                    it.unimi.dsi.fastutil.ints.Int2ObjectMap.Entry<String> e = fast.next();
+                    walk.append(e.getIntKey()).append('=').append(e.getValue()).append(',');
+                }
+                StringBuilder seen = new StringBuilder();
+                for (java.util.Iterator<it.unimi.dsi.fastutil.ints.Int2ObjectMap.Entry<String>> i = m.int2ObjectEntrySet().iterator(); i.hasNext();) {
+                    it.unimi.dsi.fastutil.ints.Int2ObjectMap.Entry<String> e = i.next();
+                    seen.append(e.getIntKey()).append(',');
+                    if ((e.getIntKey() & 1) == 0) i.remove();
+                }
+                StringBuilder values = new StringBuilder();
+                for (java.util.Iterator<String> i = sized.values().iterator(); i.hasNext();) {
+                    String v = i.next();
+                    values.append(v).append(',');
+                    if (v.length() % 2 == 0) i.remove();
+                }
+                java.util.Iterator<it.unimi.dsi.fastutil.ints.Int2ObjectMap.Entry<String>> first = m.int2ObjectEntrySet().iterator();
+                String entry = first.hasNext() ? first.next() + " " + first.hasNext() : "none";
+                b.append(' ').append(walk).append(' ').append(seen).append(' ').append(m).append(' ').append(m.size()).append(' ').append(entry).append(' ')
+                        .append(m.keySet().contains(7)).append(' ').append(values).append(' ').append(sized);
+                for (int v : in) sized.remove(v);
+                m.clear();
+                return b.append(' ').append(sized).append(' ').append(sized.isEmpty()).append(' ').append(m).append(' ').append(m.isEmpty()).append(' ').append(m.size());
+            });
+        }
+        p("int map shrinks", () -> {
+            it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<Integer> m = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+            for (int i = 0; i < 300; i++) m.put(i * 31 - 1000, Integer.valueOf(i));
+            for (int i = 0; i < 300; i += 2) m.remove(i * 31 - 1000);
+            StringBuilder b = new StringBuilder().append(m).append(' ');
+            for (int i = 1; i < 300; i += 4) m.remove(i * 31 - 1000);
+            return b.append(m).append(' ').append(m.size()).append(' ').append(m.hashCode());
+        });
+    }
+
+    /**
+     * fastutil's Long2ReferenceRBTreeMap, as Mekanism's transporters use it (computeIfAbsent and clear), and what that
+     * rests on: get, put, remove, containsKey, size, the default return value; a value by identity.
+     */
+    static void longReferenceTree() {
+        p("long reference tree", () -> {
+            it.unimi.dsi.fastutil.longs.Long2ReferenceRBTreeMap<Object> m = new it.unimi.dsi.fastutil.longs.Long2ReferenceRBTreeMap<>();
+            StringBuilder b = new StringBuilder();
+            b.append(m.size()).append(' ').append(m.isEmpty()).append(' ').append(m.get(5L)).append(' ').append(m.containsKey(5L)).append(' ')
+                    .append(m.defaultReturnValue()).append(' ').append(m.remove(5L)).append(' ');
+            int[] made = {0};
+            it.unimi.dsi.fastutil.longs.Long2ReferenceFunction<Object> make = k -> {
+                made[0]++;
+                return k == 13L ? null : new StringBuilder("v").append(k);
+            };
+            Object first = m.computeIfAbsent(7L, make);
+            Object again = m.computeIfAbsent(7L, make);
+            b.append(first).append(' ').append(first == again).append(' ').append(made[0]).append(' ');
+            b.append(m.computeIfAbsent(13L, make)).append(' ').append(m.containsKey(13L)).append(' ').append(m.computeIfAbsent(13L, make)).append(' ').append(made[0]).append(' ');
+            b.append(m.computeIfAbsent(Long.MIN_VALUE, make)).append(' ').append(m.computeIfAbsent(-1L, make)).append(' ').append(m.size()).append(' ');
+            b.append(m.put(7L, "seven")).append(' ').append(m.get(7L)).append(' ').append(m.put(8L, "eight")).append(' ').append(m.remove(8L)).append(' ')
+                    .append(m.remove(8L)).append(' ').append(m.get(Long.valueOf(7L))).append(' ').append(m.containsKey(Long.valueOf(13L))).append(' ');
+            Object sentinel = new StringBuilder("none");
+            m.defaultReturnValue(sentinel);
+            b.append(m.get(99L) == sentinel).append(' ').append(m.get(Long.valueOf(99L))).append(' ').append(m.remove(99L) == sentinel).append(' ')
+                    .append(m.computeIfAbsent(13L, make)).append(' ').append(m.computeIfAbsent(20L, make)).append(' ').append(made[0]).append(' ');
+            b.append(m.computeIfAbsent(21L, k -> new StringBuilder("w").append(k))).append(' ').append(m.getOrDefault(22L, "d")).append(' ').append(m.size()).append(' ');
+            try {
+                m.computeIfAbsent(1L, (it.unimi.dsi.fastutil.longs.Long2ReferenceFunction<Object>) null);
+            } catch (NullPointerException e) {
+                b.append("npe ");
+            }
+            m.clear();
+            b.append(m.size()).append(' ').append(m.isEmpty()).append(' ').append(m.containsKey(7L)).append(' ').append(m.get(7L) == sentinel).append(' ')
+                    .append(m.computeIfAbsent(7L, make)).append(' ').append(made[0]).append(' ').append(m.size());
+            return b;
+        });
     }
 }
