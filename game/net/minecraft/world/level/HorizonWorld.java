@@ -11,7 +11,7 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
  * Its questions: the block at a position, by its id; setting a property of it; whether a chunk or a block is loaded;
  * whether a block is in the world's bounds; the level's key, heights and game time; telling the comparators beside a
  * block that its output changed; whether a block of the game's has a block entity; a translation key's text; the
- * server's view distance and whether its tick still has time.
+ * server's view distance and whether its tick still has time; the biome at a position and a biome's climate.
  */
 public final class HorizonWorld {
     private HorizonWorld() {}
@@ -109,6 +109,27 @@ public final class HorizonWorld {
         String answer = ask("hastime");
         if (answer == null) throw new IllegalStateException("no world answers whether the tick has time");
         return answer.equals("true");
+    }
+
+    /**
+     * The biome at a position ("biome x y z": Horizon's LevelRef::biome_at, the id LevelReader.getBiome selects with the
+     * level's biome zoom), null where Horizon's world has none ("-": a column not loaded).
+     */
+    public static String biome(BlockPos pos) {
+        String answer = ask("biome " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        if (answer == null) throw new IllegalStateException("no world answers for the biome at " + pos);
+        return answer.equals("-") ? null : answer;
+    }
+
+    /**
+     * A biome's climate ("climate id": Horizon's LevelRef::biome_properties, from the level's biome table, data packs
+     * included): its base temperature's and its downfall's float bits, whether it has precipitation, whether its
+     * temperature modifier is frozen, as "bits bits true false"; null for a biome Horizon doesn't know ("-").
+     */
+    public static String climate(String id) {
+        String answer = ask("climate " + id);
+        if (answer == null) throw new IllegalStateException("no world answers for the climate of " + id);
+        return answer.equals("-") ? null : answer;
     }
 
     /** The game time of Horizon's world ("time": its ticks, as Horizon counts the game's). */

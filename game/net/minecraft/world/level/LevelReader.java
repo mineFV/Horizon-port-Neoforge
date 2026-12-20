@@ -24,8 +24,11 @@ public interface LevelReader extends net.minecraft.world.level.BlockAndTintGette
         return HorizonWorld.height();
     }
 
-    /** The biome at a position: Horizon's world's, not asked yet, so it refuses. */
+    /**
+     * The biome at a position: Horizon's world's (HorizonBiomes: "biome x y z", the id LevelReader.getBiome selects with
+     * the level's biome zoom, and its climate), its registry's holder.
+     */
     default net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> getBiome(net.minecraft.core.BlockPos pos) {
-        throw new UnsupportedOperationException("the biome at a position isn't modelled (horizon-port-neoforge)");
+        return net.minecraft.world.level.biome.HorizonBiomes.at(pos);
     }
 }

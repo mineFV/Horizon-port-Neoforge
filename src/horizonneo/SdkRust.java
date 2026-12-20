@@ -357,7 +357,11 @@ final class SdkRust {
             /// "outputsignal x y z", the comparators beside it told its output changed (Level.updateNeighbourForOutputSignal,
             /// as Horizon's own update_neighbors does it); "blockentity id", whether that block has a block entity
             /// (BlockState.hasBlockEntity for a block of the game's: Horizon's has_block_entity, for the block's first
-            /// state). And of the server, wherever it is asked: "hastime", whether its tick still has time
+            /// state); "biome x y z", the biome there (LevelRef::biome_at: the id LevelReader.getBiome selects with the
+            /// level's biome zoom; "-" where Horizon has none, its column not loaded); "climate id", that biome's climate
+            /// (LevelRef::biome_properties: its base temperature's and downfall's float bits, as ints, whether it has
+            /// precipitation, whether its temperature modifier is frozen; "-" for a biome the level doesn't know). And of
+            /// the server, wherever it is asked: "hastime", whether its tick still has time
             /// (ConfigHost::server_has_time, which Horizon gives as ServerTickEvent.hasTime's); "viewdistance", its view
             /// distance in chunks (ConfigServerHost::server_view_distance: PlayerList.getViewDistance's).
             fn answer(host: &mut dyn ServerHost, level: Option<LevelRef>, dimension: Option<&'static str>, question: &[u16], ticking: bool) -> Option<Vec<u16>> {
@@ -398,6 +402,19 @@ final class SdkRust {
                             }
                             ["dimension"] => dimension?.to_string(),
                             ["time"] => level.game_time(&*host)?.to_string(),
+                            ["biome", x, y, z] => level
+                                .biome_at(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])
+                                .unwrap_or_else(|| "-".to_string()),
+                            ["climate", id] => match level.biome_properties(&*host, id) {
+                                Some(climate) => format!(
+                                    "{} {} {} {}",
+                                    climate.temperature.to_bits() as i32,
+                                    climate.downfall.to_bits() as i32,
+                                    climate.has_precipitation,
+                                    climate.frozen
+                                ),
+                                None => "-".to_string(),
+                            },
                             _ => return None,
                         }
                     }

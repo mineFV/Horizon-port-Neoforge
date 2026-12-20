@@ -390,8 +390,26 @@ adding nothing to its properties (observed in a server); using, emptying or fill
 DeferredRegister.addAlias changes nothing: observed in a server, the registry's lookups don't follow an alias (the old id
 gives the default, and nothing else); what NeoForge does with one (the ids of saved data) is Horizon's.
 
-Refused, as world questions are until Horizon answers them: the biome at a position (LevelReader.getBiome; Biome a type,
-its getTemperature public as Mekanism's access transformer makes it), whether a block passes weak redstone power on
+A biome at a position (LevelReader.getBiome, 2026-12-19) is Horizon's answer: its id (LevelRef::biome_at, the biome
+LevelReader.getBiome selects with the level's biome zoom) and its climate (LevelRef::biome_properties: base temperature,
+downfall, precipitation, and whether its temperature modifier is the frozen one), asked of Horizon's world ("biome x y
+z", "climate id"; HorizonBiomes), as a Holder.Reference of the biome registry's key (Registries.BIOME, observed),
+one for each id while its climate stays. A position Horizon has no biome for (its column not loaded) is an
+UnsupportedOperationException. Biome.getTemperature(pos), public as Mekanism's access transformer makes it (Mekanism's
+heat, its multiblocks' and its conductors' ambient temperature), is 1.21.1's, after Horizon's biome_temperature.rs and
+its simplex noise (horizon-world, horizon-core, MIT): the frozen modifier (the frozen noise, three simplex octaves drawn
+from seed 3456 at 0.05 times x and z, times 7, plus the biome info noise from seed 2345 at 0.2: below 0.3, with the info
+noise at 0.09 below 0.8, the temperature is 0.2), then above y = 80 the height's (the temperature noise from seed 1234
+at x/8 and z/8, times 8, plus y minus 80, times 0.05 over 40, taken off). Horizon follows 26.3, which computes these
+noises in floats; 1.21.1's SimplexNoise.getValue and PerlinSimplexNoise.getValue return doubles, so they are
+Horizon's in doubles here. Observed (BiomeProbe, the probe as a mod in a server: its biome registry's six biomes with
+their climates, the game's own noises read from Biome's static fields): the three noises over 2000 places each, the
+temperatures over about 50,000 positions (the frozen oceans' 0.2 or not, heights from -64 to 2047, the threshold y > 80,
+far coordinates), all bit for bit. The game keeps the last 1024 temperatures it computed (a ThreadLocal cache), which
+give the same values. What else a biome holds (its precipitation at a position, effects, colours, spawns, features)
+and the BiomeManager (the SNA's) aren't here.
+
+Refused, as world questions are until Horizon answers them: whether a block passes weak redstone power on
 (IBlockExtension.shouldCheckWeakPower; a block's own override runs).
 
 A container's openers (ContainerOpenersCounter, 2026-12-19; Mekanism's personal chest and barrel make one in their

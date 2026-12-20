@@ -131,6 +131,7 @@ public final class GameProbe {
             MenuSlotProbe.run();
             EventProbe.run();
             IdProbe.packets();
+            BiomeProbe.run();
         }
     }
 
