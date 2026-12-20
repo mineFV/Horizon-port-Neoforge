@@ -394,6 +394,11 @@ Refused, as world questions are until Horizon answers them: the biome at a posit
 its getTemperature public as Mekanism's access transformer makes it), whether a block passes weak redstone power on
 (IBlockExtension.shouldCheckWeakPower; a block's own override runs).
 
+A container's openers (ContainerOpenersCounter, 2026-12-19; Mekanism's personal chest and barrel make one in their
+constructor): made as the game makes one, with no openers (getOpenerCount 0, observed: OpenersProbe), its four abstract
+methods the mod's. Counting a player who opens or closes the container, and rechecking, refuse: Horizon opens a mod
+block's menu itself (BlockPart::use_without_item, PlayerRef::open_menu), and the Java is told of no player.
+
 NeoForge's Lazy (2026-11-25): a value its supplier makes when first asked, kept until invalidated; a supplier giving null
 is an IllegalStateException, each time (observed). NbtOps.INSTANCE, the object a codec writes NBT with, its text "NBT"
 (what it does for a codec: see Codecs above), and NeoForgeRegistries.Keys.ATTACHMENT_TYPES
