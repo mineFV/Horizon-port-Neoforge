@@ -505,8 +505,11 @@ Horizon's in doubles here. Observed (BiomeProbe, the probe as a mod in a server:
 their climates, the game's own noises read from Biome's static fields): the three noises over 2000 places each, the
 temperatures over about 50,000 positions (the frozen oceans' 0.2 or not, heights from -64 to 2047, the threshold y > 80,
 far coordinates), all bit for bit. The game keeps the last 1024 temperatures it computed (a ThreadLocal cache), which
-give the same values. What else a biome holds (its precipitation at a position, effects, colours, spawns, features)
-and the BiomeManager (the SNA's) aren't here.
+give the same values. Its precipitation where it is asked (2026-12-21, the solar neutron activator's) is none where the
+biome has none, snow where its temperature there is below 0.15, rain elsewhere, and its climate as NeoForge gives it
+(getModifiedClimateSettings) is Horizon's own, which no biome modifier changes; a level's BiomeManager gives the holder
+LevelReader.getBiome gives: observed in a server (BiomeProbe, the managers' at 7,000 positions). What else a biome holds
+(its effects, colours, spawns, features) and the manager's noise biomes aren't here.
 
 A block's light (2026-12-21, Mekanism's fluid tanks, whose block says how bright its fluid is). BlockStateBase's
 getLightEmission is its block's properties' (Properties.lightLevel), none given 0; in the world, NeoForge's

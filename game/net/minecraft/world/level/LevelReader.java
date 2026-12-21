@@ -11,6 +11,8 @@ public interface LevelReader extends net.minecraft.world.level.BlockAndTintGette
 
     boolean hasChunk(int x, int z);
 
+    net.minecraft.world.level.biome.BiomeManager getBiomeManager();
+
     /**
      * The level's lowest block, asked of Horizon's world for the level it runs the block entity in (HorizonWorld:
      * "height", Horizon's own LevelHeightAccessor.getMinY). The game's reads the level's dimension type, not modelled.

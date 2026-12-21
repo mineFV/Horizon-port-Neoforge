@@ -126,6 +126,12 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
         return horizonLight;
     }
 
+    /** The biomes of Horizon's world (BiomeManager: the biome a position has, as getBiome gives it). */
+    @Override
+    public net.minecraft.world.level.biome.BiomeManager getBiomeManager() {
+        return net.minecraft.world.level.biome.HorizonBiomes.MANAGER;
+    }
+
     public long getGameTime() {
         return HorizonWorld.gameTime();
     }

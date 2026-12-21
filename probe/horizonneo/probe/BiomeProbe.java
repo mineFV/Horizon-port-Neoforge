@@ -62,6 +62,26 @@ final class BiomeProbe {
                     return s;
                 });
             }
+            // Its precipitation where it is asked (Mekanism's solar neutron activator), and its climate as NeoForge gives it.
+            p("biome precipitation " + id, () -> {
+                Biome bio = (Biome) biome;
+                StringBuilder s = new StringBuilder().append(bio.hasPrecipitation()).append(' ').append(bio.getBaseTemperature()).append(' ')
+                        .append(bio.getModifiedClimateSettings()).append(' ').append(bio.getModifiedClimateSettings().downfall()).append(' ')
+                        .append(bio.getModifiedClimateSettings() == bio.getModifiedClimateSettings()).append(' ');
+                for (int[] at : new int[][] {{0, 0}, {5, -7}, {-123, 456}, {800, -800}, {-31, 33}, {-512, 64}, {256, -960}}) {
+                    for (int y : HEIGHTS) {
+                        BlockPos pos = new BlockPos(at[0], y, at[1]);
+                        s.append(bio.getPrecipitationAt(pos)).append(bio.coldEnoughToSnow(pos) ? 'c' : '-').append(bio.warmEnoughToRain(pos) ? 'w' : '-').append(' ');
+                    }
+                }
+                return s;
+            });
+            p("biome precipitation " + id + " sea", () -> {
+                Biome bio = (Biome) biome;
+                StringBuilder s = new StringBuilder();
+                for (int z = -1024; z <= 1024; z += 128) for (int x = -1024; x <= 1024; x += 16) s.append(bio.getPrecipitationAt(new BlockPos(x, 63, z)).ordinal());
+                return s;
+            });
             // Far from the origin, within the positions a block can have.
             p("biome temperature " + id + " far", () -> {
                 StringBuilder s = new StringBuilder();
@@ -69,6 +89,33 @@ final class BiomeProbe {
                 return s;
             });
         }
+        p("biome precipitations", () -> java.util.Arrays.toString(Biome.Precipitation.values()) + " " + java.util.Arrays.toString(Biome.TemperatureModifier.values())
+                + " " + Biome.Precipitation.SNOW.getSerializedName() + " " + Biome.TemperatureModifier.FROZEN.getSerializedName());
+        p("biome temperature modifiers", () -> {
+            StringBuilder s = new StringBuilder();
+            for (float t : new float[] {0.5F, 0.0F, -0.5F, 0.2F, 2.0F}) {
+                for (int z = -1024; z <= 1024; z += 256) for (int x = -1024; x <= 1024; x += 32) {
+                    BlockPos pos = new BlockPos(x, 63, z);
+                    s.append(Biome.TemperatureModifier.NONE.modifyTemperature(pos, t)).append(',').append(Biome.TemperatureModifier.FROZEN.modifyTemperature(pos, t)).append(' ');
+                }
+                s.append("| ");
+            }
+            return s + Biome.TemperatureModifier.FROZEN.getName();
+        });
+        // The biome at a position through the level's biome manager, as the level gives it itself (Mekanism's solar
+        // neutron activator asks the first, its heat the second): in a server, around the origin; the stand-ins give
+        // Horizon's one answer to both.
+        p("biome manager", () -> {
+            net.minecraft.server.level.ServerLevel level = GameProbe.LEVEL;
+            if (level == null) return "same";
+            int differ = 0, asked = 0;
+            for (int dx = -24; dx <= 24; dx += 3) for (int dz = -24; dz <= 24; dz += 3) for (int y = -64; y <= 320; y += 7) {
+                BlockPos pos = new BlockPos(dx, y, dz);
+                asked++;
+                if (level.getBiome(pos) != level.getBiomeManager().getBiome(pos)) differ++;
+            }
+            return differ == 0 ? "same" : differ + " of " + asked + " differ";
+        });
         // The noises themselves, on the inputs a position gives them and on others.
         String[][] noises = {{"TEMPERATURE_NOISE", "heightNoise"}, {"FROZEN_TEMPERATURE_NOISE", "frozenNoise"}, {"BIOME_INFO_NOISE", "infoNoise"}};
         for (String[] n : noises) {

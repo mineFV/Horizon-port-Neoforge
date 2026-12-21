@@ -44,6 +44,9 @@ public final class HorizonBiomes {
 
     private static final java.util.Map<String, Holder<Biome>> HOLDERS = new java.util.HashMap<>();
 
+    /** The biome manager of Horizon's world's levels (Level.getBiomeManager), which asks it as the level does. */
+    public static final BiomeManager MANAGER = new BiomeManager();
+
     /**
      * The biome at a position of Horizon's world, as LevelReader.getBiome gives it: the holder of its registry's
      * biome. Refused where Horizon's world has none (a column not loaded).
@@ -81,6 +84,11 @@ public final class HorizonBiomes {
             return temperature - (variation + (float) pos.getY() - (float) ADJUSTED_ABOVE) * 0.05F / 40.0F;
         }
         return temperature;
+    }
+
+    /** The frozen modifier's temperature (Biome.TemperatureModifier.FROZEN): as frozen gives it. */
+    static float frozenTemperature(BlockPos pos, float temperature) {
+        return frozen(pos, temperature);
     }
 
     /** The frozen modifier (Horizon's TemperatureModifier::modify, Frozen), in doubles as 1.21.1's noises give them. */
