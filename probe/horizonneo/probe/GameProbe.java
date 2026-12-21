@@ -94,6 +94,7 @@ public final class GameProbe {
         DoubleListProbe.run();
         LongListProbe.run();
         PrimitiveMapsProbe.run();
+        IntArraySetProbe.run();
         ValueProbe.run();
         AbilityProbe.run();
         RefusedProbe.run();

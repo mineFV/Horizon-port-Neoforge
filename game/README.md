@@ -296,6 +296,15 @@ iterator's one reused, a value set through an entry, a removal through an iterat
 hash and text; its comparator null. Observed against fastutil (PrimitiveMapsProbe). Refusing: its keys and values as
 collections, its first and last keys and its parts, putAll, its entries' contains and remove, a copy, its equality.
 
+IntArraySet (2026-12-20, Mekanism's factories keep their recipes' error types in one: TileEntityFactory's ErrorTracker,
+and the Formulaic Assemblicator its slots), as fastutil 8.5.12 writes it: its ints in an array in the order they came,
+found from the last one back, a removal moving the ones after it down, the array doubling when full (two when empty);
+its iterator, which removes through the set and skips; its arrays, made from arrays, collections and sets (a size past
+the array refused with fastutil's text); of's duplicates refused, two elements with its own text ("Duplicate element:
+1"), more with IntOpenHashSet.of's ("Duplicate element 1"), the first one equal to an element before it named; a copy
+whose array is as long as the original's. Observed against fastutil (IntArraySetProbe). Refusing: its spliterator, a
+subclass's copy (fastutil copies the object as Object.clone does). Not here: its serialization.
+
 Its other collections (other primitive keys, other linked and sorted ones) aren't here yet.
 
 Random numbers (net/minecraft/util/RandomSource, net/minecraft/world/level/levelgen, 2026-11-22): the Java generator
