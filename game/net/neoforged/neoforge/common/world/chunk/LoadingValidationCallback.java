@@ -1,5 +1,6 @@
 package net.neoforged.neoforge.common.world.chunk;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/** The stand-in for NeoForge's LoadingValidationCallback: what a ticket controller asks when a level loads its tickets. */
 public interface LoadingValidationCallback {
+    void validateTickets(net.minecraft.server.level.ServerLevel level, TicketHelper ticketHelper);
 }

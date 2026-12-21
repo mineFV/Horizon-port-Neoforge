@@ -97,6 +97,7 @@ public final class GameProbe {
         IntArraySetProbe.run();
         CustomMapProbe.run();
         SortedMapProbe.run();
+        TicketProbe.run();
         LinkedSetProbe.run();
         Object2IntProbe.run();
         ValueProbe.run();

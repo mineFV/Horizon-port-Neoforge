@@ -521,6 +521,12 @@ LevelLightEngine.checkBlock, which Mekanism calls when a tank's light may have c
 LevelRef::check_light, whose documentation names it ("checklight x y z": the light there is computed again at the level's
 next light update; nothing where it isn't loaded); a level's light engine does nothing else here.
 
+NeoForge's chunk tickets (2026-12-21): a TicketController is a record of an id (null refused) and the callback that
+validates its tickets, as Mekanism's chunk loaders make it in their class initializers, observed (TicketProbe). Forcing a
+chunk refuses: a mod's tickets aren't wired to Horizon's yet (its documentation has ChunkRef::set_mod_forced for
+TicketController.forceChunk). Mekanism forces one only for a machine that holds an anchor upgrade, and for its
+dimensional stabilizer while it runs on energy (TileComponentChunkLoader.canOperate).
+
 Refused, as world questions are until Horizon answers them: whether a block passes weak redstone power on
 (IBlockExtension.shouldCheckWeakPower; a block's own override runs).
 

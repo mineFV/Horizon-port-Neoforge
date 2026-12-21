@@ -1,11 +1,22 @@
 package net.neoforged.neoforge.common.world.chunk;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public record TicketController(net.minecraft.resources.ResourceLocation id, net.neoforged.neoforge.common.world.chunk.LoadingValidationCallback callback) {
+/**
+ * The stand-in for NeoForge's TicketController: a record of a controller's id and the callback it validates its tickets
+ * with, as a mod makes one (Mekanism's chunk loaders, in their class initializers), observed (TicketProbe): a null id
+ * refused, a null callback taken.
+ * Forcing a chunk refuses: a mod's chunk tickets aren't wired to Horizon's yet (ChunkRef::set_mod_forced, which its
+ * documentation names TicketController.forceChunk).
+ */
+public record TicketController(net.minecraft.resources.ResourceLocation id, LoadingValidationCallback callback) {
     public TicketController {
-        if (true) throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.common.world.chunk.TicketController.<init>");
+        java.util.Objects.requireNonNull(id, "id must not be null");
     }
-    public boolean forceChunk(net.minecraft.server.level.ServerLevel p0, net.minecraft.core.BlockPos p1, int p2, int p3, boolean p4, boolean p5) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.common.world.chunk.TicketController.forceChunk");
+
+    public TicketController(net.minecraft.resources.ResourceLocation id) {
+        this(id, null);
+    }
+
+    public boolean forceChunk(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos owner, int chunkX, int chunkZ, boolean add, boolean ticking) {
+        throw new UnsupportedOperationException("a mod's chunk tickets aren't modelled yet: " + id + " forcing chunk " + chunkX + ", " + chunkZ + " for " + owner + " (horizon-port-neoforge)");
     }
 }
