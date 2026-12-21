@@ -96,6 +96,7 @@ public final class GameProbe {
         PrimitiveMapsProbe.run();
         IntArraySetProbe.run();
         CustomMapProbe.run();
+        SortedMapProbe.run();
         LinkedSetProbe.run();
         ValueProbe.run();
         AbilityProbe.run();

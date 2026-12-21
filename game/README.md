@@ -336,6 +336,15 @@ table's end) included; growing, shrinking, trim, copies, its constructors' error
 strategy that writes down each call it is asked (CustomMapProbe, the calls compared whole). Refusing: a subclass's copy.
 Not here: its serialization.
 
+Int2ObjectRBTreeMap (2026-12-21, Mekanism's multiblocks keep the planes of their structure in one: Structure,
+StructureHelper), with Int2ObjectSortedMap, AbstractInt2ObjectSortedMap, IntSortedSet, IntComparator: fastutil's sorted
+map of ints in their natural order. fastutil threads a red-black tree, each node linked to the next and the one before;
+here the nodes are in a list sorted by key, linked the same way, which shows nowhere: what each method gives back, its
+entries (its nodes: set in place, kept while others go), its first and last keys, its entry set and its iterators from a
+key, both ways, removing through them. Observed against fastutil (SortedMapProbe). Refusing: a comparator, its keys and
+values as views, its parts (headMap, tailMap, subMap, the entries' own). Not here: its constructors from another map or
+arrays, its clone.
+
 Its other collections (other primitive keys, other linked and sorted ones) aren't here yet.
 
 Random numbers (net/minecraft/util/RandomSource, net/minecraft/world/level/levelgen, 2026-11-22): the Java generator
