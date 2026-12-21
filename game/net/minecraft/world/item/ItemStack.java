@@ -232,9 +232,12 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
         return a.isEmpty() && b.isEmpty() || java.util.Objects.equals(a.getComponents(), b.getComponents());
     }
 
-    /** Only whether two are equal was observed (an item's hash is its identity's). */
+    /**
+     * Observed in a server (CustomMapProbe.strategies, by the numbers): 31 times (31 plus its item's hash) plus its
+     * components' hash (PatchedDataComponentMap's), 0 for none. An item's hash is its identity's.
+     */
     public static int hashItemAndComponents(ItemStack stack) {
-        return stack == null ? 0 : 31 * (31 + stack.getItem().hashCode()) + stack.getComponentsPatch().hashCode();
+        return stack == null ? 0 : 31 * (31 + stack.getItem().hashCode()) + stack.getComponents().hashCode();
     }
 
     public net.minecraft.core.Holder<Item> getItemHolder() {

@@ -111,9 +111,21 @@ public final class PatchedDataComponentMap implements DataComponentMap {
         return this == other || other instanceof PatchedDataComponentMap m && prototype.equals(m.prototype) && patch.equals(m.patch);
     }
 
+    /**
+     * Observed in a server (CustomMapProbe.strategies: the numbers on fourteen component types, and the law asked of
+     * every stack there): the prototype's hash, plus for each change its value's hash (its Optional's: 0 for a type
+     * taken out) times 31 to the power of one more than the low byte of its type's identity hash. So taking a type out,
+     * or setting one to a value whose hash is 0, leaves the hash as it was.
+     */
     @Override
     public int hashCode() {
-        return prototype.hashCode() + patch.hashCode() * 31;
+        int h = prototype.hashCode();
+        for (Map.Entry<DataComponentType<?>, Optional<?>> e : patch.entrySet()) {
+            int w = 31;
+            for (int i = System.identityHashCode(e.getKey()) & 0xFF; i > 0; i--) w *= 31;
+            h += e.getValue().hashCode() * w;
+        }
+        return h;
     }
 
     /** Observed: {type=>value, ...}, the prototype's types in their order (those changed in place), then those added. */

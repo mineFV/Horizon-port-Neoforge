@@ -103,9 +103,13 @@ public final class FluidStack implements MutableDataComponentHolder {
         return a.isEmpty() && b.isEmpty() || a.getComponentsPatch().equals(b.getComponentsPatch());
     }
 
-    /** Only whether two are equal was observed (a fluid's hash is its identity's). */
+    /**
+     * Observed in a server (CustomMapProbe.strategies, by the laws its numbers keep): 31 times (31 plus its fluid's hash)
+     * plus its components' hash (PatchedDataComponentMap's over the empty map, even for an empty stack), 0 for none. A
+     * fluid's hash is its identity's.
+     */
     public static int hashFluidAndComponents(FluidStack stack) {
-        return stack == null ? 0 : 31 * (31 + stack.getFluid().hashCode()) + stack.getComponentsPatch().hashCode();
+        return stack == null ? 0 : 31 * (31 + stack.getFluid().hashCode()) + stack.getComponents().hashCode();
     }
 
     public FluidType getFluidType() {

@@ -55,6 +55,19 @@ where an item of the game's has a type that isn't modelled, what lists its types
 more iterates, in the game, in its types' identity hashes' order, which changes from run to run: here, in the order
 they were set.
 
+A stack's hash and the game's strategies (2026-12-21, observed in a server by the numbers, then by the laws they keep:
+CustomMapProbe.strategies). An item's default components (DataComponentMap.Builder's map) hash as each type's identity
+hash xor its value's, summed; a stack's components (PatchedDataComponentMap) as their prototype's plus, for each change,
+its value's hash (its Optional's: 0 for a type taken out) times 31 to the power of one more than the low byte of its
+type's identity hash, so that taking a type out leaves the hash as it was; hashItemAndComponents and
+hashFluidAndComponents as 31 times (31 plus the item's or fluid's hash) plus the components' (a fluid's over the empty
+map, an empty item stack's the empty map), 0 for null. The game's items whose components aren't all modelled hash their
+defaults by the map's identity, as before: their stacks' hashes keep the laws among themselves only. ItemStackLinkedSet's
+TYPE_AND_TAG (public, as NeoForge's access transformer makes it: the probe reads it by reflection) and NeoForge's
+FluidStackLinkedSet.TYPE_AND_COMPONENTS: two stacks the same when they are one, or neither is null and
+isSameItemSameComponents (isSameFluidSameComponents) says so, their counts left out; a stack's hash the one above; their
+anonymous classes the game's `$1`. Not here: their sets (createTypeAndComponentsSet, fastutil's linked custom set).
+
 Capabilities (net/neoforged/neoforge/capabilities, 2026-11-17): one for each name and kind, NeoForge's own (energy,
 fluids, items; their blocks' proxyable), and their providers for blocks, block entity types and items, asked in the
 order they were registered. RegisterCapabilitiesEvent is fired on the mod's bus once the mod is loaded
@@ -311,6 +324,17 @@ reload): a Consumer of bytes and an IntConsumer, a Byte unboxed, an int outside 
 text ("128 can't be represented as byte (out of range)", SafeMath.safeIntToByte's), andThen by a ByteConsumer, an
 IntConsumer (a ByteConsumer as itself, another seeing the byte widened) or a Consumer of Bytes, null refused. Observed
 against fastutil (ValueProbe). The model's IntConsumer gains andThen for it, as Java's.
+
+Object2ObjectOpenCustomHashMap and Hash.Strategy (2026-12-21, Mekanism's recipe caches key their inputs by the game's
+strategies, ComponentSensitiveInputCache, and a slot gathers the fluids its item holds in one, IFluidHandlerSlot): the
+open hash table of Object2ObjectOpenHashMap, its keys hashed and compared by a strategy as fastutil 8.5.12 writes it,
+every call in the same order (the null key's slot holds any key the strategy finds equal to null; a key looked for is
+the strategy's first argument, a key in the table its second, but for an entry set's remove; remove(key, value) goes on
+past a key whose value differs, an entry set's remove only further on than the key's own slot; an entry's hash asks
+the strategy even for the null key); its views, entries and iterators, removals while iterating (wrapping past the
+table's end) included; growing, shrinking, trim, copies, its constructors' errors. Observed against fastutil with a
+strategy that writes down each call it is asked (CustomMapProbe, the calls compared whole). Refusing: a subclass's copy.
+Not here: its serialization.
 
 Its other collections (other primitive keys, other linked and sorted ones) aren't here yet.
 

@@ -95,6 +95,7 @@ public final class GameProbe {
         LongListProbe.run();
         PrimitiveMapsProbe.run();
         IntArraySetProbe.run();
+        CustomMapProbe.run();
         ValueProbe.run();
         AbilityProbe.run();
         RefusedProbe.run();
@@ -135,6 +136,7 @@ public final class GameProbe {
             EventProbe.run();
             IdProbe.packets();
             BiomeProbe.run();
+            CustomMapProbe.strategies();
         }
     }
 
