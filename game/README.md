@@ -305,6 +305,13 @@ the array refused with fastutil's text); of's duplicates refused, two elements w
 whose array is as long as the original's. Observed against fastutil (IntArraySetProbe). Refusing: its spliterator, a
 subclass's copy (fastutil copies the object as Object.clone does). Not here: its serialization.
 
+ByteConsumer (2026-12-20, how Mekanism reads a transmitter's saved bytes, its connections and acceptors:
+NBTUtils.setByteIfPresent; without it, no transmitter could be remade from its save, so none survived a world's
+reload): a Consumer of bytes and an IntConsumer, a Byte unboxed, an int outside a byte's range refused with fastutil's
+text ("128 can't be represented as byte (out of range)", SafeMath.safeIntToByte's), andThen by a ByteConsumer, an
+IntConsumer (a ByteConsumer as itself, another seeing the byte widened) or a Consumer of Bytes, null refused. Observed
+against fastutil (ValueProbe). The model's IntConsumer gains andThen for it, as Java's.
+
 Its other collections (other primitive keys, other linked and sorted ones) aren't here yet.
 
 Random numbers (net/minecraft/util/RandomSource, net/minecraft/world/level/levelgen, 2026-11-22): the Java generator

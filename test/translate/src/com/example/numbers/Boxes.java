@@ -3,6 +3,7 @@ package com.example.numbers;
 import java.util.Objects;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -120,7 +121,17 @@ public final class Boxes {
         BinaryOperator<Integer> sum = Integer::sum;
         Function<Object, String> text = String::valueOf;
         String word = "w".repeat(n % 3);
-        return boxed.get() + " " + plus.andThen(twice).apply(n) + " " + plus.compose(twice).apply(n) + " " + Function.<Integer>identity().apply(n) + " "
+        StringBuilder each = new StringBuilder();
+        IntConsumer first = v -> each.append(v).append(',');
+        first.andThen(v -> each.append(v * 2).append(';')).andThen(first).accept(n);
+        String refused;
+        try {
+            first.andThen(null);
+            refused = "none";
+        } catch (NullPointerException e) {
+            refused = "npe";
+        }
+        return each + " " + refused + " " + boxed.get() + " " + plus.andThen(twice).apply(n) + " " + plus.compose(twice).apply(n) + " " + Function.<Integer>identity().apply(n) + " "
                 + empty.test(word) + " " + empty.negate().test(word) + " " + empty.or(s -> s.length() > 1).test(word) + " " + Predicate.not(empty).test(word) + " "
                 + (valueOf.apply(n) == valueOf.apply(n)) + " " + length.applyAsInt(word) + " " + sum.apply(n, 40) + " " + text.apply(n > 2 ? Color.BLUE : null);
     }

@@ -1,6 +1,7 @@
 package horizonneo.probe;
 
 import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
+import it.unimi.dsi.fastutil.bytes.ByteConsumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionResult;
@@ -144,6 +145,50 @@ final class ValueProbe {
                 after = "npe";
             }
             return b + " " + npe + " " + after;
+        });
+        p("byte consumer", () -> {
+            StringBuilder b = new StringBuilder();
+            ByteConsumer c = v -> b.append(v).append(';');
+            c.accept((byte) -7);
+            c.accept(Byte.valueOf((byte) 99));
+            for (int v : new int[] {-128, 0, 127, 128, -129, 255, Integer.MAX_VALUE, Integer.MIN_VALUE}) {
+                try {
+                    c.accept(v);
+                } catch (IllegalArgumentException e) {
+                    b.append('[').append(e.getMessage()).append(']');
+                }
+            }
+            java.util.function.IntConsumer ints = c;
+            try {
+                ints.accept(1000);
+            } catch (IllegalArgumentException e) {
+                b.append("{int ").append(e.getMessage()).append('}');
+            }
+            b.append(" | ");
+            c.andThen((ByteConsumer) v -> b.append('b').append(v).append(' ')).accept((byte) -1);
+            c.andThen((java.util.function.IntConsumer) v -> b.append('i').append(v).append(' ')).accept((byte) -2);
+            c.andThen((java.util.function.IntConsumer) (ByteConsumer) v -> b.append('B').append(v).append(' ')).accept((byte) 3);
+            c.andThen((java.util.function.Consumer<Byte>) v -> b.append('<').append(v).append('>')).accept(Byte.valueOf((byte) 4));
+            Object back = ints.andThen(v -> b.append('j').append(v).append(' '));
+            ((java.util.function.IntConsumer) back).accept(5);
+            b.append(back instanceof ByteConsumer);
+            String errors = "";
+            for (Runnable r : new Runnable[] {
+                () -> c.accept((Byte) null),
+                () -> c.andThen((ByteConsumer) null),
+                () -> c.andThen((java.util.function.IntConsumer) null),
+                () -> ((java.util.function.IntConsumer) back).accept(-300),
+            }) {
+                try {
+                    r.run();
+                    errors += " none";
+                } catch (NullPointerException e) {
+                    errors += " npe";
+                } catch (IllegalArgumentException e) {
+                    errors += " " + e.getMessage();
+                }
+            }
+            return b + errors;
         });
     }
 }
