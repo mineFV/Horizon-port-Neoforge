@@ -527,6 +527,9 @@ chunk refuses: a mod's tickets aren't wired to Horizon's yet (its documentation 
 TicketController.forceChunk). Mekanism forces one only for a machine that holds an anchor upgrade, and for its
 dimensional stabilizer while it runs on energy (TileComponentChunkLoader.canOperate).
 
+The game's empty CraftingInput and its positioned one (2026-12-21, Mekanism's RecipeFormula.EMPTY is made of it): their
+sizes, items, equality and hash, observed (CraftingProbe). An input of items refuses.
+
 Refused, as world questions are until Horizon answers them: whether a block passes weak redstone power on
 (IBlockExtension.shouldCheckWeakPower; a block's own override runs).
 

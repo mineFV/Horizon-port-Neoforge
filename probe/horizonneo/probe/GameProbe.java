@@ -141,6 +141,7 @@ public final class GameProbe {
             IdProbe.packets();
             BiomeProbe.run();
             LightProbe.run();
+            CraftingProbe.run();
             CustomMapProbe.strategies();
         }
     }
