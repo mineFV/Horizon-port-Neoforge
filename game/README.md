@@ -268,7 +268,35 @@ a Long2ReferenceFunction (a value the function gives as null is put, and asked a
 size, isEmpty and clear, observed against fastutil (FastutilProbe.longReferenceTree). What the tree's order decides (its
 first and last keys, entries, keys, values, comparator) and its equality, hash and text refuse.
 
-Its other collections (other primitive keys, linked and sorted ones) aren't here yet.
+LongArrayList (2026-12-20, Mekanism's logistical transporters keep their paths in one: TransporterPathfinder,
+TransporterStack): fastutil's list of longs and what it is made of (AbstractLongList, LongList, LongStack, LongArrays,
+LongBidirectionalIterator, LongListIterator), made as DoubleArrayList's (above), a long found and compared by ==, the
+hash HashCommon.long2int's (Long.hashCode's), the order Long.compare's; and LongLists.unmodifiable (with LongCollections'
+unmodifiable collection, LongLists' list and its random access kind, LongIterators' unmodifiable iterators): what it is
+given answers, a change refuses (an UnsupportedOperationException without a message), its text, hash and equality the
+list's, its sub lists unmodifiable. LongCollection gains toArray(long[]) and removeIf (by a LongPredicate, or by a
+Predicate of boxes), and AbstractLongCollection's toLongArray of nothing is LongArrays.EMPTY_ARRAY, as fastutil's.
+Observed against fastutil (LongListProbe): growing and capacities, index errors and their texts, boxed methods, the
+longs' extremes, the list iterator, bulk methods, texts, the unmodifiable list. What differs: as DoubleArrayList's. Not
+here: clone and wrap, the elements in bulk, other kinds of collections of longs.
+
+Long2DoubleOpenHashMap and Long2LongOpenHashMap (2026-12-20, the transporters' path finder's scores and steps), with their
+maps, functions and abstract classes: put, get (boxed too), remove, containsKey, getOrDefault, putIfAbsent, the default
+return value, size, isEmpty and clear, and a map made with an expected size (a negative one refused with fastutil's
+text), none of which depends on fastutil's open table: the values are kept in a HashMap, and what goes through the
+entries in the table's order (entries, keys, values, a value looked for, the hash, equality and text, a copy) refuses.
+Observed against fastutil (PrimitiveMapsProbe).
+
+Int2IntLinkedOpenHashMap (2026-12-20, the slots of a stack a transporter takes from an inventory: HandlerTransitRequest),
+with Int2IntSortedMap, Int2IntMap (its Entry and FastEntrySet), Int2IntFunction, their abstract classes and
+Int2IntMaps.fastIterator: its keys in the order they were first put (put again, a key keeps its place; removed and put
+again, it goes last), as the linked map keeps them, held in a LinkedHashMap; put, get (boxed too), remove, containsKey,
+containsValue, getOrDefault, putIfAbsent, the default return value, size, isEmpty and clear; its entries (the fast
+iterator's one reused, a value set through an entry, a removal through an iterator, their texts `k=>v` and hashes), its
+hash and text; its comparator null. Observed against fastutil (PrimitiveMapsProbe). Refusing: its keys and values as
+collections, its first and last keys and its parts, putAll, its entries' contains and remove, a copy, its equality.
+
+Its other collections (other primitive keys, other linked and sorted ones) aren't here yet.
 
 Random numbers (net/minecraft/util/RandomSource, net/minecraft/world/level/levelgen, 2026-11-22): the Java generator
 (LegacyRandomSource, BitRandomSource's draws), after Horizon's `horizon_core::random`, and RandomSource.create's

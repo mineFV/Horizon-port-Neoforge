@@ -1,6 +1,9 @@
 package it.unimi.dsi.fastutil.longs;
 
-/** The stand-in for fastutil's LongCollection: a collection of longs, its boxed methods unboxing them. */
+/**
+ * The stand-in for fastutil's LongCollection: a collection of longs, its boxed methods unboxing them, its removal by a
+ * predicate through its iterator. Not here: its streams and spliterators.
+ */
 public interface LongCollection extends java.util.Collection<Long>, LongIterable {
     @Override
     LongIterator iterator();
@@ -36,17 +39,35 @@ public interface LongCollection extends java.util.Collection<Long>, LongIterable
     long[] toLongArray();
 
     default long[] toLongArray(long[] a) {
-        long[] out = a != null && a.length >= size() ? a : new long[size()];
-        LongIterator i = iterator();
-        for (int k = 0; i.hasNext(); k++) out[k] = i.nextLong();
-        return out;
+        return toArray(a);
     }
+
+    long[] toArray(long[] a);
 
     boolean addAll(LongCollection c);
 
     boolean containsAll(LongCollection c);
 
     boolean removeAll(LongCollection c);
+
+    @Override
+    default boolean removeIf(java.util.function.Predicate<? super Long> filter) {
+        return removeIf(filter instanceof java.util.function.LongPredicate ? (java.util.function.LongPredicate) filter
+                : (java.util.function.LongPredicate) key -> filter.test(Long.valueOf(key)));
+    }
+
+    default boolean removeIf(java.util.function.LongPredicate filter) {
+        java.util.Objects.requireNonNull(filter);
+        boolean removed = false;
+        LongIterator each = iterator();
+        while (each.hasNext()) {
+            if (filter.test(each.nextLong())) {
+                each.remove();
+                removed = true;
+            }
+        }
+        return removed;
+    }
 
     boolean retainAll(LongCollection c);
 }

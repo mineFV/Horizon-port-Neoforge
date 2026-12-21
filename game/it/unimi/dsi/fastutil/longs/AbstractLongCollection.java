@@ -49,7 +49,7 @@ public abstract class AbstractLongCollection extends java.util.AbstractCollectio
     @Override
     public long[] toLongArray() {
         int size = size();
-        if (size == 0) return new long[0];
+        if (size == 0) return LongArrays.EMPTY_ARRAY;
         long[] a = new long[size];
         LongIterator i = iterator();
         for (int k = 0; k < size; k++) a[k] = i.nextLong();
@@ -57,8 +57,18 @@ public abstract class AbstractLongCollection extends java.util.AbstractCollectio
     }
 
     @Override
+    public long[] toArray(long[] a) {
+        int size = size();
+        if (a == null) a = new long[size];
+        else if (a.length < size) a = java.util.Arrays.copyOf(a, size);
+        LongIterator i = iterator();
+        for (int k = 0; k < a.length && i.hasNext(); k++) a[k] = i.nextLong();
+        return a;
+    }
+
+    @Override
     public long[] toLongArray(long[] a) {
-        return LongCollection.super.toLongArray(a);
+        return toArray(a);
     }
 
     public final void forEach(LongConsumer action) {
