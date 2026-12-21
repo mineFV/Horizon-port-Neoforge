@@ -328,6 +328,14 @@ fn main() {
     }
     p("pathErrors", String::new(), text(folders__errors()));
     p("lazy", String::new(), text(lazy__made()));
+    for (a, b) in [(0, 0), (0, 5), (3, 0), (1, 1), (5, 5), (2, 9), (2, -1), (-1, 2), (-1, -2), (0, -3), (-4, 0)] {
+        p("grid", format!("{} {}", a, b), text(grids__grid(a, b)));
+        p("partly", format!("{} {}", a, b), text(grids__partly(a, b)));
+    }
+    for (a, b, c) in [(2, 3, 4), (1, 0, 5), (2, 3, 0), (0, 0, 0), (2, -1, -2), (2, 0, -7), (1, 1, 1)] {
+        p("cube", format!("{} {} {}", a, b, c), text(grids__cube(a, b, c)));
+    }
+    p("dimensions", String::new(), text(grids__types()));
     for n in [0, 1, 2, 5, 12, 40] {
         p("slots", n.to_string(), text(turns__slots(n)));
     }

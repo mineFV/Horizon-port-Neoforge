@@ -2082,6 +2082,26 @@ final class JarRust {
                 Ok(Some(Arc::new(Obj { class, slots: Mutex::new(vec![jzero(kind); n as usize]) })))
             }
 
+            /// multianewarray: every count is looked at first, the outermost dimension's first (a negative one throws
+            /// even below a zero), then the arrays are made, each dimension's of its own class.
+            #[allow(dead_code)]
+            fn jmultinewarray(classes: &[u32], kind: u8, counts: &[i32]) -> JR<Ref> {
+                if let Some(n) = counts.iter().find(|n| **n < 0) {
+                    return Err(jexception(JID_NEGATIVE_SIZE, Some(&n.to_string())));
+                }
+                Ok(jdimensions(classes, kind, counts))
+            }
+
+            /// An array of the first count's dimension, its components the next dimension's arrays; the last one's are
+            /// their type's zero (null when the type has more dimensions than there are counts).
+            #[allow(dead_code)]
+            fn jdimensions(classes: &[u32], kind: u8, counts: &[i32]) -> Ref {
+                let made = (0..counts[0])
+                    .map(|_| if counts.len() > 1 { Value::A(jdimensions(&classes[1..], kind, &counts[1..])) } else { jzero(kind) })
+                    .collect();
+                Some(Arc::new(Obj { class: classes[0], slots: Mutex::new(made) }))
+            }
+
             #[allow(dead_code)]
             fn jindex(len: usize, i: i32) -> JR<usize> {
                 if i < 0 || i as usize >= len {

@@ -508,15 +508,10 @@ final class MethodRust {
                 return null;
             }
             case ANEWARRAY -> {
-                String c = pool.className(i.index());
-                String element = c;
-                while (element.startsWith("[")) element = element.substring(1);
-                if (element.startsWith("L") && element.endsWith(";")) element = element.substring(1, element.length() - 1);
-                String client = element.length() > 1 ? world.clientSupertype(element) : null;
-                // A class whose supertype isn't there at all can't be loaded, and the array's making throws (absentAt);
-                // what loading one whose supertype is there but marked for the client does on a dedicated server isn't observed.
-                if (client != null) return "it makes an array of a class whose supertype is the client's, which a dedicated server doesn't load: " + element.replace('/', '.') + " (" + client.replace('/', '.') + ")";
-                needs.add(new Need("new", null, "[" + (c.startsWith("[") ? c : "L" + c + ";"), null, null));
+                String c = pool.className(i.index()), made = "[" + (c.startsWith("[") ? c : "L" + c + ";");
+                String why = arrayWhy(made, world);
+                if (why != null) return why;
+                needs.add(new Need("new", null, made, null, null));
                 return null;
             }
             case AASTORE -> {
@@ -530,7 +525,12 @@ final class MethodRust {
                 return null;
             }
             case MULTIANEWARRAY -> {
-                return "it makes an array of several dimensions at once: not translated yet";
+                String c = pool.className(i.index());
+                String why = arrayWhy(c, world);
+                if (why != null) return why;
+                // Each dimension it makes is an array of its own type: new int[2][3] makes an [[I and two [I.
+                for (int d = 0; d < i.value(); d++) needs.add(new Need("new", null, c.substring(d), null, null));
+                return null;
             }
             case ATHROW -> {
                 return world.cls("java/lang/Throwable") == null ? "it throws an exception: the library model has no Throwable" : null;
@@ -682,6 +682,25 @@ final class MethodRust {
     static JarRust.Id equalsOf(String d) {
         if (d.equals("F") || d.equals("D")) return new JarRust.Id(box(d), "compare", "(" + d + d + ")I");
         return primitive(d) ? null : new JarRust.Id("java/util/Objects", "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z");
+    }
+
+    /**
+     * Why an array of class c (its own name, "[[Lfoo/Bar;") isn't made; null when it is. One whose element's supertype
+     * is the client's: a class whose supertype isn't there at all can't be loaded, and the array's making throws
+     * (absentAt), but what loading one whose supertype is there, marked for the client, does on a dedicated server isn't
+     * observed. And an array of arrays of a class that isn't read: whether an array of another class goes into it
+     * can't be told (an Adapter[] into a Gadget[][]), so no store into an array would be certain any more.
+     */
+    private static String arrayWhy(String c, JavaWorld world) {
+        String element = c.replace("[", "");
+        if (element.length() == 1) return null;
+        element = element.substring(1, element.length() - 1);
+        String client = world.clientSupertype(element);
+        if (client != null) return "it makes an array of a class whose supertype is the client's, which a dedicated server doesn't load: " + element.replace('/', '.') + " (" + client.replace('/', '.') + ")";
+        if (c.startsWith("[[") && element.equals(world.unknownSupertype(element))) {
+            return "it makes an array of arrays of a class that isn't read: " + element.replace('/', '.') + " (another mod's, or the game's without --server)";
+        }
+        return null;
     }
 
     /** Why an object of class c isn't made: its supertype hidden isn't known. */
@@ -1621,6 +1640,17 @@ final class MethodRust {
                     char k = JavaWorld.kind(type.substring(1));
                     settle();
                     pushTemp('A', "jnewarray(" + names.id(type) + ", b'" + k + "', " + n.e() + ")?");
+                } else if (op == MULTIANEWARRAY) {
+                    // The counts, the outermost dimension's first (pushed first); each dimension made is an array of
+                    // its own type, its components the next one's, the last one's components their type's zero.
+                    String type = pool.className(i.index());
+                    String[] counts = new String[i.value()];
+                    for (int d = i.value() - 1; d >= 0; d--) counts[d] = stack.removeLast().e();
+                    List<String> ids = new ArrayList<>();
+                    for (int d = 0; d < i.value(); d++) ids.add(String.valueOf(names.id(type.substring(d))));
+                    char k = JavaWorld.kind(type.substring(i.value()));
+                    settle();
+                    pushTemp('A', "jmultinewarray(&[" + String.join(", ", ids) + "], b'" + k + "', &[" + String.join(", ", counts) + "])?");
                 } else if (op == ARRAYLENGTH) {
                     V a = stack.removeLast();
                     pushTemp('I', "jalen(" + ref(a) + ")?");

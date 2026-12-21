@@ -235,6 +235,15 @@ public final class NumbersCheck {
         }
         p("pathErrors", "", com.example.numbers.Folders::errors);
         p("lazy", "", com.example.numbers.Lazy::made);
+        // Arrays of several dimensions made at once: a zero stops the ones below it, a negative count throws even below one.
+        for (int[] n : new int[][] {{0, 0}, {0, 5}, {3, 0}, {1, 1}, {5, 5}, {2, 9}, {2, -1}, {-1, 2}, {-1, -2}, {0, -3}, {-4, 0}}) {
+            p("grid", n[0] + " " + n[1], () -> com.example.numbers.Grids.grid(n[0], n[1]));
+            p("partly", n[0] + " " + n[1], () -> com.example.numbers.Grids.partly(n[0], n[1]));
+        }
+        for (int[] n : new int[][] {{2, 3, 4}, {1, 0, 5}, {2, 3, 0}, {0, 0, 0}, {2, -1, -2}, {2, 0, -7}, {1, 1, 1}}) {
+            p("cube", n[0] + " " + n[1] + " " + n[2], () -> com.example.numbers.Grids.cube(n[0], n[1], n[2]));
+        }
+        p("dimensions", "", com.example.numbers.Grids::types);
         // The game's libraries and arithmetic: fastutil's int list and map by identity, the sine table, turned points.
         for (int n : new int[] {0, 1, 2, 5, 12, 40}) p("slots", n, () -> com.example.numbers.Turns.slots(n));
         for (int n : new int[] {0, 1, 7, 30}) p("identity", n, () -> com.example.numbers.Turns.identity(n));

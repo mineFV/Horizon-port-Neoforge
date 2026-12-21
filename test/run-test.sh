@@ -1047,7 +1047,7 @@ cp "$TR/jar/META-INF/services/com.example.numbers.Services\$Greeter" "$TR/classe
 printf 'modLoader = "javafml"\nloaderVersion = "[4,)"\nlicense = "MIT"\n[[mods]]\nmodId = "numbers"\nversion = "1.0"\ndisplayName = "Numbers"\n' > "$TR/jar/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/numbers.jar" -C "$TR/jar" . -C "$TR/classes" com
 exits 0 tool translate "$B/jars/numbers.jar" --out "$TR/out"
-says "$OUT" "numbers.jar: 574 of 576 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 579 of 581 methods translated from their bytecode"
 # A lambda whose method isn't translated is made all the same (its class initializer is translated), and refuses when run.
 says "$TR/out/translation.md" '- `com.example.numbers.Lazy.<clinit>()V` as `lazy__clinit`'
 says "$TR/out/translation.md" '## Lambdas made whose method isn'"'"'t translated'
@@ -1055,6 +1055,9 @@ says "$TR/out/translation.md" '- `com.example.numbers.Lazy.lambda$static$0()Ljav
 # The server's side: a method whose client branches can't be translated is, those branches left out.
 says "$TR/out/translation.md" '- `com.example.numbers.Sides.side(Lnet/minecraft/world/level/Level;)Ljava/lang/String;` as `sides__side`'
 says "$TR/out/translation.md" '`com.example.numbers.Sides.client(Ljava/lang/String;)Ljava/lang/String;`: it splits a text by a regular expression' 
+# An array of several dimensions made at once: each dimension's own class, the counts from the outermost.
+says "$TR/out/translation.md" '- `com.example.numbers.Grids.grid(II)Ljava/lang/String;` as `grids__grid`'
+says "$TR/out/translated.rs" 'fn jmultinewarray(classes: &[u32], kind: u8, counts: &[i32]) -> JR<Ref> {'
 # ServiceLoader: the providers the jar lists, made from a table (each once, in order).
 says "$TR/out/translated.rs" 'fn jservice_make(c: u32, i: i32) -> JR<Ref> {'
 says "$TR/out/translated.rs" ', 2) => "com.example.numbers.Services$Last",'
@@ -1200,6 +1203,9 @@ says "$TR/absent-out/translated.rs" 'return Err(jno_class("com/othermod/Face", "
 exits 0 tool translate "$B/jars/absent.jar" --out "$TR/absent-plain"
 says "$OUT" "absent.jar: 26 of 41 methods translated from their bytecode"
 says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;`: it calls another library or mod: com.othermod.Gadget.value()I'
+# An array of arrays of a class that isn't read isn't made: a store into an array would never be certain (an Adapter[]).
+says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.arrays()Ljava/lang/Object;`: it makes an array of arrays of a class that isn'"'"'t read: com.othermod.Gadget (another mod'"'"'s, or the game'"'"'s without --server)'
+says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.array()Ljava/lang/Object;` as `guarded__array`'
 says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.adapterMake()Ljava/lang/Object;`: it makes an object whose supertypes aren'"'"'t all known: com.example.absent.Adapter is a com.othermod.Face, which isn'"'"'t read (another mod'"'"'s, or the game'"'"'s without --server)'
 # --refuse-when-run: what can't be translated refuses when it runs, and only then; the rest is translated as ever.
 exits 0 tool translate "$B/jars/absent.jar" --refuse-when-run --out "$TR/absent-refusing"
@@ -1207,7 +1213,7 @@ says "$OUT" "absent.jar: 41 of 41 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 0 methods written all the same, refusing when called; 14 instructions in 13 translated methods (translation.md lists them)"
 says "$TR/absent-refusing/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;` at 0: it calls another library or mod: com.othermod.Gadget.value()I'
 exits 0 tool translate "$B/jars/numbers.jar" --refuse-when-run --out "$TR/out-refusing"
-says "$OUT" "numbers.jar: 574 of 576 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 579 of 581 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 2 methods written all the same, refusing when called; 0 instructions in 0 translated methods (translation.md lists them)"
 says "$TR/out-refusing/translation.md" '## Methods written all the same, refusing when called'
 # A virtual call that selects no translated method on the class of its object refuses there when it runs, though no
