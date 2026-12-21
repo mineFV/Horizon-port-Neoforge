@@ -64,6 +64,8 @@ final class SdkTest {
                 lib.contains("[\"biome\", x, y, z] => level") && lib.contains(".biome_at(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])")
                 && lib.contains("[\"climate\", id] => match level.biome_properties(&*host, id) {") && lib.contains("climate.temperature.to_bits() as i32,")
                 && lib.contains("climate.downfall.to_bits() as i32,"));
+        c.yes("a block's light checked again at the level's next light update, as Horizon's check_light queues it",
+                lib.contains("[\"checklight\", x, y, z] => level.check_light(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),"));
         c.yes("a block removed, or its chunk unloaded on the server, lets the bridge's block entity go",
                 lib.contains("bridge::removed([event.pos.x, event.pos.y, event.pos.z]);") && lib.contains("if let HostSide::Server(_) = side {\n            bridge::removed(event.pos);"));
         c.yes("what the Java saved written back, else nothing changed",

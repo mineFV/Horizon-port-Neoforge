@@ -17,4 +17,17 @@ public interface IBlockExtension {
     default boolean shouldCheckWeakPower(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.SignalGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction side) {
         throw new UnsupportedOperationException("whether a block passes weak redstone power on isn't modelled (horizon-port-neoforge)");
     }
+
+    /** Observed (probe/LightProbe.java): false, whatever the state's light (none, its properties', a block's own). */
+    default boolean hasDynamicLightEmission(net.minecraft.world.level.block.state.BlockState state) {
+        return false;
+    }
+
+    /**
+     * Observed (probe/LightProbe.java): the state's own light (BlockStateBase.getLightEmission), the getter asked nothing,
+     * its auxiliary light manager not even when the block says its light is dynamic; a null getter too.
+     */
+    default int getLightEmission(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+        return state.getLightEmission();
+    }
 }

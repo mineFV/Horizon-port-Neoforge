@@ -355,7 +355,9 @@ final class SdkRust {
             /// (Level.isLoaded); "bounds x y z", whether it is within the world's bounds (Level.isInWorldBounds);
             /// "height", this level's lowest y and height; "dimension", this level's key; "time", its game time;
             /// "outputsignal x y z", the comparators beside it told its output changed (Level.updateNeighbourForOutputSignal,
-            /// as Horizon's own update_neighbors does it); "blockentity id", whether that block has a block entity
+            /// as Horizon's own update_neighbors does it); "checklight x y z", the block light there checked again at the
+            /// level's next light update (LevelLightEngine.checkBlock: LevelRef::check_light, which asks a dynamic-light block
+            /// its emission again; "false" off the level being ticked or where it isn't loaded); "blockentity id", whether that block has a block entity
             /// (BlockState.hasBlockEntity for a block of the game's: Horizon's has_block_entity, for the block's first
             /// state); "biome x y z", the biome there (LevelRef::biome_at: the id LevelReader.getBiome selects with the
             /// level's biome zoom; "-" where Horizon has none, its column not loaded); "climate id", that biome's climate
@@ -395,6 +397,7 @@ final class SdkRust {
                                 let state = level.block_state(&*host, pos)?;
                                 level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()
                             }
+                            ["checklight", x, y, z] => level.check_light(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
                             ["blockentity", id] => {
                                 let states = host.block_states();
                                 let state = states.states_of(host.block_key(id)?)?.first();

@@ -118,6 +118,14 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     }
 
     /** The game time of Horizon's world (HorizonWorld: "time"). */
+    /** Horizon's world's light (LevelLightEngine: checking a block again is Horizon's), the same object each time. */
+    private final net.minecraft.world.level.lighting.LevelLightEngine horizonLight = net.minecraft.world.level.lighting.LevelLightEngine.horizonMade();
+
+    @Override
+    public net.minecraft.world.level.lighting.LevelLightEngine getLightEngine() {
+        return horizonLight;
+    }
+
     public long getGameTime() {
         return HorizonWorld.gameTime();
     }

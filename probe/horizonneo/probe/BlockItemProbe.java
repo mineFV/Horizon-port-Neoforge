@@ -93,6 +93,26 @@ final class BlockItemProbe {
     }
     static final DeferredBlock<Block> WITH = BLOCKS.register("with_item", () -> new Block(BlockBehaviour.Properties.of()));
     static final DeferredBlock<Block> WITHOUT = BLOCKS.register("without_item", () -> new Block(BlockBehaviour.Properties.of()));
+    /** A block lit by its properties (lightLevel), from its state (LightProbe). */
+    static final DeferredBlock<Block> BRIGHT = BLOCKS.register("bright", () -> new Block(BlockBehaviour.Properties.of().lightLevel(s -> 9)));
+    /** What LAMP's own getLightEmission in the world was given, each time it ran (LightProbe). */
+    static final java.util.List<String> LIT = new java.util.ArrayList<>();
+    /** A block answering its light in the world itself (NeoForge's IBlockExtension.getLightEmission), lit 3 by its properties. */
+    static final DeferredBlock<Block> LAMP = BLOCKS.register("lamp", () -> new Block(BlockBehaviour.Properties.of().lightLevel(s -> 3)) {
+        @Override
+        public int getLightEmission(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+            LIT.add((state == defaultBlockState()) + " " + level + " " + pos);
+            return 11;
+        }
+    });
+    /** A block whose light depends on where it is (hasDynamicLightEmission), what it was asked recorded in LIT. */
+    static final DeferredBlock<Block> DYNAMIC = BLOCKS.register("dynamic", () -> new Block(BlockBehaviour.Properties.of().lightLevel(s -> 4)) {
+        @Override
+        public boolean hasDynamicLightEmission(net.minecraft.world.level.block.state.BlockState state) {
+            LIT.add("dynamic " + (state == defaultBlockState()));
+            return true;
+        }
+    });
     static final DeferredBlock<Block> AIRY = BLOCKS.register("airy", () -> new Block(BlockBehaviour.Properties.of().air()));
     static final DeferredBlock<Block> FLUID = BLOCKS.register("fluid", () -> new Block(BlockBehaviour.Properties.of().liquid()));
     static final DeferredBlock<Block> CLEAR = BLOCKS.register("clear", () -> new Block(BlockBehaviour.Properties.of().noOcclusion()));

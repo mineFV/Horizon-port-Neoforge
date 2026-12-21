@@ -20,6 +20,16 @@ public final class HorizonWorld {
     static native String ask(String question);
 
     /**
+     * The block light at a position checked again at the level's next light update (Horizon's LevelRef::check_light,
+     * LevelLightEngine.checkBlock's): whether it was queued (not off the level being ticked, nor where it isn't loaded).
+     */
+    public static boolean checkLight(net.minecraft.core.BlockPos pos) {
+        String answer = ask("checklight " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        if (answer == null) throw new IllegalStateException("no world answers for the light at " + pos);
+        return answer.equals("true");
+    }
+
+    /**
      * The state at a position: its block (the mod's own, or one made for a block the mod didn't register, with its id),
      * in the state of the properties Horizon gives ("id[key=value,...]"), its default state when they don't match.
      */

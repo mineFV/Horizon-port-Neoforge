@@ -508,6 +508,16 @@ far coordinates), all bit for bit. The game keeps the last 1024 temperatures it 
 give the same values. What else a biome holds (its precipitation at a position, effects, colours, spawns, features)
 and the BiomeManager (the SNA's) aren't here.
 
+A block's light (2026-12-21, Mekanism's fluid tanks, whose block says how bright its fluid is). BlockStateBase's
+getLightEmission is its block's properties' (Properties.lightLevel), none given 0; in the world, NeoForge's
+getLightEmission(level, pos) asks the block's own (IBlockExtension.getLightEmission, given the state, the getter and the
+position as they come), whose default is the state's own light, and hasDynamicLightEmission false; an
+IBlockGetterExtension's auxiliary light manager is none for a getter that isn't a level or a chunk. Observed with
+getters that write down what they are asked (LightProbe). A level's own auxiliary light (its chunks') refuses.
+LevelLightEngine.checkBlock, which Mekanism calls when a tank's light may have changed, is Horizon's
+LevelRef::check_light, whose documentation names it ("checklight x y z": the light there is computed again at the level's
+next light update; nothing where it isn't loaded); a level's light engine does nothing else here.
+
 Refused, as world questions are until Horizon answers them: whether a block passes weak redstone power on
 (IBlockExtension.shouldCheckWeakPower; a block's own override runs).
 
