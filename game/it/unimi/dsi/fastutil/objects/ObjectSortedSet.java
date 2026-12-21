@@ -1,6 +1,15 @@
 package it.unimi.dsi.fastutil.objects;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public interface ObjectSortedSet extends it.unimi.dsi.fastutil.objects.ObjectSet, java.util.SortedSet, it.unimi.dsi.fastutil.objects.ObjectBidirectionalIterable {
-    it.unimi.dsi.fastutil.objects.ObjectBidirectionalIterator iterator(java.lang.Object p0);
+/** The stand-in for fastutil's ObjectSortedSet: its iterators from an element; its parts as their own sets. */
+public interface ObjectSortedSet<K> extends ObjectSet<K>, java.util.SortedSet<K>, ObjectBidirectionalIterable<K> {
+    ObjectBidirectionalIterator<K> iterator(K fromElement);
+
+    @Override
+    ObjectBidirectionalIterator<K> iterator();
+
+    ObjectSortedSet<K> subSet(K fromElement, K toElement);
+
+    ObjectSortedSet<K> headSet(K toElement);
+
+    ObjectSortedSet<K> tailSet(K fromElement);
 }

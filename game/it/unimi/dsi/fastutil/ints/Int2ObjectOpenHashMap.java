@@ -26,7 +26,8 @@ public class Int2ObjectOpenHashMap<V> extends AbstractInt2ObjectMap<V> implement
     protected transient boolean containsNullKey;
     protected transient int n;
     protected transient int maxFill;
-    protected final transient int minN;
+    /** Final in fastutil's: not here, so that a clone keeps it, as Object.clone keeps fastutil's. */
+    protected transient int minN;
     protected int size;
     protected final float f;
     protected transient FastEntrySet<V> entries;
@@ -705,6 +706,7 @@ public class Int2ObjectOpenHashMap<V> extends AbstractInt2ObjectMap<V> implement
     @Override
     public Int2ObjectOpenHashMap<V> clone() {
         Int2ObjectOpenHashMap<V> c = new Int2ObjectOpenHashMap<>(0, f);
+        c.minN = minN;
         c.key = key.clone();
         c.value = value.clone();
         c.mask = mask;

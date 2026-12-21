@@ -20,7 +20,8 @@ public class ObjectOpenHashSet<K> extends AbstractObjectSet<K> implements java.i
     protected transient boolean containsNull;
     protected transient int n;
     protected transient int maxFill;
-    protected final transient int minN;
+    /** Final in fastutil's: not here, so that a clone keeps it, as Object.clone keeps fastutil's. */
+    protected transient int minN;
     protected int size;
     protected final float f;
 
@@ -358,6 +359,7 @@ public class ObjectOpenHashSet<K> extends AbstractObjectSet<K> implements java.i
     @SuppressWarnings("unchecked")
     public ObjectOpenHashSet<K> clone() {
         ObjectOpenHashSet<K> c = new ObjectOpenHashSet<>(0, f);
+        c.minN = minN;
         c.key = key.clone();
         c.mask = mask;
         c.n = n;

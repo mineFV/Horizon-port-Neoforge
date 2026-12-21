@@ -14,7 +14,8 @@ public class IntOpenHashSet extends AbstractIntSet implements java.io.Serializab
     protected transient boolean containsNull;
     protected transient int n;
     protected transient int maxFill;
-    protected final transient int minN;
+    /** Final in fastutil's: not here, so that a clone keeps it, as Object.clone keeps fastutil's. */
+    protected transient int minN;
     protected int size;
     protected final float f;
 
@@ -285,6 +286,7 @@ public class IntOpenHashSet extends AbstractIntSet implements java.io.Serializab
     @Override
     public IntOpenHashSet clone() {
         IntOpenHashSet c = new IntOpenHashSet(0, f);
+        c.minN = minN;
         c.key = key.clone();
         c.mask = mask;
         c.n = n;
