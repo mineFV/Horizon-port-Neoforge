@@ -98,6 +98,7 @@ public final class GameProbe {
         CustomMapProbe.run();
         SortedMapProbe.run();
         LinkedSetProbe.run();
+        Object2IntProbe.run();
         ValueProbe.run();
         AbilityProbe.run();
         RefusedProbe.run();

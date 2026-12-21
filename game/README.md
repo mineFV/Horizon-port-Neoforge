@@ -345,6 +345,28 @@ key, both ways, removing through them. Observed against fastutil (SortedMapProbe
 values as views, its parts (headMap, tailMap, subMap, the entries' own). Not here: its constructors from another map or
 arrays, its clone.
 
+ObjectLinkedOpenHashSet (2026-12-21, the fluidic plenisher keeps the places it goes through in one) and
+Object2IntLinkedOpenHashMap (the digital miner's ores): the open hash table of ObjectOpenHashSet, each slot linked to
+the one filled before and after it in a long, as fastutil 8.5.12 writes them: the order of the additions kept through
+removals (the slots shifted back, their links with them), through growing and shrinking tables, both ways, from an
+element (one not there refused with fastutil's text), removals through the iterators; the null key in its slot past the
+table. The map has a second array of ints, its entries (fastutil's MapEntry, an ObjectIntPair too: the table's own slot,
+the fast iterator's one reused), addTo, the computes and merges, putIfAbsent, remove and replace of a pair, its hash (a
+map that holds itself keeps the hash of the entry before it), text and equality; its entry set's contains and remove
+don't look a key up the same way, and neither do they here. Observed against fastutil on chosen cases (equal hashes, a
+table's end) and thousands of random operations (LinkedSetProbe, Object2IntProbe). With them the Object2Int family:
+Object2IntMap's defaults, its sorted map, its abstract classes, Object2IntMaps, Object2IntSortedMaps and
+Object2IntFunctions' empty and unmodifiable ones (the miner copies an unmodifiable view of the empty map), and the views
+they are made of (ObjectSets', ObjectSortedSets', ObjectCollections' and ObjectIterators' unmodifiable ones: a change
+refused without a message). Refusing: the map's keys and values as views, a subclass's clone, spliterators, the values of
+the empty map and of a view (fastutil's IntSets and IntCollections). Not here: their constructors from arrays, `of`, the
+collectors, their moves to the first or last place, trim, singletons, synchronized views.
+
+The open hash maps' and sets' clones keep their smallest table (2026-12-21: the size below which a removal no longer
+shrinks it is the original's, as Object.clone keeps it, not the clone's own), observed (LinkedSetProbe, "open set
+clone"). Long2ObjectMaps.emptyMap: what it gives, what it refuses, its equality, observed (SortedMapProbe); its keys
+(LongSets' empty set) refuse.
+
 Its other collections (other primitive keys, other linked and sorted ones) aren't here yet.
 
 Random numbers (net/minecraft/util/RandomSource, net/minecraft/world/level/levelgen, 2026-11-22): the Java generator
@@ -536,7 +558,7 @@ does a static field's initializer, so the class's initializer; an enum's constan
 here has a protected one, refusing, for its subclasses made here. None stands for a class what the bridge runs names
 (AttributeModifier, MenuType and CreativeModeTab run at registration: they need stand-ins that work): what names one is
 left out; but for a value only a registry's supplier makes (LiquidBlock), which Horizon makes when it is first asked
-for, and the machines don't ask. Left to stand-ins that work as well: fastutil's primitive families (doubles, Object2Int, Object2Long), whose
+for, and the machines don't ask. Left to stand-ins that work as well: fastutil's primitive families (doubles, Object2Long), whose
 interfaces mix with the JDK's generic ones.
 
 What the energy cube's chain ran next (2026-11-25), observed in a server: Netty's codec exceptions (their messages and
@@ -599,8 +621,8 @@ blocks, fluids, component types and armour materials they name (CLAUDE.md, "maki
   state's, and the network's: ByteBufCodecs.idMapper over the states' numbers, Block.BLOCK_STATE_REGISTRY), made, not
   run, as the game's other codecs are here: encoding or decoding with one refuses, and so does asking the states'
   numbers (IdMapper);
-- fastutil's sorted maps of ints and longs (an empty one, an unmodifiable view), its short map (made empty, a
-  synchronized view) and its reference set (made empty): made from their signatures by the helper of the refusing
+- fastutil's sorted map of objects to longs (an empty one, an unmodifiable view), its short map (made
+  empty, a synchronized view) and its reference set (made empty): made from their signatures by the helper of the refusing
   stand-ins, what a mod makes of them working (HorizonFastutil's objects for those it hands out), using them refusing.
 
 Menus' slots (net/minecraft/world/inventory, net/minecraft/world, 2026-12-04): a Slot made with its container, its
