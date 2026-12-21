@@ -461,6 +461,13 @@ constructor): made as the game makes one, with no openers (getOpenerCount 0, obs
 methods the mod's. Counting a player who opens or closes the container, and rechecking, refuse: Horizon opens a mod
 block's menu itself (BlockPart::use_without_item, PlayerRef::open_menu), and the Java is told of no player.
 
+A chest's lid (ChestLidController, 2026-12-20; Mekanism's personal chest makes one in its constructor, and its client
+ticks and draws it): after Horizon's ChestLid (horizon-client-render's block_entity_anim.rs, MIT), each tick it opens or
+closes by a tenth toward whether it should be open (Math.max and min with shut and open, in floats), and its openness
+between two ticks is Mth.lerp from the one before to the last. Observed (OpenersProbe, "chest lid": opened, closed and
+turned back midway, each step's openness at four partial ticks, bit for bit, and past either end). The game sets
+whether it should be open from block events and the openers counted, which the Java isn't told of here (above).
+
 NeoForge's Lazy (2026-11-25): a value its supplier makes when first asked, kept until invalidated; a supplier giving null
 is an IllegalStateException, each time (observed). NbtOps.INSTANCE, the object a codec writes NBT with, its text "NBT"
 (what it does for a codec: see Codecs above), and NeoForgeRegistries.Keys.ATTACHMENT_TYPES
