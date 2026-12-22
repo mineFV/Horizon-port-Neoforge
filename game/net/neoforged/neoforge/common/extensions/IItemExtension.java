@@ -63,4 +63,9 @@ public interface IItemExtension {
     default boolean canEquip(ItemStack stack, net.minecraft.world.entity.EquipmentSlot armorType, net.minecraft.world.entity.LivingEntity entity) {
         return entity.getEquipmentSlotForItem(stack) == armorType;
     }
+
+    /** Observed (FoodProbe): what the stack is as food, null when it is none; the game's items', Horizon's say (HorizonFoods). */
+    default net.minecraft.world.food.FoodProperties getFoodProperties(ItemStack stack, net.minecraft.world.entity.LivingEntity entity) {
+        return net.minecraft.world.food.HorizonFoods.of(stack);
+    }
 }

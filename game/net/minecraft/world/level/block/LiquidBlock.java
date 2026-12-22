@@ -19,4 +19,8 @@ public class LiquidBlock extends net.minecraft.world.level.block.Block implement
     public net.minecraft.world.item.ItemStack pickupBlock(net.minecraft.world.entity.player.Player p0, net.minecraft.world.level.LevelAccessor p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LiquidBlock.pickupBlock");
     }
+    @Override
+    public java.util.Optional<net.minecraft.sounds.SoundEvent> getPickupSound() {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LiquidBlock.getPickupSound");
+    }
 }

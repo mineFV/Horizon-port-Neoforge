@@ -34,6 +34,24 @@ public class ServerLevel extends Level implements WorldGenLevel {
         return java.util.List.of();
     }
 
+    /** A game event, heard by Horizon's world (HorizonWorld.gameEvent); of an entity's: not modelled. */
+    @Override
+    public void gameEvent(net.minecraft.core.Holder<net.minecraft.world.level.gameevent.GameEvent> gameEvent, net.minecraft.world.phys.Vec3 pos, net.minecraft.world.level.gameevent.GameEvent.Context context) {
+        if (context.sourceEntity() != null) throw new UnsupportedOperationException("a game event of an entity's isn't modelled (horizon-port-neoforge)");
+        net.minecraft.world.level.HorizonWorld.gameEvent(gameEvent.unwrapKey().orElseThrow().location().toString(), pos, context.affectedState());
+    }
+
+    /** Tells the six blocks around that this block changed there: Horizon's own. */
+    @Override
+    public void updateNeighborsAt(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block) {
+        net.minecraft.world.level.HorizonWorld.neighbours(pos, block, null);
+    }
+
+    @Override
+    public void updateNeighborsAtExceptFromFacing(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block, net.minecraft.core.Direction skipSide) {
+        net.minecraft.world.level.HorizonWorld.neighbours(pos, block, skipSide);
+    }
+
     /** Not modelled: what closing a level does is the game's. */
     @Override
     public native void close();

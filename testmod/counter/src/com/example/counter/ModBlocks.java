@@ -9,6 +9,7 @@ public final class ModBlocks {
     public static final DeferredBlock<CounterBlock> COUNTER =
             BLOCKS.register("counter", () -> new CounterBlock(BlockBehaviour.Properties.of().strength(2.0F)));
     public static final DeferredBlock<PusherBlock> PUSHER = BLOCKS.register("pusher", () -> new PusherBlock(BlockBehaviour.Properties.of()));
+    public static final DeferredBlock<PumpBlock> PUMP = BLOCKS.register("pump", () -> new PumpBlock(BlockBehaviour.Properties.of()));
 
     private ModBlocks() {}
 }

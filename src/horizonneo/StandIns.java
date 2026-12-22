@@ -43,7 +43,8 @@ final class StandIns {
             "probe/horizonneo/probe/EventProbe.java", "probe/horizonneo/probe/TickProbe.java", "probe/horizonneo/probe/OpenersProbe.java", "probe/horizonneo/probe/AttachmentProbe.java",
             "probe/horizonneo/probe/BiomeProbe.java", "probe/horizonneo/probe/SkyProbe.java",
             "probe/horizonneo/probe/ExtraCodecProbe.java", "probe/horizonneo/probe/RegistryCodecProbe.java", "probe/horizonneo/probe/IngredientProbe.java",
-            "probe/horizonneo/probe/RecipeProbe.java");
+            "probe/horizonneo/probe/RecipeProbe.java",
+            "probe/horizonneo/probe/GameBlocksProbe.java");
 
     /**
      * Classes of the probe deleted once it is compiled (AbsentProbe): what naming a class that isn't there does, and
@@ -53,7 +54,7 @@ final class StandIns {
             "horizonneo/probe/HorizonProbeAbsentBase.class");
 
     /** Natives of the stand-ins' that the translation writes in Rust, as the JVM running the probe is given them. */
-    static final List<String> NATIVES = List.of("probe/natives/HorizonLog.java");
+    static final List<String> NATIVES = List.of("probe/natives/HorizonLog.java", "probe/natives/HorizonAsk.java");
 
     /** A run of the probe: what it printed, or why it couldn't run. */
     record Run(List<String> lines, String problem) {}

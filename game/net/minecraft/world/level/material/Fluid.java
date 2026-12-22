@@ -27,9 +27,8 @@ public abstract class Fluid implements IFluidExtension {
         this.defaultFluidState = state;
     }
 
-    /** Its first state; refused for the game's flowing water and lava, whose level isn't modelled. */
+    /** Its first state. */
     public final FluidState defaultFluidState() {
-        if (horizonLevelled()) throw new UnsupportedOperationException("the states of " + this + " aren't modelled: their level (horizon-port-neoforge)");
         return defaultFluidState;
     }
 
@@ -37,10 +36,8 @@ public abstract class Fluid implements IFluidExtension {
         return stateDefinition;
     }
 
-    /** HorizonRegistries' game fluids: whether its states have a level, which isn't modelled. Not the game's API. */
-    protected boolean horizonLevelled() {
-        return false;
-    }
+    /** The block a state of it is in the world. */
+    protected abstract net.minecraft.world.level.block.state.BlockState createLegacyBlock(FluidState state);
 
     protected boolean isEmpty() {
         return false;

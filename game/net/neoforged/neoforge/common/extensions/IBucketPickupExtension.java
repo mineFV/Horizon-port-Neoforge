@@ -1,5 +1,8 @@
 package net.neoforged.neoforge.common.extensions;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/** The stand-in for NeoForge's IBucketPickupExtension: a state's pickup sound, its block's. */
 public interface IBucketPickupExtension {
+    default java.util.Optional<net.minecraft.sounds.SoundEvent> getPickupSound(net.minecraft.world.level.block.state.BlockState state) {
+        return ((net.minecraft.world.level.block.BucketPickup) this).getPickupSound();
+    }
 }

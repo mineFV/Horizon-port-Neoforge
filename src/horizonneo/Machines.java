@@ -72,7 +72,7 @@ final class Machines {
      * What the bridge gives the stand-ins of the game's ids (HorizonRegistries.known), by registry: its items, from the
      * facts (`vanilla_items`, which Port puts in the machines), and its fluids, component types and items' components,
      * from the machines file (`game_ids`, which a dump since 2026-11-17 writes, its furnace fuels and the items' remainders since 2026-11-18, the block items since 2026-11-19,
-     * the entity types whole and in order since 2026-12-08); the blocks' and items' tags and the mod's
+     * the entity types whole and in order since 2026-12-08); the blocks that may be waterlogged, from the facts; the blocks' and items' tags and the mod's
      * namespaces from the facts (`tags`, `namespaces`), the fluids' tags from `game_ids`, its own registries' tags and the
      * number of recipe files from the jar (`own_tags`, `recipe_files`: JarData). A registry left out isn't given.
      */
@@ -101,6 +101,11 @@ final class Machines {
             List<String> blocks = new ArrayList<>();
             for (Object o : blockIds) if (o instanceof String s) blocks.add(s);
             out.put("block", String.join(",", blocks));
+        }
+        if (machines.get("waterlogged") instanceof List<?> list) {
+            List<String> blocks = new ArrayList<>();
+            for (Object o : list) if (o instanceof String s) blocks.add(s);
+            out.put("waterlogged", String.join(",", blocks));
         }
         if (machines.get("namespaces") instanceof List<?> list) {
             List<String> ns = new ArrayList<>();

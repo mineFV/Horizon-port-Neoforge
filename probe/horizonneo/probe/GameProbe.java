@@ -149,6 +149,7 @@ public final class GameProbe {
             CraftingProbe.run();
             CraftingProbe.started();
             SkyProbe.run();
+            GameBlocksProbe.run();
             CustomMapProbe.strategies();
             ExtraCodecProbe.run();
             RegistryCodecProbe.run();

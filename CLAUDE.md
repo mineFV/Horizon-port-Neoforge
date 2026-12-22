@@ -689,8 +689,9 @@ Say so rather than assume it works:
   `essais/counter/bundle` (dump, port --facts, pack). The mod's Java runs on a thread of its own: what it asks of the world
   (HorizonWorld.ask: a position's state as "id[key=value,...]" for Level.getBlockState; a property set for
   Level.setBlock; since 2026-11-25 the level's key and the game time) goes to the ticking thread, which answers from
-  `game` (no `unsafe`, which Horizon forbids). Only
-  properties of the block already there can be set: Horizon's hook points don't write whole blocks. Since 2026-12-02 a
+  `game` (no `unsafe`, which Horizon forbids). Since
+  2026-12-22 whole blocks are written too (LevelRef::set_block, remove_block, destroy_block; HorizonGameBlocks): the native
+  path's hook points set only properties of the block already there. Since 2026-12-02 a
   block entity is told it is loaded (onLoad) once loaded, before its first tick, as NeoForge does. Since 2026-12-05 a
   level finds its neighbours: the Java keeps each block entity the bridge made, by position (HorizonBridge.keep, and
   forget wherever bridge.rs lets one go), and Level.getBlockEntity gives it while Horizon's block there is still its

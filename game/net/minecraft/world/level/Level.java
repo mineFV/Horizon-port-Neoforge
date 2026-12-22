@@ -78,18 +78,47 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
         return HorizonWorld.isLoaded(pos);
     }
 
-    /** Refused: the fluids of Horizon's world aren't asked yet. */
+    /** The fluid of the state there (observed: the same object). */
     @Override
     public net.minecraft.world.level.material.FluidState getFluidState(net.minecraft.core.BlockPos pos) {
-        throw new UnsupportedOperationException("a level's fluids aren't modelled (horizon-port-neoforge): getFluidState(" + pos + ")");
+        return getBlockState(pos).getFluidState();
     }
 
     /**
-     * Sets the state at a position, through Horizon's world (HorizonWorld): a change of the properties of the block
-     * there; another block isn't set yet (false), as Horizon's hook points don't write whole blocks.
+     * Sets the state at a position, through Horizon's world (HorizonWorld.setBlock), whose own neighbours hear of it as the
+     * flags say. How far updates may go on (`recursion`) is Horizon's.
      */
-    public boolean setBlock(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, int flags) {
+    @Override
+    public boolean setBlock(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, int flags, int recursion) {
         return HorizonWorld.setBlock(pos, state, flags);
+    }
+
+    @Override
+    public boolean setBlock(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, int flags) {
+        return setBlock(pos, state, flags, 512);
+    }
+
+    /** The block there gone, Horizon's own removal, its fluid left. */
+    @Override
+    public boolean removeBlock(net.minecraft.core.BlockPos pos, boolean moving) {
+        return HorizonWorld.removeBlock(pos, moving);
+    }
+
+    /** The block there broken, Horizon's own way: its drops when asked, its particles and sound. By an entity: not modelled (none is known). */
+    @Override
+    public boolean destroyBlock(net.minecraft.core.BlockPos pos, boolean dropBlock, net.minecraft.world.entity.Entity entity, int recursion) {
+        if (entity != null) throw new UnsupportedOperationException("a block broken by an entity isn't modelled (horizon-port-neoforge)");
+        return HorizonWorld.destroyBlock(pos, dropBlock);
+    }
+
+    /** The server's level's own (ServerLevel), the only one there is. */
+    public void updateNeighborsAt(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block) {}
+
+    public void updateNeighborsAtExceptFromFacing(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block, net.minecraft.core.Direction skipSide) {}
+
+    /** Its server's, one object (observed). */
+    public GameRules getGameRules() {
+        return GameRules.horizonWorld();
     }
 
     /**

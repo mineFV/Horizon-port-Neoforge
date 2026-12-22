@@ -1453,7 +1453,7 @@ final class JarRust {
                         jstring_of(&text.encode_utf16().collect::<Vec<u16>>())
                     }
 
-                    /// Who answers HorizonWorld.ask: set by Horizon's side of the bridge (bridge.rs).
+                    /// Who answers HorizonAsk.ask: set by Horizon's side of the bridge (bridge.rs).
                     #[allow(dead_code)]
                     pub static JWORLD: std::sync::OnceLock<fn(&[u16]) -> Option<Vec<u16>>> = std::sync::OnceLock::new();
 

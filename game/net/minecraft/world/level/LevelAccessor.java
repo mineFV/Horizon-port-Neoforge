@@ -18,4 +18,19 @@ public interface LevelAccessor extends net.minecraft.world.level.CommonLevelAcce
     }
 
     net.minecraft.server.MinecraftServer getServer();
+
+    void gameEvent(net.minecraft.core.Holder<net.minecraft.world.level.gameevent.GameEvent> gameEvent, net.minecraft.world.phys.Vec3 pos, net.minecraft.world.level.gameevent.GameEvent.Context context);
+
+    /** Observed (essais' explore BlockFluids, NeoForge's VanillaGameEvent): of the entity and no state, at the block's middle. */
+    default void gameEvent(net.minecraft.world.entity.Entity entity, net.minecraft.core.Holder<net.minecraft.world.level.gameevent.GameEvent> gameEvent, net.minecraft.core.BlockPos pos) {
+        gameEvent(gameEvent, pos, new net.minecraft.world.level.gameevent.GameEvent.Context(entity, null));
+    }
+
+    default void gameEvent(net.minecraft.world.entity.Entity entity, net.minecraft.core.Holder<net.minecraft.world.level.gameevent.GameEvent> gameEvent, net.minecraft.world.phys.Vec3 pos) {
+        gameEvent(gameEvent, pos, new net.minecraft.world.level.gameevent.GameEvent.Context(entity, null));
+    }
+
+    default void gameEvent(net.minecraft.core.Holder<net.minecraft.world.level.gameevent.GameEvent> gameEvent, net.minecraft.core.BlockPos pos, net.minecraft.world.level.gameevent.GameEvent.Context context) {
+        gameEvent(gameEvent, net.minecraft.world.phys.Vec3.atCenterOf(pos), context);
+    }
 }

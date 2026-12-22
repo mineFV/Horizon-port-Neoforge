@@ -30,11 +30,11 @@ public class FluidBucketWrapper implements IFluidHandlerItem {
         return !fluid.getFluidType().getBucket(fluid).isEmpty();
     }
 
-    /** What the bucket holds: the game's by which it is, a mod's its item's own content; anything else nothing. */
+    /** What the bucket holds: its item's content, milk in milk's once a mod asked for it as a fluid; anything else nothing. */
     public FluidStack getFluid() {
-        net.minecraft.world.level.material.Fluid content = container.getItem() instanceof BucketItem bucket ? bucket.content
-                : net.neoforged.neoforge.registries.HorizonRegistries.bucketContent(container.getItem());
-        return content == null ? FluidStack.EMPTY : new FluidStack(content, FluidType.BUCKET_VOLUME);
+        if (container.getItem() instanceof BucketItem bucket) return new FluidStack(bucket.content, FluidType.BUCKET_VOLUME);
+        boolean milk = net.neoforged.neoforge.common.NeoForgeMod.horizonMilkFluid() && container.getItem() == net.neoforged.neoforge.registries.HorizonRegistries.item("minecraft:milk_bucket");
+        return milk ? new FluidStack(net.neoforged.neoforge.common.NeoForgeMod.MILK.get(), FluidType.BUCKET_VOLUME) : FluidStack.EMPTY;
     }
 
     protected void setFluid(FluidStack fluid) {

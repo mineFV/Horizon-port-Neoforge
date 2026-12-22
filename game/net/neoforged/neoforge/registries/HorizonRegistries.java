@@ -23,7 +23,7 @@ public final class HorizonRegistries {
 
     /**
      * The block registered under an id: the mod's own, else one made for that id (a block of the game's or of another
-     * mod's, which only says what it is: its behaviour isn't modelled), the same object each time.
+     * mod's: HorizonGameBlocks), the same object each time.
      */
     public static net.minecraft.world.level.block.Block block(String id) {
         net.minecraft.resources.ResourceLocation location = net.minecraft.resources.ResourceLocation.parse(id);
@@ -32,7 +32,7 @@ public final class HorizonRegistries {
         synchronized (HorizonRegistries.class) {
             net.minecraft.world.level.block.Block other = OTHERS.get(id);
             if (other == null) {
-                other = new net.minecraft.world.level.block.Block(net.minecraft.world.level.block.state.BlockBehaviour.Properties.of());
+                other = net.minecraft.world.level.block.HorizonGameBlocks.make(id);
                 other.horizonRegistered(location);
                 other.horizonOther(true);
                 OTHERS.put(id, other);
@@ -54,7 +54,9 @@ public final class HorizonRegistries {
             if (other == null) {
                 if (itemBlocks == null) throw new IllegalStateException("whether " + id + " is a block's item wasn't given (HorizonRegistries.known: item_blocks)");
                 String blockId = itemBlocks.get(id);
-                other = blockId == null ? new net.minecraft.world.item.Item(new net.minecraft.world.item.Item.Properties())
+                net.minecraft.world.level.material.Fluid content = bucket(id);
+                other = content != null ? new net.minecraft.world.item.BucketItem(content, new net.minecraft.world.item.Item.Properties())
+                        : FISHES.contains(id) ? new net.minecraft.world.item.HorizonFishBucket(fluid("minecraft:water")) : blockId == null ? new net.minecraft.world.item.Item(new net.minecraft.world.item.Item.Properties())
                         : new net.minecraft.world.item.BlockItem(block(blockId), new net.minecraft.world.item.Item.Properties());
                 other.horizonRegistered(location);
                 other.horizonGiven(given(id));
@@ -67,6 +69,20 @@ public final class HorizonRegistries {
         }
     }
 
+    /** What the game's buckets of its own class hold; null for another item. */
+    private static net.minecraft.world.level.material.Fluid bucket(String id) {
+        return switch (id) {
+            case "minecraft:bucket" -> fluid("minecraft:empty");
+            case "minecraft:water_bucket" -> fluid("minecraft:water");
+            case "minecraft:lava_bucket" -> fluid("minecraft:lava");
+            default -> null;
+        };
+    }
+
+    /** The buckets of water with an animal in it: of a class of their own over the bucket's (observed, BucketProbe). */
+    private static final java.util.Set<String> FISHES = java.util.Set.of("minecraft:cod_bucket", "minecraft:salmon_bucket", "minecraft:pufferfish_bucket", "minecraft:tropical_fish_bucket", "minecraft:axolotl_bucket",
+            "minecraft:tadpole_bucket");
+
     /** The fluid of an id, made once (the game's: a mod's own fluids aren't modelled yet). */
     public static synchronized net.minecraft.world.level.material.Fluid fluid(String id) {
         net.minecraft.world.level.material.Fluid f = FLUIDS.get(id);
@@ -74,7 +90,7 @@ public final class HorizonRegistries {
             // Observed (FluidTypeProbe): the game's water and lava, still and flowing, are FlowingFluids.
             f = switch (id) {
                 case "minecraft:water", "minecraft:flowing_water", "minecraft:lava", "minecraft:flowing_lava" -> new net.minecraft.world.level.material.FlowingFluid() {
-                    // Observed (FluidProbe): a source's states are sources of 8; the flowing ones' have a level, not modelled.
+                    // Observed (FluidProbe, FlowProbe): a source's states are sources of 8; a flowing one's have a level, its amount.
                     private final boolean flowing = id.contains("flowing_");
                     private final String kind = id.endsWith("water") ? "water" : "lava";
 
@@ -84,8 +100,16 @@ public final class HorizonRegistries {
                     }
 
                     @Override
-                    protected boolean horizonLevelled() {
-                        return flowing;
+                    protected void createFluidStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.material.Fluid, net.minecraft.world.level.material.FluidState> builder) {
+                        super.createFluidStateDefinition(builder);
+                        if (id.contains("flowing_")) builder.add(LEVEL);
+                    }
+
+                    /** Observed on each state of the game's water and lava: a source at 0, then as much as it lacks of 8, 8 more falling. */
+                    @Override
+                    protected net.minecraft.world.level.block.state.BlockState createLegacyBlock(net.minecraft.world.level.material.FluidState state) {
+                        int down = !flowing ? 0 : 8 - state.getValue(LEVEL) + (state.getValue(FALLING) ? 8 : 0);
+                        return net.minecraft.world.level.block.HorizonGameBlocks.state("minecraft:" + kind + "[level=" + down + "]");
                     }
 
                     @Override
@@ -116,8 +140,7 @@ public final class HorizonRegistries {
 
                     @Override
                     public int getAmount(net.minecraft.world.level.material.FluidState state) {
-                        if (flowing) throw new UnsupportedOperationException("the level of " + this + " isn't modelled (horizon-port-neoforge)");
-                        return 8;
+                        return flowing ? state.getValue(LEVEL) : 8;
                     }
                 };
                 case "minecraft:empty" -> new net.minecraft.world.level.material.Fluid() {
@@ -145,6 +168,11 @@ public final class HorizonRegistries {
                     public int getAmount(net.minecraft.world.level.material.FluidState state) {
                         return 0;
                     }
+
+                    @Override
+                    protected net.minecraft.world.level.block.state.BlockState createLegacyBlock(net.minecraft.world.level.material.FluidState state) {
+                        return block("minecraft:air").defaultBlockState();
+                    }
                 };
                 default -> new net.minecraft.world.level.material.Fluid() {
                     @Override
@@ -163,6 +191,11 @@ public final class HorizonRegistries {
                     }
 
                     @Override
+                    protected net.minecraft.world.level.block.state.BlockState createLegacyBlock(net.minecraft.world.level.material.FluidState state) {
+                        throw new UnsupportedOperationException("the block of " + this + " isn't modelled (horizon-port-neoforge)");
+                    }
+
+                    @Override
                     public boolean isSource(net.minecraft.world.level.material.FluidState state) {
                         throw new UnsupportedOperationException("the states of " + this + " aren't modelled (horizon-port-neoforge)");
                     }
@@ -177,20 +210,6 @@ public final class HorizonRegistries {
             FLUIDS.put(id, f);
         }
         return f;
-    }
-
-    /**
-     * What a bucket of the game's holds, null for another item (observed, BucketProbe): water, its fishes' too; lava; milk
-     * once a mod asked NeoForge for it as a fluid. Not the game's API.
-     */
-    public static net.minecraft.world.level.material.Fluid bucketContent(net.minecraft.world.item.Item item) {
-        return switch (String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item))) {
-            case "minecraft:water_bucket", "minecraft:cod_bucket", "minecraft:salmon_bucket", "minecraft:pufferfish_bucket", "minecraft:tropical_fish_bucket", "minecraft:axolotl_bucket",
-                "minecraft:tadpole_bucket" -> fluid("minecraft:water");
-            case "minecraft:lava_bucket" -> fluid("minecraft:lava");
-            case "minecraft:milk_bucket" -> net.neoforged.neoforge.common.NeoForgeMod.horizonMilkFluid() ? net.neoforged.neoforge.common.NeoForgeMod.MILK.get() : null;
-            default -> null;
-        };
     }
 
     /** What NeoForge registers of its own when a mod asks for it (milk as a fluid). Not the game's API. */
@@ -224,6 +243,10 @@ public final class HorizonRegistries {
         }
         if (registry.equals("namespaces")) {
             net.minecraft.tags.HorizonTags.namespaces(ids);
+            return;
+        }
+        if (registry.equals("waterlogged")) {
+            net.minecraft.world.level.block.HorizonGameBlocks.waterlogged(set);
             return;
         }
         if (registry.equals("item_blocks") || registry.equals("block_items")) {
@@ -419,7 +442,15 @@ public final class HorizonRegistries {
         return null;
     }
 
-    /** The block registered under an id (the mod's own or the game's, as given: "block"); null when there is none. */
+    /** A block of Horizon's game met in its world (HorizonGameBlocks): registered, were it one Minecraft has had since 1.21.1. */
+    public static synchronized void metBlock(String id) {
+        if (knownBlocks != null) knownBlocks.add(id);
+    }
+
+    /**
+     * The block registered under an id: the mod's own, the game's as given ("block"), or one Horizon's game has since, as its
+     * world says ("states"); null when there is none.
+     */
     public static net.minecraft.world.level.block.Block knownBlock(String id) {
         Object own = get(ResourceKey.create(net.minecraft.core.registries.Registries.BLOCK, net.minecraft.resources.ResourceLocation.parse(id)));
         if (own instanceof net.minecraft.world.level.block.Block block) return block;
@@ -428,7 +459,11 @@ public final class HorizonRegistries {
             known = knownBlocks;
         }
         if (known == null) throw new IllegalStateException("the game's block ids weren't given (HorizonRegistries.known)");
-        return known.contains(id) ? block(id) : null;
+        synchronized (HorizonRegistries.class) {
+            if (!known.contains(id) && net.minecraft.world.level.HorizonWorld.states(id) == null) return null;
+            known.add(id);
+        }
+        return block(id);
     }
 
     /**

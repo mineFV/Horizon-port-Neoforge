@@ -114,8 +114,8 @@ final class Library {
 
     /** The model's native methods, by owner.name+descriptor. */
     static final Map<String, Native> NATIVES = Map.ofEntries(
-            Map.entry("net/minecraft/world/level/HorizonWorld.ask(Ljava/lang/String;)Ljava/lang/String;", new Native("jnative_horizon_ask", """
-                    /// HorizonWorld.ask: a question to Horizon's world, answered by the bridge (bridge.rs, JWORLD) on the
+            Map.entry("net/minecraft/world/level/HorizonAsk.ask(Ljava/lang/String;)Ljava/lang/String;", new Native("jnative_horizon_ask", """
+                    /// HorizonAsk.ask: a question to Horizon's world, answered by the bridge (bridge.rs, JWORLD) on the
                     /// thread that holds the world; null when nothing answers.
                     #[allow(dead_code)]
                     fn jnative_horizon_ask(question: Ref) -> JR<Ref> {

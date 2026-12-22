@@ -71,6 +71,19 @@ final class SdkTest {
                 && lib.contains("[\"cansee\", x, y, z] => match level.can_see_sky(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]) {"));
         c.yes("a block's light checked again at the level's next light update, as Horizon's check_light queues it",
                 lib.contains("[\"checklight\", x, y, z] => level.check_light(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),"));
+        c.yes("a level's writes, as Horizon's own Level.setBlock, removeBlock and destroyBlock do them, their flags by name",
+                lib.contains("[\"setblock\", x, y, z, state, flags] => {") && lib.contains("let state = host.block_state_id(state)?;") && lib.contains("(8, BlockUpdateFlags::NONE),")
+                && lib.contains("level.set_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], state, flags).ok()?.to_string()")
+                && lib.contains("level.remove_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], *moving == \"true\").to_string()")
+                && lib.contains(".destroy_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], *drop == \"true\", None, false)"));
+        c.yes("the blocks around told of a change, all or but one, by the block that changed",
+                lib.contains("[\"neighbours\", x, y, z, block, except @ ..] => {") && lib.contains("[] => NeighbourUpdate::Neighbours,") && lib.contains("[face] => NeighbourUpdate::NeighboursExcept(direction(face)?),"));
+        c.yes("a game event of no entity's, and a game rule", lib.contains("let context = GameEventContext { source_entity: None, affected_state };") && lib.contains("level.game_event(&mut *host, id, ")
+                && lib.contains("[\"gamerule\", name] => match level.game_rule(&*host, name).ok()?? {"));
+        c.yes("a game's block's states and what one is", lib.contains("host.block_states().definition(key)?.iter().map(|p| format!(\"{}={}\", p.name, p.values.join(\"|\"))).collect();")
+                && lib.contains("states.replaceable(state)?, states.destroy_speed(state)?.to_bits() as i32, states.light_emission(state)?"));
+        c.yes("an item as food, from its three components in Minecraft 26.3", lib.contains("host.item_default_component(key, \"minecraft:food\")") && lib.contains("host.item_default_component(key, \"minecraft:consumable\")")
+                && lib.contains("host.item_default_component(key, \"minecraft:use_remainder\")"));
         c.yes("a block removed, or its chunk unloaded on the server, lets the bridge's block entity go",
                 lib.contains("bridge::removed([event.pos.x, event.pos.y, event.pos.z], event.moved);") && lib.contains("if let HostSide::Server(_) = side {\n            bridge::unloaded(event.pos);"));
         c.yes("what the Java saved written back, else nothing changed",
@@ -162,7 +175,7 @@ final class SdkTest {
                 && lib.contains("text.push_str(&format!(\"{}\\n{}\\n\", recipe.id, recipe.json));"));
         c.yes("a tag's members, of the three registries Horizon answers for", lib.contains("\"item\" => tags.items(key)?") && lib.contains("\"block\" => tags.blocks(key)?")
                 && lib.contains("\"fluid\" => tags.fluids(key)?"));
-        c.yes("asked in a tick and on the client's calls alike", lib.contains("[\"tag\" | \"registered\" | \"recipes\" | \"items\" | \"item\", ..] => data(&*host, &words)?,")
+        c.yes("asked in a tick and on the client's calls alike", lib.contains("[\"tag\" | \"registered\" | \"recipes\" | \"items\" | \"item\" | \"states\" | \"stateinfo\" | \"food\", ..] => data(&*host, &words)?,")
                 && lib.contains("bridge::takes(pos, event.slot, &stack, &mut |question: &[u16]| asked(host, question))"));
         c.yes("an item as dump writes one: its block, its burn time, its components", lib.contains("Some(format!(\"{block} {burns} {}\", parts.join(\",\")))")
                 && lib.contains("== \"#minecraft:is_fire\" => parts.push(\"fire_resistant\".to_string()),"));

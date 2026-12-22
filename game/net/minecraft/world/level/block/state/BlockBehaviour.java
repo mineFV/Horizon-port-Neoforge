@@ -290,14 +290,28 @@ public abstract class BlockBehaviour implements FeatureElement {
         static final java.util.Set<String> AIR = java.util.Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
         static final Properties AIR_PROPERTIES = Properties.of().noCollission().noLootTable().air().replaceable();
 
-        /** Observed: its block's say; a block of the game's other than air isn't known, refused. */
+        /** Whether it is of a block of the game's or of another mod's (but air), which Horizon answers for (HorizonGameBlocks). */
+        private boolean others() {
+            return owner.horizonOther() && !AIR.contains(String.valueOf(owner.horizonId()));
+        }
+
+        /** What Horizon's world says of it ("stateinfo"), at a place; refused when no world answers. */
+        private String said(int at, String what) {
+            String[] said = net.minecraft.world.level.block.HorizonGameBlocks.said((BlockState) this);
+            if (said == null) own(what);
+            return said[at];
+        }
+
+        /** Observed: its block's say; a block of the game's by the rules its states follow (HorizonGameBlocks.fluid). */
         public net.minecraft.world.level.material.FluidState getFluidState() {
+            if (others()) return net.minecraft.world.level.block.HorizonGameBlocks.fluid((BlockState) this);
             own("its fluid");
             return owner.getFluidState((BlockState) this);
         }
 
-        /** Observed (`standins --horizon-src`): Properties.air(). */
+        /** Observed (`standins --horizon-src`): Properties.air(); of the game's blocks, the three airs alone (essais' explore BlockFluids). */
         public boolean isAir() {
+            if (others()) return false;
             return own("whether it is air").isAir;
         }
 
@@ -312,13 +326,15 @@ public abstract class BlockBehaviour implements FeatureElement {
             return owner instanceof net.minecraft.world.level.block.EntityBlock;
         }
 
-        /** Observed: its block's destroy time, wherever it is. */
+        /** Observed: its block's destroy time, wherever it is; Horizon's for a block of its game's. */
         public float getDestroySpeed(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+            if (others()) return Float.intBitsToFloat(Integer.parseInt(said(1, "its destroy speed")));
             return own("its destroy speed").destroyTime;
         }
 
-        /** Observed: Properties.liquid(). */
+        /** Observed: Properties.liquid(); of the game's blocks, water, lava and a bubble column alone. */
         public boolean liquid() {
+            if (others()) return net.minecraft.world.level.block.HorizonGameBlocks.liquid((BlockState) this);
             return own("whether it is a liquid").liquid;
         }
 
@@ -328,13 +344,15 @@ public abstract class BlockBehaviour implements FeatureElement {
             return !p.noOcclusion && !p.noCollission;
         }
 
-        /** Observed: Properties.replaceable(). */
+        /** Observed: Properties.replaceable(); Horizon's for a block of its game's. */
         public boolean canBeReplaced() {
+            if (others()) return said(0, "whether it can be replaced").equals("true");
             return own("whether it can be replaced").replaceable;
         }
 
         /** Observed (probe/LightProbe.java): its properties' light (lightLevel), none when none was given; not its block's own in the world. */
         public int getLightEmission() {
+            if (others()) return Integer.parseInt(said(2, "its light"));
             Properties p = own("its light");
             return p.lightEmission.applyAsInt((BlockState) this);
         }

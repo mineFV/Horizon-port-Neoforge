@@ -372,7 +372,7 @@ final class BridgeRust {
                 }
             }
 
-            // The mod's Java runs on a thread of its own. What it asks of the world (HorizonWorld.ask) goes to the thread
+            // The mod's Java runs on a thread of its own. What it asks of the world (HorizonAsk.ask) goes to the thread
             // that ticks, which holds Horizon's world and answers, until the tick is done: no world is shared.
 
             /// What the Java thread tells the ticking thread: a question to the world, or the tick's end.
@@ -396,7 +396,7 @@ final class BridgeRust {
                 static ASKING: RefCell<Option<(Sender<Told>, Receiver<Option<Vec<u16>>>)>> = const { RefCell::new(None) };
             }
 
-            /// HorizonWorld.ask's answer (j::JWORLD): asked of the ticking thread; None on any other thread.
+            /// HorizonAsk.ask's answer (j::JWORLD): asked of the ticking thread; None on any other thread.
             fn ask(question: &[u16]) -> Option<Vec<u16>> {
                 ASKING.with(|asking| {
                     let asking = asking.borrow();

@@ -53,6 +53,13 @@ public final class InServer {
             e.register(IntrusiveProbe.THINGS);
         });
         bus.addListener(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent.class, CapabilityProbe::register);
+        // What a level's game events are heard as, in the form the stand-ins' world is told them (GameBlocksProbe).
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.VanillaGameEvent e) -> {
+            net.minecraft.world.phys.Vec3 at = e.getEventPosition();
+            net.minecraft.world.level.block.state.BlockState about = e.getContext().affectedState();
+            GameBlocksProbe.HEARD.append(net.minecraft.core.registries.BuiltInRegistries.GAME_EVENT.getKey(e.getVanillaEvent().value())).append(' ').append(at.x).append(' ').append(at.y).append(' ').append(at.z)
+                    .append(about == null ? "" : " " + about.toString().replace("Block{", "").replace("}", "")).append('\n');
+        });
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (ServerStartedEvent event) -> {
             GameProbe.REGISTRIES = event.getServer().registryAccess();
             GameProbe.LEVEL = event.getServer().overworld();

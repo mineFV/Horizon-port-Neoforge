@@ -186,7 +186,8 @@ final class SdkRust {
         return LIB_TEMPLATE.replace("{NAME}", name + " " + version).replace("{MOD}", id);
     }
 
-    private static final String LIB_TEMPLATE = """
+    /** In two parts: a constant of Java's is at most 65535 bytes. */
+    private static final String LIB_TEMPLATE = String.join("", """
             //! {NAME} for Horizon, made by horizon-port-neoforge from the NeoForge mod: its content (assets/, data/), and its
             //! block entities run by the mod's own Java, translated from its bytecode (java.rs), through the bridge (bridge.rs).
             //! Each block entity type of the mod's is declared for the blocks that make it in NeoForge (types.rs, from `dump`),
@@ -200,15 +201,16 @@ final class SdkRust {
 
             use mod_api::{
                 AffectNeighborsAfterRemovalEvent, BlockDropsEvent, BlockEntityDrawContext, BlockEntityItemError, BlockEntityPart,
-                BlockEntitySubmitEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent, BlockEntityUpdateTagEvent,
-                BlockEntityViewDistanceEvent, BlockPart, BlockState, BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent,
-                Compound, DrawContext, Flow, Host, Hooks, HostBlockStates, HostSide, HostTransaction, Identifier, InteractionResult,
-                ItemBarEvent, ItemKey, ItemPart, ItemStack, LevelHost, LevelRef, LevelTickPostEvent, LevelTickPreEvent, MenuContainer,
-                MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef, NeighbourUpdate,
-                OnBlockExplodedEvent, OnBlockPlacedByEvent, OnChunkUnloadedEvent, OnDestroyedByPlayerEvent, Registrar, RegistrationContext,
-                Screen, ScreenDrawEvent, ScreenEvent, ScreenTooltipEvent, ServerHost, ServerTickEvent, ServerTickPhase,
-                StandaloneModelsEvent, Tag, TagsUpdateCause, TagsUpdatedEvent, TerrainMaterial, TerrainModelOptions, TerrainShade,
-                TooltipEvent, UseWithoutItemEvent,
+                BlockEntitySubmitEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
+                BlockEntityUpdateTagEvent, BlockEntityViewDistanceEvent, BlockPart, BlockState, BlockUpdateFlags,
+                BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, Direction, DrawContext, Flow,
+                GameEventContext, GameRuleValue, Hooks, Host, HostBlockStates, HostSide, HostTransaction, Identifier,
+                InteractionResult, ItemBarEvent, ItemKey, ItemPart, ItemStack, LevelHost, LevelRef, LevelTickPostEvent,
+                LevelTickPreEvent, MenuContainer, MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent,
+                ModelPart, ModelRef, NeighbourUpdate, OnBlockExplodedEvent, OnBlockPlacedByEvent, OnChunkUnloadedEvent,
+                OnDestroyedByPlayerEvent, Registrar, RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent,
+                ScreenTooltipEvent, ServerHost, ServerTickEvent, ServerTickPhase, StandaloneModelsEvent, Tag, TagsUpdateCause,
+                TagsUpdatedEvent, TerrainMaterial, TerrainModelOptions, TerrainShade, TooltipEvent, UseWithoutItemEvent,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -502,7 +504,14 @@ final class SdkRust {
             /// What the mod's Java asks of the world (HorizonWorld), answered from `level`, of the dimension `dimension`:
             /// "block x y z", the state there as `BlockStateParser.serialize` writes it ("id[key=value,...]"); "set x y z
             /// key value flags", a property of the block there set as Level.setBlock does ("true" when it changed), only
-            /// while a block entity of the level ticks (`ticking`: the host's own level is its level then); "loaded x z",
+            /// while a block entity of the level ticks (`ticking`: the host's own level is its level then); "setblock x y z
+            /// state flags", that state set there (Level.setBlock, LevelRef::set_block), "removeblock x y z moving", the
+            /// block there gone, its fluid left (Level.removeBlock), and "destroyblock x y z drop", it broken, with its drops
+            /// or without (Level.destroyBlock), each "true" when the world changed; "neighbours x y z block", the blocks
+            /// around told that this block changed there (Level.updateNeighborsAt), but for the one beside a face when one
+            /// is named after it (updateNeighborsAtExceptFromFacing); "gameevent id x y z", what sculk hears, of no entity's,
+            /// with the state it is about when one is named after it (Level.gameEvent; "false" for one the game hasn't, a
+            /// mod's); "gamerule name", a rule's value; "loaded x z",
             /// whether the chunk at those chunk coordinates is loaded; "isloaded x y z", whether a block's position is
             /// (Level.isLoaded); "bounds x y z", whether it is within the world's bounds (Level.isInWorldBounds);
             /// "height", this level's lowest y and height; "dimension", this level's key; "time", its game time;
@@ -530,7 +539,7 @@ final class SdkRust {
                 let answer = match words.as_slice() {
                     ["hastime"] => host.server_has_time().to_string(),
                     ["viewdistance"] => host.server_view_distance()?.to_string(),
-                    ["tag" | "registered" | "recipes" | "items" | "item", ..] => data(&*host, &words)?,
+                    ["tag" | "registered" | "recipes" | "items" | "item" | "states" | "stateinfo" | "food", ..] => data(&*host, &words)?,
                     _ => {
                         let level = level?;
                         match words.as_slice() {
@@ -541,6 +550,42 @@ final class SdkRust {
                             ["set", x, y, z, key, value, flags] if ticking => host
                                 .set_block_property_with([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], key, value, flags.parse().ok()?)
                                 .to_string(),
+                            ["setblock", x, y, z, state, flags] => {
+                                let state = host.block_state_id(state)?;
+                                let flags = update_flags(flags.parse().ok()?)?;
+                                level.set_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], state, flags).ok()?.to_string()
+                            }
+                            ["removeblock", x, y, z, moving] => {
+                                level.remove_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], *moving == "true").to_string()
+                            }
+                            ["destroyblock", x, y, z, drop] => level
+                                .destroy_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], *drop == "true", None, false)
+                                .ok()?
+                                .is_some()
+                                .to_string(),
+                            ["neighbours", x, y, z, block, except @ ..] => {
+                                let source = host.block_state_default(host.block_key(block)?)?;
+                                let told = match except {
+                                    [] => NeighbourUpdate::Neighbours,
+                                    [face] => NeighbourUpdate::NeighboursExcept(direction(face)?),
+                                    _ => return None,
+                                };
+                                level.update_neighbors(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], source, told).ok()?.to_string()
+                            }
+                            ["gameevent", id, x, y, z, about @ ..] => {
+                                let affected_state = match about {
+                                    [] => None,
+                                    [state] => Some(host.block_state_id(state)?),
+                                    _ => return None,
+                                };
+                                let context = GameEventContext { source_entity: None, affected_state };
+                                level.game_event(&mut *host, id, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], context).to_string()
+                            }
+                            ["gamerule", name] => match level.game_rule(&*host, name).ok()?? {
+                                GameRuleValue::Bool(on) => on.to_string(),
+                                GameRuleValue::Int(n) => n.to_string(),
+                                _ => return None,
+                            },
                             ["loaded", x, z] => level
                                 .chunk_ref(&*host, [x.parse().ok()?, z.parse().ok()?])
                                 .is_some_and(|chunk| chunk.loaded(&*host))
@@ -610,12 +655,46 @@ final class SdkRust {
                 Some(answer.encode_utf16().collect())
             }
 
+            /// Level.setBlock's flags (Block.UPDATE_*, their values in 1.21.1's API) as Horizon names them. 8, to draw at once,
+            /// is a client's and changes nothing on a server. None for one it doesn't name.
+            fn update_flags(bits: i32) -> Option<BlockUpdateFlags> {
+                let named = [
+                    (1, BlockUpdateFlags::NEIGHBORS),
+                    (2, BlockUpdateFlags::CLIENTS),
+                    (4, BlockUpdateFlags::INVISIBLE),
+                    (8, BlockUpdateFlags::NONE),
+                    (16, BlockUpdateFlags::KNOWN_SHAPE),
+                    (32, BlockUpdateFlags::SUPPRESS_DROPS),
+                    (64, BlockUpdateFlags::MOVE_BY_PISTON),
+                ];
+                if bits & !127 != 0 {
+                    return None;
+                }
+                Some(named.iter().filter(|(bit, _)| bits & bit != 0).fold(BlockUpdateFlags::NONE, |all, &(_, flag)| all | flag))
+            }
+
+            /// A direction by its name in the game.
+            fn direction(name: &str) -> Option<Direction> {
+                Some(match name {
+                    "down" => Direction::Down,
+                    "up" => Direction::Up,
+                    "north" => Direction::North,
+                    "south" => Direction::South,
+                    "west" => Direction::West,
+                    "east" => Direction::East,
+                    _ => return None,
+                })
+            }
+
             /// What the mod's Java asks of the game's data (HorizonWorld), on either side and wherever it runs: "tag registry id",
             /// the ids that tag of the items, blocks or fluids holds, in its order; "registered registry id", whether that
             /// registry of the game's holds an entry of that id; "recipes type", the recipes in force of that type
             /// (RecipesHost::recipes_of_type, which data packs change), each its id then its file's JSON, a line each; "items",
-            /// the ids of every item; "item id types", an item (`item`). Ids with commas between. None for what it can't
-            /// tell: a tag before there are any, an item there isn't.
+            /// the ids of every item; "item id types", an item (`item`); "states id", a block's properties, each its name and
+            /// its values ("name=value|value,..."), then its default state; "stateinfo state", whether a state can be
+            /// replaced, how hard it is to break (its bits) and the light it gives (BlockStates); "food id", what an item is as
+            /// food (`food`). Ids with commas between.
+            /// None for what it can't tell: a tag before there are any, an item there isn't.
             fn data(host: &dyn Host, words: &[&str]) -> Option<String> {
                 let ids = match words {
                     ["tag", registry, id] => {
@@ -638,6 +717,16 @@ final class SdkRust {
                     }
                     ["items"] => host.item_keys().into_iter().map(|k| k.id(host)).collect(),
                     ["item", id, types] => return item(host, id, types),
+                    ["states", id] => {
+                        let key = host.block_key(id)?;
+                        let properties: Vec<String> = host.block_states().definition(key)?.iter().map(|p| format!("{}={}", p.name, p.values.join("|"))).collect();
+                        return Some(format!("{};{}", properties.join(","), host.block_state_string(host.block_state_default(key)?)?));
+                    }
+                    ["food", id] => return food(host, id),
+                    ["stateinfo", state] => {
+                        let (states, state) = (host.block_states(), host.block_state_id(state)?);
+                        return Some(format!("{} {} {}", states.replaceable(state)?, states.destroy_speed(state)?.to_bits() as i32, states.light_emission(state)?));
+                    }
                     _ => return None,
                 };
                 let ids: Vec<String> = ids;
@@ -691,6 +780,45 @@ final class SdkRust {
                 Some(format!("{block} {burns} {}", parts.join(",")))
             }
 
+            /// What an item of the game's is as food, "-" when it is none: its nutrition, its saturation, whether it can always
+            /// be eaten, how many seconds it takes, what is left of it ("count*id", "-" for nothing) and how many effects it
+            /// has; numbers that aren't whole as their bits. Minecraft 26.3 keeps in three components (food, consumable,
+            /// use_remainder) what 1.21.1 kept in one.
+            fn food(host: &dyn Host, id: &str) -> Option<String> {
+                let key = host.item_key(&Identifier::try_from(id.to_string()).ok()?)?;
+                let Some(food) = host.item_default_component(key, "minecraft:food") else {
+                    return Some("-".to_string());
+                };
+                let number = |tag: Option<&Tag>, without: f64| match tag {
+                    None => Some(without),
+                    Some(Tag::Int(n)) => Some(f64::from(*n)),
+                    Some(Tag::Double(bits)) => Some(f64::from_bits(*bits)),
+                    Some(_) => None,
+                };
+                let (nutrition, saturation) = (number(food.get("nutrition"), 0.0)? as i32, number(food.get("saturation"), 0.0)? as f32);
+                let always = matches!(food.get("can_always_eat"), Some(Tag::Byte(1)));
+                let consumed = host.item_default_component(key, "minecraft:consumable");
+                let seconds = number(consumed.as_ref().and_then(|c| c.get("consume_seconds")), 1.6)? as f32;
+                let mut effects = 0;
+                if let Some(Tag::List(then)) = consumed.as_ref().and_then(|c| c.get("on_consume_effects")) {
+                    for one in then {
+                        if let Some(Tag::List(given)) = one.get("effects") {
+                            effects += given.len();
+                        }
+                    }
+                }
+                let left = match host.item_default_component(key, "minecraft:use_remainder") {
+                    None => "-".to_string(),
+                    Some(left) if left.get("components").is_none() => match left.get("id") {
+                        Some(Tag::String(id)) => format!("{}*{}", number(left.get("count"), 1.0)? as i32, String::from_utf16_lossy(&id.0)),
+                        _ => return None,
+                    },
+                    Some(_) => return None,
+                };
+                Some(format!("{nutrition} {} {always} {} {left} {effects}", saturation.to_bits() as i32, seconds.to_bits() as i32))
+            }
+
+            """, """
             /// What the mod's Java asks where no level answers, of the game's data (`data`).
             fn asked(host: &dyn Host, question: &[u16]) -> Option<Vec<u16>> {
                 let question = String::from_utf16_lossy(question);
@@ -1321,5 +1449,5 @@ final class SdkRust {
                     }
                 }
             }
-            """;
+            """);
 }

@@ -30,6 +30,11 @@ public interface LevelReader extends net.minecraft.world.level.BlockAndTintGette
         return HorizonWorld.height();
     }
 
+    /** Observed (GameBlocksProbe): whether the state there is air. */
+    default boolean isEmptyBlock(net.minecraft.core.BlockPos pos) {
+        return getBlockState(pos).isAir();
+    }
+
     /** The registries of what it reads (a level's: HorizonAccess). */
     net.minecraft.core.RegistryAccess registryAccess();
 

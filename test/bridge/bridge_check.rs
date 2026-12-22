@@ -41,7 +41,7 @@ fn text(c: &Compound) -> String {
 static ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static LIT: std::sync::Mutex<Option<std::collections::HashMap<(i32, i32, i32), bool>>> = std::sync::Mutex::new(None);
 static LIT_ON: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-const COUNTERS: [(i32, i32, i32); 3] = [(1, 2, 3), (4, 5, 6), (1001, 100, 1000)];
+const COUNTERS: [(i32, i32, i32); 5] = [(1, 2, 3), (4, 5, 6), (7, 8, 9), (27, 8, 9), (1001, 100, 1000)];
 const ABOVE: (i32, i32, i32) = (20, 21, 22);
 const PUSHER: (i32, i32, i32) = (20, 20, 22);
 static NEIGHBOUR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -52,8 +52,55 @@ const GOING: [i32; 3] = [1000, 100, 1000];
 static THERE: std::sync::Mutex<&str> = std::sync::Mutex::new("counter:counter[lit=false]");
 /// Whether the world calls the bridge back while the Java waits for its answer, as Horizon may.
 static CALLS_BACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Below the pump: the block there now; and what the world was told of it (its writes, its neighbours, game events).
+const PUMPED: (i32, i32, i32) = (30, 99, 30);
+static BELOW: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+static TOLD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 /// The blocks the world was asked whether they have a block entity ("blockentity id"), in order.
 static BLOCK_ENTITY_ASKED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// What Horizon says of the game's blocks here: their properties and their default states.
+fn states(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "minecraft:air" => ";minecraft:air",
+        "minecraft:stone" => ";minecraft:stone",
+        "minecraft:water" => "level=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15;minecraft:water[level=0]",
+        "minecraft:lava" => "level=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15;minecraft:lava[level=0]",
+        "minecraft:bubble_column" => "drag=true|false;minecraft:bubble_column[drag=true]",
+        "minecraft:chest" => "facing=north|south|west|east,type=single|left|right,waterlogged=true|false;minecraft:chest[facing=north,type=single,waterlogged=false]",
+        "minecraft:oak_stairs" => concat!(
+            "facing=north|south|west|east,half=top|bottom,shape=straight|inner_left|inner_right|outer_left|outer_right,waterlogged=true|false;",
+            "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]"
+        ),
+        _ => return None,
+    })
+}
+
+/// The world below the pump: its block, written as Horizon writes one; what the writes are told is kept.
+fn pumped(words: &[&str], question: &str) -> Option<String> {
+    let mut below = BELOW.lock().unwrap();
+    let put = |below: &mut String, state: String| {
+        let changed = *below != state;
+        *below = state;
+        changed.to_string()
+    };
+    if words[0] != "block" {
+        TOLD.lock().unwrap().push(question.to_string());
+    }
+    Some(match words {
+        ["block", ..] => below.clone(),
+        ["setblock", _, _, _, state, _] => put(&mut below, state.to_string()),
+        ["set", _, _, _, "waterlogged", value, _] => {
+            let state = below.replace("waterlogged=true", "waterlogged=_").replace("waterlogged=false", "waterlogged=_").replace('_', "\u{1}");
+            let state = state.replace("waterlogged=\u{1}", &format!("waterlogged={value}")).replace('\u{1}', "_");
+            put(&mut below, state)
+        }
+        ["set", _, _, _, key, value, _] => (!below.contains(&format!("{key}={value}"))).to_string(),
+        ["destroyblock", ..] => put(&mut below, "minecraft:air".to_string()),
+        ["neighbours", ..] => "true".to_string(),
+        _ => return None,
+    })
+}
 
 fn world(question: &[u16]) -> Option<Vec<u16>> {
     ASKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -67,6 +114,15 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
         println!("called back while it waits: {:?}", bridge::item_bar(&Compound::new(), &mut |_| None));
     }
     let answer = match words.as_slice() {
+        [_, x, y, z, ..] if place(x, y, z) == Some(PUMPED) => pumped(&words, &q)?,
+        ["states", id] => states(id)?.to_string(),
+        // Water can be replaced and is as hard as 100; the stairs can't, and are as hard as 2.
+        ["stateinfo", state] => if state.starts_with("minecraft:oak_stairs") { format!("false {} 0", 2f32.to_bits() as i32) } else { format!("true {} 0", 100f32.to_bits() as i32) },
+        ["gamerule", "water_source_conversion"] => "true".to_string(),
+        ["gameevent", ..] => {
+            TOLD.lock().unwrap().push(q.clone());
+            "true".to_string()
+        }
         ["block", x, y, z] => {
             let at = place(x, y, z)?;
             if at == (GOING[0], GOING[1], GOING[2]) {
@@ -351,6 +407,26 @@ fn main() {
     // An energy gauge's text: none for a mod without the glue for its own GUI (Mekanism's alone has one).
     println!("energy text without the mod's glue: {:?}", bridge::energy_text(1, 2, &mut world));
     println!("pusher told the comparators beside it {} times", OUTPUT_SIGNALS.load(std::sync::atomic::Ordering::Relaxed));
+    // A pump over blocks of the game's (PumpBlockEntity), four ticks over each: what it says it found and did, as in a NeoForge
+    // server (essais' explore CounterPump gives the same words), then what the world was asked to do for it.
+    for start in ["minecraft:water[level=0]", "minecraft:oak_stairs[facing=east,half=top,shape=straight,waterlogged=true]", "minecraft:lava[level=0]", "minecraft:water[level=11]", "minecraft:bubble_column[drag=false]"] {
+        *BELOW.lock().unwrap() = start.to_string();
+        let mut pump = Compound::new();
+        for _ in 0..4 {
+            if let Some(next) = bridge::tick("counter:pump", "counter:pump", [PUMPED.0, PUMPED.1 + 1, PUMPED.2], &pump, &mut world) {
+                pump = next;
+            }
+        }
+        if let Some(Tag::String(did)) = pump.get(&JavaString::from("did")) {
+            for line in String::from_utf16_lossy(&did.0).lines() {
+                println!("pump: {line}");
+            }
+        }
+        if start.contains("stairs") {
+            println!("pump told: {}", TOLD.lock().unwrap().join("; "));
+        }
+        TOLD.lock().unwrap().clear();
+    }
     // A counter that comes and goes, noting what it is told (goings), as NeoForge's level tells it (essais' explore
     // CounterGoings gives the same words): placed from a stack, three diamonds in its first slot and one in its second,
     // then broken: its item takes what its loot table copies of it (its start, with how many its first slot holds), so

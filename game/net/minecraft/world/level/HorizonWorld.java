@@ -6,9 +6,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.registries.HorizonRegistries;
 
 /**
- * Not the game's: a level's questions to Horizon's world (horizon-port-neoforge's bridge). `ask` is native: the
+ * Not the game's: a level's questions to Horizon's world (horizon-port-neoforge's bridge). HorizonAsk.ask is native: the
  * translation sends the question to the thread that holds Horizon's world (bridge.rs) and waits for the answer.
- * Its questions: the block at a position, by its id; setting a property of it; whether a chunk or a block is loaded;
+ * Its questions: the block at a position, by its state; setting it, a property of it, or breaking it; the states of a
+ * block of the game's and what one is; telling its neighbours, a game event; a game rule; whether a chunk or a block is loaded;
  * whether a block is in the world's bounds; the level's key, heights and game time; telling the comparators beside a
  * block that its output changed; whether a block of the game's has a block entity; a translation key's text; the
  * server's view distance and whether its tick still has time; the biome at a position and a biome's climate; the
@@ -18,8 +19,9 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
 public final class HorizonWorld {
     private HorizonWorld() {}
 
-    /** Horizon's answer to a question ("block x y z": the block's id there); null when no world answers. */
-    static native String ask(String question);
+    private static String ask(String question) {
+        return HorizonAsk.ask(question);
+    }
 
     /** The ids a tag of a registry ("item", "block", "fluid") holds in Horizon's data, in its order, commas between; null when no world answers. */
     public static String tag(String registry, String id) {
@@ -72,28 +74,70 @@ public final class HorizonWorld {
             if (heights != null && (pos.getY() < heights()[0] || pos.getY() >= heights()[0] + heights()[1])) return HorizonRegistries.block("minecraft:void_air").defaultBlockState();
             throw new IllegalStateException("no world answers for " + pos);
         }
-        int bracket = answer.indexOf('[');
-        String id = bracket < 0 ? answer : answer.substring(0, bracket);
-        Block block = HorizonRegistries.block(id);
-        if (bracket < 0 || !answer.endsWith("]")) return block.defaultBlockState();
-        java.util.Map<String, String> given = new java.util.HashMap<>();
-        for (String pair : answer.substring(bracket + 1, answer.length() - 1).split(",")) {
-            int eq = pair.indexOf('=');
-            if (eq > 0) given.put(pair.substring(0, eq), pair.substring(eq + 1));
-        }
-        for (BlockState state : block.getStateDefinition().horizonStates()) {
-            if (matches(state, given)) return state;
-        }
-        return block.defaultBlockState();
+        return net.minecraft.world.level.block.HorizonGameBlocks.state(answer);
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static boolean matches(BlockState state, java.util.Map<String, String> given) {
-        for (java.util.Map.Entry<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> e : state.getValues().entrySet()) {
-            net.minecraft.world.level.block.state.properties.Property p = e.getKey();
-            if (!p.getName((Comparable) e.getValue()).equals(given.get(p.getName()))) return false;
+    /** The states of a block of the game's ("states id": its properties and their values, then its default state); null when no world answers or it isn't one. */
+    public static String states(String id) {
+        return ask("states " + id);
+    }
+
+    /** What Horizon says of a state: whether it can be replaced, how hard it is (a float's bits), the light it gives; null when no world answers. */
+    public static String stateInfo(String state) {
+        return ask("stateinfo " + state);
+    }
+
+    private static String at(BlockPos pos) {
+        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
+    }
+
+    private static boolean did(String question) {
+        String answer = ask(question);
+        if (answer == null) throw new IllegalStateException("no world answers: " + question);
+        return answer.equals("true");
+    }
+
+    /** Level.removeBlock, Horizon's own: the block gone, its fluid left; false where nothing changed. */
+    public static boolean removeBlock(BlockPos pos, boolean moving) {
+        return did("removeblock " + at(pos) + " " + moving);
+    }
+
+    /**
+     * Level.destroyBlock, Horizon's own: the block broken, with its drops (`drop`) or without; false where nothing broke. One of
+     * the mod's with a block entity isn't broken with its drops: what its drop holds is asked of the mod's Java, which waits.
+     */
+    public static boolean destroyBlock(BlockPos pos, boolean drop) {
+        if (drop) {
+            BlockState state = blockState(pos);
+            if (!state.getBlock().horizonOther() && state.hasBlockEntity()) throw new UnsupportedOperationException(state + " broken by the mod itself, with its drops, isn't modelled (horizon-port-neoforge)");
         }
-        return true;
+        return did("destroyblock " + at(pos) + " " + drop);
+    }
+
+    /** The blocks around a position told that `block` changed there, but for the one beside a face (`except`, null for none): Horizon's own. */
+    public static void neighbours(BlockPos pos, Block block, net.minecraft.core.Direction except) {
+        did("neighbours " + at(pos) + " " + block.horizonId() + (except == null ? "" : " " + except.getSerializedName()));
+    }
+
+    /**
+     * A game event at a position's middle, of no entity's, with the state it is about (null for none): Horizon's own, which
+     * sculk sensors and the like hear. One its game hasn't (a mod's) isn't heard.
+     */
+    public static void gameEvent(String id, net.minecraft.world.phys.Vec3 at, BlockState about) {
+        did("gameevent " + id + " " + at.x + " " + at.y + " " + at.z + (about == null ? "" : " " + net.minecraft.world.level.block.HorizonGameBlocks.text(about)));
+    }
+
+    /** A game rule's value by its name in Horizon's game: "true", "false" or a number; null when no world answers or it isn't one. */
+    public static String gameRule(String name) {
+        return ask("gamerule " + name);
+    }
+
+    /**
+     * What an item of the game's is as food ("food id": its nutrition, saturation, whether it can always be eaten, how long
+     * it takes, what is left of it and how many effects it has), "-" when it isn't; null when no world answers.
+     */
+    public static String food(String id) {
+        return ask("food " + id);
     }
 
     /**
@@ -301,21 +345,26 @@ public final class HorizonWorld {
 
     /**
      * Level.setBlock: when the block there is the state's, each of the state's properties set in Horizon's world
-     * ("set x y z key value flags"); true when one changed. Another block isn't set (false).
+     * ("set x y z key value flags"); true when one changed. Another block is set whole ("setblock x y z state flags":
+     * Horizon's own Level.setBlock), and so is any where a property alone isn't set (off a block entity's own tick);
+     * false where Horizon sets none (the same state, a chunk that isn't loaded).
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static boolean setBlock(BlockPos pos, BlockState state, int flags) {
-        String answer = ask("block " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        String answer = ask("block " + at(pos));
         if (answer == null) return false;
         int bracket = answer.indexOf('[');
         String id = bracket < 0 ? answer : answer.substring(0, bracket);
         Block block = state.getBlock();
-        if (block.horizonId() == null || !block.horizonId().toString().equals(id)) return false;
+        if (block.horizonId() == null) return false;
+        String whole = "setblock " + at(pos) + " " + net.minecraft.world.level.block.HorizonGameBlocks.text(state) + " " + flags;
+        if (!block.horizonId().toString().equals(id)) return did(whole);
         boolean changed = false;
         for (java.util.Map.Entry<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> e : state.getValues().entrySet()) {
             net.minecraft.world.level.block.state.properties.Property p = e.getKey();
-            String said = ask("set " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " " + p.getName() + " " + p.getName((Comparable) e.getValue()) + " " + flags);
-            if ("true".equals(said)) changed = true;
+            String said = ask("set " + at(pos) + " " + p.getName() + " " + p.getName((Comparable) e.getValue()) + " " + flags);
+            if (said == null) return did(whole);
+            if (said.equals("true")) changed = true;
         }
         return changed;
     }

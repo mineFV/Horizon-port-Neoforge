@@ -27,6 +27,11 @@ public final class FluidState extends net.minecraft.world.level.block.state.Stat
         return owner == fluid;
     }
 
+    /** Its fluid's block of this state (observed on each state of the game's blocks: FlowProbe). */
+    public net.minecraft.world.level.block.state.BlockState createLegacyBlock() {
+        return owner.createLegacyBlock(this);
+    }
+
     public java.util.stream.Stream<net.minecraft.tags.TagKey<Fluid>> getTags() {
         return owner.builtInRegistryHolder().tags();
     }

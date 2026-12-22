@@ -10,7 +10,7 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
     /** The states' numbers: there, not modelled (each question refuses: IdMapper). */
     public static final net.minecraft.core.IdMapper<BlockState> BLOCK_STATE_REGISTRY = new net.minecraft.core.IdMapper<>();
     /** Its states: those of the properties it adds (createBlockStateDefinition), one when it adds none. */
-    protected final net.minecraft.world.level.block.state.StateDefinition<Block, BlockState> stateDefinition;
+    protected net.minecraft.world.level.block.state.StateDefinition<Block, BlockState> stateDefinition;
     private BlockState defaultState;
     private net.minecraft.resources.ResourceLocation horizonId;
 
@@ -51,10 +51,12 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
     }
 
     public final BlockState defaultBlockState() {
+        if (horizonUnstated) HorizonGameBlocks.restate(this);
         return defaultState;
     }
 
     public net.minecraft.world.level.block.state.StateDefinition<Block, BlockState> getStateDefinition() {
+        if (horizonUnstated) HorizonGameBlocks.restate(this);
         return stateDefinition;
     }
 
@@ -90,6 +92,16 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
     @Override
     public String toString() {
         return "Block{" + horizonId + "}";
+    }
+
+    /** HorizonGameBlocks': whether it was made while no world answered, its states not known yet. Not the game's API. */
+    boolean horizonUnstated;
+
+    /** HorizonGameBlocks': its states, known since it was made. Not the game's API. */
+    void horizonRestate(net.minecraft.world.level.block.state.StateDefinition<Block, BlockState> states) {
+        horizonUnstated = false;
+        stateDefinition = states;
+        registerDefaultState(states.any());
     }
 
     private boolean horizonOther;

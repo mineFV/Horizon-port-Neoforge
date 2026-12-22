@@ -22,7 +22,7 @@ public abstract class MinecraftServer extends net.minecraft.util.thread.Reentran
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getAllLevels");
     }
     public net.minecraft.world.level.GameRules getGameRules() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getGameRules");
+        return net.minecraft.world.level.GameRules.horizonWorld();
     }
     public net.minecraft.server.level.ServerLevel getLevel(net.minecraft.resources.ResourceKey p0) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getLevel");

@@ -209,7 +209,15 @@ final class Port {
         // Its data maps' files, which its Java reads itself (HorizonDataMaps).
         machines.put("data_maps", JarData.dataMaps(jar.path()));
         // Every block's id (the facts read every registered block): the game's registry of blocks.
-        if (read instanceof Map<?, ?> f && f.get("blocks") instanceof Map<?, ?> factBlocks) machines.put("block_ids", new ArrayList<>(factBlocks.keySet()));
+        if (read instanceof Map<?, ?> f && f.get("blocks") instanceof Map<?, ?> factBlocks) {
+            machines.put("block_ids", new ArrayList<>(factBlocks.keySet()));
+            // The game's that may be waterlogged: what a bucket takes from and a fluid goes into, whatever their states (HorizonGameBlocks).
+            List<String> waterlogged = new ArrayList<>();
+            factBlocks.forEach((id, block) -> {
+                if (id instanceof String s && s.startsWith("minecraft:") && Json.object(Json.object(block).get("properties")).containsKey("waterlogged")) waterlogged.add(s);
+            });
+            machines.put("waterlogged", waterlogged);
+        }
         return machines;
     }
 

@@ -1,60 +1,140 @@
 package net.minecraft.world.level;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/**
+ * The stand-in for the game's GameRules: whether one is on, asked of Horizon's world by the name Minecraft 26.3 gives it
+ * ("gamerule": HorizonWorld). The rules a mod names, their ids and keys' texts observed (GameRulesProbe). A rule
+ * 26.3 has under another meaning isn't answered.
+ */
 public class GameRules {
-    public static final net.minecraft.world.level.GameRules.Key RULE_BLOCK_EXPLOSION_DROP_DECAY = net.minecraft.HorizonRefused.<net.minecraft.world.level.GameRules.Key>value("net.minecraft.world.level.GameRules.RULE_BLOCK_EXPLOSION_DROP_DECAY");
-    public static final net.minecraft.world.level.GameRules.Key RULE_DAYLIGHT = net.minecraft.HorizonRefused.<net.minecraft.world.level.GameRules.Key>value("net.minecraft.world.level.GameRules.RULE_DAYLIGHT");
-    public static final net.minecraft.world.level.GameRules.Key RULE_DOMOBSPAWNING = net.minecraft.HorizonRefused.<net.minecraft.world.level.GameRules.Key>value("net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING");
-    public static final net.minecraft.world.level.GameRules.Key RULE_KEEPINVENTORY = net.minecraft.HorizonRefused.<net.minecraft.world.level.GameRules.Key>value("net.minecraft.world.level.GameRules.RULE_KEEPINVENTORY");
-    public static final net.minecraft.world.level.GameRules.Key RULE_LAVA_SOURCE_CONVERSION = net.minecraft.HorizonRefused.<net.minecraft.world.level.GameRules.Key>value("net.minecraft.world.level.GameRules.RULE_LAVA_SOURCE_CONVERSION");
-    public static final net.minecraft.world.level.GameRules.Key RULE_LIMITED_CRAFTING = net.minecraft.HorizonRefused.<net.minecraft.world.level.GameRules.Key>value("net.minecraft.world.level.GameRules.RULE_LIMITED_CRAFTING");
-    public static final net.minecraft.world.level.GameRules.Key RULE_MOBGRIEFING = net.minecraft.HorizonRefused.<net.minecraft.world.level.GameRules.Key>value("net.minecraft.world.level.GameRules.RULE_MOBGRIEFING");
-    public static final net.minecraft.world.level.GameRules.Key RULE_WATER_SOURCE_CONVERSION = net.minecraft.HorizonRefused.<net.minecraft.world.level.GameRules.Key>value("net.minecraft.world.level.GameRules.RULE_WATER_SOURCE_CONVERSION");
-    public static final net.minecraft.world.level.GameRules.Key RULE_WEATHER_CYCLE = net.minecraft.HorizonRefused.<net.minecraft.world.level.GameRules.Key>value("net.minecraft.world.level.GameRules.RULE_WEATHER_CYCLE");
+    public static final Key<BooleanValue> RULE_BLOCK_EXPLOSION_DROP_DECAY = new Key<>("blockExplosionDropDecay", Category.DROPS);
+    public static final Key<BooleanValue> RULE_DAYLIGHT = new Key<>("doDaylightCycle", Category.UPDATES);
+    public static final Key<BooleanValue> RULE_DOMOBSPAWNING = new Key<>("doMobSpawning", Category.SPAWNING);
+    public static final Key<BooleanValue> RULE_KEEPINVENTORY = new Key<>("keepInventory", Category.PLAYER);
+    public static final Key<BooleanValue> RULE_LAVA_SOURCE_CONVERSION = new Key<>("lavaSourceConversion", Category.UPDATES);
+    public static final Key<BooleanValue> RULE_LIMITED_CRAFTING = new Key<>("doLimitedCrafting", Category.PLAYER);
+    public static final Key<BooleanValue> RULE_MOBGRIEFING = new Key<>("mobGriefing", Category.MOBS);
+    public static final Key<BooleanValue> RULE_WATER_SOURCE_CONVERSION = new Key<>("waterSourceConversion", Category.UPDATES);
+    public static final Key<BooleanValue> RULE_WEATHER_CYCLE = new Key<>("doWeatherCycle", Category.UPDATES);
+
+    /** Horizon's world's, the only ones: the game's own constructor makes a set of defaults. */
+    private static final GameRules WORLD = new GameRules(true);
+
+    private GameRules(boolean world) {}
+
     public GameRules() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules.<init>");
     }
-    public boolean getBoolean(net.minecraft.world.level.GameRules.Key p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules.getBoolean");
+
+    /** A server's and its levels', one object (observed). Not the game's API. */
+    public static GameRules horizonWorld() {
+        return WORLD;
     }
-    public net.minecraft.world.level.GameRules.Value getRule(net.minecraft.world.level.GameRules.Key p0) {
+
+    public boolean getBoolean(Key<BooleanValue> key) {
+        String answer = HorizonWorld.gameRule(later(key));
+        if (!"true".equals(answer) && !"false".equals(answer)) throw new UnsupportedOperationException("the game rule " + key + " isn't answered: " + answer + " (horizon-port-neoforge)");
+        return answer.equals("true");
+    }
+
+    /** Minecraft 26.3's name of a rule: its words with underscores, for those that kept them. */
+    private static String later(Key<?> key) {
+        return switch (key.getId()) {
+            case "blockExplosionDropDecay" -> "block_explosion_drop_decay";
+            case "doDaylightCycle" -> "advance_time";
+            case "doMobSpawning" -> "spawn_mobs";
+            case "keepInventory" -> "keep_inventory";
+            case "lavaSourceConversion" -> "lava_source_conversion";
+            case "doLimitedCrafting" -> "limited_crafting";
+            case "mobGriefing" -> "mob_griefing";
+            case "waterSourceConversion" -> "water_source_conversion";
+            case "doWeatherCycle" -> "advance_weather";
+            default -> throw new UnsupportedOperationException("the game rule " + key + " isn't modelled (horizon-port-neoforge)");
+        };
+    }
+
+    public <T extends Value<T>> T getRule(Key<T> key) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules.getRule");
     }
 
-    /** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-    public static class BooleanValue extends net.minecraft.world.level.GameRules.Value {
+    /** The stand-in for GameRules.Category, its translation keys observed (GameBlocksProbe). */
+    public enum Category {
+        PLAYER("gamerule.category.player"),
+        MOBS("gamerule.category.mobs"),
+        SPAWNING("gamerule.category.spawning"),
+        DROPS("gamerule.category.drops"),
+        UPDATES("gamerule.category.updates"),
+        CHAT("gamerule.category.chat"),
+        MISC("gamerule.category.misc");
+
+        private final String descriptionId;
+
+        Category(String descriptionId) {
+            this.descriptionId = descriptionId;
+        }
+
+        public String getDescriptionId() {
+            return descriptionId;
+        }
+    }
+
+    /** The stand-in for GameRules.BooleanValue: setting a rule isn't modelled. */
+    public static class BooleanValue extends Value<BooleanValue> {
         protected BooleanValue() {
-            super();
             throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules$BooleanValue.<init>");
         }
-        public void set(boolean p0, net.minecraft.server.MinecraftServer p1) {
+
+        public void set(boolean value, net.minecraft.server.MinecraftServer server) {
             throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules$BooleanValue.set");
         }
     }
 
-    /** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-    public static abstract class Value {
+    /** The stand-in for GameRules.Value: a rule's value as an object isn't modelled. */
+    public abstract static class Value<T extends Value<T>> {
         protected Value() {
             throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules$Value.<init>");
         }
-        public java.lang.String toString() {
+
+        @Override
+        public String toString() {
             throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules$Value.toString");
         }
     }
 
-    /** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-    public static final class Key {
-        protected Key() {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules$Key.<init>");
+    /** The stand-in for GameRules.Key: a rule's id and category (observed: equal by its id, which is its text). */
+    public static final class Key<T extends Value<T>> {
+        private final String id;
+        private final Category category;
+
+        public Key(String id, Category category) {
+            this.id = id;
+            this.category = category;
         }
-        public boolean equals(java.lang.Object p0) {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules$Key.equals");
+
+        public String getId() {
+            return id;
         }
+
+        public String getDescriptionId() {
+            return "gamerule." + id;
+        }
+
+        public Category getCategory() {
+            return category;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return this == o || o instanceof Key<?> k && k.id.equals(id);
+        }
+
+        @Override
         public int hashCode() {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules$Key.hashCode");
+            return id.hashCode();
         }
-        public java.lang.String toString() {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules$Key.toString");
+
+        @Override
+        public String toString() {
+            return id;
         }
     }
 }

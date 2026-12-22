@@ -100,6 +100,7 @@ final class MachinesTest {
         c.same("the items' tags", "c:ingots/osmium=m:ingot;minecraft:beacon_payment_items=m:ingot", tags.get("tags_item"));
         c.same("no blocks' tags there", null, tags.get("tags_block"));
         c.same("the mod's namespaces", "m", tags.get("namespaces"));
+        c.same("the game's blocks that may be waterlogged", "minecraft:oak_stairs,minecraft:chest", Machines.given(Map.of("waterlogged", List.of("minecraft:oak_stairs", "minecraft:chest"))).get("waterlogged"));
         c.same("every block's id", "minecraft:air,m:press", tags.get("block"));
         c.same("the furnace fuels from the machines file", "minecraft:coal=1600;m:pellet=200",
                 Machines.given(Map.of("game_ids", Map.of("furnace_fuels", "minecraft:coal=1600;m:pellet=200"))).get("furnace_fuels"));

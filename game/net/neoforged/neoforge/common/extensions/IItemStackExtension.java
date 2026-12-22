@@ -44,4 +44,10 @@ public interface IItemStackExtension {
         net.minecraft.world.item.ItemStack stack = (net.minecraft.world.item.ItemStack) this;
         return stack.getItem().canEquip(stack, armorType, entity);
     }
+
+    /** Observed (FoodProbe): its item's say. */
+    default net.minecraft.world.food.FoodProperties getFoodProperties(net.minecraft.world.entity.LivingEntity entity) {
+        net.minecraft.world.item.ItemStack stack = (net.minecraft.world.item.ItemStack) this;
+        return stack.getItem().getFoodProperties(stack, entity);
+    }
 }

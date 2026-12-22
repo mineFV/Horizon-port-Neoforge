@@ -865,8 +865,33 @@ state there taken as the one that changed. Whether a block of the game's or of a
 entity, which BlockCapability.getCapability asks of a machine's every neighbour, is Horizon's own answer (2026-12-11;
 HorizonWorld: "blockentity id", BlockStates::has_block_entity for the block's first state, the type being the one "a
 block of this state carries" in Horizon's documentation), asked once for each block: Mekanism's creative cube, placed
-on grass in the maintainer's game, refused it at its first tick and lost its stack's energy. Its other properties
-(air, fluid, destroy speed, occlusion, replaceable) still refuse.
+on grass in the maintainer's game, refused it at its first tick and lost its stack's energy.
+
+The game's blocks in the world (2026-12-22, HorizonGameBlocks): each block of the game's (or of another mod's) met there is
+made for its id, with the properties Horizon's game gives it ("states id": BlockStates::definition, its default state) and
+one object for each state it is met in; a property this model has (a direction, a number, whether something is so, the halves
+of a bed or a door) is that one, any other keeps its values' words (HorizonNamedProperty). What a state is, is Horizon's
+answer ("stateinfo state": whether it can be replaced, how hard it is, its light), asked once for each; what it holds and
+whether it is a liquid or air follow the rules observed on every state of 1.21.1's 1060 blocks (essais' explore
+BlockFluids): water's and lava's own by their level, a source of water where one is waterlogged or grows in it, nothing
+else. A bucket takes a source out (BucketPickup: water, lava, a bubble column whole, a waterlogged block's water), the block
+left set as the game sets it, with no sound and no event, as the game's has none there; a barrier gives a creative player
+alone; powder snow refuses. Whether a fluid goes into a block (LiquidBlockContainer) is answered, putting one in refuses:
+the game asks for the water's next step there, which no hook of Horizon's schedules from a block entity's tick (TODO).
+Flowing fluids have their states (FlowingFluid.getFlowing) and each fluid's state its block (createLegacyBlock). A level
+writes whole blocks: setBlock of another block than the one there ("setblock": LevelRef::set_block, the flags by their
+names), removeBlock and destroyBlock ("removeblock", "destroyblock": Horizon's own, with its drops, sounds and particles;
+one of the mod's with a block entity isn't broken with its drops, which its Java, waiting, would be asked for), the blocks
+around told of a change ("neighbours"), a game event of no entity's (GameEvent, "gameevent": sculk hears it; one the game
+hasn't, a mod's, isn't heard), and the world's rules (GameRules, "gamerule", by the names Minecraft 26.3 gives them). All of
+it observed on 25 blocks, each of their states and their writes, in a server (GameBlocksProbe: the stand-ins answer there
+from a small world of the probe's, probe/natives/HorizonAsk.java, which says what Horizon says of these blocks), and by the
+made-up mod's pump, whose words in the tests are those it says in a NeoForge server (essais' explore CounterPump).
+
+What an item is as food (ItemStack.getFoodProperties, HorizonFoods, 2026-12-22) is Horizon's answer too ("food id"): of
+1.21.1's 41 foods, Minecraft 26.3, which keeps it in three components, says the same of all but the honey bottle (it can
+always be drunk, and leaves its bottle) and the ominous bottle (no food any more), as the player's own game does. Its
+effects are counted, not modelled; a stack whose own components say it otherwise refuses.
 
 A block entity comes and goes (2026-12-22), told in the order a server tells it, observed there (essais' explore Removals,
 Unloads and CounterGoings, the last on the made-up Counter mod, whose bridge gives the same words in the tests):

@@ -22,6 +22,11 @@ public abstract class FlowingFluid extends Fluid {
 
     public abstract Fluid getFlowing();
 
+    /** Observed (FlowProbe). */
+    public FluidState getFlowing(int level, boolean falling) {
+        return getFlowing().defaultFluidState().setValue(LEVEL, level).setValue(FALLING, falling);
+    }
+
     public FluidState getSource(boolean falling) {
         return getSource().defaultFluidState().setValue(FALLING, falling);
     }

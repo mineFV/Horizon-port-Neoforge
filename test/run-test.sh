@@ -1136,7 +1136,7 @@ else
 fi
 says "$OUT" "Nothing was compiled or run"
 # The game's stand-ins (game/), translated with the mod where it reaches them.
-says "$OUT" "Stand-ins for the game: 1156 classes, not checked against the game's (no --server)."
+says "$OUT" "Stand-ins for the game: 1160 classes, not checked against the game's (no --server)."
 says "$TR/out/translation.md" '- `com.example.numbers.Places.keys(I)Ljava/lang/String;` as `places__keys`'
 says "$TR/out/translated.rs" '/// `net.minecraft.core.Vec3i.compareTo(Lnet/minecraft/core/Vec3i;)I`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'pub fn numbers__collatz(mut l0: i64) -> JR<i64> {'
@@ -1212,7 +1212,7 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.sounds()I` as `
 says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Soundish", "net.minecraft.client.Soundish"));'
 # Each stand-in checked against the server's class: one whose interfaces differ, one that would inherit a method the
 # game's declares, are left out.
-says "$OUT" "Stand-ins for the game: 1153 classes, checked against the game's."
+says "$OUT" "Stand-ins for the game: 1157 classes, checked against the game's."
 says "$OUT" "- left out: net.minecraft.core.Vec3i: its superclass or interfaces aren't the game's"
 # The test's own made-up MinecraftServer isn't the refusing stand-in's shape (that one's superclass is the game's loop).
 says "$OUT" "- left out: net.minecraft.server.MinecraftServer: its superclass or interfaces aren't the game's"
@@ -1426,7 +1426,7 @@ for v in same upper; do
   jar --create --file "$SI/$v/libraries/net/neoforged/neoforge/21.1.1/neoforge-21.1.1-server.jar" -C "$SI/$v-classes" .
 done
 exits 0 tool standins --server "$SI/same"
-says "$OUT" "ok: the 1156 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the 1160 stand-ins have the supertypes and the methods of the server's classes"
 says "$OUT" "ok: the game and the stand-ins give the same 26151 answers to the probe"
 says "$OUT" "no server, no world, no mod"
 no_file logs
@@ -1457,7 +1457,7 @@ cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
 # 144: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
-says "$OUT" "counter.jar: 143 of 144 methods translated from their bytecode"
+says "$OUT" "counter.jar: 152 of 153 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1483,8 +1483,8 @@ if command -v rustc > /dev/null; then
     says "$BR/ran.txt" "seconds=Long(2) ticks=Int(1005)"
     # Each tick, the state there (the ticker gets the world's), and once more for each of the three made, which looks itself up
     # as it is loaded; each second, the block below and the state again, then lit switched: at 20 and 40 ticks, then at 60
-    # elsewhere. 87 questions; lit twice, put out once.
-    says "$BR/ran.txt" "asked: 87; lit 2 times; lit now at (1, 2, 3): Some(false)"
+    # elsewhere. 89 questions (two for what states stone and air have); lit twice, put out once.
+    says "$BR/ran.txt" "asked: 89; lit 2 times; lit now at (1, 2, 3): Some(false)"
     says "$BR/ran.txt" "round trip: true"
     # Its config file as Horizon writes a new one (NeoForge's text), then read again with 10 ticks a second: 45 ticks, 4 seconds.
     says "$BR/ran.txt" 'config: common counter-common.toml "#Ticks in a second\n# Default: 20\n# Range: 1 ~ 1000\nticks_per_second = 20\n"'
@@ -1549,6 +1549,35 @@ if command -v rustc > /dev/null; then
     # the client's while it loads (made, its capabilities), as on NeoForge's loading threads; the server's at its block
     # entity's tick; refused on a thread made there (NeoForge: the server's, a thread made on its thread being in its group).
     says "$BR/ran.txt" "server ticks: sides:{made=CLIENT, capabilities=CLIENT, tick=SERVER, thread=refused} pre early watcher post:true,true,true,0,10,1,SERVER pre early watcher post:true,true,true,0,10,1,SERVER pre early watcher post:false,true,true,0,10,1,SERVER "
+    # A pump over blocks of the game's (PumpBlockEntity): the fluid each holds, what a bucket takes from it, the block left; a
+    # block of the mod's put in its place, then broken: word for word what the mod built against NeoForge does and finds in
+    # a server (observed 2026-12-22: essais' explore CounterPump). Then what Horizon's world was asked to do for it.
+    PUMP='pump: Block{minecraft:water}[level=0]: minecraft:water 8 source liquid, taken 1 minecraft:water_bucket of minecraft:water endless -> Block{minecraft:air}
+pump: Block{minecraft:air}: minecraft:empty 0 air, replaced true false -> Block{counter:pusher}
+pump: Block{counter:pusher}: minecraft:empty 0, hard 0.0 light 0, broken true false -> Block{minecraft:air}
+pump: Block{minecraft:air}: minecraft:empty 0 air, replaced true false -> Block{counter:pusher}
+pump: Block{minecraft:oak_stairs}[facing=east,half=top,shape=straight,waterlogged=true]: minecraft:water 8 source, taken 1 minecraft:water_bucket of minecraft:water endless -> Block{minecraft:oak_stairs}[facing=east,half=top,shape=straight,waterlogged=false]
+pump: Block{minecraft:oak_stairs}[facing=east,half=top,shape=straight,waterlogged=false]: minecraft:empty 0, hard 2.0 light 0, broken true false -> Block{minecraft:air}
+pump: Block{minecraft:air}: minecraft:empty 0 air, replaced true false -> Block{counter:pusher}
+pump: Block{counter:pusher}: minecraft:empty 0, hard 0.0 light 0, broken true false -> Block{minecraft:air}
+pump: Block{minecraft:lava}[level=0]: minecraft:lava 8 source liquid, taken 1 minecraft:lava_bucket of minecraft:lava -> Block{minecraft:air}
+pump: Block{minecraft:air}: minecraft:empty 0 air, replaced true false -> Block{counter:pusher}
+pump: Block{counter:pusher}: minecraft:empty 0, hard 0.0 light 0, broken true false -> Block{minecraft:air}
+pump: Block{minecraft:air}: minecraft:empty 0 air, replaced true false -> Block{counter:pusher}
+pump: Block{minecraft:water}[level=11]: minecraft:flowing_water 8 liquid, replaced true false -> Block{counter:pusher}
+pump: Block{counter:pusher}: minecraft:empty 0, hard 0.0 light 0, broken true false -> Block{minecraft:air}
+pump: Block{minecraft:air}: minecraft:empty 0 air, replaced true false -> Block{counter:pusher}
+pump: Block{counter:pusher}: minecraft:empty 0, hard 0.0 light 0, broken true false -> Block{minecraft:air}
+pump: Block{minecraft:bubble_column}[drag=false]: minecraft:water 8 source liquid, taken 1 minecraft:water_bucket of minecraft:water endless -> Block{minecraft:air}
+pump: Block{minecraft:air}: minecraft:empty 0 air, replaced true false -> Block{counter:pusher}
+pump: Block{counter:pusher}: minecraft:empty 0, hard 0.0 light 0, broken true false -> Block{minecraft:air}
+pump: Block{minecraft:air}: minecraft:empty 0 air, replaced true false -> Block{counter:pusher}'
+    if [ "$(grep '^pump: ' "$BR/ran.txt")" = "$PUMP" ]; then
+      echo "  ok: a pump takes the game's fluids and puts blocks in their place as in NeoForge"
+    else
+      echo "  FAIL: a pump finds otherwise:"; grep '^pump: ' "$BR/ran.txt" | head -20; failures=$((failures + 1))
+    fi
+    says "$BR/ran.txt" "set 30 99 30 waterlogged false 3; gameevent minecraft:fluid_pickup 30.5 99.5 30.5; destroyblock 30 99 30 false; destroyblock 30 99 30 false; setblock 30 99 30 counter:pusher 3; neighbours 30 99 30 counter:pusher; neighbours 30 99 30 counter:pusher up;"
     # A counter that comes and goes (CounterBlock, CounterBlockEntity's goings): what it is told, in NeoForge's order (a
     # server gives the same words, observed 2026-12-22 with the mod built against NeoForge: essais' explore CounterGoings):
     # made, given its level, told it isn't removed, its stack's components, told it is loaded at its first tick; its block

@@ -49,11 +49,8 @@ public final class HorizonCapabilities {
     static <T> T neoForges(ItemCapability<T, ?> capability, net.minecraft.world.item.ItemStack stack) {
         if (capability != Capabilities.FluidHandler.ITEM || stack.isEmpty()) return null;
         net.minecraft.world.item.Item item = stack.getItem();
-        boolean bucket = item.getClass() == net.minecraft.world.item.BucketItem.class || switch (String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item))) {
-            case "minecraft:bucket", "minecraft:water_bucket", "minecraft:lava_bucket" -> true;
-            case "minecraft:milk_bucket" -> net.neoforged.neoforge.common.NeoForgeMod.horizonMilkFluid();
-            default -> false;
-        };
+        boolean bucket = item.getClass() == net.minecraft.world.item.BucketItem.class
+                || net.neoforged.neoforge.common.NeoForgeMod.horizonMilkFluid() && item == net.neoforged.neoforge.registries.HorizonRegistries.item("minecraft:milk_bucket");
         return bucket ? (T) new net.neoforged.neoforge.fluids.capability.wrappers.FluidBucketWrapper(stack) : null;
     }
 

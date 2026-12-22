@@ -11,6 +11,8 @@ public final class ModBlockEntities {
             TYPES.register("counter", () -> BlockEntityType.Builder.of(CounterBlockEntity::new, ModBlocks.COUNTER.get()).build(null));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PusherBlockEntity>> PUSHER =
             TYPES.register("pusher", () -> BlockEntityType.Builder.of(PusherBlockEntity::new, ModBlocks.PUSHER.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PumpBlockEntity>> PUMP =
+            TYPES.register("pump", () -> BlockEntityType.Builder.of(PumpBlockEntity::new, ModBlocks.PUMP.get()).build(null));
 
     private ModBlockEntities() {}
 }

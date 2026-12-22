@@ -59,6 +59,11 @@ public abstract class BaseFlowingFluid extends net.minecraft.world.level.materia
         throw refused("getPickupSound");
     }
 
+    @Override
+    protected net.minecraft.world.level.block.state.BlockState createLegacyBlock(FluidState state) {
+        throw refused("createLegacyBlock");
+    }
+
     /** The stand-in for BaseFlowingFluid.Properties: what a mod gives of its fluid, kept; each setter gives it back. */
     public static class Properties {
         private final Supplier<? extends FluidType> fluidType;
