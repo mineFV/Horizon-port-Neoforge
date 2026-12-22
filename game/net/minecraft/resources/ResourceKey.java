@@ -19,9 +19,9 @@ public class ResourceKey<T> implements Comparable<ResourceKey<?>> {
         return create(registryKey.location, location);
     }
 
-    /** A key's codec in that registry: made, not run (HorizonCodecs.game: it refuses when it encodes or decodes). */
+    /** Observed (RegistryCodecProbe): a registry's keys by their ids (ResourceLocation.CODEC), whether it holds them or not. */
     public static <T> com.mojang.serialization.Codec<ResourceKey<T>> codec(ResourceKey<? extends net.minecraft.core.Registry<T>> registryKey) {
-        return com.mojang.serialization.HorizonCodecs.game("ResourceKey.codec[" + registryKey.location + "]");
+        return ResourceLocation.CODEC.xmap(id -> ResourceKey.create(registryKey, id), ResourceKey::location);
     }
 
     /** The network's: made, not run (HorizonStreamCodecs). */
@@ -55,6 +55,11 @@ public class ResourceKey<T> implements Comparable<ResourceKey<?>> {
 
     public ResourceLocation location() {
         return location;
+    }
+
+    /** The key of its registry. */
+    public ResourceKey<net.minecraft.core.Registry<T>> registryKey() {
+        return createRegistryKey(registryName);
     }
 
     public ResourceLocation registry() {

@@ -38,12 +38,8 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
     /** As CODEC, an empty stack an empty map (ExtraCodecs.optionalEmptyMap). */
     public static final com.mojang.serialization.Codec<ItemStack> OPTIONAL_CODEC = net.minecraft.util.ExtraCodecs.optionalEmptyMap(CODEC)
             .xmap(read -> read.orElse(ItemStack.EMPTY), stack -> stack.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(stack));
-    /**
-     * Observed (StackCodecProbe): an item's id (ResourceLocation.CODEC), read as the item's own holder when it has one,
-     * "Unknown registry key in " the item registry's key and the id when it hasn't; air refused both ways.
-     */
-    public static final com.mojang.serialization.Codec<net.minecraft.core.Holder<Item>> ITEM_NON_AIR_CODEC = net.minecraft.resources.ResourceLocation.CODEC
-            .<net.minecraft.core.Holder<Item>>comapFlatMap(ItemStack::horizonItem, ItemStack::horizonItemId)
+    /** Observed (StackCodecProbe): an item's holder by its id (Registry.holderByNameCodec); air refused both ways. */
+    public static final com.mojang.serialization.Codec<net.minecraft.core.Holder<Item>> ITEM_NON_AIR_CODEC = net.minecraft.core.registries.BuiltInRegistries.ITEM.holderByNameCodec()
             .validate(h -> h.value() == Items.AIR ? com.mojang.serialization.DataResult.error(() -> "Item must not be minecraft:air") : com.mojang.serialization.DataResult.success(h));
     /** The item's id alone, a stack of one read. */
     public static final com.mojang.serialization.Codec<ItemStack> SIMPLE_ITEM_CODEC = ITEM_NON_AIR_CODEC.xmap(ItemStack::new, ItemStack::getItemHolder);
@@ -137,10 +133,13 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
     }
 
     /**
-     * Its item's name for it (observed: no custom name nor item name among the modelled components). Where its
-     * components aren't all modelled, a name among them can't be ruled out: listing them says so.
+     * Observed (TextProbe): its custom name itself, before any other, else its item's name for it. An item name of its
+     * own isn't modelled: where its components aren't all modelled, one among them can't be ruled out, and listing them
+     * says so.
      */
     public net.minecraft.network.chat.Component getHoverName() {
+        net.minecraft.network.chat.Component custom = get(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
+        if (custom != null) return custom;
         getComponents().keySet();
         return getItem().getName(this);
     }
@@ -318,15 +317,5 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
         if (stack.getCount() > stack.getMaxStackSize())
             return com.mojang.serialization.DataResult.error(() -> "Item stack with stack size of " + stack.getCount() + " was larger than maximum: " + stack.getMaxStackSize());
         return com.mojang.serialization.DataResult.success(stack);
-    }
-
-    private static com.mojang.serialization.DataResult<net.minecraft.core.Holder<Item>> horizonItem(net.minecraft.resources.ResourceLocation id) {
-        Item item = net.neoforged.neoforge.registries.HorizonRegistries.knownItem(id.toString());
-        if (item == null) return com.mojang.serialization.DataResult.error(() -> "Unknown registry key in " + net.minecraft.core.registries.Registries.ITEM + ": " + id);
-        return com.mojang.serialization.DataResult.success(item.builtInRegistryHolder());
-    }
-
-    private static net.minecraft.resources.ResourceLocation horizonItemId(net.minecraft.core.Holder<Item> holder) {
-        return holder.unwrapKey().orElseThrow(() -> new IllegalStateException("writing an item's holder without a key isn't modelled (horizon-port-neoforge)")).location();
     }
 }

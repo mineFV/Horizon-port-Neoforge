@@ -30,6 +30,9 @@ public interface LevelReader extends net.minecraft.world.level.BlockAndTintGette
         return HorizonWorld.height();
     }
 
+    /** The registries of what it reads (a level's: HorizonAccess). */
+    net.minecraft.core.RegistryAccess registryAccess();
+
     /**
      * The biome at a position: Horizon's world's (HorizonBiomes: "biome x y z", the id LevelReader.getBiome selects with
      * the level's biome zoom, and its climate), its registry's holder.

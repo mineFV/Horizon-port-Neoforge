@@ -1,8 +1,13 @@
 package net.minecraft.resources;
 
+import java.util.Optional;
+import net.minecraft.core.HolderGetter;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderOwner;
+
 /**
- * The stand-in for the game's RegistryOps: a codec's ops that also look up registries; equal when their ops and
- * registries are (observed). What a codec does with them isn't here: codecs don't encode nor decode yet.
+ * The stand-in for the game's RegistryOps: a codec's ops that also look up registries, for the codecs that need them
+ * (RegistryFixedCodec, HolderSetCodec); equal when their ops and registries are (observed).
  */
 public class RegistryOps<T> extends DelegatingOps<T> {
     public final RegistryInfoLookup lookupProvider;
@@ -12,12 +17,22 @@ public class RegistryOps<T> extends DelegatingOps<T> {
         this.lookupProvider = lookupProvider;
     }
 
-    public static <T> RegistryOps<T> create(com.mojang.serialization.DynamicOps<T> delegate, net.minecraft.core.HolderLookup.Provider registries) {
+    public static <T> RegistryOps<T> create(com.mojang.serialization.DynamicOps<T> delegate, HolderLookup.Provider registries) {
         return create(delegate, new HolderLookupAdapter(registries));
     }
 
     public static <T> RegistryOps<T> create(com.mojang.serialization.DynamicOps<T> delegate, RegistryInfoLookup lookupProvider) {
         return new RegistryOps<>(delegate, lookupProvider);
+    }
+
+    /** What owns a registry's holders; none when these ops haven't the registry. */
+    public <E> Optional<HolderOwner<E>> owner(ResourceKey<? extends net.minecraft.core.Registry<? extends E>> registry) {
+        return lookupProvider.<E>lookup(registry).map(RegistryInfo::owner);
+    }
+
+    /** What gives a registry's holders; none when these ops haven't the registry. */
+    public <E> Optional<HolderGetter<E>> getter(ResourceKey<? extends net.minecraft.core.Registry<? extends E>> registry) {
+        return lookupProvider.<E>lookup(registry).map(RegistryInfo::getter);
     }
 
     @Override
@@ -33,16 +48,27 @@ public class RegistryOps<T> extends DelegatingOps<T> {
         return delegate.hashCode() * 31 + lookupProvider.hashCode();
     }
 
-    /** The stand-in for RegistryOps.RegistryInfoLookup: where registries are looked up (its lookup isn't here). */
+    /** The stand-in for RegistryOps.RegistryInfo: a registry's owner and getter, and its values' lifecycle. */
+    public record RegistryInfo<T>(HolderOwner<T> owner, HolderGetter<T> getter, com.mojang.serialization.Lifecycle elementsLifecycle) {
+    }
+
+    /** The stand-in for RegistryOps.RegistryInfoLookup: where registries are looked up. */
     public interface RegistryInfoLookup {
+        <T> Optional<RegistryInfo<T>> lookup(ResourceKey<? extends net.minecraft.core.Registry<? extends T>> registry);
     }
 
     /** The stand-in for RegistryOps.HolderLookupAdapter: a Provider's registries, equal when the Provider is the same. */
     public static final class HolderLookupAdapter implements RegistryInfoLookup {
-        public final net.minecraft.core.HolderLookup.Provider lookupProvider;
+        public final HolderLookup.Provider lookupProvider;
 
-        public HolderLookupAdapter(net.minecraft.core.HolderLookup.Provider lookupProvider) {
+        public HolderLookupAdapter(HolderLookup.Provider lookupProvider) {
             this.lookupProvider = lookupProvider;
+        }
+
+        /** Observed (RegistryCodecProbe): a registry's lookup, which owns and gives its holders; stable, the registries modelled being so. */
+        @Override
+        public <E> Optional<RegistryInfo<E>> lookup(ResourceKey<? extends net.minecraft.core.Registry<? extends E>> registry) {
+            return lookupProvider.<E>lookup(registry).map(lookup -> new RegistryInfo<>(lookup, lookup, com.mojang.serialization.Lifecycle.stable()));
         }
 
         @Override

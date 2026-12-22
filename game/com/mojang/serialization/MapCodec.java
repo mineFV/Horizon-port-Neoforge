@@ -10,8 +10,8 @@ import java.util.stream.Stream;
 
 /**
  * The stand-in for DataFixerUpper's MapCodec (MIT): fields of a map, built and run as DataFixerUpper does (HorizonCodecs,
- * RecordCodecBuilder), observed through the game's NbtOps (`standins`, CodecRunProbe). Not modelled: assumeMapUnsafe,
- * recursive map codecs and dependent fields.
+ * RecordCodecBuilder), observed through the game's NbtOps (`standins`, CodecRunProbe). Not modelled: assumeMapUnsafe
+ * and dependent fields.
  */
 public abstract class MapCodec<A> extends CompressorHolder implements MapDecoder<A>, MapEncoder<A> {
     public MapCodec() {}
@@ -28,6 +28,11 @@ public abstract class MapCodec<A> extends CompressorHolder implements MapDecoder
     /** Observed: its keys the encoder's, then the decoder's. */
     public static <A> MapCodec<A> of(MapEncoder<A> encoder, MapDecoder<A> decoder, Supplier<String> name) {
         return HorizonCodecs.mapCodecOf(encoder, decoder, name);
+    }
+
+    /** Observed (IngredientProbe): one that may name itself, made at its first use, its text its name. */
+    public static <A> MapCodec<A> recursive(String name, Function<Codec<A>, MapCodec<A>> wrapped) {
+        return new HorizonCodecs.RecursiveMap<>(name, wrapped);
     }
 
     public MapCodec<A> fieldOf(String name) {

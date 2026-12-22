@@ -2,9 +2,14 @@ package net.minecraft.core;
 
 import net.neoforged.neoforge.common.extensions.IHolderExtension;
 
-/** The stand-in for the game's Holder: a value of a registry, as a DeferredHolder holds one. */
+/** The stand-in for the game's Holder: a value of a registry, as a DeferredHolder holds one, or a value alone (Direct). */
 public interface Holder<T> extends IHolderExtension<T> {
     T value();
+
+    /** A holder of a value alone, no registry's (observed, RegistryCodecProbe). */
+    static <T> Holder<T> direct(T value) {
+        return new Direct<>(value);
+    }
 
     /** Whether it holds a registry's value by its key (REFERENCE) or a value alone (DIRECT): observed. */
     Kind kind();
@@ -123,18 +128,72 @@ public interface Holder<T> extends IHolderExtension<T> {
         }
 
         /**
-         * Observed: true for itself, false for another value's. The stand-ins make one for each value (the game's
-         * builtInRegistryHolder), so two of one key aren't made here, and identity answers all there is.
+         * Observed: itself, and a DeferredHolder of its key (RegistryCodecProbe). The stand-ins make one for each value
+         * (the game's builtInRegistryHolder), so another reference of its key isn't met here.
          */
         @Override
         public boolean equals(Object other) {
-            return this == other;
+            return this == other || other instanceof Holder<?> holder && holder.kind() == Kind.REFERENCE && holder.unwrapKey().orElse(null) == (Object) key;
         }
 
         /** Observed: its key's. */
         @Override
         public int hashCode() {
             return key.hashCode();
+        }
+    }
+
+    /** The stand-in for Holder.Direct: a value alone. Observed (RegistryCodecProbe): no key, no tag, bound, its text. */
+    record Direct<T>(T value) implements Holder<T> {
+        @Override
+        public Kind kind() {
+            return Kind.DIRECT;
+        }
+
+        @Override
+        public boolean isBound() {
+            return true;
+        }
+
+        @Override
+        public boolean is(net.minecraft.resources.ResourceLocation id) {
+            return false;
+        }
+
+        @Override
+        public boolean is(net.minecraft.resources.ResourceKey<T> key) {
+            return false;
+        }
+
+        @Override
+        public boolean is(java.util.function.Predicate<net.minecraft.resources.ResourceKey<T>> test) {
+            return false;
+        }
+
+        /** Observed: whether the other's value equals its own. */
+        @Override
+        public boolean is(Holder<T> other) {
+            return value.equals(other.value());
+        }
+
+        @Override
+        public boolean is(net.minecraft.tags.TagKey<T> tag) {
+            return false;
+        }
+
+        @Override
+        public java.util.Optional<net.minecraft.resources.ResourceKey<T>> unwrapKey() {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public java.util.stream.Stream<net.minecraft.tags.TagKey<T>> tags() {
+            return java.util.stream.Stream.of();
+        }
+
+        @Override
+        public String toString() {
+            return "Direct{" + value + "}";
         }
     }
 }

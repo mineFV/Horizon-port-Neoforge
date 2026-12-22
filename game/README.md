@@ -162,6 +162,14 @@ bridge (HorizonTags): every tag holding one of the mod's values, the "c" ones an
 Holder's members (keys, isBound, the is() of each kind, getRegisteredName, getKey), observed. A holder's tags come in
 their ids' order, where the game's change from run to run. Data maps (getData) say they aren't modelled.
 
+What a tag holds in a game of Horizon's (2026-12-22) is asked of its world, whose data packs make it ("tag item c:ingots":
+HorizonWorld.tag, Horizon's own order), each tag once until the data is read again; a value of the mod's that Horizon's
+registry hasn't (its fluids: the package doesn't declare them yet) stays in the tags its files put it in, after the rest.
+When tags change is the game's (observed in a server, essais' explore Unbound and CounterData): until the first data is
+read, while the mod loads and in the first reload's listeners too, no tag holds anything; while data is read again, each
+holds what it held; then what the new data puts in it, just before TagsUpdatedEvent. An ingredient of a tag asked for its
+stacks too early keeps the barrier, as in the game.
+
 Codecs (com/mojang/serialization, com/mojang/datafixers, 2026-11-18): DataFixerUpper's, built as the game builds them
 (fields, lists, maps, dispatches, records of getters and their constructor, which RecordCodecBuilder runs at once as the
 game does), their texts observed (a lambda's and an identity hash's parts change from run to run); DataResult,
@@ -174,7 +182,7 @@ as compounds wrapping each tag under ""), RegistryOps (its delegate's, but DataF
 StringRepresentable's codec (by name). Each observed through NbtOps (CodecRunProbe, OpsProbe in a server): results,
 errors' messages (joined the last first, a record's fields the last first, its writing level by level as
 DataFixerUpper applies them), partial values, lifecycles, keys and texts; ListBuilder.addAll adds nothing, as
-DataFixerUpper's. Not modelled: Dynamic, compressed maps (KeyCompressor), converting between ops, JsonOps, pairs, xor,
+DataFixerUpper's. Not modelled: Dynamic, compressed maps (KeyCompressor), converting between ops, pairs, xor,
 compound lists, simple maps, sized strings, and a field's own lifecycles. The compositions of encoders,
 decoders and codecs are in HorizonCodecs (and a record's map codec in HorizonRecords, NbtOps' lists in
 HorizonListCollectors): a stand-in's anonymous class would be named as one of the game's (Codec$3) whose supertypes
@@ -207,6 +215,15 @@ as none, merges, builders and errors; not its compressed maps (COMPRESSED), nor 
 against both (JsonProbe: about 1,650 answers, a record's codec run through it), and on every JSON file of Mekanism,
 NeoForge and the game (4,753: the same texts and hashes). Not here: the views asMap and asList, BigDecimal's and
 BigInteger's getters, and a number's value where Java reads it through a BigDecimal whose text it wouldn't take.
+
+A registry's codecs, sets and lookups (2026-12-22, for the mod's recipes): Registry.byNameCodec and holderByNameCodec,
+RegistryFixedCodec, HolderSetCodec ("#tag", a list, one element alone; NeoForge's own kinds of sets refused),
+RegistryCodecs.homogeneousList, HolderSet's two kinds (a tag's, whose holders are what the tag holds when asked, and a
+listed one's), a registry's lookup (what lists the whole of it refuses), DataComponentPredicate (written in the listed
+order, where the game's changes from run to run), and NeoForgeExtraCodecs' (aliased fields, a default always written,
+withAlternative, dispatchMapOrElse, xor): their results, errors, partial values and texts observed (RegistryCodecProbe,
+ExtraCodecProbe). The registries a level, a server and what is saved are given are one object (HorizonAccess), as the
+game's are the same: the ones modelled and the mod's own; a data pack's (biomes, enchantments, damage types) refuse.
 
 Items' components and a block entity's (2026-12-05): a stack's changed components are written and read by their types'
 codecs (HorizonComponentCodecs; DataComponentPatch.CODEC since 2026-12-18, a dispatched map of "id" or "!id" keys whose

@@ -1,85 +1,164 @@
 package net.minecraft.core;
 
+import com.mojang.datafixers.util.Either;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.Spliterator;
+import java.util.stream.Stream;
+import net.minecraft.tags.TagKey;
+import net.neoforged.neoforge.common.extensions.IHolderSetExtension;
+
 /**
- * Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run; a
- * registry's named set of a tag is made (Named).
+ * The stand-in for the game's HolderSet: several of a registry's holders, those a tag holds (Named) or listed (Direct),
+ * observed (RegistryCodecProbe).
  */
-public interface HolderSet extends java.lang.Iterable, net.neoforged.neoforge.common.extensions.IHolderSetExtension {
-    boolean contains(net.minecraft.core.Holder p0);
-    static net.minecraft.core.HolderSet.Direct direct(net.minecraft.core.Holder[] p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderSet.direct");
-    }
-    java.util.stream.Stream stream();
+public interface HolderSet<T> extends Iterable<Holder<T>>, IHolderSetExtension<T> {
+    Stream<Holder<T>> stream();
+
+    int size();
+
+    /** A named set's tag, or a listed one's holders. */
+    Either<TagKey<T>, List<Holder<T>>> unwrap();
+
+    Holder<T> get(int index);
+
+    boolean contains(Holder<T> holder);
 
     /** A named set's tag; none for others. */
-    java.util.Optional unwrapKey();
+    Optional<TagKey<T>> unwrapKey();
+
+    @SafeVarargs
+    static <T> Direct<T> direct(Holder<T>... holders) {
+        return new Direct<>(List.of(holders));
+    }
+
+    static <T> Direct<T> direct(List<? extends Holder<T>> holders) {
+        return new Direct<>(List.copyOf(holders));
+    }
 
     /**
-     * A registry's set of a tag (Registry.getOrCreateTag): made, its tag known; its contents aren't modelled (the
-     * server's tags aren't), so what asks them refuses.
+     * A registry's set of a tag (Registry.getOrCreateTag): what the tag holds now, in the tag's order, an immutable list
+     * (HorizonRegistry.members).
      */
-    public static class Named extends net.minecraft.core.HolderSet.ListBacked {
-        private final net.minecraft.core.HolderOwner owner;
-        private final net.minecraft.tags.TagKey key;
+    class Named<T> extends ListBacked<T> {
+        private final HolderOwner<T> owner;
+        private final TagKey<T> key;
 
-        Named(net.minecraft.core.HolderOwner p0, net.minecraft.tags.TagKey p1) {
-            super();
-            this.owner = p0;
-            this.key = p1;
+        Named(HolderOwner<T> owner, TagKey<T> key) {
+            this.owner = owner;
+            this.key = key;
         }
 
-        public net.minecraft.tags.TagKey key() {
+        public TagKey<T> key() {
             return key;
         }
 
-        public java.util.Optional unwrapKey() {
-            return java.util.Optional.of(key);
+        @Override
+        @SuppressWarnings("unchecked")
+        protected List<Holder<T>> contents() {
+            return ((HorizonRegistryLookup<T>) owner).members(key);
         }
-        public boolean contains(net.minecraft.core.Holder p0) {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderSet$Named.contains");
+
+        @Override
+        public Either<TagKey<T>, List<Holder<T>>> unwrap() {
+            return Either.left(key);
         }
-        public java.lang.String toString() {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderSet$Named.toString");
+
+        @Override
+        public Optional<TagKey<T>> unwrapKey() {
+            return Optional.of(key);
+        }
+
+        /** Observed: whether the holder says it is in the tag. */
+        @Override
+        public boolean contains(Holder<T> holder) {
+            return holder.is(key);
+        }
+
+        @Override
+        public String toString() {
+            return "NamedSet(" + key + ")[" + contents() + "]";
         }
     }
 
-    /** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-    public static abstract class ListBacked implements net.minecraft.core.HolderSet {
+    /** The stand-in for HolderSet.ListBacked: a set over a list. */
+    abstract class ListBacked<T> implements HolderSet<T> {
         public ListBacked() {}
-        public net.minecraft.core.Holder get(int p0) {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderSet$ListBacked.get");
-        }
-        public java.util.Iterator iterator() {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderSet$ListBacked.iterator");
-        }
+
+        protected abstract List<Holder<T>> contents();
+
+        @Override
         public int size() {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderSet$ListBacked.size");
+            return contents().size();
         }
-        public java.util.stream.Stream stream() {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderSet$ListBacked.stream");
+
+        @Override
+        public Spliterator<Holder<T>> spliterator() {
+            return contents().spliterator();
+        }
+
+        @Override
+        public Iterator<Holder<T>> iterator() {
+            return contents().iterator();
+        }
+
+        @Override
+        public Stream<Holder<T>> stream() {
+            return contents().stream();
+        }
+
+        @Override
+        public Holder<T> get(int index) {
+            return contents().get(index);
         }
     }
 
-    /** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-    public static final class Direct extends net.minecraft.core.HolderSet.ListBacked {
-        public Direct(java.util.List p0) {
-            super();
-            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderSet$Direct.<init>");
+    /** The stand-in for HolderSet.Direct: the holders listed, equal by them. */
+    final class Direct<T> extends ListBacked<T> {
+        private final List<Holder<T>> contents;
+        private Set<Holder<T>> asSet;
+
+        Direct(List<Holder<T>> contents) {
+            this.contents = contents;
         }
-        public boolean equals(java.lang.Object p0) {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderSet$Direct.equals");
+
+        @Override
+        protected List<Holder<T>> contents() {
+            return contents;
         }
+
+        @Override
+        public Either<TagKey<T>, List<Holder<T>>> unwrap() {
+            return Either.right(contents);
+        }
+
+        @Override
+        public Optional<TagKey<T>> unwrapKey() {
+            return Optional.empty();
+        }
+
+        /** Observed: whether one of them equals it. */
+        @Override
+        public boolean contains(Holder<T> holder) {
+            if (asSet == null) asSet = Set.copyOf(contents);
+            return asSet.contains(holder);
+        }
+
+        @Override
+        public String toString() {
+            return "DirectSet[" + contents + "]";
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return this == other || other instanceof Direct<?> direct && contents.equals(direct.contents);
+        }
+
+        @Override
         public int hashCode() {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderSet$Direct.hashCode");
-        }
-        public java.lang.String toString() {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderSet$Direct.toString");
-        }
-        public boolean contains(net.minecraft.core.Holder p0) {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderSet$Direct.contains");
-        }
-        public java.util.Optional unwrapKey() {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderSet$Direct.unwrapKey");
+            return contents.hashCode();
         }
     }
 }

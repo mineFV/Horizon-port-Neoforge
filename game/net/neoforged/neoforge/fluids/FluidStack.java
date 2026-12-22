@@ -13,13 +13,8 @@ public final class FluidStack implements MutableDataComponentHolder {
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
-    /**
-     * Observed (StackCodecProbe), as the codecs below: a fluid's id (ResourceLocation.CODEC), read as the fluid's own holder
-     * when it has one, "Unknown registry key in " the fluid registry's key and the id when it hasn't; the empty fluid refused
-     * both ways.
-     */
-    public static final com.mojang.serialization.Codec<net.minecraft.core.Holder<Fluid>> FLUID_NON_EMPTY_CODEC = net.minecraft.resources.ResourceLocation.CODEC
-            .<net.minecraft.core.Holder<Fluid>>comapFlatMap(FluidStack::horizonFluid, FluidStack::horizonFluidId)
+    /** Observed (StackCodecProbe): a fluid's holder by its id (Registry.holderByNameCodec); the empty fluid refused both ways. */
+    public static final com.mojang.serialization.Codec<net.minecraft.core.Holder<Fluid>> FLUID_NON_EMPTY_CODEC = net.minecraft.core.registries.BuiltInRegistries.FLUID.holderByNameCodec()
             .validate(h -> h.value() == Fluids.EMPTY ? com.mojang.serialization.DataResult.error(() -> "Fluid must not be minecraft:empty") : com.mojang.serialization.DataResult.success(h));
     /** A fluid that isn't the empty one, an amount above 0, its components when it has some. */
     public static final com.mojang.serialization.Codec<FluidStack> CODEC = com.mojang.serialization.Codec.lazyInitialized(() ->
@@ -217,15 +212,5 @@ public final class FluidStack implements MutableDataComponentHolder {
     @Override
     public String toString() {
         return getAmount() + " " + getFluid().horizonId();
-    }
-
-    private static com.mojang.serialization.DataResult<net.minecraft.core.Holder<Fluid>> horizonFluid(net.minecraft.resources.ResourceLocation id) {
-        Fluid fluid = net.neoforged.neoforge.registries.HorizonRegistries.knownFluid(id.toString());
-        if (fluid == null) return com.mojang.serialization.DataResult.error(() -> "Unknown registry key in " + net.minecraft.core.registries.Registries.FLUID + ": " + id);
-        return com.mojang.serialization.DataResult.success(fluid.builtInRegistryHolder());
-    }
-
-    private static net.minecraft.resources.ResourceLocation horizonFluidId(net.minecraft.core.Holder<Fluid> holder) {
-        return holder.unwrapKey().orElseThrow(() -> new IllegalStateException("writing a fluid's holder without a key isn't modelled (horizon-port-neoforge)")).location();
     }
 }

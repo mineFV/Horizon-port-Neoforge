@@ -185,7 +185,7 @@ public final class HorizonRegistries {
         java.util.Set<String> set = new java.util.HashSet<>();
         for (String id : ids.split(",")) if (!id.isEmpty()) set.add(id);
         if (registry.startsWith("tags_")) {
-            net.minecraft.tags.HorizonTags.given(registry.substring(5), ids, registry.equals("tags_fluid"));
+            net.minecraft.tags.HorizonTags.given(registry.substring(5), ids, registry.equals("tags_fluid") || registry.indexOf(':') >= 0);
             return;
         }
         if (registry.equals("namespaces")) {
@@ -394,6 +394,23 @@ public final class HorizonRegistries {
 
     /** The registries the mod gave NewRegistryEvent, in that order. */
     private static final List<net.minecraft.core.Registry<?>> NEW = new java.util.ArrayList<>();
+
+    /**
+     * The registry of a key, for a level's and a server's (HorizonAccess): one of the game's start or NeoForge's that is
+     * modelled, or one the mod gave NewRegistryEvent; null for any other (a data pack's among them). Not the game's API.
+     */
+    public static synchronized net.minecraft.core.Registry<?> registry(ResourceKey<?> key) {
+        for (net.minecraft.core.Registry<?> registry : modelled()) if (registry.key() == key) return registry;
+        for (net.minecraft.core.Registry<?> registry : NEW) if (registry.key() == key) return registry;
+        return null;
+    }
+
+    private static List<net.minecraft.core.Registry<?>> modelled() {
+        return List.of(net.minecraft.core.registries.BuiltInRegistries.FLUID, net.minecraft.core.registries.BuiltInRegistries.BLOCK,
+                net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE, net.minecraft.core.registries.BuiltInRegistries.ITEM,
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE, net.minecraft.core.registries.BuiltInRegistries.MENU,
+                net.minecraft.core.registries.BuiltInRegistries.RECIPE_TYPE, net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE);
+    }
 
     /** NewRegistryEvent's: a registry of the mod's, whose RegisterEvent is fired after the game's. */
     static synchronized void newRegistry(net.minecraft.core.Registry<?> registry) {

@@ -138,5 +138,12 @@ final class CraftingProbe {
                     + m.getRecipeFor(RecipeType.CRAFTING, CraftingInput.EMPTY, null) + m.getRecipeFor(null, CraftingInput.EMPTY, level) + " "
                     + LightProbe.t(() -> m.getRecipeFor(RecipeType.CRAFTING, null, level));
         });
+        // Its registries: one object, the levels' too, each asked by its key.
+        p("server registries", () -> {
+            net.minecraft.server.level.ServerLevel level = GameProbe.level();
+            net.minecraft.core.RegistryAccess access = level.registryAccess();
+            return (access == level.registryAccess()) + " " + (access == level.getServer().registryAccess()) + " " + (((net.minecraft.world.level.LevelReader) level).registryAccess() == access) + " "
+                    + (access.registryOrThrow(net.minecraft.core.registries.Registries.ITEM) == net.minecraft.core.registries.BuiltInRegistries.ITEM);
+        });
     }
 }

@@ -1,0 +1,80 @@
+package horizonneo.probe;
+
+import com.google.gson.JsonParser;
+import com.mojang.datafixers.util.Either;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.MapCodec;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+import net.minecraft.util.ExtraCodecs;
+import net.neoforged.neoforge.common.util.NeoForgeExtraCodecs;
+
+/**
+ * NeoForge's codecs of codecs a mod's ingredients and recipes are read with (NeoForgeExtraCodecs): a field under several
+ * names, an alternative, one of two and not both, a dispatch or else another map, a field always written; what each
+ * reads and writes, its errors and partial values, its keys and its text. As GameProbe observes the rest.
+ */
+final class ExtraCodecProbe {
+    private ExtraCodecProbe() {}
+
+    /** A text without what changes from run to run or names our own classes: identity hashes and lambdas' names. */
+    static String masked(Object o) {
+        return String.valueOf(o).replaceAll("[\\w.$]+\\$\\$Lambda[^,\\] ]*", "<fn>").replaceAll("@[0-9a-f]+", "@?");
+    }
+
+    static String shown(DataResult<?> r) {
+        return (r.isSuccess() ? "ok " : "error ") + r.result().map(ExtraCodecProbe::masked).orElse(r.error().map(e -> masked(e.message())).orElse("?"))
+                + (r.isSuccess() ? "" : " partial " + r.resultOrPartial(s -> {}).map(ExtraCodecProbe::masked)) + " " + r.lifecycle();
+    }
+
+    static final List<String> TEXTS = List.of("{}", "{\"a\":\"x\"}", "{\"b\":\"x\"}", "{\"c\":\"x\"}", "{\"a\":1,\"b\":\"y\"}", "{\"a\":1,\"b\":2,\"c\":3}", "{\"a\":[1,\"x\"]}", "{\"a\":[1,\"x\"],\"b\":[2]}",
+            "{\"a\":[1,\"x\"],\"b\":[2,\"y\"]}", "{\"b\":[2,\"y\"]}", "{\"name\":\"n\"}", "{\"size\":3}", "{\"size\":0}", "{\"name\":\"n\",\"size\":3}", "{\"name\":\"n\",\"size\":0}", "{\"name\":4,\"size\":0}",
+            "{\"x\":[1,\"x\"]}", "{\"y\":[1,\"x\"]}", "{\"x\":[1,\"x\"],\"y\":[2]}", "{\"x\":[1],\"y\":[2,\"y\"]}", "{\"x\":[1,\"x\"],\"y\":[2,\"y\"]}", "{\"x\":[1],\"y\":[2]}", "{\"size\":0,\"other\":5}", "{\"size\":3,\"other\":5}",
+            "{\"other\":\"x\"}", "{\"count\":2}", "{\"count\":0}", "{\"count\":\"x\"}", "{\"type\":\"k1\",\"v\":\"q\"}", "{\"type\":\"z\"}", "{\"type\":4,\"size\":3}", "{\"type\":null,\"size\":3}", "{\"type\":\"k1\",\"size\":3}", "[]", "null");
+
+    static void run() {
+        Codec<Integer> positive = ExtraCodecs.POSITIVE_INT;
+        Codec<List<Integer>> ints = Codec.INT.listOf();
+        MapCodec<String> alias = NeoForgeExtraCodecs.aliasedFieldOf(Codec.STRING, "a", "b", "c"), one = NeoForgeExtraCodecs.aliasedFieldOf(Codec.STRING, "a");
+        MapCodec<Either<String, Integer>> xor = NeoForgeExtraCodecs.xor(Codec.STRING.fieldOf("name"), positive.fieldOf("size"));
+        MapCodec<Integer> alternative = NeoForgeExtraCodecs.withAlternative(positive.fieldOf("size"), Codec.INT.fieldOf("other"));
+        MapCodec<Integer> mapAlternative = NeoForgeExtraCodecs.mapWithAlternative(positive.fieldOf("size"), Codec.INT.fieldOf("other"));
+        MapCodec<Integer> always = NeoForgeExtraCodecs.optionalFieldAlwaysWrite(positive, "count", 4);
+        MapCodec<Either<String, Integer>> dispatch = NeoForgeExtraCodecs.dispatchMapOrElse(Codec.STRING, (String e) -> "k" + e.length(),
+                k -> k.startsWith("k") ? Codec.STRING.fieldOf("v").xmap(v -> v, v -> v) : MapCodec.unit("unit"), positive.fieldOf("size"));
+        Map<String, MapCodec<?>> maps = new LinkedHashMap<>();
+        maps.put("alias", alias);
+        maps.put("alias one", one);
+        maps.put("alias same", NeoForgeExtraCodecs.aliasedFieldOf(Codec.STRING, "a", "a"));
+        maps.put("alias partial", NeoForgeExtraCodecs.aliasedFieldOf(ints, "a", "b"));
+        maps.put("xor", xor);
+        maps.put("xor partial", NeoForgeExtraCodecs.xor(ints.fieldOf("x"), ints.fieldOf("y")));
+        maps.put("alternative", alternative);
+        maps.put("map alternative", mapAlternative);
+        maps.put("alternative partial", NeoForgeExtraCodecs.withAlternative(ints.fieldOf("x"), ints.fieldOf("y")));
+        maps.put("always", always);
+        maps.put("dispatch", dispatch);
+        maps.forEach((name, map) -> {
+            p("extra codec " + name, () -> masked(map) + " keys " + map.keys(JsonOps.INSTANCE).toList());
+            for (String text : TEXTS) p("extra codec " + name + " " + text, () -> shown(map.codec().parse(JsonOps.INSTANCE, JsonParser.parseString(text))));
+        });
+        p("extra codec alias none", () -> masked(NeoForgeExtraCodecs.aliasedFieldOf(Codec.STRING)));
+        p("extra codec alias write", () -> written(alias, "q") + " " + written(one, "q"));
+        p("extra codec xor write", () -> written(xor, Either.left("q")) + " " + written(xor, Either.right(2)) + " " + written(xor, Either.right(0)));
+        p("extra codec alternative write", () -> written(alternative, 2) + " " + written(alternative, -2) + " " + written(mapAlternative, 2) + " " + written(mapAlternative, -2));
+        p("extra codec always write", () -> written(always, 2) + " " + written(always, 4) + " " + written(always, 0));
+        p("extra codec dispatch write", () -> written(dispatch, Either.left("qq")) + " " + written(dispatch, Either.right(2)) + " " + written(dispatch, Either.right(0)));
+    }
+
+    static <A> String written(MapCodec<A> map, A value) {
+        return shown(map.codec().encodeStart(JsonOps.INSTANCE, value));
+    }
+
+    static void p(String key, Supplier<Object> call) {
+        GameProbe.p(key, call);
+    }
+}

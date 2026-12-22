@@ -48,8 +48,9 @@ public abstract class MinecraftServer extends net.minecraft.util.thread.Reentran
     public net.minecraft.server.level.ServerLevel overworld() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.overworld");
     }
+    /** Observed: one object, its levels' too (HorizonAccess). */
     public net.minecraft.core.RegistryAccess.Frozen registryAccess() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.registryAccess");
+        return net.minecraft.core.HorizonAccess.INSTANCE;
     }
     public net.minecraft.server.ServerTickRateManager tickRateManager() {
         return tickRateManager;

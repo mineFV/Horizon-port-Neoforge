@@ -22,10 +22,11 @@ final class TagProbe {
     private TagProbe() {}
 
     /** As the facts would list them: the tags holding the probe's values, a "c" tag whole, and the vanilla one asked. */
-    static final String ITEM_TAGS = "horizonprobe:probed=horizonprobe:plain,minecraft:diamond;c:gems/diamond=minecraft:diamond;"
+    static final String ITEM_TAGS = "horizonprobe:probed=horizonprobe:plain,minecraft:diamond;"
+            + "horizonprobe:woods=minecraft:stripped_oak_wood,minecraft:oak_log,minecraft:stripped_oak_log,minecraft:oak_wood;c:gems/diamond=minecraft:diamond;"
             + "minecraft:beacon_payment_items=minecraft:diamond,minecraft:emerald,minecraft:gold_ingot,minecraft:iron_ingot,minecraft:netherite_ingot";
     static final String BLOCK_TAGS = "horizonprobe:blocks=horizonprobe:block";
-    static final String FLUID_TAGS = "c:lava=minecraft:flowing_lava,minecraft:lava;c:water=minecraft:flowing_water,minecraft:water;minecraft:lava=minecraft:flowing_lava,minecraft:lava;minecraft:water=minecraft:flowing_water,minecraft:water";
+    static final String FLUID_TAGS = "c:lava=minecraft:lava,minecraft:flowing_lava;c:water=minecraft:water,minecraft:flowing_water;minecraft:lava=minecraft:lava,minecraft:flowing_lava;minecraft:water=minecraft:water,minecraft:flowing_water";
 
     private static void given() {
         try {

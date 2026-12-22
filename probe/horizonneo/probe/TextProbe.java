@@ -110,6 +110,17 @@ final class TextProbe {
                 + new ItemStack(Items.DIAMOND).getHoverName() + " | " + new ItemStack(Items.DIAMOND).getHoverName().getString() + " | " + ComponentProbe.PLAIN.get().getDescriptionId()
                 + " | " + new ItemStack(ComponentProbe.EPIC.get()).getHoverName() + " | " + CapabilityProbe.BLOCK.get().getDescriptionId() + " | " + CapabilityProbe.BLOCK.get().getName()
                 + " | " + ItemStack.EMPTY.getHoverName());
+        p("text names custom", () -> {
+            StringBuilder b = new StringBuilder();
+            for (Component name : java.util.List.of(Component.literal("x").withStyle(ChatFormatting.RED), Component.translatable("k", "y"), Component.empty())) {
+                for (net.minecraft.world.item.Item item : java.util.List.of(Items.DIAMOND, ComponentProbe.EPIC.get(), Items.AIR)) {
+                    ItemStack stack = new ItemStack(item);
+                    stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, name);
+                    b.append(stack.getHoverName() == name).append(' ').append(stack.getHoverName()).append(' ').append(stack.getItem().getName(stack)).append(" | ");
+                }
+            }
+            return b;
+        });
     }
 
     static void p(String key, Supplier<Object> call) {

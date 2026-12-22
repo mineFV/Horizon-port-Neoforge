@@ -98,7 +98,8 @@ public class DeferredHolder<R, T extends R> implements Holder<R>, Supplier<T> {
      */
     @Override
     public boolean equals(Object o) {
-        return this == o || o instanceof DeferredHolder<?, ?> other && other.key == key;
+        // Observed (RegistryCodecProbe): the registry's own holder of the key is its equal too.
+        return this == o || o instanceof Holder<?> other && other.kind() == Kind.REFERENCE && other.unwrapKey().orElse(null) == (Object) key;
     }
 
     @Override

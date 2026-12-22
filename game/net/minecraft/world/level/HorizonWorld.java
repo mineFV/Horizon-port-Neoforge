@@ -12,13 +12,23 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
  * whether a block is in the world's bounds; the level's key, heights and game time; telling the comparators beside a
  * block that its output changed; whether a block of the game's has a block entity; a translation key's text; the
  * server's view distance and whether its tick still has time; the biome at a position and a biome's climate; the
- * level's dimension type, day time, weather and sky.
+ * level's dimension type, day time, weather and sky; what a tag holds and whether a registry holds an id.
  */
 public final class HorizonWorld {
     private HorizonWorld() {}
 
     /** Horizon's answer to a question ("block x y z": the block's id there); null when no world answers. */
     static native String ask(String question);
+
+    /** The ids a tag of a registry ("item", "block", "fluid") holds in Horizon's data, in its order, commas between; null when no world answers. */
+    public static String tag(String registry, String id) {
+        return ask("tag " + registry + " " + id);
+    }
+
+    /** Whether a registry of Horizon's game ("item", "block", "fluid") holds an id: "true" or "false"; null when no world answers. */
+    public static String registered(String registry, String id) {
+        return ask("registered " + registry + " " + id);
+    }
 
     /**
      * The block light at a position checked again at the level's next light update (Horizon's LevelRef::check_light,

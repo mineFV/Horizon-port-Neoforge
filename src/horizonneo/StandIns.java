@@ -41,7 +41,8 @@ final class StandIns {
             "probe/horizonneo/probe/RefusedProbe.java",
             "probe/horizonneo/probe/CubeProbe.java", "probe/horizonneo/probe/TooltipProbe.java",
             "probe/horizonneo/probe/EventProbe.java", "probe/horizonneo/probe/TickProbe.java", "probe/horizonneo/probe/OpenersProbe.java",
-            "probe/horizonneo/probe/BiomeProbe.java", "probe/horizonneo/probe/SkyProbe.java");
+            "probe/horizonneo/probe/BiomeProbe.java", "probe/horizonneo/probe/SkyProbe.java",
+            "probe/horizonneo/probe/ExtraCodecProbe.java", "probe/horizonneo/probe/RegistryCodecProbe.java");
 
     /**
      * Classes of the probe deleted once it is compiled (AbsentProbe): what naming a class that isn't there does, and
@@ -70,15 +71,15 @@ final class StandIns {
         Map<String, ClassData> outside = JavaWorld.outside(jars);
         Map<String, String> leftOut = Library.checkStandIns(model, outside);
         long standIns = model.keySet().stream().filter(Library::standIn).count();
-        long missing = model.keySet().stream().filter(Library::standIn).filter(n -> !outside.containsKey(n)).count();
+        List<String> missing = model.keySet().stream().filter(Library::standIn).filter(n -> !outside.containsKey(n)).map(n -> n.replace('/', '.')).sorted().toList();
         int problems = 0;
         for (var e : leftOut.entrySet()) {
             out.println("problem: " + e.getKey().replace('/', '.') + ": " + e.getValue());
             problems++;
         }
-        if (missing > 0) out.println("problem: " + missing + " of the stand-ins aren't classes of this server's");
-        if (missing > 0) problems++;
-        if (leftOut.isEmpty() && missing == 0) out.println("ok: the " + standIns + " stand-ins have the supertypes and the methods of the server's classes");
+        if (!missing.isEmpty()) out.println("problem: " + missing.size() + " of the stand-ins aren't classes of this server's: " + String.join(", ", missing));
+        if (!missing.isEmpty()) problems++;
+        if (leftOut.isEmpty() && missing.isEmpty()) out.println("ok: the " + standIns + " stand-ins have the supertypes and the methods of the server's classes");
         Path work = Files.createTempDirectory("horizonneo-standins");
         try {
             Path modelDir = work.resolve("model");
@@ -129,7 +130,7 @@ final class StandIns {
     static final String SERVER_MOD = "probe/server/horizonneo/probe/InServer.java", SERVER_TOML = "probe/server/META-INF/neoforge.mods.toml";
 
     /** The probe mod's data (its tags, its fuel), at their paths under probe/server/. */
-    static final List<String> SERVER_DATA = List.of("data/horizonprobe/tags/item/probed.json", "data/horizonprobe/tags/block/blocks.json",
+    static final List<String> SERVER_DATA = List.of("data/horizonprobe/tags/item/probed.json", "data/horizonprobe/tags/item/woods.json", "data/horizonprobe/tags/block/blocks.json",
             "data/neoforge/data_maps/item/furnace_fuels.json");
 
     /**
@@ -149,13 +150,7 @@ final class StandIns {
             }
             sources.add(src.toString());
         }
-        for (String data : SERVER_DATA) {
-            try (InputStream in = StandIns.class.getResourceAsStream("/probe/server/" + data)) {
-                if (in == null) throw new IOException("this tool's jar doesn't carry probe/server/" + data);
-                Files.createDirectories(classes.resolve(data).getParent());
-                Files.copy(in, classes.resolve(data));
-            }
-        }
+        data(classes);
         try (InputStream in = StandIns.class.getResourceAsStream("/" + SERVER_TOML)) {
             if (in == null) throw new IOException("this tool's jar doesn't carry " + SERVER_TOML);
             Files.copy(in, classes.resolve("META-INF/neoforge.mods.toml"));
@@ -214,6 +209,17 @@ final class StandIns {
         if (differ > 20) out.println("problem: and " + (differ - 20) + " more differences in the server");
         if (differ == 0) out.println("ok: in a NeoForge server, the game and the stand-ins give the same " + game.size() + " answers to the probe");
         return differ;
+    }
+
+    /** The probe mod's data beside its classes: the server reads it, and the stand-ins are given its recipes (RecipeProbe). */
+    static void data(Path classes) throws IOException {
+        for (String data : SERVER_DATA) {
+            try (InputStream in = StandIns.class.getResourceAsStream("/probe/server/" + data)) {
+                if (in == null) throw new IOException("this tool's jar doesn't carry probe/server/" + data);
+                Files.createDirectories(classes.resolve(data).getParent());
+                Files.copy(in, classes.resolve(data));
+            }
+        }
     }
 
     /** The model's classes, out of this tool's jar, as a folder a JVM runs them from. */
@@ -279,9 +285,11 @@ final class StandIns {
             return new Run(List.of(), "it doesn't compile: " + firstLine(said.toString(StandardCharsets.UTF_8)));
         }
         for (String absent : ABSENT) Files.delete(classes.resolve(absent));
+        if (probeArgs.contains("server")) data(classes);
         String jvm = ProcessHandle.current().info().command().orElse("java");
         Path printed = dir.resolve("out.txt"), errors = dir.resolve("err.txt");
-        List<String> command = new ArrayList<>(List.of(jvm, "-cp", classes + java.io.File.pathSeparator + cp, "horizonneo.probe.GameProbe"));
+        // HotSpot drops the message of a JVM exception it throws often at one place, once compiled: kept here, and in the server (Dump).
+        List<String> command = new ArrayList<>(List.of(jvm, "-XX:-OmitStackTraceInFastThrow", "-cp", classes + java.io.File.pathSeparator + cp, "horizonneo.probe.GameProbe"));
         command.addAll(probeArgs);
         Process p = new ProcessBuilder(command)
                 // In its own folder: the game's logger writes logs/ where it runs, which is deleted with it.

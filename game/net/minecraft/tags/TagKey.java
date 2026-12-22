@@ -16,14 +16,16 @@ public record TagKey<T>(ResourceKey<?> registry, ResourceLocation location) {
         return (TagKey<T>) MADE.computeIfAbsent(key, k -> k);
     }
 
-    /** A codec of a registry's tags by id (encoding isn't modelled yet: HorizonCodecs). */
+    /** Observed (RegistryCodecProbe): a registry's tags by their ids (ResourceLocation.CODEC). */
     public static <T> com.mojang.serialization.Codec<TagKey<T>> codec(ResourceKey<?> registry) {
-        return com.mojang.serialization.HorizonCodecs.game("TagKey.codec[" + registry.location() + "]");
+        return ResourceLocation.CODEC.xmap(id -> TagKey.create(registry, id), TagKey::location);
     }
 
-    /** A codec of a registry's tags by "#" and id (encoding isn't modelled yet). */
+    /** Observed (RegistryCodecProbe): a registry's tags by "#" and their ids; a text without "#" isn't one. */
     public static <T> com.mojang.serialization.Codec<TagKey<T>> hashedCodec(ResourceKey<?> registry) {
-        return com.mojang.serialization.HorizonCodecs.game("TagKey.hashedCodec[" + registry.location() + "]");
+        return com.mojang.serialization.Codec.STRING.comapFlatMap(text -> text.startsWith("#")
+                ? ResourceLocation.read(text.substring(1)).map(id -> TagKey.<T>create(registry, id))
+                : com.mojang.serialization.DataResult.error(() -> "Not a tag id"), key -> "#" + key.location());
     }
 
     public boolean isFor(ResourceKey<?> registry) {

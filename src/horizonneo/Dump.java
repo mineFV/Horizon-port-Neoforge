@@ -119,9 +119,10 @@ final class Dump {
             builder.environment().put("HORIZON_NEOFORGE", version);
             // The JVM writes each lambda's class to DUMP_LAMBDA_PROXY_CLASS_FILES/ where the server runs: the
             // exporter reads its block entities' tickers there, whose code names the mod's method each one runs
-            // (Tickers). The JVM reads JAVA_TOOL_OPTIONS itself: the oracle, run unchanged, needn't know.
+            // (Tickers). The JVM reads JAVA_TOOL_OPTIONS itself: the oracle, run unchanged, needn't know. And it keeps
+            // the messages of the exceptions it throws often, which the probe of `standins` compares (StandIns.probe).
             String before = builder.environment().get("JAVA_TOOL_OPTIONS");
-            builder.environment().put("JAVA_TOOL_OPTIONS", (before == null || before.isBlank() ? "" : before + " ") + "-D" + DUMP_LAMBDAS + "=true");
+            builder.environment().put("JAVA_TOOL_OPTIONS", (before == null || before.isBlank() ? "" : before + " ") + "-D" + DUMP_LAMBDAS + "=true -XX:-OmitStackTraceInFastThrow");
             out.println("  note: the oracle is running (its output goes to " + log + ")");
             Process process;
             try {

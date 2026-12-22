@@ -27,9 +27,7 @@ public final class GameProbe {
     static net.minecraft.core.HolderLookup.Provider registries() {
         if (REGISTRIES != null) return REGISTRIES;
         try {
-            java.lang.reflect.Constructor<?> made = Class.forName("net.minecraft.world.level.block.entity.HorizonBridge$HorizonLookup").getDeclaredConstructor();
-            made.setAccessible(true);
-            return (net.minecraft.core.HolderLookup.Provider) made.newInstance();
+            return (net.minecraft.core.HolderLookup.Provider) Class.forName("net.minecraft.core.HorizonAccess").getField("INSTANCE").get(null);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("no registries to ask: " + e);
         }
@@ -146,6 +144,8 @@ public final class GameProbe {
             CraftingProbe.started();
             SkyProbe.run();
             CustomMapProbe.strategies();
+            ExtraCodecProbe.run();
+            RegistryCodecProbe.run();
         }
     }
 

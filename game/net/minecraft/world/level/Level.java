@@ -186,6 +186,12 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
 
     public abstract net.minecraft.world.item.crafting.RecipeManager getRecipeManager();
 
+    /** Observed: its server's, one object (HorizonAccess). */
+    @Override
+    public net.minecraft.core.RegistryAccess registryAccess() {
+        return net.minecraft.core.HorizonAccess.INSTANCE;
+    }
+
     /** setBlock with flags 3 (update neighbours and clients), as the API documents it. */
     public boolean setBlockAndUpdate(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
         return setBlock(pos, state, 3);

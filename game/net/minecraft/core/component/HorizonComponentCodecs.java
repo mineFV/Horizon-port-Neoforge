@@ -99,6 +99,23 @@ public final class HorizonComponentCodecs {
                 .xmap(HorizonComponentCodecs::toPatch, HorizonComponentCodecs::fromPatch);
     }
 
+    /** Observed (RegistryCodecProbe): a type by its id in the game's registry of them, one that isn't saved refused. */
+    private static final com.mojang.serialization.Codec<DataComponentType<?>> PERSISTENT_TYPE = com.mojang.serialization.Codec
+            .<DataComponentType<?>>lazyInitialized(() -> net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.byNameCodec())
+            .validate(type -> type.isTransient() ? com.mojang.serialization.DataResult.error(() -> "Encountered transient component " + type) : com.mojang.serialization.DataResult.success(type));
+
+    /** Observed (RegistryCodecProbe): the values of several types by their ids, a dispatched map (DataFixerUpper's). */
+    static com.mojang.serialization.Codec<Map<DataComponentType<?>, Object>> valueMapCodec() {
+        return com.mojang.serialization.Codec.dispatchedMap(PERSISTENT_TYPE, type -> valueCodec(type, DataComponentType.horizonId(type)));
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static DataComponentPredicate toPredicate(Map<DataComponentType<?>, Object> values) {
+        java.util.List<TypedDataComponent<?>> listed = new java.util.ArrayList<>();
+        for (Map.Entry<DataComponentType<?>, Object> e : values.entrySet()) listed.add(new TypedDataComponent(e.getKey(), e.getValue()));
+        return new DataComponentPredicate(java.util.List.copyOf(listed));
+    }
+
     private static DataComponentPatch toPatch(Map<PatchKey, Object> read) {
         if (read.isEmpty()) return DataComponentPatch.EMPTY;
         it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap<DataComponentType<?>, Optional<?>> map = new it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap<>();

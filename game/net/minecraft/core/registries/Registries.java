@@ -1,21 +1,22 @@
 package net.minecraft.core.registries;
 
+import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 
 /** The stand-in for the game's Registries: the keys of the registries a mod registers in. */
 public class Registries {
     public static final ResourceLocation ROOT_REGISTRY_NAME = ResourceLocation.withDefaultNamespace("root");
-    public static final ResourceKey<?> BLOCK = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("block"));
-    public static final ResourceKey<?> FLUID = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("fluid"));
-    public static final ResourceKey<?> DATA_COMPONENT_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("data_component_type"));
-    public static final ResourceKey<?> ITEM = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("item"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.block.Block>> BLOCK = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("block"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.material.Fluid>> FLUID = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("fluid"));
+    public static final ResourceKey<Registry<net.minecraft.core.component.DataComponentType<?>>> DATA_COMPONENT_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("data_component_type"));
+    public static final ResourceKey<Registry<net.minecraft.world.item.Item>> ITEM = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("item"));
     public static final ResourceKey<?> ARMOR_MATERIAL = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("armor_material"));
     public static final ResourceKey<?> SOUND_EVENT = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("sound_event"));
     public static final ResourceKey<?> ATTRIBUTE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("attribute"));
-    public static final ResourceKey<?> ENTITY_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("entity_type"));
+    public static final ResourceKey<Registry<net.minecraft.world.entity.EntityType<?>>> ENTITY_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("entity_type"));
     public static final ResourceKey<?> MENU = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("menu"));
-    public static final ResourceKey<?> RECIPE_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("recipe_type"));
+    public static final ResourceKey<Registry<net.minecraft.world.item.crafting.RecipeType<?>>> RECIPE_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("recipe_type"));
     public static final ResourceKey<?> CREATIVE_MODE_TAB = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("creative_mode_tab"));
     public static final ResourceKey<?> DAMAGE_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("damage_type"));
     public static final ResourceKey<?> FEATURE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("worldgen/feature"));
@@ -29,7 +30,7 @@ public class Registries {
     public static final ResourceKey<?> RECIPE_SERIALIZER = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("recipe_serializer"));
     public static final ResourceKey<?> TRIGGER_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("trigger_type"));
     public static final ResourceKey<?> DIMENSION = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("dimension"));
-    public static final ResourceKey<?> BLOCK_ENTITY_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("block_entity_type"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.block.entity.BlockEntityType<?>>> BLOCK_ENTITY_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("block_entity_type"));
     public static final ResourceKey<?> ENCHANTMENT = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("enchantment"));
     public static final ResourceKey<?> BIOME = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("worldgen/biome"));
 

@@ -50,26 +50,76 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
     }
 
     @Override
-    public ResourceKey<?> key() {
-        return key;
+    @SuppressWarnings("unchecked")
+    public ResourceKey<? extends Registry<T>> key() {
+        return (ResourceKey<? extends Registry<T>>) key;
     }
 
-    private final java.util.Map<net.minecraft.tags.TagKey<T>, HolderSet.Named> tags = new java.util.HashMap<>();
-    private HorizonRegistryLookup lookup;
+    private final java.util.Map<net.minecraft.tags.TagKey<T>, HolderSet.Named<T>> tags = new java.util.HashMap<>();
+    private HorizonRegistryLookup<T> lookup;
 
     @Override
-    public synchronized HolderSet.Named getOrCreateTag(net.minecraft.tags.TagKey<T> tag) {
-        return tags.computeIfAbsent(tag, t -> new HolderSet.Named(holderOwner(), t));
+    public synchronized HolderSet.Named<T> getOrCreateTag(net.minecraft.tags.TagKey<T> tag) {
+        return tags.computeIfAbsent(tag, t -> new HolderSet.Named<>(holderOwner(), t));
+    }
+
+    /**
+     * Observed: a tag's own set, the same each time; none for a tag the data hasn't, unless getOrCreateTag made it. A tag
+     * the data has with nothing in it can't be told from one it hasn't here: none too.
+     */
+    @Override
+    public synchronized Optional<HolderSet.Named<T>> getTag(net.minecraft.tags.TagKey<T> tag) {
+        HolderSet.Named<T> made = tags.get(tag);
+        if (made != null) return Optional.of(made);
+        return members(tag).isEmpty() ? Optional.empty() : Optional.of(getOrCreateTag(tag));
+    }
+
+    /** What a tag held when the tags were of a version. */
+    private record Members<T>(int version, java.util.List<Holder<T>> holders) {}
+
+    private final java.util.Map<net.minecraft.tags.TagKey<T>, Members<T>> members = new java.util.HashMap<>();
+
+    /**
+     * What a tag holds, in its order (HorizonTags.members), an immutable list kept until the tags change. An item, block
+     * or fluid of Horizon's that the game's ids weren't given (a later version's) is one like another; a member of
+     * another registry that isn't registered is left out.
+     */
+    synchronized java.util.List<Holder<T>> members(net.minecraft.tags.TagKey<T> tag) {
+        int version = net.minecraft.tags.HorizonTags.version();
+        Members<T> kept = members.get(tag);
+        if (kept != null && kept.version() == version) return kept.holders();
+        java.util.List<Holder<T>> holders = new java.util.ArrayList<>();
+        for (String id : net.minecraft.tags.HorizonTags.members(tag)) {
+            Holder<T> holder = member(ResourceLocation.parse(id));
+            if (holder != null) holders.add(holder);
+        }
+        java.util.List<Holder<T>> made = java.util.List.copyOf(holders);
+        members.put(tag, new Members<>(version, made));
+        return made;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Holder<T> member(ResourceLocation id) {
+        Object value = find(id);
+        if (value == null && !own) {
+            value = switch (kind) {
+                case "item" -> HorizonRegistries.item(id.toString());
+                case "block" -> HorizonRegistries.block(id.toString());
+                case "fluid" -> HorizonRegistries.fluid(id.toString());
+                default -> null;
+            };
+        }
+        return value == null ? null : holder((T) value, id);
     }
 
     @Override
-    public synchronized HolderLookup.RegistryLookup asLookup() {
-        if (lookup == null) lookup = new HorizonRegistryLookup(key);
+    public synchronized HolderLookup.RegistryLookup<T> asLookup() {
+        if (lookup == null) lookup = new HorizonRegistryLookup<>(this);
         return lookup;
     }
 
     @Override
-    public HolderOwner holderOwner() {
+    public HolderOwner<T> holderOwner() {
         return asLookup();
     }
 
@@ -159,11 +209,11 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
         return getHolder(key.location());
     }
 
+    /** Observed (RegistryCodecProbe): its holder, or one of the value alone when it isn't one of the registry's. */
     @Override
     public Holder<T> wrapAsHolder(T value) {
         ResourceLocation id = registered(value);
-        if (id == null) throw new UnsupportedOperationException("a holder of a value the registry " + key.location() + " doesn't hold isn't modelled (horizon-port-neoforge)");
-        return holder(value, id);
+        return id == null ? Holder.direct(value) : holder(value, id);
     }
 
     @SuppressWarnings("unchecked")

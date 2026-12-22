@@ -392,6 +392,122 @@ public final class HorizonCodecs {
     }
 
     /**
+     * NeoForge's xor of two map codecs (NeoForgeExtraCodecs.xor). Observed (ExtraCodecProbe): exactly one of them read;
+     * both read, an error naming both values whose partial value is the first's; neither, both errors, the second's
+     * first; written by the side the value is.
+     */
+    public static final class XorMap<F, S> extends MapCodec<Either<F, S>> {
+        private final MapCodec<F> first;
+        private final MapCodec<S> second;
+
+        public XorMap(MapCodec<F> first, MapCodec<S> second) {
+            this.first = first;
+            this.second = second;
+        }
+
+        @Override
+        public <T> DataResult<Either<F, S>> decode(DynamicOps<T> ops, MapLike<T> input) {
+            DataResult<Either<F, S>> firstRead = first.decode(ops, input).map(Either::left);
+            DataResult<Either<F, S>> secondRead = second.decode(ops, input).map(Either::right);
+            if (firstRead.isSuccess() && secondRead.isSuccess()) {
+                Either<F, S> one = firstRead.result().get(), other = secondRead.result().get();
+                return DataResult.error(() -> "Both alternatives read successfully, cannot pick the correct one; first: " + one + " second: " + other, one);
+            }
+            if (firstRead.isSuccess()) return firstRead;
+            if (secondRead.isSuccess()) return secondRead;
+            return firstRead.apply2((x, y) -> y, secondRead);
+        }
+
+        @Override
+        public <T> RecordBuilder<T> encode(Either<F, S> input, DynamicOps<T> ops, RecordBuilder<T> prefix) {
+            return input.map(value1 -> first.encode(value1, ops, prefix), value2 -> second.encode(value2, ops, prefix));
+        }
+
+        @Override
+        public <T> Stream<T> keys(DynamicOps<T> ops) {
+            return Stream.concat(first.keys(ops), second.keys(ops)).distinct();
+        }
+
+        @Override
+        public String toString() {
+            return "XorMapCodec[" + first + ", " + second + "]";
+        }
+    }
+
+    /**
+     * NeoForge's alternative of two map codecs (NeoForgeExtraCodecs.withAlternative). Observed (ExtraCodecProbe): what
+     * the first reads, else what the second does, errors and partial values its own; written by the first, by the
+     * second where the first can't.
+     */
+    public static final class AlternativeMap<A> extends MapCodec<A> {
+        private final MapCodec<A> first;
+        private final MapCodec<A> second;
+
+        public AlternativeMap(MapCodec<A> first, MapCodec<A> second) {
+            this.first = first;
+            this.second = second;
+        }
+
+        @Override
+        public <T> DataResult<A> decode(DynamicOps<T> ops, MapLike<T> input) {
+            DataResult<A> read = first.decode(ops, input);
+            return read.isSuccess() ? read : second.decode(ops, input);
+        }
+
+        @Override
+        public <T> RecordBuilder<T> encode(A input, DynamicOps<T> ops, RecordBuilder<T> prefix) {
+            boolean written = first.encode(input, ops, ops.mapBuilder()).build(ops.empty()).isSuccess();
+            return (written ? first : second).encode(input, ops, prefix);
+        }
+
+        @Override
+        public <T> Stream<T> keys(DynamicOps<T> ops) {
+            return Stream.concat(first.keys(ops), second.keys(ops)).distinct();
+        }
+
+        @Override
+        public String toString() {
+            return "AlternativeMapCodec[" + first + ", " + second + "]";
+        }
+    }
+
+    /**
+     * NeoForge's dispatch or else a map codec (NeoForgeExtraCodecs.dispatchMapOrElse). Observed (ExtraCodecProbe): the
+     * dispatch where the map has its key ("type"), whatever it holds, the other where it hasn't (a null's missing);
+     * written by the side the value is.
+     */
+    public static final class DispatchOrElse<E, B> extends MapCodec<Either<E, B>> {
+        private final MapCodec<E> dispatch;
+        private final MapCodec<B> orElse;
+
+        public DispatchOrElse(MapCodec<E> dispatch, MapCodec<B> orElse) {
+            this.dispatch = dispatch;
+            this.orElse = orElse;
+        }
+
+        @Override
+        public <T> DataResult<Either<E, B>> decode(DynamicOps<T> ops, MapLike<T> input) {
+            if (input.get("type") != null) return dispatch.decode(ops, input).map(Either::left);
+            return orElse.decode(ops, input).map(Either::right);
+        }
+
+        @Override
+        public <T> RecordBuilder<T> encode(Either<E, B> input, DynamicOps<T> ops, RecordBuilder<T> prefix) {
+            return input.map(value1 -> dispatch.encode(value1, ops, prefix), value2 -> orElse.encode(value2, ops, prefix));
+        }
+
+        @Override
+        public <T> Stream<T> keys(DynamicOps<T> ops) {
+            return Stream.concat(dispatch.keys(ops), orElse.keys(ops)).distinct();
+        }
+
+        @Override
+        public String toString() {
+            return "DispatchOrElse[" + dispatch + ", " + orElse + "]";
+        }
+    }
+
+    /**
      * A dispatch: a key's codec gives the type, the type gives the map codec of the rest. Observed: its keys the type's
      * key and "value"; a missing type an error naming the key and the map; written with the type last.
      */
@@ -467,6 +583,43 @@ public final class HorizonCodecs {
         @Override
         public String toString() {
             return "RecursiveCodec[" + maker + "]";
+        }
+    }
+
+    /** A map codec that may name itself, made once, at its first use: its text its name (MapCodec.recursive). */
+    public static final class RecursiveMap<A> extends MapCodec<A> {
+        private final String name;
+        private final Function<Codec<A>, MapCodec<A>> wrapped;
+        private MapCodec<A> made;
+
+        RecursiveMap(String name, Function<Codec<A>, MapCodec<A>> wrapped) {
+            this.name = name;
+            this.wrapped = wrapped;
+        }
+
+        synchronized MapCodec<A> get() {
+            if (made == null) made = wrapped.apply(codec());
+            return made;
+        }
+
+        @Override
+        public <T> RecordBuilder<T> encode(A input, DynamicOps<T> ops, RecordBuilder<T> prefix) {
+            return get().encode(input, ops, prefix);
+        }
+
+        @Override
+        public <T> DataResult<A> decode(DynamicOps<T> ops, MapLike<T> input) {
+            return get().decode(ops, input);
+        }
+
+        @Override
+        public <T> Stream<T> keys(DynamicOps<T> ops) {
+            return get().keys(ops);
+        }
+
+        @Override
+        public String toString() {
+            return "RecursiveMapCodec[" + name + "]";
         }
     }
 
@@ -895,6 +1048,30 @@ public final class HorizonCodecs {
                 return self + "[mapResult " + function + "]";
             }
         };
+    }
+
+    /**
+     * The game's codec whose results take a lifecycle of the value's own (a registry's entry's; a registry's codecs).
+     * Observed (RegistryCodecProbe): what is read, once read, has the value's, an error keeps its own; the text's
+     * "WithLifecycle[" and the two functions "]".
+     */
+    public static <A> Codec<A> withLifecycle(Codec<A> self, Function<A, Lifecycle> read, Function<A, Lifecycle> written) {
+        return self.mapResult(new Codec.ResultFunction<A>() {
+            @Override
+            public <T> DataResult<Pair<A, T>> apply(DynamicOps<T> ops, T input, DataResult<Pair<A, T>> a) {
+                return a.result().map(value -> a.setLifecycle(read.apply(value.getFirst()))).orElse(a);
+            }
+
+            @Override
+            public <T> DataResult<T> coApply(DynamicOps<T> ops, A input, DataResult<T> t) {
+                return t.setLifecycle(written.apply(input));
+            }
+
+            @Override
+            public String toString() {
+                return "WithLifecycle[" + read + " " + written + "]";
+            }
+        });
     }
 
     /**

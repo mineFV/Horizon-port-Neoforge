@@ -15,32 +15,39 @@ public interface Registry<T> extends com.mojang.serialization.Keyable, IdMap<T>,
         throw new UnsupportedOperationException("a registry's keys aren't modelled (horizon-port-neoforge)");
     }
 
-    ResourceKey<?> key();
+    ResourceKey<? extends Registry<T>> key();
 
+    /** Its values by their ids (HorizonRegistryCodecs). */
     default com.mojang.serialization.Codec<T> byNameCodec() {
-        return com.mojang.serialization.HorizonCodecs.game("Registry.byNameCodec[" + key().location() + "]");
+        return HorizonRegistryCodecs.byName(this);
     }
 
+    /** Its values' holders by their ids (HorizonRegistryCodecs). */
     default com.mojang.serialization.Codec<Holder<T>> holderByNameCodec() {
-        return com.mojang.serialization.HorizonCodecs.game("Registry.holderByNameCodec[" + key().location() + "]");
+        return HorizonRegistryCodecs.holderByName(this);
     }
 
     ResourceLocation getKey(T value);
 
     Optional<ResourceKey<T>> getResourceKey(T value);
 
-    /** The named set of a tag, one for each (made before the server's tags bind it, whose contents aren't modelled). */
-    HolderSet.Named getOrCreateTag(net.minecraft.tags.TagKey<T> key);
+    /** The named set of a tag, one for each, made when there is none (HolderSet.Named: what the tag holds now). */
+    HolderSet.Named<T> getOrCreateTag(net.minecraft.tags.TagKey<T> key);
 
     /** What owns its holders: its lookup. */
-    HolderOwner holderOwner();
+    HolderOwner<T> holderOwner();
 
     /** Its lookup: one, which owns its holders. */
-    HolderLookup.RegistryLookup asLookup();
+    HolderLookup.RegistryLookup<T> asLookup();
 
-    /** A tag's holders: refusing (the server's tags aren't modelled). */
-    default Optional<HolderSet.Named> getTag(net.minecraft.tags.TagKey<T> key) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.core.Registry.getTag");
+    /** The set of a tag there is: one that holds something, or was made (getOrCreateTag). */
+    Optional<HolderSet.Named<T>> getTag(net.minecraft.tags.TagKey<T> key);
+
+    /** Observed: a tag's set, or an empty list when there is none. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    default Iterable<Holder<T>> getTagOrEmpty(net.minecraft.tags.TagKey<T> key) {
+        Optional<HolderSet.Named<T>> tag = getTag(key);
+        return tag.isPresent() ? tag.get() : java.util.List.of();
     }
 
     T get(ResourceKey<T> key);

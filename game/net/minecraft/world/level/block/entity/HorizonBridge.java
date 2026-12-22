@@ -38,7 +38,7 @@ public final class HorizonBridge {
     /** The level a server's block entities tick in: one, a server's (isClientSide false). */
     private static final ServerLevel LEVEL = new ServerLevel();
     /** What a block entity's load and save are given: nothing of it is read by the stand-ins. */
-    static final HolderLookup.Provider REGISTRIES = new HorizonLookup();
+    static final HolderLookup.Provider REGISTRIES = net.minecraft.core.HorizonAccess.INSTANCE;
 
     private HorizonBridge() {}
 
@@ -460,9 +460,5 @@ public final class HorizonBridge {
     /** A list's or an array's element at i (an array's as a tag of its kind). */
     public static Tag at(Tag listOrArray, int i) {
         return ((CollectionTag<?>) listOrArray).get(i);
-    }
-
-    /** What the bridge gives a block entity's load and save: the game's registries aren't read. */
-    static final class HorizonLookup implements HolderLookup.Provider {
     }
 }
