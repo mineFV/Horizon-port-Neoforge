@@ -5,6 +5,17 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
         net.minecraft.world.level.entity.EntityAccess, net.minecraft.commands.CommandSource, net.minecraft.world.scores.ScoreHolder, net.neoforged.neoforge.common.extensions.IEntityExtension {
     protected Entity() {}
 
+    /** Not yet: an entity's attachments aren't saved. */
+    @Override
+    protected boolean horizonKeeps() {
+        return false;
+    }
+
+    @Override
+    public <T> T setData(net.neoforged.neoforge.attachment.AttachmentType<T> type, T data) {
+        return super.setData(type, data);
+    }
+
     /** The game's compares entities' ids: entities aren't modelled. */
     @Override
     public boolean equals(Object o) {

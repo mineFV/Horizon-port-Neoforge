@@ -29,6 +29,11 @@ public class ServerLevel extends Level implements WorldGenLevel {
         return getServer().getRecipeManager();
     }
 
+    /** None: players aren't modelled (as the server's list, PlayerList). */
+    public java.util.List<ServerPlayer> players() {
+        return java.util.List.of();
+    }
+
     /** Not modelled: what closing a level does is the game's. */
     @Override
     public native void close();

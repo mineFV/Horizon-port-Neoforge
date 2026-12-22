@@ -25,6 +25,12 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
      */
     public final net.minecraft.util.RandomSource random = net.minecraft.util.RandomSource.create();
 
+    /** Not yet: a level's attachments aren't saved. */
+    @Override
+    protected boolean horizonKeeps() {
+        return false;
+    }
+
     protected Level() {
         this.isClientSide = false;
     }

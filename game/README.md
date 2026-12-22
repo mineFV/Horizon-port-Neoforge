@@ -640,6 +640,12 @@ when it is first asked for), and Level.getRecipeManager that server's, the same 
 data is read again (observed), and empty before it is read (above, "Recipes"). A level's players are none, as its server's
 list (Horizon's players aren't modelled), and its registries the server's.
 
+Data attached to a level, a chunk, an entity or a block entity (NeoForge's attachments, 2026-12-22): AttachmentType and
+its builder (what saves and copies its data kept, not run), and AttachmentHolder (made when first asked, put, taken away)
+observed on a holder of the probe's in a server (AttachmentProbe). Nothing would save what is attached to one of the
+game's own yet, so none has any (hasData, getExistingData: observed on a new level), and attaching some refuses. Mekanism
+keeps its radiation sources and its reactors' meltdowns on the level, and asks for them at each of its ticks.
+
 Refused, as world questions are until Horizon answers them: whether a block passes weak redstone power on
 (IBlockExtension.shouldCheckWeakPower; a block's own override runs).
 
@@ -658,7 +664,7 @@ whether it should be open from block events and the openers counted, which the J
 NeoForge's Lazy (2026-11-25): a value its supplier makes when first asked, kept until invalidated; a supplier giving null
 is an IllegalStateException, each time (observed). NbtOps.INSTANCE, the object a codec writes NBT with, its text "NBT"
 (what it does for a codec: see Codecs above), and NeoForgeRegistries.Keys.ATTACHMENT_TYPES
-(the data attachments' registry's key; attachments themselves aren't here): observed. A dispenser's behaviours: NOOP
+(the data attachments' registry's key): observed. A dispenser's behaviours: NOOP
 (gives the stack back) and DefaultDispenseItemBehavior made as a mod makes one, dispensing refusing (a dispenser at work
 is Horizon's world's); BlockSource a type. A block entity's saveWithId and saveWithFullMetadata: what it saves, with its
 type's id, and with its position (x, y, z), observed in a server with a block entity of the probe's.

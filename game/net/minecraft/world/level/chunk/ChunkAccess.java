@@ -16,6 +16,37 @@ public abstract class ChunkAccess implements net.minecraft.world.level.BlockGett
         this.pos = pos;
     }
 
+    /** None: a chunk's attachments aren't modelled, nothing would save them, so none can be put. */
+    @Override
+    public boolean hasAttachments() {
+        return false;
+    }
+
+    @Override
+    public boolean hasData(net.neoforged.neoforge.attachment.AttachmentType<?> type) {
+        return false;
+    }
+
+    @Override
+    public <T> T getData(net.neoforged.neoforge.attachment.AttachmentType<T> type) {
+        throw new UnsupportedOperationException("the data attached to a chunk isn't modelled: nothing would save it (horizon-port-neoforge)");
+    }
+
+    @Override
+    public <T> T getExistingDataOrNull(net.neoforged.neoforge.attachment.AttachmentType<T> type) {
+        return null;
+    }
+
+    @Override
+    public <T> T setData(net.neoforged.neoforge.attachment.AttachmentType<T> type, T data) {
+        throw new UnsupportedOperationException("the data attached to a chunk isn't modelled: nothing would save it (horizon-port-neoforge)");
+    }
+
+    @Override
+    public <T> T removeData(net.neoforged.neoforge.attachment.AttachmentType<T> type) {
+        return null;
+    }
+
     public net.minecraft.world.level.ChunkPos getPos() {
         return pos;
     }

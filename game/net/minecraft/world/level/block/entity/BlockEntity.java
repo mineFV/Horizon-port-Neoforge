@@ -30,6 +30,22 @@ public abstract class BlockEntity extends AttachmentHolder implements IBlockEnti
         this.blockState = state;
     }
 
+    /** Not yet: a block entity's attachments aren't saved. */
+    @Override
+    protected boolean horizonKeeps() {
+        return false;
+    }
+
+    @Override
+    public <T> T setData(net.neoforged.neoforge.attachment.AttachmentType<T> type, T data) {
+        return super.setData(type, data);
+    }
+
+    @Override
+    public <T> T removeData(net.neoforged.neoforge.attachment.AttachmentType<T> type) {
+        return super.removeData(type);
+    }
+
     public Level getLevel() {
         return level;
     }
