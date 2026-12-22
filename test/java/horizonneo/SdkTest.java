@@ -61,7 +61,7 @@ final class SdkTest {
                 lib.contains("[\"blockentity\", id] => {") && lib.contains("let state = states.states_of(host.block_key(id)?)?.first();")
                 && lib.contains("states.has_block_entity(state)?.to_string()") && lib.contains(" HostBlockStates,"));
         c.yes("the biome at a position and a biome's climate, as Horizon's biome_at and biome_properties answer them",
-                lib.contains("[\"biome\", x, y, z] => level") && lib.contains(".biome_at(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])")
+                lib.contains("[\"biome\", x, y, z] => {") && lib.contains("level.biome_at(&*host, pos).or_else(|| generated_biome(&*host, level, pos)).unwrap_or_else(|| \"-\".to_string())")
                 && lib.contains("[\"climate\", id] => match level.biome_properties(&*host, id) {") && lib.contains("climate.temperature.to_bits() as i32,")
                 && lib.contains("climate.downfall.to_bits() as i32,"));
         c.yes("a level's dimension type, day time, weather and sky, as Horizon answers them",

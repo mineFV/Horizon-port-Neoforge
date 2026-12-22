@@ -212,8 +212,8 @@ final class SdkRust {
             #![deny(unsafe_code)]
 
             use mod_api::{
-                AffectNeighborsAfterRemovalEvent, BlockDropsEvent, BlockEntityDrawContext, BlockEntityItemError, BlockEntityPart,
-                BlockEntitySubmitEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
+                AffectNeighborsAfterRemovalEvent, BiomeSearch, BlockDropsEvent, BlockEntityDrawContext, BlockEntityItemError,
+                BlockEntityPart, BlockEntitySubmitEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
                 BlockEntityUpdateTagEvent, BlockEntityViewDistanceEvent, BlockPart, BlockState, BlockUpdateFlags,
                 BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, Direction, DrawContext, Flow,
                 GameEventContext, GameRuleValue, Hooks, Host, HostBlockStates, HostSide, HostTransaction, Identifier,
@@ -556,7 +556,7 @@ final class SdkRust {
             /// its emission again; "false" off the level being ticked or where it isn't loaded); "blockentity id", whether that block has a block entity
             /// (BlockState.hasBlockEntity for a block of the game's: Horizon's has_block_entity, for the block's first
             /// state); "biome x y z", the biome there (LevelRef::biome_at: the id LevelReader.getBiome selects with the
-            /// level's biome zoom; "-" where Horizon has none, its column not loaded); "climate id", that biome's climate
+            /// level's biome zoom, or where that column isn't loaded the one its generator gives there; "-" for none); "climate id", that biome's climate
             /// (LevelRef::biome_properties: its base temperature's and downfall's float bits, as ints, whether it has
             /// precipitation, whether its temperature modifier is frozen; "-" for a biome the level doesn't know);
             /// "dimensiontype", the level's dimension type (LevelRef::dimension_type: its id, whether its time is fixed,
@@ -646,9 +646,10 @@ final class SdkRust {
                             }
                             ["dimension"] => dimension?.to_string(),
                             ["time"] => level.game_time(&*host)?.to_string(),
-                            ["biome", x, y, z] => level
-                                .biome_at(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])
-                                .unwrap_or_else(|| "-".to_string()),
+                            ["biome", x, y, z] => {
+                                let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
+                                level.biome_at(&*host, pos).or_else(|| generated_biome(&*host, level, pos)).unwrap_or_else(|| "-".to_string())
+                            }
                             ["climate", id] => match level.biome_properties(&*host, id) {
                                 Some(climate) => format!(
                                     "{} {} {} {}",
@@ -690,6 +691,14 @@ final class SdkRust {
                     }
                 };
                 Some(answer.encode_utf16().collect())
+            }
+
+            /// The biome of a place whose column isn't loaded: the level's generator's, as the game asks it there
+            /// (LevelReader.getNoiseBiome; without the zoom's choice between two cells). Horizon gives it to a search of no
+            /// radius (ServerLevel.findClosestBiome3d) among the biomes of the game's three dimensions.
+            fn generated_biome(host: &dyn Host, level: LevelRef, pos: [i32; 3]) -> Option<String> {
+                let here = BiomeSearch::new(pos, 0, 1, 4096);
+                ["#minecraft:is_overworld", "#minecraft:is_nether", "#minecraft:is_end"].iter().find_map(|tag| level.find_closest_biome(host, tag, here)).map(|found| found.biome)
             }
 
             /// Level.setBlock's flags (Block.UPDATE_*, their values in 1.21.1's API) as Horizon names them. 8, to draw at once,
