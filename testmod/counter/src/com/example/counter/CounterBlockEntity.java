@@ -17,7 +17,8 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
  * It has two item slots, its own item handler's: each second it moves one item from the first to the second, which
  * takes none from outside; they are saved under "Items" when one holds something. What Horizon's slots must keep in
  * step with. Placed from a stack with its start component (ModComponents), it starts from there. Once the server's tick
- * listeners saw anything (ServerTicks), it saves what they saw. It notes NeoForge's effective side at its tick, and on a
+ * listeners saw anything (ServerTicks), it saves what they saw; and what the mod saw of its loading, the server's data and
+ * its levels' ticks (DataWatch) once a level ticked. It notes NeoForge's effective side at its tick, and on a
  * thread it makes there once (Counter.SIDES).
  */
 public class CounterBlockEntity extends BlockEntity implements IItemHandlerModifiable {
@@ -132,6 +133,8 @@ public class CounterBlockEntity extends BlockEntity implements IItemHandlerModif
         tag.putInt("capabilities", Counter.capabilities);
         // What the server's tick listeners saw (ServerTicks), once they saw anything.
         if (!ServerTicks.SEEN.isEmpty()) tag.putString("server", ServerTicks.SEEN.toString());
+        // What the mod saw of the server's data and its levels' ticks (DataWatch), once a level ticked.
+        if (DataWatch.levelTicked) tag.putString("data", DataWatch.SEEN.toString());
         ListTag items = new ListTag();
         for (int i = 0; i < slots.length; i++) {
             if (slots[i].isEmpty()) continue;

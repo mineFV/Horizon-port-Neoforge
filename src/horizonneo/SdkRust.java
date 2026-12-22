@@ -186,11 +186,11 @@ final class SdkRust {
                 AffectNeighborsAfterRemovalEvent, BlockEntityDrawContext, BlockEntityPart, BlockEntitySubmitEvent, BlockEntityTickEvent,
                 BlockEntityTickReply, BlockEntityTicksEvent, BlockEntityUpdateTagEvent, BlockEntityViewDistanceEvent, BlockPart,
                 BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, DrawContext, Host, Hooks, HostBlockStates,
-                HostSide, Identifier, InteractionResult, ItemBarEvent, ItemPart, ItemStack, LevelHost, LevelRef, MenuContainer, MenuPart,
-                MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef, NeighbourUpdate, OnBlockPlacedByEvent,
-                OnChunkUnloadedEvent, Registrar, RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ScreenTooltipEvent, ServerHost,
-                ServerTickEvent, ServerTickPhase, StandaloneModelsEvent, Tag, TerrainMaterial, TerrainModelOptions, TerrainShade,
-                TooltipEvent, UseWithoutItemEvent,
+                HostSide, Identifier, InteractionResult, ItemBarEvent, ItemPart, ItemStack, LevelHost, LevelRef, LevelTickPostEvent,
+                LevelTickPreEvent, MenuContainer, MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef,
+                NeighbourUpdate, OnBlockPlacedByEvent, OnChunkUnloadedEvent, Registrar, RegistrationContext, Screen, ScreenDrawEvent,
+                ScreenEvent, ScreenTooltipEvent, ServerHost, ServerTickEvent, ServerTickPhase, StandaloneModelsEvent, Tag, TagsUpdateCause,
+                TagsUpdatedEvent, TerrainMaterial, TerrainModelOptions, TerrainShade, TooltipEvent, UseWithoutItemEvent,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -327,6 +327,40 @@ final class SdkRust {
                     let mut world = |question: &[u16]| answer(&mut *host, level, dimension, question, false);
                     bridge::server_tick(post, running, &mut world);
                 }
+
+                /// Before a level of the server's ticks (NeoForge's LevelTickEvent.Pre): level_tick. A client's level: nothing,
+                /// the mod's client side doesn't run here.
+                fn level_tick_pre(&self, side: HostSide<'_>, event: &mut LevelTickPreEvent) {
+                    if let HostSide::Server(host) = side {
+                        level_tick(host, event.level, false);
+                    }
+                }
+
+                /// After it (.Post).
+                fn level_tick_post(&self, side: HostSide<'_>, event: &mut LevelTickPostEvent) {
+                    if let HostSide::Server(host) = side {
+                        level_tick(host, event.level, true);
+                    }
+                }
+
+                /// The server's data packs were read, as the world opens (before its chunks and players) or on /reload: the
+                /// mod's Java takes its recipes, its tags and what else it asks of them from here (bridge.rs, data_loaded;
+                /// `data`), and its listeners run. No level answers yet. What a client gets of them later, in single player
+                /// the same data, changes nothing here.
+                fn tags_updated(&self, side: HostSide<'_>, event: &mut TagsUpdatedEvent) {
+                    if let (HostSide::Server(host), TagsUpdateCause::ServerDataLoad { reload }) = (side, event.cause) {
+                        let mut world = |question: &[u16]| answer(&mut *host, None, None, question, false);
+                        bridge::data_loaded(reload, &mut world);
+                    }
+                }
+            }
+
+            /// A level of the server's ticks: the mod's listeners on the game's bus run (bridge.rs, level_tick), what they ask
+            /// answered from it; a block's property isn't set (the host's own level, which `set` writes, may be another).
+            fn level_tick(host: &mut dyn ServerHost, level: LevelRef, post: bool) {
+                let dimension = level.dimension().id(&*host);
+                let mut world = |question: &[u16]| answer(&mut *host, Some(level), Some(&dimension), question, false);
+                bridge::level_tick(post, &mut world);
             }
 
             /// The dimensions the mod's block entities have ticked in, each once.
@@ -371,13 +405,14 @@ final class SdkRust {
             /// full (can_see_sky; "-" where there is none to read). And of the server, wherever it is asked: "hastime",
             /// whether its tick still has time (ConfigHost::server_has_time, which Horizon gives as
             /// ServerTickEvent.hasTime's); "viewdistance", its view distance in chunks
-            /// (ConfigServerHost::server_view_distance: PlayerList.getViewDistance's).
-            fn answer(host: &mut dyn ServerHost, level: Option<LevelRef>, dimension: Option<&'static str>, question: &[u16], ticking: bool) -> Option<Vec<u16>> {
+            /// (ConfigServerHost::server_view_distance: PlayerList.getViewDistance's); and of its data (`data`).
+            fn answer(host: &mut dyn ServerHost, level: Option<LevelRef>, dimension: Option<&str>, question: &[u16], ticking: bool) -> Option<Vec<u16>> {
                 let question = String::from_utf16_lossy(question);
                 let words: Vec<&str> = question.split(' ').collect();
                 let answer = match words.as_slice() {
                     ["hastime"] => host.server_has_time().to_string(),
                     ["viewdistance"] => host.server_view_distance()?.to_string(),
+                    ["tag" | "registered" | "recipes" | "items" | "item", ..] => data(&*host, &words)?,
                     _ => {
                         let level = level?;
                         match words.as_slice() {
@@ -457,6 +492,94 @@ final class SdkRust {
                 Some(answer.encode_utf16().collect())
             }
 
+            /// What the mod's Java asks of the game's data (HorizonWorld), on either side and wherever it runs: "tag registry id",
+            /// the ids that tag of the items, blocks or fluids holds, in its order; "registered registry id", whether that
+            /// registry of the game's holds an entry of that id; "recipes type", the recipes in force of that type
+            /// (RecipesHost::recipes_of_type, which data packs change), each its id then its file's JSON, a line each; "items",
+            /// the ids of every item; "item id types", an item (`item`). Ids with commas between. None for what it can't
+            /// tell: a tag before there are any, an item there isn't.
+            fn data(host: &dyn Host, words: &[&str]) -> Option<String> {
+                let ids = match words {
+                    ["tag", registry, id] => {
+                        let tags = host.tags();
+                        let key = tags.key(&Identifier::try_from(id.to_string()).ok()?)?;
+                        match *registry {
+                            "item" => tags.items(key)?.into_iter().map(|k| k.id(host)).collect(),
+                            "block" => tags.blocks(key)?.into_iter().map(|k| k.id(host)).collect(),
+                            "fluid" => tags.fluids(key)?.into_iter().map(|k| k.id(host)).collect(),
+                            _ => return None,
+                        }
+                    }
+                    ["registered", registry, id] => return Some(host.registry_entry(&format!("minecraft:{registry}"), id).is_some().to_string()),
+                    ["recipes", kind] => {
+                        let mut text = String::new();
+                        for recipe in host.recipes_of_type(kind).iter() {
+                            text.push_str(&format!("{}\\n{}\\n", recipe.id, recipe.json));
+                        }
+                        return Some(text);
+                    }
+                    ["items"] => host.item_keys().into_iter().map(|k| k.id(host)).collect(),
+                    ["item", id, types] => return item(host, id, types),
+                    _ => return None,
+                };
+                let ids: Vec<String> = ids;
+                Some(ids.join(","))
+            }
+
+            /// An item of the game's, for the mod's Java to know it as `dump` read the ones it was given (horizon-ids.txt's
+            /// form, HorizonRegistries.given): the id of the block it places ("-" for none), how many ticks it burns in a
+            /// furnace (0 for no fuel), and its default components among `types` (the component types the Java knows, commas
+            /// between): the plain ones with their value, a name that isn't the item's own ("name:" and its key), "other" when
+            /// it has any the Java doesn't model. Two are read from Minecraft 26.3's form of them: what resists fire was
+            /// fire_resistant, and an item's name wasn't a component. All 1332 of 1.21.1's items that 26.3 still has give the
+            /// components 1.21.1 gives them so, but for those the game changed since (2026-12-22).
+            fn item(host: &dyn Host, id: &str, types: &str) -> Option<String> {
+                let key = host.item_key(&Identifier::try_from(id.to_string()).ok()?)?;
+                let block = host.item_block(key).map_or_else(|| "-".to_string(), |b| b.id(host));
+                let burns = host.item_burn_time(key).unwrap_or(0);
+                let mut parts: Vec<String> = Vec::new();
+                let mut other = false;
+                for name in types.split(',').filter(|t| !t.is_empty()) {
+                    let Some(value) = host.item_default_component(key, name) else {
+                        continue;
+                    };
+                    let short = name.strip_prefix("minecraft:").unwrap_or(name);
+                    match (short, &value) {
+                        ("max_stack_size" | "max_damage" | "damage" | "repair_cost", Tag::Int(n)) => parts.push(format!("{short}:{n}")),
+                        ("rarity", Tag::String(rarity)) => parts.push(format!("rarity:{}", String::from_utf16_lossy(&rarity.0))),
+                        ("lore" | "attribute_modifiers", Tag::List(none)) if none.is_empty() => parts.push(format!("{short}:empty")),
+                        ("enchantments", Tag::Compound(none)) if none.is_empty() => parts.push(format!("{short}:empty")),
+                        ("item_name", Tag::Compound(text)) if text.len() == 1 => match value.get("translate") {
+                            Some(Tag::String(translate)) => {
+                                let translate = String::from_utf16_lossy(&translate.0);
+                                if translate != format!("item.{}", id.replace([':', '/'], ".")) {
+                                    parts.push(format!("name:{translate}"));
+                                }
+                            }
+                            _ => other = true,
+                        },
+                        _ => other = true,
+                    }
+                }
+                if let Some(resists) = host.item_default_component(key, "minecraft:damage_resistant") {
+                    match resists.get("types") {
+                        Some(Tag::String(types)) if String::from_utf16_lossy(&types.0) == "#minecraft:is_fire" => parts.push("fire_resistant".to_string()),
+                        _ => other = true,
+                    }
+                }
+                if other {
+                    parts.push("other".to_string());
+                }
+                Some(format!("{block} {burns} {}", parts.join(",")))
+            }
+
+            /// What the mod's Java asks where no level answers, of the game's data (`data`).
+            fn asked(host: &dyn Host, question: &[u16]) -> Option<Vec<u16>> {
+                let question = String::from_utf16_lossy(question);
+                let words: Vec<&str> = question.split(' ').collect();
+                Some(data(host, &words)?.encode_utf16().collect())
+            }
+
             /// The Part of the mod's items that the package answers for (types.rs): those whose block's block entity ticks here
             /// (`placed`: placing one hands its stack to it), and those whose own code draws their bar (`bar`) or adds lines
             /// to their tooltip (`tooltip`): their Java gives them, each kept for the stack it was asked for (Horizon asks
@@ -492,7 +615,7 @@ final class SdkRust {
                         return;
                     };
                     static BARS: Looked<Option<Option<(i32, u32)>>> = Looked::new();
-                    if let Some(bar) = BARS.get(format!("{stack:?}"), || bridge::item_bar(&stack)) {
+                    if let Some(bar) = BARS.get(format!("{stack:?}"), || bridge::item_bar(&stack, &mut texts(host))) {
                         *event.bar = bar;
                     }
                 }
@@ -543,11 +666,13 @@ final class SdkRust {
             }
 
             /// What the mod's Java asks of the client: each translation's text it wasn't given ("text key"), in the player's
-            /// language ("=" and the text, or "-" when that language has none); nothing else.
+            /// language ("=" and the text, or "-" when that language has none); and the game's data (`data`).
             fn texts(host: &dyn ClientHost) -> impl FnMut(&[u16]) -> Option<Vec<u16>> + '_ {
                 move |question: &[u16]| {
-                    let question = String::from_utf16_lossy(question);
-                    let key = question.strip_prefix("text ")?;
+                    let text = String::from_utf16_lossy(question);
+                    let Some(key) = text.strip_prefix("text ") else {
+                        return asked(host, question);
+                    };
                     let answer = match host.translate(key) {
                         Some(text) => format!("={text}"),
                         None => "-".to_string(),
@@ -967,7 +1092,7 @@ final class SdkRust {
                     let Some(stack) = event.stack.to_nbt(host) else {
                         return;
                     };
-                    match bridge::takes(pos, event.slot, &stack) {
+                    match bridge::takes(pos, event.slot, &stack, &mut |question: &[u16]| asked(host, question)) {
                         Some(0) => event.may_place = false,
                         Some(n) => event.max_stack = n,
                         None => {}

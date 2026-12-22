@@ -99,7 +99,7 @@ final class Port {
 
             EventTable table = table(o.horizonSrc(), translator, work);
             Path carrying = Files.createDirectory(work.resolve("content"));
-            Map<String, Object> machines = machines(o.facts(), jar);
+            Map<String, Object> machines = machines(o.facts(), jar, o.server());
             // This tool's own translator, for the machines' bridge (Machines, BridgeRust): only with the machines file.
             JarRust.Result java = machines == null ? null : translation(jar, o);
             Bundle.Outcome outcome = Bundle.finish(bundle, decompiled, o.horizonSrc(), info, analysis, table, o.approximate(),
@@ -176,9 +176,10 @@ final class Port {
 
     /**
      * The machines file beside the facts, read, each ticking block given the method its ticker runs (`tick`, from
-     * the jar: Tickers); null without facts or without one.
+     * the jar: Tickers), with what the bridge gives the stand-ins from the facts and the jar's data (Machines.given;
+     * server: a NeoForge server's folder, or null); null without facts or without one.
      */
-    static Map<String, Object> machines(Path facts, ModJar jar) throws IOException {
+    static Map<String, Object> machines(Path facts, ModJar jar, Path server) throws IOException {
         Map<String, Object> machines = machines(facts);
         if (machines == null) return null;
         Map<String, String> ticks = Tickers.all(machines, JarRust.classes(jar));
@@ -194,7 +195,15 @@ final class Port {
         if (read instanceof Map<?, ?> f && f.get("vanilla_items") instanceof List<?> items) machines.put("vanilla_items", items);
         // Its tags (those holding one of the mod's values, and the "c" ones) and its namespaces: the bridge gives them too.
         if (read instanceof Map<?, ?> f && f.get("tags") instanceof Map<?, ?> tags) machines.put("tags", tags);
-        if (read instanceof Map<?, ?> f && f.get("namespaces") instanceof List<?> namespaces) machines.put("namespaces", namespaces);
+        if (read instanceof Map<?, ?> f && f.get("namespaces") instanceof List<?> namespaces) {
+            machines.put("namespaces", namespaces);
+            // Those of the mod's own registries (Mekanism's chemicals), from its files: the facts have the game's alone.
+            List<String> own = new ArrayList<>();
+            for (Object o : namespaces) if (o instanceof String s) own.add(s);
+            machines.put("own_tags", JarData.ownTags(jar.path(), own));
+        }
+        // How many recipe files the mod's server reads: its recipes' order depends on it.
+        machines.put("recipe_files", JarData.recipeFiles(jar.path(), server));
         // Every block's id (the facts read every registered block): the game's registry of blocks.
         if (read instanceof Map<?, ?> f && f.get("blocks") instanceof Map<?, ?> factBlocks) machines.put("block_ids", new ArrayList<>(factBlocks.keySet()));
         return machines;

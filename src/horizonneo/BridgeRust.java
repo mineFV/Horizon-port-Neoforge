@@ -28,6 +28,8 @@ final class BridgeRust {
             new String[] {"known", "(Ljava/lang/String;Ljava/lang/String;)V"},
             new String[] {"capabilities", "(Lnet/neoforged/bus/api/IEventBus;Z)V"},
             new String[] {"serverTick", "(ZZ)V"},
+            new String[] {"levelTick", "(Z)V"},
+            new String[] {"dataLoaded", "(Z)V"},
             new String[] {"side", "(I)I"},
             new String[] {"configCount", "()I"},
             new String[] {"configKind", "(I)Ljava/lang/String;"},
@@ -500,20 +502,57 @@ final class BridgeRust {
                 }
             }
 
+            /// A level of Horizon's ticks: before it does (`post` false: NeoForge's LevelTickEvent.Pre) or after (.Post), the
+            /// mod's listeners on the game's bus run (HorizonBridge.levelTick), `world` answering what they ask of that level.
+            pub fn level_tick(post: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                run(move || level_tick_here(post), world);
+            }
+
+            fn level_tick_here(post: bool) {
+                if let Err(e) = &*LOADED {
+                    said(format!("the mod couldn't be loaded: {}", e));
+                    return;
+                }
+                // A level ticks on the server's thread.
+                let _side = Side::enter(1);
+                if let Err(e) = {levelTick}(post) {
+                    said(format!("the level tick's {} stopped in the mod's Java: {}", if post { "end" } else { "start" }, j::jdescribe(&e)));
+                }
+            }
+
+            /// Horizon's data packs were read, as its world opens (`reload` false, before its chunks and players) or on
+            /// /reload: the mod's Java takes from them, through `world`, what it had taken before (its recipes, its tags;
+            /// the game's items the stand-ins weren't given), and the mod's listeners to that on the game's bus run
+            /// (HorizonBridge.dataLoaded). The mod is loaded first, as it is before a server reads its data.
+            pub fn data_loaded(reload: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                run(move || data_loaded_here(reload), world);
+            }
+
+            fn data_loaded_here(reload: bool) {
+                if let Err(e) = &*LOADED {
+                    said(format!("the mod couldn't be loaded: {}", e));
+                    return;
+                }
+                if let Err(e) = {dataLoaded}(reload) {
+                    said(format!("the data packs' reading stopped in the mod's Java: {}", j::jdescribe(&e)));
+                }
+            }
+
             /// How many of the stack saved as `stack` the item slot `slot` of the block entity at `pos` takes, as the
-            /// mod's menu asks its slot: 0 for none. None when no block entity is kept there or the mod's API gives no
-            /// answer. What the Java can't answer it takes none of.
-            pub fn takes(pos: [i32; 3], slot: usize, stack: &Compound) -> Option<u32> {
+            /// mod's menu asks its slot: 0 for none; `world` answers what the Java asks (a tag's items). None when no block
+            /// entity is kept there or the mod's API gives no answer. What the Java can't answer it takes none of.
+            pub fn takes(pos: [i32; 3], slot: usize, stack: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<u32> {
                 let stack = stack.clone();
-                run(move || takes_here(pos, slot, &stack), &mut |_| None).flatten()
+                run(move || takes_here(pos, slot, &stack), world).flatten()
             }
 
             /// The bar the mod's item draws under the stack saved as `stack` (Horizon's own form), as its Java gives it
             /// (Item.isBarVisible, getBarWidth, getBarColor, which the item overrides): Some(None) when it draws none,
-            /// Some(Some((width, colour))) when it does; None when its Java couldn't say (said once).
-            pub fn item_bar(stack: &Compound) -> Option<Option<(i32, u32)>> {
+            /// Some(Some((width, colour))) when it does; `world` answers what the Java asks. None when its Java couldn't say
+            /// (said once).
+            pub fn item_bar(stack: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Option<(i32, u32)>> {
                 let stack = stack.clone();
-                run(move || item_bar_here(&stack), &mut |_| None).flatten()
+                run(move || item_bar_here(&stack), world).flatten()
             }
 
             fn item_bar_here(stack: &Compound) -> Option<Option<(i32, u32)>> {

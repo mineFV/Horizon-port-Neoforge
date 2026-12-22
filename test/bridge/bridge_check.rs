@@ -96,9 +96,45 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
         // The server's tick has time; its view distance is 10 chunks.
         ["hastime"] => "true".to_string(),
         ["viewdistance"] => "10".to_string(),
+        ["dimension"] => "minecraft:the_nether".to_string(),
+        ["tag" | "registered" | "recipes" | "items" | "item", ..] => data(&words)?,
         _ => return None,
     };
     Some(answer.encode_utf16().collect())
+}
+
+/// The game's data: none read yet (0), the world's as it opened (1), another's once it was read again (2).
+static DATA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// What the mod's Java asked of it, in order.
+static DATA_ASKED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// The items of the game: a diamond, one the stand-ins weren't given (a later version's), the mod's. The mod's recipes, a
+/// line for each's id and one for its file: at first four, one its serializer refuses and one whose tag is empty, then
+/// one; smelting's, as Minecraft 26.3 writes them. What the mod's item tag holds: a diamond, the counter's item the mod's
+/// files put there too not among the game's items then; the later item once read again.
+fn data(words: &[&str]) -> Option<String> {
+    let read = DATA.load(std::sync::atomic::Ordering::Relaxed);
+    if read == 0 {
+        return None;
+    }
+    DATA_ASKED.lock().unwrap().push(words.join(" "));
+    let first = read == 1;
+    Some(match words {
+        ["items"] => "minecraft:barrier,minecraft:diamond,minecraft:copper_nugget,counter:counter".to_string(),
+        ["item", "minecraft:copper_nugget", _] => "- 30 max_stack_size:64,rarity:rare".to_string(),
+        ["tag", "item", "counter:counted"] => if first { "minecraft:diamond" } else { "minecraft:copper_nugget" }.to_string(),
+        ["tag", "item", _] => String::new(),
+        ["registered", "item", id] => (*id != "counter:counter").to_string(),
+        ["recipes", "counter:counting"] if first => concat!(
+            "counter:nugget\n{\"type\":\"counter:counting\",\"input\":{\"item\":\"minecraft:copper_nugget\"},\"seconds\":2}\n",
+            "counter:tagged\n{\"type\":\"counter:counting\",\"input\":{\"tag\":\"counter:counted\"},\"seconds\":3}\n",
+            "counter:broken\n{\"type\":\"counter:counting\",\"input\":{\"item\":\"minecraft:diamond\"},\"seconds\":0}\n",
+            "counter:nothing\n{\"type\":\"counter:counting\",\"input\":{\"tag\":\"counter:nobody\"},\"seconds\":4}\n"
+        ).to_string(),
+        ["recipes", "counter:counting"] => "counter:tagged\n{\"type\":\"counter:counting\",\"input\":{\"tag\":\"counter:counted\"},\"seconds\":5}\n".to_string(),
+        ["recipes", "minecraft:smelting"] => "minecraft:nugget\n{\"type\":\"minecraft:smelting\",\"cookingtime\":200,\"experience\":0.1,\"ingredient\":[\"minecraft:diamond\",\"#counter:counted\"],\"result\":{\"id\":\"minecraft:copper_nugget\"}}\n".to_string(),
+        _ => return None,
+    })
 }
 
 fn ticks(at: [i32; 3], n: usize, nbt: &mut Compound) -> usize {
@@ -192,7 +228,7 @@ fn main() {
     }
     println!("slots: {:?}; saved: {}", items.iter().map(|i| i.as_ref().map(shown)).collect::<Vec<_>>(), shown(&nbt));
     // What its slots take: no answer without the glue for a mod's own API (Mekanism's alone has one).
-    println!("takes: {:?}", bridge::takes([7, 8, 9], 0, &stone(1)));
+    println!("takes: {:?}", bridge::takes([7, 8, 9], 0, &stone(1), &mut world));
     // Placed from a stack whose component says where to start: its Java takes it before its first tick, as the game's
     // BlockItem.place gives a stack's components, read by the mod's own codec (translated); a value the codec refuses
     // is left out of the stack, and the counter starts afresh.
@@ -226,8 +262,8 @@ fn main() {
         }
         c
     };
-    println!("item bar, started at 100: {:?}; at 5: {:?}; without a start: {:?}", bridge::item_bar(&item(Some(100))), bridge::item_bar(&item(Some(5))),
-        bridge::item_bar(&item(None)));
+    println!("item bar, started at 100: {:?}; at 5: {:?}; without a start: {:?}", bridge::item_bar(&item(Some(100)), &mut world), bridge::item_bar(&item(Some(5)), &mut world),
+        bridge::item_bar(&item(None), &mut world));
     for line in bridge::item_tooltip(&item(Some(100)), &mut world).unwrap_or_default() {
         println!("item tooltip: {}", line);
     }
@@ -280,4 +316,28 @@ fn main() {
         other => format!("{:?}", other),
     };
     println!("server ticks: {}", server);
+    // The game's data, as Horizon's tags_updated gives it when the world opens, then on /reload, a level ticking after each:
+    // what the mod saw of it (DataWatch), saved by a counter ticked afterwards. The component types, the mod's namespace,
+    // its item tag's files and the number of recipe files given first, as `dump`'s facts and the jar give them.
+    // The game's barrier, which it shows in place of an ingredient of an empty tag, is an item given like the others.
+    for (registry, ids) in [("item", "minecraft:barrier,minecraft:diamond"), ("component", "minecraft:max_stack_size,minecraft:rarity,minecraft:lore"),
+        ("components", concat!("minecraft:barrier=max_stack_size:64,lore:empty,enchantments:empty,repair_cost:0,attribute_modifiers:empty,rarity:epic,name:block.minecraft.barrier;",
+            "minecraft:diamond=max_stack_size:64,lore:empty,enchantments:empty,repair_cost:0,attribute_modifiers:empty,rarity:common")),
+        ("namespaces", "counter"), ("tags_item", "counter:counted=counter:counter,minecraft:diamond"), ("recipe_files", "1294")] {
+        java::horizon_bridge__known(text(registry), text(ids)).expect("the game's data given");
+    }
+    for read in [1, 2] {
+        DATA.store(read, std::sync::atomic::Ordering::Relaxed);
+        bridge::data_loaded(read == 2, &mut world);
+        bridge::level_tick(false, &mut world);
+        bridge::level_tick(true, &mut world);
+    }
+    let mut after = Compound::new();
+    ticks([43, 44, 45], 1, &mut after);
+    let data = match after.get(&JavaString::from("data")) {
+        Some(Tag::String(text)) => String::from_utf16_lossy(&text.0),
+        other => format!("{:?}", other),
+    };
+    println!("data: {}", data);
+    println!("asked of the data: {}", DATA_ASKED.lock().unwrap().join("; "));
 }

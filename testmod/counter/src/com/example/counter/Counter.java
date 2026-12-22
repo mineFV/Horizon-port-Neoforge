@@ -17,7 +17,7 @@ import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
 /**
- * The mod: its blocks, its counter's item, block entity types and data component type, registered on the mod's bus, and a capability provider registered when
+ * The mod: its blocks, its counter's item, block entity types, data component type and recipe type, registered on the mod's bus, and a capability provider registered when
  * NeoForge fires its event (a listener given as a method reference, without its event's class, as Mekanism's are): the
  * counter is its own item handler, from any side. As Mekanism does, it listens to the items' RegisterEvent last
  * (LOWEST, its item there by then), and patches its item's default components (ModifyDefaultComponentsEvent). Objects
@@ -45,6 +45,8 @@ public final class Counter {
         ModItems.ITEMS.register(bus);
         ModBlockEntities.TYPES.register(bus);
         ModComponents.TYPES.register(bus);
+        Counting.TYPES.register(bus);
+        Counting.SERIALIZERS.register(bus);
         bus.addListener(Counter::capabilities);
         bus.addListener(EventPriority.LOWEST, RegisterEvent.class, Counter::registered);
         bus.addListener(Counter::chance);

@@ -56,7 +56,7 @@ final class SdkTest {
                 && lib.contains("let (min, height) = level.height(&*host)?;"));
         c.yes("the comparators beside a block told its output changed, as Horizon's own update_neighbors does it",
                 lib.contains("[\"outputsignal\", x, y, z] => {") && lib.contains("level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()")
-                && lib.contains("ModelRef, NeighbourUpdate, OnBlockPlacedByEvent,"));
+                && lib.contains("NeighbourUpdate, OnBlockPlacedByEvent, OnChunkUnloadedEvent,"));
         c.yes("whether a block of the game's has a block entity, as Horizon's has_block_entity answers it for its first state",
                 lib.contains("[\"blockentity\", id] => {") && lib.contains("let state = states.states_of(host.block_key(id)?)?.first();")
                 && lib.contains("states.has_block_entity(state)?.to_string()") && lib.contains("Hooks, HostBlockStates,\n    HostSide,"));
@@ -126,7 +126,7 @@ final class SdkTest {
         c.yes("one part for each item the package answers for", lib.contains("types::PLACED_ITEMS.iter().chain(types::BAR_ITEMS).chain(types::TOOLTIP_ITEMS).copied().collect();")
                 && lib.contains("items.dedup();"));
         c.yes("an item's own bar, from its Java, kept for the stack", lib.contains("fn item_bar(&self, host: &dyn ClientHost, event: &mut ItemBarEvent<'_>) {")
-                && lib.contains("if let Some(bar) = BARS.get(format!(\"{stack:?}\"), || bridge::item_bar(&stack)) {") && lib.contains("*event.bar = bar;"));
+                && lib.contains("if let Some(bar) = BARS.get(format!(\"{stack:?}\"), || bridge::item_bar(&stack, &mut texts(host))) {") && lib.contains("*event.bar = bar;"));
         c.yes("its tooltip's own lines, read as the game's JSON texts", lib.contains("fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_>) {")
                 && lib.contains("bridge::item_tooltip(&stack, &mut texts(host))") && lib.contains("if let Ok(Some(text)) = host.text_from_json(&line) {")
                 && lib.contains("event.lines.push((text, u32::MAX));") && lib.contains("format!(\"{language} {stack:?}\")"));
@@ -146,10 +146,26 @@ final class SdkTest {
                 && lib.contains("if x < at[0] || y < at[1] || x >= at[0] + 66.0 || y >= at[1] + 50.0 {")
                 && lib.contains("event.lines.push(text);") && lib.contains("ScreenTooltipEvent, ServerHost,"));
         c.yes("made by the mod's Java, each text in the player's language",
-                lib.contains("let text = bridge::energy_text(stored, max, &mut texts(host));") && lib.contains("let key = question.strip_prefix(\"text \")?;")
+                lib.contains("let text = bridge::energy_text(stored, max, &mut texts(host));") && lib.contains("let Some(key) = text.strip_prefix(\"text \") else {\n            return asked(host, question);\n        };")
                 && lib.contains("let answer = match host.translate(key) {") && lib.contains("Some(text) => format!(\"={text}\"),") && lib.contains("None => \"-\".to_string(),"));
         c.yes("kept while the energy, the most and the language stay", lib.contains("let language = host.translate(\"language.code\");")
                 && lib.contains("if *s == stored && *m == max && *l == language {"));
+
+        // The game's data for the mod's Java, on either side: its recipes, its tags, its items (`data`, `item`).
+        c.yes("the data read, as the world opens and on /reload, handed to the bridge", lib.contains("fn tags_updated(&self, side: HostSide<'_>, event: &mut TagsUpdatedEvent) {")
+                && lib.contains("if let (HostSide::Server(host), TagsUpdateCause::ServerDataLoad { reload }) = (side, event.cause) {")
+                && lib.contains("bridge::data_loaded(reload, &mut world);"));
+        c.yes("a level's ticks, the server's alone, asked of that level", lib.contains("fn level_tick_pre(&self, side: HostSide<'_>, event: &mut LevelTickPreEvent) {")
+                && lib.contains("fn level_tick_post(&self, side: HostSide<'_>, event: &mut LevelTickPostEvent) {")
+                && lib.contains("answer(&mut *host, Some(level), Some(&dimension), question, false);\n    bridge::level_tick(post, &mut world);"));
+        c.yes("a type's recipes in force, each its id then its JSON", lib.contains("for recipe in host.recipes_of_type(kind).iter() {")
+                && lib.contains("text.push_str(&format!(\"{}\\n{}\\n\", recipe.id, recipe.json));"));
+        c.yes("a tag's members, of the three registries Horizon answers for", lib.contains("\"item\" => tags.items(key)?") && lib.contains("\"block\" => tags.blocks(key)?")
+                && lib.contains("\"fluid\" => tags.fluids(key)?"));
+        c.yes("asked in a tick and on the client's calls alike", lib.contains("[\"tag\" | \"registered\" | \"recipes\" | \"items\" | \"item\", ..] => data(&*host, &words)?,")
+                && lib.contains("bridge::takes(pos, event.slot, &stack, &mut |question: &[u16]| asked(host, question))"));
+        c.yes("an item as dump writes one: its block, its burn time, its components", lib.contains("Some(format!(\"{block} {burns} {}\", parts.join(\",\")))")
+                && lib.contains("== \"#minecraft:is_fire\" => parts.push(\"fire_resistant\".to_string()),"));
 
         // Horizon's side of the bridge, on mod_api: JavaString reached as Compound's key type; the retired format's unchanged.
         Map<String, String> f = new TreeMap<>();
@@ -160,7 +176,9 @@ final class SdkTest {
         c.yes("and its constructor", sdk.contains("fn JavaString(units: Vec<u16>) -> JavaString {"));
         c.yes("the translation at crate::java", sdk.contains("use crate::java as j;"));
         c.yes("its configs loaded new", sdk.contains("const CONFIG_FILES: bool = false;"));
-        c.yes("no placeholder left", !sdk.contains("{NBT}") && !sdk.contains("{JAVA}"));
+        c.yes("no placeholder left", !sdk.contains("{NBT}") && !sdk.contains("{JAVA}") && !sdk.contains("{dataLoaded}") && !sdk.contains("{levelTick}"));
+        c.yes("the data's reading and a level's ticks run the mod's Java, once it is loaded", sdk.contains("pub fn data_loaded(reload: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {")
+                && sdk.contains("j::f_dataLoaded(reload)") && sdk.contains("pub fn level_tick(post: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {") && sdk.contains("j::f_levelTick(post)"));
         String game = BridgeRust.module("super::java", ModInfo.minimal("m"), f, Map.of(), false);
         c.yes("the retired format's from the game's crate", game.contains("use horizon_world::nbt::{Compound, JavaString, Tag};") && !game.contains("mod_api"));
 
@@ -187,7 +205,7 @@ final class SdkTest {
         c.yes("and its tooltip's lines, what stopped it said", withLooks.contains("let text = j::b_itemTooltip(tag)?;")
                 && withLooks.contains("Some(stopped) => said(format!(\"{}: its tooltip stopped: {}\", item_id(stack), stopped)),")
                 && withLooks.contains("for line in text.split('\\n').filter(|l| !l.is_empty()) {")
-                && withLooks.contains("pub fn item_bar(stack: &Compound) -> Option<Option<(i32, u32)>> {")
+                && withLooks.contains("pub fn item_bar(stack: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Option<(i32, u32)>> {")
                 && withLooks.contains("pub fn item_tooltip(stack: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Vec<String>> {"));
         // The glue is in Mekanism's translation alone: any other mod's model goes without it.
         Map<String, ClassData> model = new TreeMap<>();

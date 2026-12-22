@@ -111,6 +111,37 @@ final class MachinesTest {
         // The entity types whole and in the registry's order (a dump since 2026-12-08), handed over as they are.
         String types = "minecraft:pig=CREATURE,1,1,0,1,1063675494,1063675494,10,3;m:robot=MISC,1,1,0,1,1058642330,1072064102,10,3";
         c.same("the entity types from the machines file, in their order", types, Machines.given(Map.of("game_ids", Map.of("entity_type", types))).get("entity_type"));
+        // The mod's data files (JarData): how many recipe files its server reads, the tags of its own registries.
+        java.nio.file.Path made = java.nio.file.Files.createTempFile("jar-data", ".jar");
+        try {
+            Map<String, String> files = new LinkedHashMap<>();
+            files.put("data/m/recipe/press.json", "{}");
+            files.put("data/m/recipe/deep/er.json", "{}");
+            files.put("data/minecraft/recipe/stick.json", "{}");
+            files.put("data/m/recipes/old.json", "{}");
+            files.put("data/m/tags/m/gas/light.json", "{\"values\":[\"m:helium\",\"#m:lighter\",{\"id\":\"m:neon\",\"required\":false},\"m:helium\"]}");
+            files.put("data/m/tags/m/gas/lighter.json", "{\"replace\":false,\"values\":[\"m:hydrogen\",\"m:neon\"]}");
+            files.put("data/c/tags/m/gas/deep/noble.json", "{\"values\":[]}");
+            files.put("data/m/tags/m/slurry/dirty.json", "{\"values\":[\"#m:missing\"]}");
+            files.put("data/m/tags/m/dye/red.json", "{\"values\":[],\"remove\":[\"m:pink\"]}");
+            files.put("data/m/tags/item/ingots.json", "{\"values\":[\"m:ingot\"]}");
+            files.put("data/m/tags/worldgen/biome/hot.json", "{\"values\":[\"m:lava\"]}");
+            try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(made))) {
+                for (Map.Entry<String, String> f2 : files.entrySet()) {
+                    zip.putNextEntry(new java.util.zip.ZipEntry(f2.getKey()));
+                    zip.write(f2.getValue().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+            c.same("the recipe files: the game's and the mod's own, one that replaces the game's counted once", JarData.GAME_RECIPES + 2, JarData.recipeFiles(made, null));
+            Map<String, Map<String, List<String>>> own = JarData.ownTags(made, List.of("m"));
+            c.same("its own registries' tags, a tag in one replaced by its members, each once; the registries with what isn't known left out",
+                    "{m:gas={c:deep/noble=[], m:light=[m:helium, m:hydrogen, m:neon], m:lighter=[m:hydrogen, m:neon]}}", own.toString());
+            Map<String, String> data = Machines.given(Map.of("own_tags", own, "recipe_files", 1292));
+            c.same("handed over as the stand-ins read them", "c:deep/noble=;m:light=m:helium,m:hydrogen,m:neon;m:lighter=m:hydrogen,m:neon", data.get("tags_m:gas"));
+            c.same("with the number of recipe files", "1292", data.get("recipe_files"));
+        } finally {
+            java.nio.file.Files.delete(made);
+        }
         System.exit(c.done());
     }
 

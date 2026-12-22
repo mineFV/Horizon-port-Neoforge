@@ -1376,8 +1376,8 @@ javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/c
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
-# 87: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
-says "$OUT" "counter.jar: 86 of 87 methods translated from their bytecode"
+# 129: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
+says "$OUT" "counter.jar: 128 of 129 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1465,13 +1465,30 @@ if command -v rustc > /dev/null; then
     # the client's while it loads (made, its capabilities), as on NeoForge's loading threads; the server's at its block
     # entity's tick; refused on a thread made there (NeoForge: the server's, a thread made on its thread being in its group).
     says "$BR/ran.txt" "server ticks: sides:{made=CLIENT, capabilities=CLIENT, tick=SERVER, thread=refused} pre early watcher post:true,true,true,0,10,1,SERVER pre early watcher post:true,true,true,0,10,1,SERVER pre early watcher post:false,true,true,0,10,1,SERVER "
+    # The loading's last steps and the game's data (DataWatch): the set-up (its config loaded, the items' RegisterEvent
+    # over) before the work it leaves, that before the capabilities; a message to itself read, one to no mod lost. Then
+    # the data read as the world opens: a reload listener asked for on a loading thread, the manager it is given empty;
+    # when it runs, full, a recipe its serializer refuses left out, in the order a server of 1294 recipe files gives them,
+    # and no tag holding anything yet: a recipe whose items it asks then takes none ("barrier") for good. The tags after.
+    # A level's end: its recipes are that manager's, a diamond counts for none so, and smelting's, read from Minecraft
+    # 26.3's form, take their tag's items. Read again (/reload), on the server's thread: a new manager, the tag still what
+    # it was for the listener. A NeoForge server gives the same, but for the recipe of an item 1.21.1 hasn't (observed
+    # 2026-12-22 with the mod built against NeoForge and these files: essais' explore CounterData). What isn't Horizon's
+    # to know (the mod's own item, none of its items here) stays in the tag as the mod's files have it.
+    says "$BR/ran.txt" "data: setup:20,1 work:0 sent:1 message:counter,to itself listeners:CLIENT,[] reload:CLIENT,[counter:nugget=2(copper_nugget);counter:nothing=4(barrier);counter:tagged=3(barrier)] tags:SERVER_DATA_LOAD,true,(diamond,counter) level:minecraft:the_nether,true recipes:true,true,none,nugget(diamond,counter)(copper_nugget) listeners:CLIENT,[] reload:SERVER,[counter:tagged=5(diamond,counter)] tags:SERVER_DATA_LOAD,true,(copper_nugget,counter) level:minecraft:the_nether,true recipes:true,true,tagged,nugget(diamond,copper_nugget,counter)(copper_nugget) "
+    # Asked once each time the data is read: the recipes of the mod's type and smelting's, a tag's members; an item the
+    # stand-ins weren't given, once.
+    says "$BR/ran.txt" "asked of the data: items; item minecraft:copper_nugget minecraft:lore,minecraft:max_stack_size,minecraft:rarity; recipes counter:counting; recipes minecraft:smelting; tag item counter:counted; registered item counter:counter; items; recipes counter:counting; recipes minecraft:smelting; tag item counter:counted; registered item counter:counter"
     # The bridge's words: Counter's listener whose lambda refuses (Counter.chance), passed by; the stack whose start its
     # codec refuses, as the game says it reading such a stack (ItemStack.parse); the server ticks' two of one class whose
-    # order is unknown, and its listener asking for the overworld, each said once. Nothing else.
+    # order is unknown, and its listener asking for the overworld, each said once; the recipe its serializer refuses, as
+    # the game says it, and how many were read. Nothing else.
     SAID="[WARN] ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: a lambda's method isn't translated: com.example.counter.Counter.chance(Lnet/neoforged/neoforge/event/ModifyDefaultComponentsEvent;)V (horizon-port-neoforge)
 [ERROR] Tried to load invalid item: 'seconds below 0: -5 missed input: {\"counter:start\":{seconds:-5L}}'
 [WARN] ServerTickEvent.Pre: passed by, the others ran: two @SubscribeEvent methods of com.example.counter.ServerTicks\$Twins listen to net.neoforged.neoforge.event.tick.ServerTickEvent\$Pre at NORMAL: NeoForge calls them in the order getDeclaredMethods gives, which isn't known (horizon-port-neoforge)
-[WARN] ServerTickEvent.Post: passed by, the others ran: the listener com.example.counter.ServerTicks.late refused: net.minecraft.server.MinecraftServer.overworld isn't modelled (horizon-port-neoforge)"
+[WARN] ServerTickEvent.Post: passed by, the others ran: the listener com.example.counter.ServerTicks.late refused: net.minecraft.server.MinecraftServer.overworld isn't modelled (horizon-port-neoforge)
+[ERROR] Parsing error loading recipe counter:broken: Value 0 outside of range [1:1000]
+[WARN] 4 of 5 recipes read"
     if [ "$(cat "$BR/said.txt")" = "$SAID" ]; then
       echo "  ok: the bridge said those alone"
     else

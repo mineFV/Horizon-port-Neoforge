@@ -73,7 +73,8 @@ final class Machines {
      * facts (`vanilla_items`, which Port puts in the machines), and its fluids, component types and items' components,
      * from the machines file (`game_ids`, which a dump since 2026-11-17 writes, its furnace fuels and the items' remainders since 2026-11-18, the block items since 2026-11-19,
      * the entity types whole and in order since 2026-12-08); the blocks' and items' tags and the mod's
-     * namespaces from the facts (`tags`, `namespaces`), the fluids' tags from `game_ids`. A registry left out isn't given.
+     * namespaces from the facts (`tags`, `namespaces`), the fluids' tags from `game_ids`, its own registries' tags and the
+     * number of recipe files from the jar (`own_tags`, `recipe_files`: JarData). A registry left out isn't given.
      */
     static Map<String, String> given(Map<String, Object> machines) {
         Map<String, String> out = new LinkedHashMap<>();
@@ -87,16 +88,9 @@ final class Machines {
             if (Json.text(ids, k) != null) out.put(k, Json.text(ids, k));
         }
         Map<String, Object> tags = Json.object(machines.get("tags"));
-        for (String kind : List.of("block", "item")) {
-            if (!tags.containsKey(kind)) continue;
-            List<String> entries = new ArrayList<>();
-            Json.object(tags.get(kind)).forEach((tag, members) -> {
-                List<String> m = new ArrayList<>();
-                for (Object o : Json.array(members)) if (o instanceof String s) m.add(s);
-                entries.add(tag + "=" + String.join(",", m));
-            });
-            out.put("tags_" + kind, String.join(";", entries));
-        }
+        for (String kind : List.of("block", "item")) if (tags.containsKey(kind)) out.put("tags_" + kind, tags(tags.get(kind)));
+        Json.object(machines.get("own_tags")).forEach((registry, own) -> out.put("tags_" + registry, tags(own)));
+        if (machines.get("recipe_files") instanceof Integer files) out.put("recipe_files", files.toString());
         if (machines.get("block_ids") instanceof List<?> blockIds) {
             List<String> blocks = new ArrayList<>();
             for (Object o : blockIds) if (o instanceof String s) blocks.add(s);
@@ -108,6 +102,17 @@ final class Machines {
             out.put("namespaces", String.join(",", ns));
         }
         return out;
+    }
+
+    /** A registry's tags as the stand-ins read them (HorizonTags.given): "tag=member,member;...". */
+    private static String tags(Object registry) {
+        List<String> entries = new ArrayList<>();
+        Json.object(registry).forEach((tag, members) -> {
+            List<String> m = new ArrayList<>();
+            for (Object o : Json.array(members)) if (o instanceof String s) m.add(s);
+            entries.add(tag + "=" + String.join(",", m));
+        });
+        return String.join(";", entries);
     }
 
     /** Writes the helpers and their injections into the bundle's mod folder, and the hooks API they need. */

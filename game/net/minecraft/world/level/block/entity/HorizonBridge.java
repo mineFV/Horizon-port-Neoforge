@@ -42,8 +42,12 @@ public final class HorizonBridge {
 
     private HorizonBridge() {}
 
-    /** The mod's event bus, which its constructor is given: registering on it has nothing to do here (DeferredRegister). */
+    /**
+     * The mod's event bus, which its constructor is given: registering on it has nothing to do here (DeferredRegister).
+     * Asked first, so the mod's loading begins: no tag holds anything until it is over (HorizonTags).
+     */
     public static net.neoforged.bus.api.IEventBus bus() {
+        net.minecraft.tags.HorizonTags.unbound(true);
         return new net.neoforged.bus.api.HorizonEventBus();
     }
 
@@ -59,34 +63,133 @@ public final class HorizonBridge {
 
     /**
      * Registers the mod's @EventBusSubscriber classes, as FML does once the mod's constructor has run
-     * (HorizonSubscribers: one that can't be is said, the others are), then fires on the mod's bus what NeoForge fires
-     * then, in its order (the trace of Mekanism's loading in NeoForge, essais/mekanism/trace-v98): NewRegistryEvent, a RegisterEvent for each registry of the model (the
-     * mod's DeferredRegisters register without it: HorizonRegistries; its own listeners run, Mekanism's attaching its
-     * items' containers), its configs' loading (ModConfigEvent.Loading), RegisterCapabilitiesEvent, then
-     * ModifyDefaultComponentsEvent (Mekanism's items' default containers). There, a listener that refuses (what the
-     * translation lacks: Mekanism's heat capacitors' fastutil DoubleArrayList, bundle-v26, 2026-12-17) is passed by and
-     * said once for each reason, the others run (HorizonEventBus.postPassingRefusals): the items it would have given
-     * their defaults go without them, as all did before this event was fired.
+     * (HorizonSubscribers: one that can't be is said, the others are), then sends the mod's bus what NeoForge sends it
+     * then, in its order (the trace of Mekanism's loading in NeoForge, essais/mekanism/trace-v98): NewRegistryEvent, a
+     * RegisterEvent for each registry of the model (the mod's DeferredRegisters register without it: HorizonRegistries;
+     * its own listeners run, Mekanism's attaching its items' containers), its configs' loading (ModConfigEvent.Loading),
+     * FMLCommonSetupEvent and the work left on its queue, RegisterCapabilitiesEvent, ModifyDefaultComponentsEvent
+     * (Mekanism's items' default containers), then InterModEnqueueEvent and InterModProcessEvent (its modules), each with
+     * its queue's work. From the set-up on but for the capabilities, a listener that refuses (what the translation lacks:
+     * Mekanism's heat capacitors' fastutil DoubleArrayList, bundle-v26, 2026-12-17) is passed by and said once for each
+     * reason, the others run (posted): what it would have done is missing, the rest is there. RegisterDataMapTypesEvent
+     * and RegisterTicketControllersEvent, between them in NeoForge, aren't sent yet.
      */
     public static void capabilities(net.neoforged.bus.api.IEventBus bus, boolean loadConfigs) {
         if (own() != null) {
             net.neoforged.fml.common.HorizonSubscribers.register(own().getModId(), bus,
                     e -> com.mojang.logging.LogUtils.getLogger().warn("@EventBusSubscriber: " + e.getMessage()));
         }
-        bus.post(net.neoforged.neoforge.registries.HorizonRegistries.newRegistryEvent());
-        for (net.neoforged.neoforge.registries.RegisterEvent event : net.neoforged.neoforge.registries.HorizonRegistries.registerEvents()) bus.post(event);
-        if (loadConfigs && own() != null) own().horizonLoadConfigs();
-        bus.post(net.neoforged.neoforge.capabilities.HorizonCapabilities.event());
-        net.neoforged.neoforge.event.ModifyDefaultComponentsEvent defaults = new net.neoforged.neoforge.event.ModifyDefaultComponentsEvent();
+        net.neoforged.fml.ModContainer before = net.neoforged.fml.HorizonModContainer.horizonActive(own());
+        try {
+            bus.post(net.neoforged.neoforge.registries.HorizonRegistries.newRegistryEvent());
+            for (net.neoforged.neoforge.registries.RegisterEvent event : net.neoforged.neoforge.registries.HorizonRegistries.registerEvents()) bus.post(event);
+            if (loadConfigs && own() != null) own().horizonLoadConfigs();
+            if (own() != null) {
+                net.neoforged.fml.DeferredWorkQueue queue = new net.neoforged.fml.DeferredWorkQueue("Common Setup");
+                work(bus, new net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent(own(), queue), queue);
+            }
+            bus.post(net.neoforged.neoforge.capabilities.HorizonCapabilities.event());
+            posted(bus, new net.neoforged.neoforge.event.ModifyDefaultComponentsEvent(), "ModifyDefaultComponentsEvent");
+            if (own() != null) {
+                net.neoforged.fml.DeferredWorkQueue queue = new net.neoforged.fml.DeferredWorkQueue("Enqueue IMC");
+                work(bus, new net.neoforged.fml.event.lifecycle.InterModEnqueueEvent(own(), queue), queue);
+                queue = new net.neoforged.fml.DeferredWorkQueue("Process IMC");
+                work(bus, new net.neoforged.fml.event.lifecycle.InterModProcessEvent(own(), queue), queue);
+            }
+        } finally {
+            net.neoforged.fml.HorizonModContainer.horizonActive(before);
+            net.minecraft.tags.HorizonTags.unbound(false);
+        }
+    }
+
+    /** An event sent, then the work its listeners left run; work that throws is said (DeferredWorkQueue), the rest ran. */
+    private static void work(net.neoforged.bus.api.IEventBus bus, net.neoforged.fml.event.lifecycle.ParallelDispatchEvent event, net.neoforged.fml.DeferredWorkQueue queue) {
+        posted(bus, event, event.description());
+        try {
+            queue.runTasks();
+        } catch (RuntimeException e) {
+            for (Throwable failed : e.getSuppressed()) com.mojang.logging.LogUtils.getLogger().warn(event.description() + ": its work stopped, the rest ran: " + failed);
+        }
+    }
+
+    /**
+     * An event posted, a listener that refuses passed by (HorizonEventBus.postPassingRefusals): said once for each reason,
+     * with how many. One stopping the rest would lose what they do.
+     */
+    private static void posted(net.neoforged.bus.api.IEventBus bus, net.neoforged.bus.api.Event event, String name) {
         if (!(bus instanceof net.neoforged.bus.api.HorizonEventBus own)) {
-            bus.post(defaults);
+            bus.post(event);
             return;
         }
         java.util.Map<String, Integer> refused = new java.util.LinkedHashMap<>();
-        own.postPassingRefusals(defaults, e -> refused.merge(String.valueOf(e.getMessage()), 1, Integer::sum));
+        own.postPassingRefusals(event, e -> refused.merge(String.valueOf(e.getMessage()), 1, Integer::sum));
         for (java.util.Map.Entry<String, Integer> r : refused.entrySet()) {
-            com.mojang.logging.LogUtils.getLogger().warn("ModifyDefaultComponentsEvent: " + r.getValue() + (r.getValue() == 1 ? " listener" : " listeners")
-                    + " passed by, the others ran: " + r.getKey());
+            String said = name + ": " + r.getValue() + (r.getValue() == 1 ? " listener" : " listeners") + " passed by, the others ran: " + r.getKey();
+            if (SAID.add(said)) com.mojang.logging.LogUtils.getLogger().warn(said);
+        }
+    }
+
+    /**
+     * Horizon's data packs were read: its world opens, or (`reload`) /reload. What the game and NeoForge do then, in
+     * their order (observed: essais' explore Reloads for a reload, trace-v98 for a server's start): AddReloadListenerEvent
+     * with a new recipe manager still empty, on a loading thread; the recipes read into it (each type's asked of Horizon);
+     * the listeners the mod added run, in their order (Mekanism's lets its recipe caches go), the tags still those before
+     * (none the first time: a recipe whose items a listener asks then keeps none, as in the game); that manager is the
+     * server's; the new tags; TagsUpdatedEvent (Mekanism's tag caches). DataMapsUpdatedEvent, before the last in NeoForge,
+     * isn't sent yet, nor OnDatapackSyncEvent after it. What the mod's code can't do there is said,
+     * and the rest is done. Then said, once: the recipes that can't be read, and those nothing here can make.
+     */
+    public static void dataLoaded(boolean reload) {
+        newItems();
+        net.minecraft.world.item.crafting.RecipeManager recipes = net.minecraft.world.item.crafting.RecipeManager.horizonMade();
+        net.neoforged.neoforge.event.AddReloadListenerEvent listeners = new net.neoforged.neoforge.event.AddReloadListenerEvent(
+                net.minecraft.server.ReloadableServerResources.horizonMade(recipes), net.minecraft.core.HorizonAccess.INSTANCE);
+        // NeoForge asks for the listeners on one of its loading threads: the client's side, as EffectiveSide.get says there.
+        int before = side(2);
+        try {
+            net.minecraft.tags.HorizonTags.reading();
+            posted(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, listeners, "AddReloadListenerEvent");
+            if (reload) side(1);
+            net.minecraft.world.item.crafting.HorizonRecipes.ask();
+            recipes.horizonFilled();
+            for (net.minecraft.server.packs.resources.PreparableReloadListener listener : listeners.horizonListeners()) reload(listener);
+            net.minecraft.server.HorizonServer.recipes(recipes);
+            net.minecraft.tags.HorizonTags.bound();
+            posted(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, new net.neoforged.neoforge.event.TagsUpdatedEvent(net.minecraft.core.HorizonAccess.INSTANCE, false, false), "TagsUpdatedEvent");
+            String lacks = net.minecraft.world.item.crafting.HorizonRecipes.lacks(recipes);
+            if (lacks != null && SAID.add(lacks)) com.mojang.logging.LogUtils.getLogger().warn(lacks);
+        } finally {
+            side(before);
+        }
+    }
+
+    /** One of the mod's reload listeners run, its data read. */
+    private static void reload(net.minecraft.server.packs.resources.PreparableReloadListener listener) {
+        String why;
+        if (listener instanceof net.minecraft.server.packs.resources.ResourceManagerReloadListener own) {
+            try {
+                own.onResourceManagerReload(new net.minecraft.server.packs.resources.HorizonResources());
+                return;
+            } catch (RuntimeException e) {
+                why = "stopped: " + e;
+            }
+        } else {
+            why = "isn't run: " + (listener == null ? "there is none" : "it reads the data packs' files itself, which isn't modelled (horizon-port-neoforge)");
+        }
+        String said = "the reload listener " + (listener == null ? "null" : listener.getClass().getName()) + " " + why;
+        if (SAID.add(said)) com.mojang.logging.LogUtils.getLogger().warn(said);
+    }
+
+    /** The items of Horizon's game the stand-ins weren't given (a later version's, another content mod's), asked of it: HorizonRegistries.newItem. */
+    private static void newItems() {
+        String all = net.minecraft.world.level.HorizonWorld.items();
+        if (all == null) return;
+        String types = HorizonRegistries.componentTypes();
+        for (String id : HorizonRegistries.newItems(all)) {
+            String item = net.minecraft.world.level.HorizonWorld.item(id, types);
+            if (item == null) continue;
+            int block = item.indexOf(' '), burns = item.indexOf(' ', block + 1);
+            HorizonRegistries.newItem(id, item.startsWith("- ") ? null : item.substring(0, block), Integer.parseInt(item.substring(block + 1, burns)), item.substring(burns + 1));
         }
     }
 
@@ -137,13 +240,29 @@ public final class HorizonBridge {
         java.util.function.BooleanSupplier hasTime = net.minecraft.world.level.HorizonWorld::hasTime;
         net.neoforged.neoforge.event.tick.ServerTickEvent event = post ? new net.neoforged.neoforge.event.tick.ServerTickEvent.Post(hasTime, server)
                 : new net.neoforged.neoforge.event.tick.ServerTickEvent.Pre(hasTime, server);
+        ticked(event, post ? "ServerTickEvent.Post" : "ServerTickEvent.Pre");
+    }
+
+    /**
+     * A level of Horizon's ticks: before it does (LevelTickEvent.Pre) or after (Post), on NeoForge.EVENT_BUS, as NeoForge
+     * sends them around each level's tick. The level is the one the Java has for all (LEVEL), standing for the one Horizon
+     * ticks: what is asked of it is asked of that one.
+     */
+    public static void levelTick(boolean post) {
+        java.util.function.BooleanSupplier hasTime = net.minecraft.world.level.HorizonWorld::hasTime;
+        ticked(post ? new net.neoforged.neoforge.event.tick.LevelTickEvent.Post(hasTime, LEVEL) : new net.neoforged.neoforge.event.tick.LevelTickEvent.Pre(hasTime, LEVEL),
+                post ? "LevelTickEvent.Post" : "LevelTickEvent.Pre");
+    }
+
+    /** A tick's event posted, a listener that refuses passed by, each reason said once: this runs each tick. */
+    private static void ticked(net.neoforged.bus.api.Event event, String name) {
         net.neoforged.bus.api.IEventBus bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
         if (!(bus instanceof net.neoforged.bus.api.HorizonEventBus own)) {
             bus.post(event);
             return;
         }
         own.postPassingRefusals(event, e -> {
-            String reason = (post ? "ServerTickEvent.Post" : "ServerTickEvent.Pre") + ": passed by, the others ran: " + e.getMessage();
+            String reason = name + ": passed by, the others ran: " + e.getMessage();
             if (SAID.add(reason)) com.mojang.logging.LogUtils.getLogger().warn(reason);
         });
     }
@@ -160,7 +279,7 @@ public final class HorizonBridge {
         return was == net.neoforged.fml.LogicalSide.SERVER ? 1 : was == net.neoforged.fml.LogicalSide.CLIENT ? 2 : 0;
     }
 
-    /** What the server's ticks have said: each once. */
+    /** What was said of the events sent: each once. */
     private static final java.util.Set<String> SAID = new java.util.HashSet<>();
 
     /**

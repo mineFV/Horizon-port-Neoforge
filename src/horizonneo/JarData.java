@@ -1,0 +1,120 @@
+package horizonneo;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collection;
+import java.util.Enumeration;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+/**
+ * What the bridge gives the stand-ins of a mod's data files that the facts don't have (Machines.given): how many recipe
+ * files a server with the mod alone reads, which decides the order of its recipes (HorizonRecipes), and the tags of the
+ * mod's own registries, which no world of Horizon's answers for (HorizonTags). The mods a jar carries inside it
+ * (META-INF/jarjar) aren't looked into.
+ */
+final class JarData {
+    private JarData() {}
+
+    /** The recipe files of a NeoForge server without a mod: 1.21.1's, of which NeoForge 21.1.266 replaces 190 and adds none (counted in its jars, 2026-12-22). */
+    static final int GAME_RECIPES = 1290;
+
+    /** The most a tag's file may unpack to. */
+    private static final int MAX_TAG = 1 << 20;
+
+    /**
+     * How many recipe files (data/NAMESPACE/recipe/) a server with that jar alone reads, each id once: the game's and
+     * NeoForge's counted in the server's own jars when one is given, else GAME_RECIPES of them, and the jar's.
+     */
+    static int recipeFiles(Path jar, Path server) throws IOException {
+        Set<String> game = new TreeSet<>();
+        if (server != null) {
+            Path libraries = server.resolve("libraries");
+            if (Files.isDirectory(libraries)) {
+                try (Stream<Path> s = Files.walk(libraries)) {
+                    // The game's resources are in its -extra jar, NeoForge's in its universal one.
+                    for (Path p : s.filter(p -> p.getFileName().toString().matches("server-.*-extra\\.jar|neoforge-.*-universal\\.jar")).toList()) recipes(p, game);
+                }
+            }
+        }
+        Set<String> own = new TreeSet<>();
+        recipes(jar, own);
+        if (game.isEmpty()) return GAME_RECIPES + (int) own.stream().filter(n -> !n.startsWith("data/minecraft/")).count();
+        game.addAll(own);
+        return game.size();
+    }
+
+    private static void recipes(Path jar, Set<String> into) throws IOException {
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                String name = entries.nextElement().getName();
+                if (name.matches("data/[^/]+/recipe/.+\\.json")) into.add(name);
+            }
+        }
+    }
+
+    /**
+     * The tags the jar's files give the registries of those namespaces (data/NAMESPACE/tags/REGISTRY'S NAMESPACE/ITS
+     * NAME/), by registry then tag: what each holds, in its files' order, a tag in it ("#a:b") replaced by what that one
+     * holds, each once. A registry one of whose files isn't of that plain form (another file it refers to missing, values
+     * it removes) is left out: its tags aren't known, and asking them says so.
+     */
+    static Map<String, Map<String, List<String>>> ownTags(Path jar, Collection<String> namespaces) throws IOException {
+        Map<String, Map<String, List<Object>>> files = new TreeMap<>();
+        Set<String> unknown = new TreeSet<>();
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry e = entries.nextElement();
+                String[] parts = e.getName().split("/", 6);
+                if (parts.length != 6 || !parts[0].equals("data") || !parts[2].equals("tags") || !namespaces.contains(parts[3]) || !parts[5].endsWith(".json")) continue;
+                String registry = parts[3] + ":" + parts[4], tag = parts[1] + ":" + parts[5].substring(0, parts[5].length() - 5);
+                Map<String, Object> file;
+                try {
+                    file = Json.object(Json.parse(new String(ModJar.read(zip, e, MAX_TAG), StandardCharsets.UTF_8)));
+                } catch (Json.Invalid invalid) {
+                    file = Map.of("unreadable", true);
+                }
+                if (!Set.of("values", "replace").containsAll(file.keySet())) unknown.add(registry);
+                files.computeIfAbsent(registry, r -> new TreeMap<>()).put(tag, Json.array(file.get("values")));
+            }
+        }
+        Map<String, Map<String, List<String>>> out = new TreeMap<>();
+        for (Map.Entry<String, Map<String, List<Object>>> registry : files.entrySet()) {
+            Map<String, List<String>> tags = new TreeMap<>();
+            boolean known = !unknown.contains(registry.getKey());
+            for (String tag : registry.getValue().keySet()) {
+                Set<String> members = new LinkedHashSet<>();
+                known &= members(tag, registry.getValue(), members, new LinkedHashSet<>());
+                tags.put(tag, List.copyOf(members));
+            }
+            if (known) out.put(registry.getKey(), tags);
+        }
+        return out;
+    }
+
+    /** What a tag holds, put in `into`; false when that isn't known: an entry of another form, a tag without a file, one within itself. */
+    private static boolean members(String tag, Map<String, List<Object>> files, Set<String> into, Set<String> open) {
+        List<Object> values = files.get(tag);
+        if (values == null || !open.add(tag)) return false;
+        for (Object value : values) {
+            // An entry that isn't required is an object: {"id": ..., "required": false}.
+            String id = value instanceof String s ? s : Json.text(Json.object(value), "id");
+            if (id == null) return false;
+            if (!id.startsWith("#")) into.add(id.indexOf(':') < 0 ? "minecraft:" + id : id);
+            else if (!members(id.substring(1), files, into, open)) return false;
+        }
+        open.remove(tag);
+        return true;
+    }
+}
