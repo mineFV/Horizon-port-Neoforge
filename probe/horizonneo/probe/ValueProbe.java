@@ -69,6 +69,18 @@ final class ValueProbe {
                     .append(a.equals(new ChunkPos(3, -4))).append(a.equals(new ChunkPos(-4, 3))).append(a.equals("[3, -4]")).append(a.equals(null)).append(' ')
                     .append(new ChunkPos(-1L)).append(new ChunkPos(Long.MIN_VALUE)).append(new ChunkPos(0x0000000100000002L));
         });
+        p("tests on three", () -> {
+            StringBuilder b = new StringBuilder();
+            net.neoforged.neoforge.common.util.TriPredicate<Integer, String, Object> yes = (i, s, o) -> b.append('y').append(i) != null, no = (i, s, o) -> b.append('n').append(s) == null;
+            for (var test : java.util.List.of(yes, no, yes.negate(), no.negate(), yes.and(no), no.and(yes), yes.or(no), no.or(yes), yes.and(yes), no.or(no), yes.and(no).negate().or(no))) {
+                b.append('=').append(test.test(3, "s", null)).append(' ');
+            }
+            b.append(FastutilProbe.t(() -> yes.and(null))).append(' ').append(FastutilProbe.t(() -> no.and(null))).append(' ').append(FastutilProbe.t(() -> yes.or(null)));
+            net.neoforged.neoforge.common.util.TriPredicate<Integer, String, Object> stops = (i, s, o) -> {
+                throw new IllegalStateException("stops");
+            };
+            return b.append(' ').append(FastutilProbe.t(() -> yes.or(stops).test(1, "a", 2))).append(FastutilProbe.t(() -> no.and(stops).test(1, "a", 2))).append(FastutilProbe.t(() -> yes.and(stops).test(1, "a", 2)));
+        });
         p("lazy", () -> {
             int[] runs = {0, 0};
             net.neoforged.neoforge.common.util.Lazy<String> lazy = net.neoforged.neoforge.common.util.Lazy.of(() -> "made" + ++runs[0]);

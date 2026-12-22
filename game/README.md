@@ -671,6 +671,9 @@ between two ticks is Mth.lerp from the one before to the last. Observed (Openers
 turned back midway, each step's openness at four partial ticks, bit for bit, and past either end). The game sets
 whether it should be open from block events and the openers counted, which the Java isn't told of here (above).
 
+NeoForge's TriPredicate (2026-12-22, how Mekanism's pressurized reaction chamber finds its recipe): joined and negated as
+Java's Predicate, observed (ValueProbe).
+
 NeoForge's Lazy (2026-11-25): a value its supplier makes when first asked, kept until invalidated; a supplier giving null
 is an IllegalStateException, each time (observed). NbtOps.INSTANCE, the object a codec writes NBT with, its text "NBT"
 (what it does for a codec: see Codecs above), and NeoForgeRegistries.Keys.ATTACHMENT_TYPES
