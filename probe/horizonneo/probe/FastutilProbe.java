@@ -646,7 +646,40 @@ final class FastutilProbe {
                 String same = fast.hasNext() ? (fast.next() == (fast.hasNext() ? fast.next() : null)) + "" : "-";
                 return b.append(' ').append(m).append(' ').append(m.size()).append(' ').append(same).append(' ').append(m.keySet() == m.keySet()).append(m.clone()).append(m.isEmpty());
             });
+            p("long array map " + n, () -> {
+                it.unimi.dsi.fastutil.longs.Long2ObjectArrayMap<String> m = new it.unimi.dsi.fastutil.longs.Long2ObjectArrayMap<>();
+                for (int i = 0; i < in.length; i++) m.put(in[i], "v" + i);
+                for (int i = 0; i < in.length; i += 4) m.put((long) in[i] << 33 | in[i] & 0xffL, "w" + i);
+                StringBuilder b = new StringBuilder().append(m).append(' ').append(m.size()).append(' ').append(m.hashCode()).append(' ').append(m.get(5L)).append(' ').append(m.get(12345L))
+                        .append(' ').append(m.containsKey(0L)).append(' ').append(m.keySet()).append(' ').append(m.values()).append(' ').append(m.keySet().hashCode()).append(' ')
+                        .append(m.get((Object) 7L)).append(' ').append(m.get((Object) null)).append(' ').append(m.getOrDefault(12345L, "d")).append(' ').append(m.put((Long) 7L, "x"))
+                        .append(' ').append(m.putIfAbsent(8L, "p")).append(' ').append(m.putIfAbsent(8L, "q")).append(' ').append(m.remove(5L)).append(' ').append(m.remove(12345L))
+                        .append(' ').append(m.computeIfAbsent(9L, k -> "c" + k)).append(' ').append(m.merge(8L, "m", (a, c) -> a + c)).append(' ').append(m.compute(10L, (k, v) -> v == null ? "n" : null))
+                        .append(' ').append(m);
+                java.util.Map<Long, String> h = new java.util.HashMap<>(m);
+                b.append(' ').append(m.equals(h)).append(' ').append(h.equals(m)).append(' ').append(m.hashCode() == h.hashCode());
+                var entries = m.long2ObjectEntrySet();
+                b.append(' ').append(entries.contains(java.util.Map.entry(8L, "pm"))).append(entries.contains(java.util.Map.entry(8, "pm"))).append(entries.contains("x"))
+                        .append(entries.remove(java.util.Map.entry(8L, "zz"))).append(entries.remove(java.util.Map.entry(8L, "pm"))).append(' ').append(m);
+                for (var it = m.long2ObjectEntrySet().iterator(); it.hasNext();) {
+                    var e = it.next();
+                    if ((e.getLongKey() & 1) == 0) it.remove();
+                }
+                var keys = m.keySet().iterator();
+                if (keys.hasNext()) {
+                    keys.nextLong();
+                    keys.remove();
+                }
+                var fast = m.long2ObjectEntrySet().fastIterator();
+                String same = fast.hasNext() ? (fast.next() == (fast.hasNext() ? fast.next() : null)) + "" : "-";
+                return b.append(' ').append(m).append(' ').append(m.size()).append(' ').append(same).append(' ').append(m.keySet() == m.keySet()).append(m.clone()).append(m.isEmpty());
+            });
         }
+        p("long array map made", () -> new it.unimi.dsi.fastutil.longs.Long2ObjectArrayMap<String>(new long[] {3, 1L << 40, 2}, new Object[] {"c", "a", "b"}) + " "
+                + new it.unimi.dsi.fastutil.longs.Long2ObjectArrayMap<String>(new long[] {3, 1L << 40, 2}, new Object[] {"c", "a", "b"}, 2) + " "
+                + new it.unimi.dsi.fastutil.longs.Long2ObjectArrayMap<String>(new java.util.TreeMap<>(java.util.Map.of(2L, "b", 1L, "a"))) + " "
+                + t(() -> new it.unimi.dsi.fastutil.longs.Long2ObjectArrayMap<String>(new long[] {1}, new Object[] {"a", "b"})) + " "
+                + t(() -> new it.unimi.dsi.fastutil.longs.Long2ObjectArrayMap<String>(new long[] {1}, new Object[] {"a"}, 2)));
         p("int array map made", () -> new it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap<String>(new int[] {3, 1, 2}, new Object[] {"c", "a", "b"}) + " "
                 + new it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap<String>(new int[] {3, 1, 2}, new Object[] {"c", "a", "b"}, 2) + " "
                 + new it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap<String>(new java.util.TreeMap<>(java.util.Map.of(2, "b", 1, "a"))) + " "

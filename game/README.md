@@ -269,6 +269,9 @@ Reference2ObjectArrayMap (2026-11-25): Object2ObjectArrayMap's arrays with its k
 another key), its key set one by identity, its entries AbstractReference2ObjectMap's (their text `key->value`), observed
 against fastutil. The game's DataComponentPatch holds one.
 
+Long2ObjectArrayMap (2026-12-22, the chunks Mekanism's teleporter looks at while it searches its frame): the int array
+map's arrays for longs, observed against fastutil on the same questions and on keys past the ints.
+
 Int2ObjectOpenHashMap (2026-12-19, the items a logistical transporter carries and those it must tell its clients of):
 the long map's open table for ints (0 kept apart), its orders, growth, shrinking, removals while iterating, views,
 texts and hashes; a map made from another map; Int2ObjectMaps.fastIterator (an entry set's fast iterator where it has
