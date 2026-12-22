@@ -18,9 +18,9 @@ import java.util.zip.ZipFile;
 
 /**
  * What the bridge gives the stand-ins of a mod's data files that the facts don't have (Machines.given): how many recipe
- * files a server with the mod alone reads, which decides the order of its recipes (HorizonRecipes), and the tags of the
- * mod's own registries, which no world of Horizon's answers for (HorizonTags). The mods a jar carries inside it
- * (META-INF/jarjar) aren't looked into.
+ * files a server with the mod alone reads, which decides the order of its recipes (HorizonRecipes), the tags of the
+ * mod's own registries, which no world of Horizon's answers for (HorizonTags), and its data maps' files, whose types its
+ * Java registers and reads (HorizonDataMaps). The mods a jar carries inside it (META-INF/jarjar) aren't looked into.
  */
 final class JarData {
     private JarData() {}
@@ -101,6 +101,57 @@ final class JarData {
             if (known) out.put(registry.getKey(), tags);
         }
         return out;
+    }
+
+    /**
+     * The jar's data maps' files (data/NAMESPACE/data_maps/PATH.json), by "NAMESPACE:PATH" in that order: each its JSON on
+     * one line, as the Java is to read it, or nothing for a file the game can't read either (it takes no comment, no comma
+     * before a closing bracket, nothing after the value: observed). NeoForge's own types' files (data/neoforge/) aren't
+     * among them: what they give is in the facts (the furnace fuels) or isn't modelled.
+     */
+    static Map<String, String> dataMaps(Path jar) throws IOException {
+        Map<String, String> files = new TreeMap<>();
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry e = entries.nextElement();
+                String[] parts = e.getName().split("/", 4);
+                if (parts.length != 4 || !parts[0].equals("data") || !parts[2].equals("data_maps") || parts[1].equals("neoforge") || !parts[3].endsWith(".json")) continue;
+                files.put(parts[1] + ":" + parts[3].substring(0, parts[3].length() - 5), line(new String(ModJar.read(zip, e, MAX_TAG), StandardCharsets.UTF_8)));
+            }
+        }
+        return files;
+    }
+
+    /** A JSON text on one line, its words unchanged; nothing when it isn't JSON to the letter. */
+    static String line(String text) {
+        if (text.startsWith("\uFEFF")) text = text.substring(1);
+        try {
+            Json.parse(text);
+        } catch (Json.Invalid e) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder();
+        boolean quoted = false, comma = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (quoted) {
+                out.append(c);
+                if (c == '\\') out.append(text.charAt(++i));
+                else if (c == '"') quoted = false;
+                continue;
+            }
+            if (c == '\n' || c == '\r' || c == '\t' || c == ' ') {
+                if (c == ' ') out.append(c);
+                continue;
+            }
+            // What Json.parse lets through: a comment, and a comma before a closing bracket.
+            if (c == '/' || comma && (c == '}' || c == ']')) return "";
+            comma = c == ',';
+            quoted = c == '"';
+            out.append(c);
+        }
+        return out.toString().strip();
     }
 
     /** What a tag holds, put in `into`; false when that isn't known: an entry of another form, a tag without a file, one within itself. */

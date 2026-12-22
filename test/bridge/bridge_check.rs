@@ -414,12 +414,13 @@ fn main() {
     println!("server ticks: {}", server);
     // The game's data, as Horizon's tags_updated gives it when the world opens, then on /reload, a level ticking after each:
     // what the mod saw of it (DataWatch), saved by a counter ticked afterwards. The component types, the mod's namespace,
-    // its item tag's files and the number of recipe files given first, as `dump`'s facts and the jar give them.
+    // its item tag's files, the number of recipe files and its data map's file given first, as `dump`'s facts and the jar give them.
     // The game's barrier, which it shows in place of an ingredient of an empty tag, is an item given like the others.
     for (registry, ids) in [("item", "minecraft:barrier,minecraft:diamond"), ("component", "minecraft:max_stack_size,minecraft:rarity,minecraft:lore"),
         ("components", concat!("minecraft:barrier=max_stack_size:64,lore:empty,enchantments:empty,repair_cost:0,attribute_modifiers:empty,rarity:epic,name:block.minecraft.barrier;",
             "minecraft:diamond=max_stack_size:64,lore:empty,enchantments:empty,repair_cost:0,attribute_modifiers:empty,rarity:common")),
-        ("namespaces", "counter"), ("tags_item", "counter:counted=counter:counter,minecraft:diamond"), ("recipe_files", "1294")] {\"#counter:counted\": {\"value\": 5},\"counter:counter\": 7,\"counter:lost\": 1}}\n")] {
+        ("namespaces", "counter"), ("tags_item", "counter:counted=counter:counter,minecraft:diamond"), ("recipe_files", "1294"),
+        ("data_maps", "counter:item/worth\n{\"values\": {\"#counter:counted\": {\"value\": 5},\"counter:counter\": 7,\"counter:lost\": 1}}\n")] {
         java::horizon_bridge__known(given(registry), given(ids)).expect("the game's data given");
     }
     for read in [1, 2] {

@@ -632,9 +632,9 @@ final class SdkPack {
      * or of the mod's whose recipe type is the mod's (registered raw). A loot table that names nothing of the mod's but loot
      * functions is written without them (Mekanism's personal chest's: the chest drops, its contents apart), a block left
      * without one dropping nothing. Left out, with why: recipes of the mod's
-     * serializers whose type is the game's (a crafting kind of the mod's own, not ported), and every other kind of data
-     * (worldgen, advancements, NeoForge's biome modifiers and data maps, other mods' data...), whose types only NeoForge
-     * or the mod registers.
+     * serializers whose type is the game's (a crafting kind of the mod's own, not ported), the data maps of the mod's types,
+     * which its Java is given (HorizonDataMaps), and every other kind of data (worldgen, advancements, NeoForge's biome
+     * modifiers and own data maps, other mods' data...), whose types only NeoForge or the mod registers.
      */
     static Filtered filter(Map<String, Path> resources, Set<String> owned, Map<String, String> recipeTypes) throws IOException {
         Map<String, Path> kept = new TreeMap<>();
@@ -673,7 +673,8 @@ final class SdkPack {
                     used.put(serializer, type);
                     yield null;
                 }
-                default -> "data/<namespace>/" + kind + "/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet";
+                case "data_maps" -> parts[1].equals("neoforge") ? unregistered(kind) : "data maps of the mod's own types, which its Java reads itself (src/bridge.rs has them)";
+                default -> unregistered(kind);
             };
             if (rewritten.containsKey(n)) continue;
             if (why == null) kept.put(n, e.getValue());
@@ -682,6 +683,10 @@ final class SdkPack {
         List<SdkRust.Serializer> serializers = new ArrayList<>();
         used.forEach((k, v) -> serializers.add(new SdkRust.Serializer(k, v)));
         return new Filtered(kept, leftOut, serializers, rewritten, lacking);
+    }
+
+    private static String unregistered(String kind) {
+        return "data/<namespace>/" + kind + "/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet";
     }
 
     /** The keys that name a kind of loot in a loot table. */

@@ -84,6 +84,12 @@ public class DeferredHolder<R, T extends R> implements Holder<R>, Supplier<T> {
         return (java.util.stream.Stream) net.minecraft.tags.HorizonTags.tags(key).stream();
     }
 
+    /** What a data map gives its key; nothing while no value is registered there (observed). */
+    @Override
+    public <Z> Z getData(net.neoforged.neoforge.registries.datamaps.DataMapType<R, Z> type) {
+        return net.neoforged.neoforge.registries.datamaps.HorizonDataMaps.value(key.registry(), type, key);
+    }
+
     public ResourceLocation getId() {
         return key.location();
     }

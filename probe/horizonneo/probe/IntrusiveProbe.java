@@ -21,6 +21,9 @@ final class IntrusiveProbe {
     static final DeferredHolder<Thing, Thing> ONE = ENTRIES.register("one", () -> new Thing("one"));
     static final DeferredHolder<Thing, Thing> TWO = ENTRIES.register("two", () -> new Thing("two"));
     static final StringBuilder MADE = new StringBuilder();
+    /** A data map's type no one registers. */
+    static final net.neoforged.neoforge.registries.datamaps.DataMapType<Thing, Integer> WEIGHT = net.neoforged.neoforge.registries.datamaps.DataMapType.<Integer, Thing>builder(
+            ResourceLocation.parse("horizonprobe:weight"), THINGS_KEY, com.mojang.serialization.Codec.INT).build();
 
     static final class Thing {
         final String name;
@@ -30,7 +33,7 @@ final class IntrusiveProbe {
             this.name = name;
             this.holder = THINGS.createIntrusiveHolder(this);
             MADE.append(name).append(": ").append(holder.isBound()).append(' ');
-            for (java.util.function.Supplier<Object> ask : java.util.List.<java.util.function.Supplier<Object>>of(holder::key, holder::unwrapKey)) {
+            for (java.util.function.Supplier<Object> ask : java.util.List.<java.util.function.Supplier<Object>>of(holder::key, holder::unwrapKey, () -> holder.getData(WEIGHT))) {
                 try {
                     MADE.append(ask.get());
                 } catch (RuntimeException e) {

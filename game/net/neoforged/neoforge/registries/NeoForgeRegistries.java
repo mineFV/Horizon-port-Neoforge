@@ -27,7 +27,7 @@ public class NeoForgeRegistries {
 
         public Keys() {}
 
-        private static <T> ResourceKey<T> key(String path) {
+        private static <T> ResourceKey<net.minecraft.core.Registry<T>> key(String path) {
             return ResourceKey.createRegistryKey(ResourceLocation.fromNamespaceAndPath("neoforge", path));
         }
     }

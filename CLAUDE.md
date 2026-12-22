@@ -159,7 +159,7 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `Menus` | `port` writes `sdk/menus.json` from the machines file, `pack --sdk` declares them: each machine's container, its menu type (`data/<ns>/horizon/menu/`), its screen laid out as NeoForge's menu lays it out, and the energy gauge the tool knows (Mekanism's cubes'), drawn as the mod draws it |
 | `apis/` (not in `src/`), `game/.../HorizonMekanism.java` | The glue for Mekanism's own API: what its menu slot takes, its energy; compiled against `apis/` (the API's signatures alone, left out of the model by `build.sh`), in Mekanism's translation alone (`Library.glue`) |
 | `Drops` | What the item of a broken block takes of its block entity, read in the mod's loot tables (`copy_components`, `copy_name`), in 1.21.1's form and in 26.3's, which the carry writes; the tables naming loot functions of the mod's written without them. `SdkRust`'s lib.rs asks the Java for it (`bridge::broken`, `packed`) and puts it on the drop |
-| `JarData` | The counts and tags of the mod's data files the bridge gives the stand-ins |
+| `JarData` | What of the mod's data files the bridge gives the stand-ins: how many recipe files, its own registries' tags, its data maps' files (`HorizonDataMaps` reads them) |
 | `ServerTags` | The tags a NeoForge server gives a mod that no file of its own does: NeoForge's convention tags and those Minecraft 26.3 dropped since 1.21.1. `port --server` writes `sdk/tags.json` from the server's jars, `pack --sdk` puts them in the package, in the order a server's tags have |
 | `localtime.rs` | The system's local time (its zone files read), for java.time's now(), copied into the jar by `build.sh`; `test/localtime/` |
 | `Report` | `report.md` and `report.json` |
@@ -203,6 +203,10 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   TagOrders); the other ten are those its files take members out of (`remove`), which Horizon's loader doesn't read: said
   by `pack`. Minecraft 26.3 dropped 26 of 1.21.1's tags. And a tag no one defines is empty in Horizon, as in the game:
   the bench, which answered that it wasn't known, had made a bug of it.
+- **DataMapsUpdatedEvent comes after TagsUpdatedEvent, for the registries that have a file** (2026-12-22): a note here had
+  it the other way round, and a first version sent it for every registry with a type. Both were guesses from what one
+  server showed: a question asked with the cases that could differ (a type without a file, a wrong file, a file without a
+  type: essais' explore DataMapEvents) settled it in a minute.
 
 - **The game's error output is kept by the launcher, and the bridge's errors are there**: each run's stderr in
   `~/.local/share/horizon-launcher/run-records/<id>/stderr.log` (its `launch.json` names the version run), not in the

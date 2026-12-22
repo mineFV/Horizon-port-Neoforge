@@ -84,7 +84,8 @@ place; each of the game's is made once from them (EntityType.horizonGame), the o
 Registration events (2026-12-17): the bridge fires on the mod's bus, once it is loaded, what NeoForge fires then and in
 its order (HorizonBridge.capabilities, from the trace of Mekanism's loading in NeoForge): NewRegistryEvent, a
 RegisterEvent for each registry of the model (BuiltInRegistries' eight in the game's order, then the mod's own, which
-NewRegistryEvent recorded), the configs' loading, RegisterCapabilitiesEvent, then ModifyDefaultComponentsEvent. The
+NewRegistryEvent recorded), the configs' loading, RegisterCapabilitiesEvent, RegisterDataMapTypesEvent (since 2026-12-22),
+then ModifyDefaultComponentsEvent. The
 mod's DeferredRegisters still register without RegisterEvent (HorizonRegistries makes an entry when first asked): a
 listener that asks for one makes it. What a listener registers itself is made at once, a key already there refused as
 the game refuses it; its supplier is asked at its registry's event only (RegisterEvent.register). An item's default
@@ -133,11 +134,37 @@ over, a piece that throws said and the others run), then InterModEnqueueEvent an
 /reload: Hooks::tags_updated, asked at the next server tick, HorizonBridge.dataLoaded): AddReloadListenerEvent with a new
 recipe manager still empty, the recipes read into it, the listeners the mod added (a ResourceManagerReloadListener's own
 method; another kind reads the data packs' files itself, which isn't modelled: said, and not run), then that manager is
-the server's, the tags change, and TagsUpdatedEvent is posted. Observed in a server: the order, the threads' sides, what a
-recipe manager and a tag hold at each step (essais' explore Setup, Reloads and CounterData), the events' own members and
-the queue's and the messages' behaviour (SetupProbe). A listener that refuses is passed by, named, and said once for each
-reason. Not sent yet: RegisterDataMapTypesEvent, RegisterTicketControllersEvent, DataMapsUpdatedEvent,
-OnDatapackSyncEvent, LevelEvent, and the server's starting and stopping.
+the server's, the tags change, TagsUpdatedEvent is posted, and each registry's data maps are filled and told of
+(DataMapsUpdatedEvent: below). Observed in a server: the order, the threads' sides, what a
+recipe manager, a tag and a data map hold at each step (essais' explore Setup, Reloads and CounterData), the events' own
+members and the queue's and the messages' behaviour (SetupProbe). A listener that refuses is passed by, named, and said
+once for each reason. Not sent yet: RegisterTicketControllersEvent, OnDatapackSyncEvent, LevelEvent, and the server's
+starting and stopping.
+
+Data maps (2026-12-22: net/neoforged/neoforge/registries/datamaps, HorizonDataMaps). Mekanism keeps in them what its
+chemicals are (a fuel's burn time, a radioactivity, a coolant's other form, the tag a crystal shows), which its Java asks
+as it makes its machines: without them its electrolytic separator wasn't made. The types a mod registers
+(RegisterDataMapTypesEvent) are read from its own jar's files, which the bridge gives ("data_maps": JarData): Horizon has
+data maps of its own for the registries its game names, not for a mod's. A file is NeoForge's form: `values` by ids and
+tags in the file's order (the last one to name a key stays), each the value itself or {"value": ..., "replace": ...} (that
+one first, for a codec that takes both), then what `remove` lists taken away. Anything wrong in it (one value its codec
+refuses, a name that isn't one, an id under two names, JSON not to the letter) leaves the whole file out, said as NeoForge
+says it; a name the registry hasn't is left out alone, said; an unknown tag names nothing. Filled once the new tags are
+bound, after TagsUpdatedEvent, each registry's then its DataMapsUpdatedEvent: for those NeoForge has files for, and those
+of the mod's types with a file, right or wrong (NeoForge's order changes from run to run: here its own first). A holder's
+getData, a registry's getData and getDataMap (the same map until the data is read again; nothing for a type without a
+file). NeoForge's furnace fuels are given whole (`dump`'s game_ids), none before the data is first read. Observed in a
+server (DataMapProbe: 43 files, right and wrong; essais' explore DataMaps, DataMapFiles, DataMapForms, DataMapEvents).
+Refused: an entry with conditions, a type for a registry that isn't modelled (Mekanism's MekaSuit absorption, on damage
+types: said when the data is read), NeoForge's other maps. Not here: another data pack's file over the jar's, sending
+them to clients (a type's network codec is kept, not used), AdvancedDataMapType.
+
+A registry of the mod's own is there whole once its RegisterEvent is over (2026-12-22, HorizonRegistry): its values, holders
+and numbers in the order it holds them, which is that of the registers as they were attached to the bus, each one's entries as they were given; its
+ids as a HashMap filled in that order gives them, its entries unchangeable; a number or a value it hasn't gives its
+default's, or none (-1). Observed (DataMapProbe's `kinds` and `sorts`). Not as in the game: a value a RegisterEvent's
+listener registers comes after the registers' own, wherever that listener stands. The game's own registries stay without
+their whole, but for the entity types.
 
 NeoForge's sides (2026-12-18, observed in its server: essais/mekanism/trace-v118): LogicalSide's isClient is true of
 CLIENT alone, isServer of SERVER alone (TickProbe). EffectiveSide.get is the side of the thread that asks: SERVER on the
@@ -174,7 +201,7 @@ Tags (net/minecraft/tags, 2026-11-17): TagKey (one for each), what holds a value
 bridge (HorizonTags): every tag holding one of the mod's values, the "c" ones and the mod's own whole, the fluids' all
 (the machines file's game_ids). A value of the game's in another of the game's tags can't be answered, and says so.
 Holder's members (keys, isBound, the is() of each kind, getRegisteredName, getKey), observed. A holder's tags come in
-their ids' order, where the game's change from run to run. Data maps (getData) say they aren't modelled.
+their ids' order, where the game's change from run to run.
 
 What a tag holds in a game of Horizon's (2026-12-22) is asked of its world, whose data packs make it ("tag item c:ingots":
 HorizonWorld.tag, Horizon's own order), each tag once until the data is read again; a value of the mod's that Horizon's

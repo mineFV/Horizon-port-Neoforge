@@ -26,6 +26,8 @@ final class FuelProbe {
             java.lang.reflect.Method known = Class.forName("net.neoforged.neoforge.registries.HorizonRegistries").getMethod("known", String.class, String.class);
             known.invoke(null, "furnace_fuels", FUELS);
             known.invoke(null, "remainders", REMAINDERS);
+            // The items' data maps filled, as when the server's data was read.
+            Class.forName("net.neoforged.neoforge.registries.datamaps.HorizonDataMaps").getMethod("fill", net.minecraft.resources.ResourceKey.class).invoke(null, net.minecraft.core.registries.Registries.ITEM);
         } catch (ClassNotFoundException e) {
             // The game's own data maps.
         } catch (ReflectiveOperationException e) {

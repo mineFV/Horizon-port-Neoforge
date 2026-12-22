@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.registries.HorizonRegistries;
+import net.neoforged.neoforge.registries.datamaps.HorizonDataMaps;
 
 /**
  * Not the game's: what Horizon's hook points call, translated with the mod (horizon-port-neoforge's bridge, CLAUDE.md
@@ -67,12 +68,12 @@ public final class HorizonBridge {
      * then, in its order (the trace of Mekanism's loading in NeoForge, essais/mekanism/trace-v98): NewRegistryEvent, a
      * RegisterEvent for each registry of the model (the mod's DeferredRegisters register without it: HorizonRegistries;
      * its own listeners run, Mekanism's attaching its items' containers), its configs' loading (ModConfigEvent.Loading),
-     * FMLCommonSetupEvent and the work left on its queue, RegisterCapabilitiesEvent, ModifyDefaultComponentsEvent
-     * (Mekanism's items' default containers), then InterModEnqueueEvent and InterModProcessEvent (its modules), each with
-     * its queue's work. From the set-up on but for the capabilities, a listener that refuses (what the translation lacks:
-     * Mekanism's heat capacitors' fastutil DoubleArrayList, bundle-v26, 2026-12-17) is passed by and said once for each
-     * reason, the others run (posted): what it would have done is missing, the rest is there. RegisterDataMapTypesEvent
-     * and RegisterTicketControllersEvent, between them in NeoForge, aren't sent yet.
+     * FMLCommonSetupEvent and the work left on its queue, RegisterCapabilitiesEvent, RegisterDataMapTypesEvent,
+     * ModifyDefaultComponentsEvent (Mekanism's items' default containers), then InterModEnqueueEvent and
+     * InterModProcessEvent (its modules), each with its queue's work. From the set-up on but for the capabilities, a
+     * listener that refuses (what the translation lacks: Mekanism's heat capacitors' fastutil DoubleArrayList, bundle-v26,
+     * 2026-12-17) is passed by and said once for each reason, the others run (posted): what it would have done is missing,
+     * the rest is there. RegisterTicketControllersEvent, after the capabilities in NeoForge, isn't sent yet.
      */
     public static void capabilities(net.neoforged.bus.api.IEventBus bus, boolean loadConfigs) {
         if (own() != null) {
@@ -92,6 +93,7 @@ public final class HorizonBridge {
                 work(bus, new net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent(own(), queue), queue);
             }
             bus.post(net.neoforged.neoforge.capabilities.HorizonCapabilities.event());
+            posted(bus, HorizonDataMaps.event(), "RegisterDataMapTypesEvent");
             posted(bus, new net.neoforged.neoforge.event.ModifyDefaultComponentsEvent(), "ModifyDefaultComponentsEvent");
             if (own() != null) {
                 net.neoforged.fml.DeferredWorkQueue queue = new net.neoforged.fml.DeferredWorkQueue("Enqueue IMC");
@@ -138,9 +140,11 @@ public final class HorizonBridge {
      * with a new recipe manager still empty, on a loading thread; the recipes read into it (each type's asked of Horizon);
      * the listeners the mod added run, in their order (Mekanism's lets its recipe caches go), the tags still those before
      * (none the first time: a recipe whose items a listener asks then keeps none, as in the game); that manager is the
-     * server's; the new tags; TagsUpdatedEvent (Mekanism's tag caches). DataMapsUpdatedEvent, before the last in NeoForge,
-     * isn't sent yet, nor OnDatapackSyncEvent after it. What the mod's code can't do there is said,
-     * and the rest is done. Then said, once: the recipes that can't be read, and those nothing here can make.
+     * server's; the new tags; TagsUpdatedEvent (Mekanism's tag caches), the data maps still those before; then, for each
+     * registry that has a type, its maps filled and DataMapsUpdatedEvent (Mekanism's chemicals take their fuel's burn time,
+     * their radioactivity and coolants from theirs). OnDatapackSyncEvent, which follows a /reload in NeoForge, isn't sent
+     * yet. What the mod's code can't do there is said, and the rest is done. Then said, once: the recipes that can't be
+     * read, and those nothing here can make.
      */
     public static void dataLoaded(boolean reload) {
         newItems();
@@ -155,10 +159,15 @@ public final class HorizonBridge {
             if (reload) side(1);
             net.minecraft.world.item.crafting.HorizonRecipes.ask();
             recipes.horizonFilled();
+            HorizonDataMaps.read();
             for (net.minecraft.server.packs.resources.PreparableReloadListener listener : listeners.horizonListeners()) reload(listener);
             net.minecraft.server.HorizonServer.recipes(recipes);
             net.minecraft.tags.HorizonTags.bound();
             posted(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, new net.neoforged.neoforge.event.TagsUpdatedEvent(net.minecraft.core.HorizonAccess.INSTANCE, false, false), "TagsUpdatedEvent");
+            for (ResourceKey<?> registry : HorizonDataMaps.registries()) {
+                HorizonDataMaps.fill(registry);
+                posted(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, HorizonDataMaps.updated(registry), "DataMapsUpdatedEvent");
+            }
             String lacks = net.minecraft.world.item.crafting.HorizonRecipes.lacks(recipes);
             if (lacks != null && SAID.add(lacks)) com.mojang.logging.LogUtils.getLogger().warn(lacks);
         } finally {

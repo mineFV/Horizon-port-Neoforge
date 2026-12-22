@@ -1,5 +1,6 @@
 package com.example.counter;
 
+import com.mojang.serialization.Codec;
 import java.util.List;
 import java.util.stream.Collectors;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -27,13 +28,16 @@ import net.neoforged.fml.util.thread.EffectiveSide;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.registries.datamaps.DataMapType;
+import net.neoforged.neoforge.registries.datamaps.DataMapsUpdatedEvent;
+import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 /**
  * What the mod sees of its loading's last steps (its set-up and the work it leaves for after it, the messages it leaves
  * itself), of the server's data each time it is read (its recipes and smelting's, an item tag, in a reload listener of its
- * own, then once the tags are said to be updated) and of its levels' ticks: noted in order, saved by the counter's block
- * entity.
+ * own, then once the tags are said to be updated; a data map of its own on items, then and once the maps are) and of its
+ * levels' ticks: noted in order, saved by the counter's block entity.
  */
 @EventBusSubscriber(modid = Counter.MODID)
 public final class DataWatch {
@@ -42,6 +46,8 @@ public final class DataWatch {
     /** What it saw, each followed by a space. */
     static final StringBuilder SEEN = new StringBuilder();
     private static final TagKey<Item> COUNTED = ItemTags.create(ResourceLocation.fromNamespaceAndPath(Counter.MODID, "counted"));
+    /** What an item is worth, a data map of the mod's (data/counter/data_maps/item/worth.json). */
+    private static final DataMapType<Item, Integer> WORTH = DataMapType.builder(ResourceLocation.fromNamespaceAndPath(Counter.MODID, "worth"), Registries.ITEM, Codec.INT).build();
     private static RecipeManager last;
     static boolean levelTicked;
 
@@ -53,6 +59,15 @@ public final class DataWatch {
 
     private static String items(List<ItemStack> stacks) {
         return stacks.stream().map(s -> BuiltInRegistries.ITEM.getKey(s.getItem()).getPath()).collect(Collectors.joining(",", "(", ")"));
+    }
+
+    /** What a diamond, a copper nugget and the counter are worth now. */
+    private static String worth() {
+        StringBuilder b = new StringBuilder();
+        for (String id : List.of("minecraft:diamond", "minecraft:copper_nugget", "counter:counter")) {
+            b.append(',').append(new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(id))).getItemHolder().getData(WORTH));
+        }
+        return b.toString();
     }
 
     @SubscribeEvent
@@ -71,7 +86,12 @@ public final class DataWatch {
     @SubscribeEvent
     static void tags(TagsUpdatedEvent event) {
         SEEN.append("tags:").append(event.getUpdateCause()).append(',').append(event.shouldUpdateStaticData()).append(',')
-                .append(items(BuiltInRegistries.ITEM.getOrCreateTag(COUNTED).stream().map(ItemStack::new).toList())).append(' ');
+                .append(items(BuiltInRegistries.ITEM.getOrCreateTag(COUNTED).stream().map(ItemStack::new).toList())).append(worth()).append(' ');
+    }
+
+    @SubscribeEvent
+    static void maps(DataMapsUpdatedEvent event) {
+        event.ifRegistry(Registries.ITEM, items -> SEEN.append("maps:").append(event.getCause()).append(worth()).append(' '));
     }
 
     @SubscribeEvent
@@ -101,6 +121,12 @@ public final class DataWatch {
         static void setUp(FMLCommonSetupEvent event) {
             event.enqueueWork(() -> { SEEN.append("work:").append(Counter.capabilities).append(' '); });
             SEEN.append("setup:").append(Counter.TICKS_PER_SECOND.getAsInt()).append(',').append(Counter.itemsRegistered).append(' ');
+        }
+
+        @SubscribeEvent
+        static void types(RegisterDataMapTypesEvent event) {
+            event.register(WORTH);
+            SEEN.append("types:").append(Counter.capabilities).append(' ');
         }
 
         @SubscribeEvent

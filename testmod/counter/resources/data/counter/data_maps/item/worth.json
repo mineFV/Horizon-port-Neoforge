@@ -1,0 +1,7 @@
+{
+  "values": {
+    "#counter:counted": {"value": 5},
+    "counter:counter": 7,
+    "counter:lost": 1
+  }
+}

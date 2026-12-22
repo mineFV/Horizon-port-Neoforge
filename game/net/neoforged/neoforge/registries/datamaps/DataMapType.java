@@ -1,26 +1,36 @@
 package net.neoforged.neoforge.registries.datamaps;
 
 import com.mojang.serialization.Codec;
+import java.util.Objects;
+import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 
-/** The stand-in for NeoForge's DataMapType: its id, registry and codec (a NeoForge map's codec isn't modelled: null here, refused). */
+/**
+ * The stand-in for NeoForge's DataMapType: its id, registry and codecs, and what building one refuses (observed,
+ * DataMapProbe). What a type registered gives: HorizonDataMaps. Its codec over the network is kept, not used.
+ */
 public class DataMapType<R, T> {
+    private final ResourceKey<Registry<R>> registryKey;
     private final ResourceLocation id;
-    private final ResourceKey<?> registryKey;
     private final Codec<T> codec;
+    private final Codec<T> networkCodec;
+    private final boolean mandatorySync;
 
-    DataMapType(ResourceLocation id, ResourceKey<?> registryKey, Codec<T> codec) {
-        this.id = id;
-        this.registryKey = registryKey;
-        this.codec = codec;
+    DataMapType(ResourceKey<Registry<R>> registryKey, ResourceLocation id, Codec<T> codec, Codec<T> networkCodec, boolean mandatorySync) {
+        this.registryKey = Objects.requireNonNull(registryKey, "registryKey must not be null");
+        this.id = Objects.requireNonNull(id, "id must not be null");
+        this.codec = Objects.requireNonNull(codec, "codec must not be null");
+        if (networkCodec == null && mandatorySync) throw new IllegalArgumentException("Mandatory sync cannot be enabled when the attachment isn't synchronized");
+        this.networkCodec = networkCodec;
+        this.mandatorySync = mandatorySync;
     }
 
-    public static <T, R> Builder<T, R> builder(ResourceLocation id, ResourceKey<?> registryKey, Codec<T> codec) {
-        return new Builder<>(id, registryKey, codec);
+    public static <T, R> Builder<T, R> builder(ResourceLocation id, ResourceKey<Registry<R>> registryKey, Codec<T> codec) {
+        return new Builder<>(registryKey, id, codec);
     }
 
-    public ResourceKey<?> registryKey() {
+    public ResourceKey<Registry<R>> registryKey() {
         return registryKey;
     }
 
@@ -29,25 +39,31 @@ public class DataMapType<R, T> {
     }
 
     public Codec<T> codec() {
-        if (codec == null) throw new UnsupportedOperationException("the codec of the data map " + id + " isn't modelled (horizon-port-neoforge)");
         return codec;
     }
 
-    /** The stand-in for DataMapType.Builder: what makes the type (its other settings aren't modelled). */
+    /** Null for one a client isn't sent. */
+    public Codec<T> networkCodec() {
+        return networkCodec;
+    }
+
+    public boolean mandatorySync() {
+        return mandatorySync;
+    }
+
+    /** The stand-in for DataMapType.Builder. */
     public static class Builder<T, R> {
-        private final ResourceLocation id;
-        private final ResourceKey<?> registryKey;
-        private final Codec<T> codec;
-
-        Builder(ResourceLocation id, ResourceKey<?> registryKey, Codec<T> codec) {
-            this.id = id;
-            this.registryKey = registryKey;
-            this.codec = codec;
-        }
-
-        /** Its codec over the network and whether a client must have the map: kept, not used (the network isn't modelled). */
+        protected final ResourceKey<Registry<R>> registryKey;
+        protected final ResourceLocation id;
+        protected final Codec<T> codec;
         protected Codec<T> networkCodec;
         protected boolean mandatorySync;
+
+        Builder(ResourceKey<Registry<R>> registryKey, ResourceLocation id, Codec<T> codec) {
+            this.registryKey = registryKey;
+            this.id = id;
+            this.codec = codec;
+        }
 
         public Builder<T, R> synced(Codec<T> networkCodec, boolean mandatory) {
             this.networkCodec = networkCodec;
@@ -56,7 +72,7 @@ public class DataMapType<R, T> {
         }
 
         public DataMapType<R, T> build() {
-            return new DataMapType<>(id, registryKey, codec);
+            return new DataMapType<>(registryKey, id, codec, networkCodec, mandatorySync);
         }
     }
 }

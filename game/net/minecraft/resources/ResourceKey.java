@@ -29,7 +29,7 @@ public class ResourceKey<T> implements Comparable<ResourceKey<?>> {
         return new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("ResourceKey.streamCodec");
     }
 
-    public static <T> ResourceKey<T> createRegistryKey(ResourceLocation registryName) {
+    public static <T> ResourceKey<net.minecraft.core.Registry<T>> createRegistryKey(ResourceLocation registryName) {
         return create(net.minecraft.core.registries.Registries.ROOT_REGISTRY_NAME, registryName);
     }
 

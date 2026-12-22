@@ -126,6 +126,10 @@ final class MachinesTest {
             files.put("data/m/tags/m/dye/red.json", "{\"values\":[],\"remove\":[\"m:pink\"]}");
             files.put("data/m/tags/item/ingots.json", "{\"values\":[\"m:ingot\"]}");
             files.put("data/m/tags/worldgen/biome/hot.json", "{\"values\":[\"m:lava\"]}");
+            // Its data maps: one on several lines, one with a comment (NeoForge's reader takes none), NeoForge's own.
+            files.put("data/m/data_maps/item/worth.json", "{\n  \"values\": {\r\n\t\"m:ingot\": 1.50\n  }\n}\n");
+            files.put("data/m/data_maps/m/gas/deep/fuel.json", "{\"values\":{\"m:neon\":1}} // none\n");
+            files.put("data/neoforge/data_maps/item/furnace_fuels.json", "{\"values\":{\"m:ingot\":{\"burn_time\":100}}}");
             try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(made))) {
                 for (Map.Entry<String, String> f2 : files.entrySet()) {
                     zip.putNextEntry(new java.util.zip.ZipEntry(f2.getKey()));
@@ -139,6 +143,14 @@ final class MachinesTest {
             Map<String, String> data = Machines.given(Map.of("own_tags", own, "recipe_files", 1292));
             c.same("handed over as the stand-ins read them", "c:deep/noble=;m:light=m:helium,m:hydrogen,m:neon;m:lighter=m:hydrogen,m:neon", data.get("tags_m:gas"));
             c.same("with the number of recipe files", "1292", data.get("recipe_files"));
+            Map<String, String> maps = JarData.dataMaps(made);
+            c.same("the mod's own data maps' files, each on a line, its numbers as written; one the game can't read empty",
+                    "{m:item/worth={  \"values\": {\"m:ingot\": 1.50  }}, m:m/gas/deep/fuel=}", maps.toString());
+            c.same("handed over two lines each", "m:item/worth\n{  \"values\": {\"m:ingot\": 1.50  }}\nm:m/gas/deep/fuel\n\n", Machines.given(Map.of("data_maps", maps)).get("data_maps"));
+            c.same("none handed over when it has none", null, data.get("data_maps"));
+            String[][] lines = {{"{\"a\\\\\": \"// \\\" ,]\", \"b\":\n[1,\n2]}", "{\"a\\\\\": \"// \\\" ,]\", \"b\":[1,2]}"}, {"\uFEFF{}", "{}"}, {"{\"a\":[1, ]}", ""}, {"{\"a\":1,\n}", ""}, {"{/* a */}", ""}, {"{} {}", ""},
+                {"{\"a\"", ""}, {"{'a':1}", ""}, {"", ""}};
+            for (String[] l : lines) c.same("a JSON text to the letter, on one line: " + l[0].replace("\n", "\\n"), l[1], JarData.line(l[0]));
         } finally {
             java.nio.file.Files.delete(made);
         }

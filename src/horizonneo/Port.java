@@ -206,6 +206,8 @@ final class Port {
         }
         // How many recipe files the mod's server reads: its recipes' order depends on it.
         machines.put("recipe_files", JarData.recipeFiles(jar.path(), server));
+        // Its data maps' files, which its Java reads itself (HorizonDataMaps).
+        machines.put("data_maps", JarData.dataMaps(jar.path()));
         // Every block's id (the facts read every registered block): the game's registry of blocks.
         if (read instanceof Map<?, ?> f && f.get("blocks") instanceof Map<?, ?> factBlocks) machines.put("block_ids", new ArrayList<>(factBlocks.keySet()));
         return machines;

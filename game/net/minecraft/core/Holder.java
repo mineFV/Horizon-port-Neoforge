@@ -121,6 +121,12 @@ public interface Holder<T> extends IHolderExtension<T> {
             return (java.util.stream.Stream) net.minecraft.tags.HorizonTags.tags(key).stream();
         }
 
+        /** What a data map gives its key (HorizonDataMaps). */
+        @Override
+        public <A> A getData(net.neoforged.neoforge.registries.datamaps.DataMapType<T, A> type) {
+            return net.neoforged.neoforge.registries.datamaps.HorizonDataMaps.value(key().registry(), type, key());
+        }
+
         /** Observed in a server (`standins --horizon-src`): "Reference{" key "=" value "}". */
         @Override
         public String toString() {

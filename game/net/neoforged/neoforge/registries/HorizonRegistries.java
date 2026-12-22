@@ -229,6 +229,10 @@ public final class HorizonRegistries {
             net.minecraft.world.item.crafting.HorizonRecipes.files(Integer.parseInt(ids));
             return;
         }
+        if (registry.equals("data_maps")) {
+            net.neoforged.neoforge.registries.datamaps.HorizonDataMaps.files(ids);
+            return;
+        }
         if (registry.equals("furnace_fuels")) {
             furnaceFuels = new HashMap<>();
             for (String entry : ids.split(";")) {
@@ -533,14 +537,33 @@ public final class HorizonRegistries {
         return holder(key, value);
     }
 
-    /** What the mod registered in a registry, each made if it wasn't, in the order it was registered. Not the game's API. */
-    public static List<Object> registered(ResourceKey<?> registry) {
-        List<ResourceKey<?>> keys = new java.util.ArrayList<>();
-        synchronized (HorizonRegistries.class) {
-            for (ResourceKey<?> key : SUPPLIERS.keySet()) if (key.registry().equals(registry.location())) keys.add(key);
+    /** The mod's registers attached to its bus, in that order. */
+    private static final List<DeferredRegister<?>> ATTACHED = new java.util.ArrayList<>();
+
+    static synchronized void attached(DeferredRegister<?> register) {
+        ATTACHED.add(register);
+    }
+
+    /**
+     * What the mod registered in a registry, by their keys, in the order the registry holds them: each attached
+     * register's in the order they were attached (observed), then the rest as they came (a register never attached, and
+     * a value a RegisterEvent's listener registers, which NeoForge puts where that listener stands among the registers).
+     * Not the game's API.
+     */
+    public static synchronized List<ResourceKey<?>> registeredKeys(ResourceKey<?> registry) {
+        java.util.Set<ResourceKey<?>> keys = new java.util.LinkedHashSet<>();
+        for (DeferredRegister<?> register : ATTACHED) {
+            if (!register.getRegistryKey().location().equals(registry.location())) continue;
+            for (DeferredHolder<?, ?> entry : register.getEntries()) keys.add(entry.getKey());
         }
+        for (ResourceKey<?> key : SUPPLIERS.keySet()) if (key.registry().equals(registry.location())) keys.add(key);
+        return List.copyOf(keys);
+    }
+
+    /** What the mod registered in a registry, each made if it wasn't, in the registry's order (registeredKeys). Not the game's API. */
+    public static List<Object> registered(ResourceKey<?> registry) {
         List<Object> values = new java.util.ArrayList<>();
-        for (ResourceKey<?> key : keys) values.add(get(key));
+        for (ResourceKey<?> key : registeredKeys(registry)) values.add(get(key));
         return values;
     }
 
@@ -583,20 +606,11 @@ public final class HorizonRegistries {
     private static Map<String, Integer> furnaceFuels;
 
     /**
-     * IWithData's: a holder's value in a data map. The furnace fuels are given whole ("furnace_fuels": "id=ticks;...",
-     * every item the game's data map holds, as `dump` read it); an item not in them has none. Other maps aren't modelled.
-     * Not the game's API.
+     * The furnace fuels as given ("furnace_fuels": "id=ticks;...", every item the game's data map holds, as `dump` read
+     * it) and those of a later version's items (newItem); null when they weren't given. Not the game's API.
      */
-    @SuppressWarnings("unchecked")
-    public static synchronized <T> T data(Object holder, net.neoforged.neoforge.registries.datamaps.DataMapType<?, T> type) {
-        if (type == net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps.FURNACE_FUELS && holder instanceof net.minecraft.core.Holder<?> h) {
-            if (furnaceFuels == null) throw new IllegalStateException("the furnace fuels weren't given (HorizonRegistries.known)");
-            net.minecraft.resources.ResourceKey<?> key = h.unwrapKey().orElse(null);
-            if (key == null) return null;
-            Integer ticks = furnaceFuels.get(key.location().toString());
-            return ticks == null ? null : (T) new net.neoforged.neoforge.registries.datamaps.builtin.FurnaceFuel(ticks);
-        }
-        throw new UnsupportedOperationException("the data map " + type.id() + " isn't modelled (horizon-port-neoforge)");
+    public static synchronized Map<String, Integer> fuels() {
+        return furnaceFuels == null ? null : new HashMap<>(furnaceFuels);
     }
 
     private static Map<String, String> remainders;

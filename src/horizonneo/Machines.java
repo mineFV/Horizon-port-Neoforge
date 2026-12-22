@@ -91,6 +91,12 @@ final class Machines {
         for (String kind : List.of("block", "item")) if (tags.containsKey(kind)) out.put("tags_" + kind, tags(tags.get(kind)));
         Json.object(machines.get("own_tags")).forEach((registry, own) -> out.put("tags_" + registry, tags(own)));
         if (machines.get("recipe_files") instanceof Integer files) out.put("recipe_files", files.toString());
+        Map<String, Object> maps = Json.object(machines.get("data_maps"));
+        if (!maps.isEmpty()) {
+            StringBuilder lines = new StringBuilder();
+            maps.forEach((file, text) -> lines.append(file).append('\n').append(text).append('\n'));
+            out.put("data_maps", lines.toString());
+        }
         if (machines.get("block_ids") instanceof List<?> blockIds) {
             List<String> blocks = new ArrayList<>();
             for (Object o : blockIds) if (o instanceof String s) blocks.add(s);

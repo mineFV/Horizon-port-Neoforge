@@ -9,9 +9,9 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
  * Not the game's: a registry of BuiltInRegistries. An id's value is the mod's registration, else the game's (items,
  * blocks, fluids, component types and entity types, as given: HorizonRegistries; the game's seven recipe types); a value's id the one it was registered under. A
  * defaulted registry gives its default for an unknown id and value. The game's values of the other registries (menus,
- * sounds...) aren't modelled, nor the whole of a registry (its keys, entries, size, numbers) but the entity types'
+ * sounds...) aren't modelled, nor the whole of one of the game's (its keys, entries, size, numbers) but the entity types'
  * order (a mod iterating them, observed): asking says so. A registry the mod made holds its registrations alone
- * (another mod registering in it isn't modelled).
+ * (another mod registering in it isn't modelled), and is there whole.
  */
 public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
     private final ResourceKey<?> key;
@@ -232,42 +232,112 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
         return defaultKey;
     }
 
-    @Override
-    public java.util.Set<ResourceLocation> keySet() {
-        throw whole();
+    /** A registry the mod made, whole: its values' holders by their numbers, and its values, once its RegisterEvent is over (horizonFill). */
+    private java.util.List<Holder.Reference<T>> all;
+    private java.util.List<T> values;
+    /** Why it isn't there whole: a value of it couldn't be made. */
+    private String lacking;
+
+    /**
+     * The registry filled, as the game's is once its RegisterEvent is over: each value made if it wasn't, in the order it
+     * holds them (HorizonRegistries.registeredKeys). A value that can't be made (what the translation lacks) leaves the
+     * registry without its whole, which says why. Kept apart from what iterates it: any iteration in the mod's code may
+     * reach a registry's iterator, which so makes nothing. Not the game's API.
+     */
+    @SuppressWarnings("unchecked")
+    public void horizonFill() {
+        if (!own) return;
+        java.util.List<Holder.Reference<T>> holders = new java.util.ArrayList<>();
+        java.util.List<T> filled = new java.util.ArrayList<>();
+        for (ResourceKey<?> k : HorizonRegistries.registeredKeys(key)) {
+            try {
+                Holder.Reference<T> holder = getHolder((ResourceKey<T>) k).orElseThrow();
+                holders.add(holder);
+                filled.add(holder.value());
+            } catch (UnsupportedOperationException e) {
+                lacking = k.location() + " couldn't be made: " + e.getMessage();
+            }
+        }
+        all = java.util.List.copyOf(holders);
+        values = java.util.Collections.unmodifiableList(filled);
     }
 
+    private java.util.List<Holder.Reference<T>> all() {
+        if (!own) throw whole();
+        if (all == null || lacking != null) throw new UnsupportedOperationException("the whole of the registry " + key.location() + " isn't there: " + (lacking != null ? lacking : "it isn't filled yet") + " (horizon-port-neoforge)");
+        return all;
+    }
+
+    private java.util.List<T> values() {
+        all();
+        return values;
+    }
+
+    /** Observed: a view that can't change, in the order of a HashMap of the ids put in as they were registered. */
+    @Override
+    public java.util.Set<ResourceLocation> keySet() {
+        java.util.Map<ResourceLocation, Boolean> ids = new java.util.HashMap<>();
+        for (Holder.Reference<T> holder : all()) ids.put(holder.key().location(), true);
+        return java.util.Collections.unmodifiableSet(ids.keySet());
+    }
+
+    /** Its entries, which can't change; the game's come in the order of their keys' identities, another each time it runs: here, as registered. */
     @Override
     public java.util.Set<java.util.Map.Entry<ResourceKey<T>, T>> entrySet() {
-        throw whole();
+        java.util.Map<ResourceKey<T>, T> entries = new java.util.LinkedHashMap<>();
+        for (Holder.Reference<T> holder : all()) entries.put(holder.key(), holder.value());
+        return java.util.Collections.unmodifiableMap(entries).entrySet();
     }
 
     @Override
     public java.util.stream.Stream<Holder.Reference<T>> holders() {
-        throw whole();
+        return all().stream();
     }
 
+    /** The entity types, whole and in order, as given (HorizonRegistries.allEntityTypes); the mod's own registry; another's whole isn't modelled. */
     @Override
-    /** The entity types, whole and in order, as given (HorizonRegistries.allEntityTypes); another registry's whole isn't modelled. */
     @SuppressWarnings("unchecked")
     public java.util.Iterator<T> iterator() {
         if (kind.equals("entity_type") && !own) return (java.util.Iterator<T>) java.util.Collections.unmodifiableList(HorizonRegistries.allEntityTypes()).iterator();
-        throw whole();
+        return values().iterator();
     }
 
+    /** Observed: its place in the order; for a value that isn't the registry's, its default's, -1 without one. */
     @Override
     public int getId(T value) {
-        throw whole();
+        java.util.List<T> values = values();
+        for (int i = 0; i < values.size(); i++) if (values.get(i) == value) return i;
+        return defaultNumber();
     }
 
+    /** Observed: the value of a number; for one the registry hasn't, its default, null without one. */
     @Override
     public T byId(int id) {
-        throw whole();
+        java.util.List<T> values = values();
+        int there = id >= 0 && id < values.size() ? id : defaultNumber();
+        return there < 0 ? null : values.get(there);
+    }
+
+    private int defaultNumber() {
+        java.util.List<Holder.Reference<T>> all = all();
+        for (int i = 0; i < all.size(); i++) if (all.get(i).key().location().equals(defaultKey)) return i;
+        return -1;
     }
 
     @Override
     public int size() {
-        throw whole();
+        return all().size();
+    }
+
+    @Override
+    public <A> A getData(net.neoforged.neoforge.registries.datamaps.DataMapType<T, A> type, ResourceKey<T> key) {
+        return net.neoforged.neoforge.registries.datamaps.HorizonDataMaps.value(this.key.location(), type, key);
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public <A> java.util.Map<ResourceKey<T>, A> getDataMap(net.neoforged.neoforge.registries.datamaps.DataMapType<T, A> type) {
+        return (java.util.Map) net.neoforged.neoforge.registries.datamaps.HorizonDataMaps.map(key, type);
     }
 
     /** Observed: "Registry[" its key " (" its lifecycle ")]". */

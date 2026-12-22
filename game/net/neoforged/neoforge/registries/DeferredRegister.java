@@ -10,7 +10,7 @@ import net.neoforged.bus.api.IEventBus;
 
 /**
  * The stand-in for NeoForge's DeferredRegister: what a mod registers, under its namespace, in HorizonRegistries.
- * Registering on the mod's bus has nothing to do: values are made when first asked for.
+ * Values are made when first asked for, not when the mod's bus says so.
  */
 public class DeferredRegister<T> {
     private final ResourceKey<?> registryKey;
@@ -54,7 +54,13 @@ public class DeferredRegister<T> {
         return DeferredHolder.create(registryKey, key);
     }
 
-    public void register(IEventBus bus) {}
+    /**
+     * Its values are made when first asked for, whatever the bus; its place among the registers of its registry is told
+     * here: a registry holds what each attached one registered in the order they were attached (observed, DataMapProbe).
+     */
+    public void register(IEventBus bus) {
+        HorizonRegistries.attached(this);
+    }
 
     /**
      * An old id for a new one: observed in a server (probe/BlockItemProbe.java, aliases), the registry's lookups don't

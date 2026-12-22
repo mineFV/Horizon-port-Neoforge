@@ -1000,9 +1000,10 @@ if cmp -s "$K2/b/sdk/m.hmod" "$B/out/sdk-first.hmod"; then echo "  ok: packed tw
 # them, which the game's own jar tells, kept by the launcher beside its SDKs. The mod's `remove` stays unread, said.
 says "$OUT" "note: the bundle has no sdk/tags.json (\`port\` writes it with --server): NeoForge's convention tags hold what the mod puts in them alone, and a tag the game dropped since the mod's Minecraft holds nothing."
 rm -rf "$K2/tagged" && cp -r "$K2/b" "$K2/tagged" && rm -rf "$K2/tagged/sdk/m" "$K2/tagged/sdk/m.hmod"
-mkdir -p "$K2/tagged/content/data/minecraft/tags/item" "$K2/launcher/native/sdk/$SDKC" "$K2/launcher/minecraft/versions/26.3" "$K2/game/data/minecraft/tags/item"
+mkdir -p "$K2/tagged/content/data/minecraft/tags/item" "$K2/tagged/content/data/m/data_maps/item" "$K2/launcher/native/sdk/$SDKC" "$K2/launcher/minecraft/versions/26.3" "$K2/game/data/minecraft/tags/item"
 echo '{"values": ["m:cube"]}' > "$K2/tagged/content/data/c/tags/item/ingots.json"
 echo '{"values": ["m:cube"], "remove": ["minecraft:stick"]}' > "$K2/tagged/content/data/minecraft/tags/item/flowers.json"
+echo '{"values": {"m:cube": 1}}' > "$K2/tagged/content/data/m/data_maps/item/worth.json"
 echo '{"schema": 1, "loader": {"item": {"c:gems": ["minecraft:diamond"], "c:ingots": ["minecraft:iron_ingot"]}}, "mod": {"item": ["c:ingots"]}, "game": {"item": {"minecraft:flowers": ["minecraft:poppy"], "minecraft:planks": ["minecraft:oak_planks"]}}}' > "$K2/tagged/sdk/tags.json"
 echo '{"values": ["minecraft:oak_planks"]}' > "$K2/game/data/minecraft/tags/item/planks.json"
 jar --create --file "$K2/launcher/minecraft/versions/26.3/26.3.jar" -C "$K2/game" data
@@ -1010,6 +1011,7 @@ cp "$K2/sdk/sdk.json" "$K2/launcher/native/sdk/$SDKC/"
 exits 0 tool pack "$K2/tagged" --sdk "$K2/launcher/native/sdk/$SDKC"
 says "$OUT" "Tags: 2 of NeoForge's convention tags, as its own files and the mod's fill them; 1 of the mod's Minecraft that 26.3 has no more."
 says "$OUT" "note: 1 content file: tags that take members out (\`remove\`, NeoForge's), which Horizon's tag loader doesn't read: those members stay in (README.md lists them)."
+says "$OUT" "note: 1 content file left out: data maps of the mod's own types, which its Java reads itself (src/bridge.rs has them) (README.md lists them)."
 lacks "$OUT" "has no sdk/tags.json"
 TAGS=$(cd "$K2/tagged/sdk/m/data" && for f in c/tags/item/ingots c/tags/item/gems minecraft/tags/item/flowers; do echo "$f $(tr -d ' \n' < $f.json)"; done)
 if [ "$TAGS" = 'c/tags/item/ingots {"values":["m:cube","minecraft:iron_ingot"]}
@@ -1134,7 +1136,7 @@ else
 fi
 says "$OUT" "Nothing was compiled or run"
 # The game's stand-ins (game/), translated with the mod where it reaches them.
-says "$OUT" "Stand-ins for the game: 1152 classes, not checked against the game's (no --server)."
+says "$OUT" "Stand-ins for the game: 1154 classes, not checked against the game's (no --server)."
 says "$TR/out/translation.md" '- `com.example.numbers.Places.keys(I)Ljava/lang/String;` as `places__keys`'
 says "$TR/out/translated.rs" '/// `net.minecraft.core.Vec3i.compareTo(Lnet/minecraft/core/Vec3i;)I`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'pub fn numbers__collatz(mut l0: i64) -> JR<i64> {'
@@ -1210,7 +1212,7 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.sounds()I` as `
 says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Soundish", "net.minecraft.client.Soundish"));'
 # Each stand-in checked against the server's class: one whose interfaces differ, one that would inherit a method the
 # game's declares, are left out.
-says "$OUT" "Stand-ins for the game: 1149 classes, checked against the game's."
+says "$OUT" "Stand-ins for the game: 1151 classes, checked against the game's."
 says "$OUT" "- left out: net.minecraft.core.Vec3i: its superclass or interfaces aren't the game's"
 # The test's own made-up MinecraftServer isn't the refusing stand-in's shape (that one's superclass is the game's loop).
 says "$OUT" "- left out: net.minecraft.server.MinecraftServer: its superclass or interfaces aren't the game's"
@@ -1424,7 +1426,7 @@ for v in same upper; do
   jar --create --file "$SI/$v/libraries/net/neoforged/neoforge/21.1.1/neoforge-21.1.1-server.jar" -C "$SI/$v-classes" .
 done
 exits 0 tool standins --server "$SI/same"
-says "$OUT" "ok: the 1152 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the 1154 stand-ins have the supertypes and the methods of the server's classes"
 says "$OUT" "ok: the game and the stand-ins give the same 26151 answers to the probe"
 says "$OUT" "no server, no world, no mod"
 no_file logs
@@ -1454,8 +1456,8 @@ javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/c
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
-# 140: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
-says "$OUT" "counter.jar: 139 of 140 methods translated from their bytecode"
+# 144: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
+says "$OUT" "counter.jar: 143 of 144 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1575,31 +1577,34 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     says "$BR/ran.txt" "called back while it waits: None"
     says "$BR/ran.txt" "called back: below=String(JavaString([])) capabilities=Int(1) seconds=Long(0) ticks=Int(1)"
     # The loading's last steps and the game's data (DataWatch): the set-up (its config loaded, the items' RegisterEvent
-    # over) before the work it leaves, that before the capabilities; a message to itself read, one to no mod lost. Then
+    # over) before the work it leaves, that before the capabilities, its data map's type after them; a message to itself read, one to no mod lost. Then
     # the data read as the world opens: a reload listener asked for on a loading thread, the manager it is given empty;
     # when it runs, full, a recipe its serializer refuses left out, in the order a server of 1294 recipe files gives them,
-    # and no tag holding anything yet: a recipe whose items it asks then takes none ("barrier") for good. The tags after.
+    # and no tag holding anything yet: a recipe whose items it asks then takes none ("barrier") for good. The tags after,
+    # its data map on items (diamond, copper nugget, counter) still the one before, then filled from its file with them.
     # A level's end: its recipes are that manager's, a diamond counts for none so, and smelting's, read from Minecraft
     # 26.3's form, take their tag's items. Read again (/reload), on the server's thread: a new manager, the tag still what
     # it was for the listener. The listeners' event asks the mod's own object its id, as Mekanism's code asks its own for its
     # managers: made by the bridge alone, it counts among the objects there are. A NeoForge server gives the same, but for the recipe of an item 1.21.1 hasn't (observed
     # 2026-12-22 with the mod built against NeoForge and these files: essais' explore CounterData). What isn't Horizon's
     # to know (the mod's own item, none of its items here) stays in the tag as the mod's files have it.
-    says "$BR/ran.txt" "data: setup:20,1 work:0 sent:1 message:counter,to itself listeners:counter,CLIENT,[] reload:CLIENT,[counter:nugget=2(copper_nugget);counter:nothing=4(barrier);counter:tagged=3(barrier)] tags:SERVER_DATA_LOAD,true,(diamond,counter) level:minecraft:the_nether,true recipes:true,true,none,nugget(diamond,counter)(copper_nugget) listeners:counter,CLIENT,[] reload:SERVER,[counter:tagged=5(diamond,counter)] tags:SERVER_DATA_LOAD,true,(copper_nugget,counter) level:minecraft:the_nether,true recipes:true,true,tagged,nugget(diamond,copper_nugget,counter)(copper_nugget) "
+    says "$BR/ran.txt" "data: setup:20,1 work:0 types:1 sent:1 message:counter,to itself listeners:counter,CLIENT,[] reload:CLIENT,[counter:nugget=2(copper_nugget);counter:nothing=4(barrier);counter:tagged=3(barrier)] tags:SERVER_DATA_LOAD,true,(diamond,counter),null,null,null maps:SERVER_RELOAD,5,null,7 level:minecraft:the_nether,true recipes:true,true,none,nugget(diamond,counter)(copper_nugget) listeners:counter,CLIENT,[] reload:SERVER,[counter:tagged=5(diamond,counter)] tags:SERVER_DATA_LOAD,true,(copper_nugget,counter),5,null,7 maps:SERVER_RELOAD,null,5,7 level:minecraft:the_nether,true recipes:true,true,tagged,nugget(diamond,copper_nugget,counter)(copper_nugget) "
     # Asked once each time the data is read: the recipes of the mod's type and smelting's, a tag's members; an item the
     # stand-ins weren't given, once.
     says "$BR/ran.txt" "asked of the data: items; item minecraft:copper_nugget minecraft:lore,minecraft:max_stack_size,minecraft:rarity; recipes counter:counting; recipes minecraft:smelting; tag item counter:counted; registered item counter:counter; items; recipes counter:counting; recipes minecraft:smelting; tag item counter:counted; registered item counter:counter"
     # The bridge's words: Counter's listener whose lambda refuses (Counter.chance), passed by; the stack whose start its
     # codec refuses, as the game says it reading such a stack (ItemStack.parse); the call made while it waited; the server ticks' two of one class whose
-    # order is unknown, and its listener asking for the overworld, each said once; the recipe its serializer refuses, as
-    # the game says it, and how many were read. Nothing else.
+    # order is unknown, and its listener asking for the overworld, each said once; the recipe its serializer refuses and
+    # the item its data map names that isn't there, each time they are read, as the game says them, and how many recipes were read. Nothing else.
     SAID="[WARN] ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: a lambda's method isn't translated: com.example.counter.Counter.chance(Lnet/neoforged/neoforge/event/ModifyDefaultComponentsEvent;)V (horizon-port-neoforge)
 [ERROR] Tried to load invalid item: 'seconds below 0: -5 missed input: {\"counter:start\":{seconds:-5L}}'
 [counter] Horizon called the mod's Java while it was answering it: that call isn't run
 [WARN] ServerTickEvent.Pre: passed by, the others ran: two @SubscribeEvent methods of com.example.counter.ServerTicks\$Twins listen to net.neoforged.neoforge.event.tick.ServerTickEvent\$Pre at NORMAL: NeoForge calls them in the order getDeclaredMethods gives, which isn't known (horizon-port-neoforge)
 [WARN] ServerTickEvent.Post: passed by, the others ran: the listener com.example.counter.ServerTicks.late refused: net.minecraft.server.MinecraftServer.overworld isn't modelled (horizon-port-neoforge)
 [ERROR] Parsing error loading recipe counter:broken: Value 0 outside of range [1:1000]
-[WARN] 4 of 5 recipes read"
+[ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist
+[WARN] 4 of 5 recipes read
+[ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist"
     if [ "$(cat "$BR/said.txt")" = "$SAID" ]; then
       echo "  ok: the bridge said those alone"
     else
