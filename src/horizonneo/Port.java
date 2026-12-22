@@ -115,6 +115,8 @@ final class Port {
             if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeCreativeTabs(bundle.resolve(Machines.SDK_FOLDER), machines);
             // Its data component types, which the package registers with Horizon (pack --sdk; the machines file).
             if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeComponentTypes(bundle.resolve(Machines.SDK_FOLDER), machines);
+            // The tags the mod finds in a server that its files don't give: NeoForge's, and the game's of then (the server's jars).
+            if (o.server() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) ServerTags.write(bundle.resolve(Machines.SDK_FOLDER), jar.path(), o.server());
             // Its machines' menus, as NeoForge made them for a player using each (the machines file).
             if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) Menus.write(bundle.resolve(Machines.SDK_FOLDER), machines);
             deliver(bundle, target);

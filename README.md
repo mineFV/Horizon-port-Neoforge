@@ -42,8 +42,8 @@ counts methods, not how much each matters: a client screen weighs as much as the
 
 1. **`dump`**: the mod's facts, read in NeoForge itself by Horizon's own oracle, beside this tool's exporter: every
    block and its states, items, recipes, tags, and each machine's block entity, item slots, energy, tanks and menu.
-2. **`port --facts`**: the content (assets, data) through Horizon's own tools, the machines' types, and the mod's
-   code translated.
+2. **`port --facts`**: the content (assets, data) through Horizon's own tools, the machines' types, the tags a NeoForge
+   server gives the mod beside its own (`--server`), and the mod's code translated.
 3. **`translate`**: this tool's own translator, from the mod's bytecode to Rust, with Java's exact semantics (ints
    wrap, NaN, casts, StrictMath's results through fdlibm). Objects follow one uniform model and exceptions are
    results. Java's library is a model of this tool's own (`lib/`), and the game's classes are stand-ins (`game/`),
@@ -53,7 +53,8 @@ counts methods, not how much each matters: a client screen weighs as much as the
    saves it, and keeps its item slots in step with Horizon's. The mod's Java runs on a thread of its own and asks
    Horizon's world what it reads and changes.
 5. **`pack --sdk`**: the result as an SDK package, the native mod format Horizon's launcher builds (a crate on
-   `horizon-mod-api` beside the content). This tool never builds it nor runs it.
+   `horizon-mod-api` beside the content, with the mod's tags filled as a NeoForge server fills them). This tool never
+   builds it nor runs it.
 
 ## Using it
 

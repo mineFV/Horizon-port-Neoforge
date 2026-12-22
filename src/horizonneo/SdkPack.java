@@ -151,6 +151,9 @@ final class SdkPack {
         Map<String, byte[]> made = new TreeMap<>();
         for (Tab t : tabs) made.put(t.file(), t.text().getBytes(StandardCharsets.UTF_8));
         content2.rewritten().forEach((file, text) -> made.put(file, text.getBytes(StandardCharsets.UTF_8)));
+        // The tags the mod finds in a NeoForge server that its own files don't give (ServerTags).
+        ServerTags.Carried tags = ServerTags.carried(code, resources, ServerTags.gameJar(o.sdk(), game));
+        tags.files().forEach((file, text) -> made.put(file, text.getBytes(StandardCharsets.UTF_8)));
         // Models drawn through a loader of the mod's that the tool knows: their static elements (Models).
         Models.Rewritten models = Models.rewrite(resources);
         made.putAll(models.files());
@@ -171,7 +174,7 @@ final class SdkPack {
         sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks, models.transmitters(), models.layered(),
                 drops(types, content2))
                 .getBytes(StandardCharsets.UTF_8));
-        sources.put("README.md", readme(id, content2, tabs, models.notes(), kept).getBytes(StandardCharsets.UTF_8));
+        sources.put("README.md", readme(id, content2, tabs, models.notes(), kept, tags).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
         for (byte[] b : sources.values()) sourceBytes += b.length;
         for (Path p : copied.values()) sourceBytes += Files.size(p);
@@ -243,6 +246,10 @@ final class SdkPack {
         out.println("  " + content2.serializers().size() + " recipe serializer" + (content2.serializers().size() == 1 ? "" : "s") + " of the mod's registered raw (their recipes kept as JSON for the mod).");
         content2.lacking().forEach((what, files) -> out.println("  note: " + files.size() + " content file" + (files.size() == 1 ? "" : "s") + ": " + what + " (README.md lists them)."));
         content2.leftOut().forEach((reason, files) -> out.println("  note: " + files.size() + " content file" + (files.size() == 1 ? "" : "s") + " left out: " + reason + " (README.md lists them)."));
+        if (tags.loader() > 0) out.println("  Tags: " + tags.loader() + " of NeoForge's convention tags, as its own files and the mod's fill them" + (tags.dropped().isEmpty() ? "" : "; " + tags.dropped().size()
+                + " of the mod's Minecraft that " + game + " has no more") + ".");
+        if (tags.missing() != null) out.println("  note: " + tags.missing() + ".");
+        if (!tags.removing().isEmpty()) out.println("  note: " + tags.removing().size() + " content file" + (tags.removing().size() == 1 ? "" : "s") + ": " + REMOVING + " (README.md lists them).");
         for (String n : models.notes()) out.println("  Models: " + n + ".");
         for (Tab t : tabs) {
             out.println("  Creative tab " + t.file() + ", as NeoForge builds it" + (t.id() == null ? "" : ", its " + t.stacks().size() + " stack" + (t.stacks().size() == 1 ? "" : "s")
@@ -725,12 +732,19 @@ final class SdkPack {
         }
     }
 
+    /** What of a mod's tag files Horizon doesn't do. */
+    private static final String REMOVING = "tags that take members out (`remove`, NeoForge's), which Horizon's tag loader doesn't read: those members stay in";
+
     /** README.md: what of the mod's content the package leaves out, and why. */
     static String readme(String id, Filtered f, List<Tab> tabs, List<String> models) {
         return readme(id, f, tabs, models, new Kept(List.of(), Map.of()));
     }
 
     static String readme(String id, Filtered f, List<Tab> tabs, List<String> models, Kept menus) {
+        return readme(id, f, tabs, models, menus, new ServerTags.Carried(Map.of(), 0, List.of(), List.of(), null));
+    }
+
+    static String readme(String id, Filtered f, List<Tab> tabs, List<String> models, Kept menus, ServerTags.Carried tags) {
         StringBuilder b = new StringBuilder("# " + id + ", an SDK package written by horizon-port-neoforge\n\n");
         b.append("The mod's own Java, translated, runs its block entities (src/). Its recipe serializers are registered raw: the game keeps\n");
         b.append("their recipes as JSON for the mod to read.\n");
@@ -760,6 +774,19 @@ final class SdkPack {
             if (t.variants() > 0) b.append(" Its ").append(t.variants()).append(" variants carrying components of their own (a filled or charged item) are left out: a tab of Horizon's lists items by id.");
             if (!t.leftOut().isEmpty()) b.append(" Left out, not declared in the content: ").append(String.join(", ", t.leftOut())).append('.');
             b.append('\n');
+        }
+        if (tags.loader() > 0 || tags.missing() != null || !tags.removing().isEmpty()) b.append("\n## Tags\n\n");
+        if (tags.loader() > 0) {
+            b.append("NeoForge's convention tags (`data/c/tags/`) hold what they hold in a NeoForge server: the mod's entries, then those of NeoForge's\n");
+            b.append("own files (LGPL 2.1), read in the server's jars. The game Horizon follows has none of them.\n");
+        }
+        if (!tags.dropped().isEmpty()) {
+            b.append("\nTags of the mod's Minecraft that the game Horizon follows has no more, with what they held: ").append(String.join(", ", tags.dropped())).append(".\n");
+        }
+        if (tags.missing() != null) b.append("\nNot there: ").append(tags.missing()).append(".\n");
+        if (!tags.removing().isEmpty()) {
+            b.append("\n").append(tags.removing().size()).append(tags.removing().size() == 1 ? " file of " : " files of ").append(REMOVING).append(".\n");
+            for (String file : tags.removing()) b.append("  - `").append(file).append("`\n");
         }
         f.lacking().forEach((what, files) -> {
             b.append("\n").append(files.size()).append(files.size() == 1 ? " file of " : " files of ").append(what).append(".\n");

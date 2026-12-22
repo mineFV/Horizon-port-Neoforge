@@ -160,6 +160,7 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `apis/` (not in `src/`), `game/.../HorizonMekanism.java` | The glue for Mekanism's own API: what its menu slot takes, its energy; compiled against `apis/` (the API's signatures alone, left out of the model by `build.sh`), in Mekanism's translation alone (`Library.glue`) |
 | `Drops` | What the item of a broken block takes of its block entity, read in the mod's loot tables (`copy_components`, `copy_name`), in 1.21.1's form and in 26.3's, which the carry writes; the tables naming loot functions of the mod's written without them. `SdkRust`'s lib.rs asks the Java for it (`bridge::broken`, `packed`) and puts it on the drop |
 | `JarData` | The counts and tags of the mod's data files the bridge gives the stand-ins |
+| `ServerTags` | The tags a NeoForge server gives a mod that no file of its own does: NeoForge's convention tags and those Minecraft 26.3 dropped since 1.21.1. `port --server` writes `sdk/tags.json` from the server's jars, `pack --sdk` puts them in the package, in the order a server's tags have |
 | `localtime.rs` | The system's local time (its zone files read), for java.time's now(), copied into the jar by `build.sh`; `test/localtime/` |
 | `Report` | `report.md` and `report.json` |
 | `Toml`, `Json`, `Translator` | Small readers, and the one place that starts `horizon-port.jar` |
@@ -195,6 +196,13 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   function or a list of them, each with `type` and `condition` where 1.21.1 has `function` and `conditions`. A first
   version of `Drops` read the jar's form alone, and found nothing in Mekanism's bundle: its test's tables were in the
   form its author had read. Read the bundle's own files before writing a reader of them.
+- **A mod's tags aren't all in its jar** (2026-12-22): NeoForge's own jar names what `c:ingots`, `c:gems` or `c:ores` hold of
+  the game's (iron, diamonds, ores), and every package up to v35 lacked them: a recipe on such a tag took the mod's items
+  alone. A server reads a tag's files the game's first, then the mods', then NeoForge's, a tag in it replaced by what that
+  one holds: 1226 of the 1236 tags of a server with Mekanism, to the last member and in order (essais' explore
+  TagOrders); the other ten are those its files take members out of (`remove`), which Horizon's loader doesn't read: said
+  by `pack`. Minecraft 26.3 dropped 26 of 1.21.1's tags. And a tag no one defines is empty in Horizon, as in the game:
+  the bench, which answered that it wasn't known, had made a bug of it.
 
 - **The game's error output is kept by the launcher, and the bridge's errors are there**: each run's stderr in
   `~/.local/share/horizon-launcher/run-records/<id>/stderr.log` (its `launch.json` names the version run), not in the

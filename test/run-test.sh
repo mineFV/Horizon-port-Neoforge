@@ -137,7 +137,7 @@ jar --create --file "$B/jars/tidy.jar" -C "$B/tidy" . -C test/fixture/tidy/resou
 
 echo; echo "== unit tests"
 javac --release 21 -Xlint:all -Werror -cp build/classes -d "$B/classes" test/java/horizonneo/*.java
-for t in TomlTest JsonTest MetadataTest LicenceCheckTest ClassDataTest AnalyzerTest ReportTest StandInTest BundleTest EventTableTest WiringTest ContentTest RustTextTest PackTest DumpTest DeclarationsTest MachinesTest TranslatorTest BlockersTest SdkTest DropsTest; do
+for t in TomlTest JsonTest MetadataTest LicenceCheckTest ClassDataTest AnalyzerTest ReportTest StandInTest BundleTest EventTableTest WiringTest ContentTest RustTextTest PackTest DumpTest DeclarationsTest MachinesTest TranslatorTest BlockersTest SdkTest DropsTest ServerTagsTest; do
   # Their arguments, for the tests that read them: the first mod's classes, its jar, the stand-ins' jar, the second mod's jar.
   java -cp "build/classes:$B/classes" "horizonneo.$t" "$B/mod" "$J" "$B/jars/neoforge-stubs.jar" "$B/jars/oddities.jar" || failures=$((failures + 1))
 done
@@ -995,6 +995,34 @@ lacks "$K2/b/content/horizon-mod.toml" "[native]"
 cp "$K2/b/sdk/m.hmod" "$B/out/sdk-first.hmod"
 exits 0 tool pack "$K2/b" --sdk "$K2/sdk"
 if cmp -s "$K2/b/sdk/m.hmod" "$B/out/sdk-first.hmod"; then echo "  ok: packed twice, the same file"; else echo "  FAIL: packed twice, two different files"; failures=$((failures + 1)); fi
+# The tags a NeoForge server gives the mod that its own files don't (ServerTags; `port --server` writes sdk/tags.json):
+# without that file, said; with it, NeoForge's entries after the mod's, and those of a tag the later game dropped before
+# them, which the game's own jar tells, kept by the launcher beside its SDKs. The mod's `remove` stays unread, said.
+says "$OUT" "note: the bundle has no sdk/tags.json (\`port\` writes it with --server): NeoForge's convention tags hold what the mod puts in them alone, and a tag the game dropped since the mod's Minecraft holds nothing."
+rm -rf "$K2/tagged" && cp -r "$K2/b" "$K2/tagged" && rm -rf "$K2/tagged/sdk/m" "$K2/tagged/sdk/m.hmod"
+mkdir -p "$K2/tagged/content/data/minecraft/tags/item" "$K2/launcher/native/sdk/$SDKC" "$K2/launcher/minecraft/versions/26.3" "$K2/game/data/minecraft/tags/item"
+echo '{"values": ["m:cube"]}' > "$K2/tagged/content/data/c/tags/item/ingots.json"
+echo '{"values": ["m:cube"], "remove": ["minecraft:stick"]}' > "$K2/tagged/content/data/minecraft/tags/item/flowers.json"
+echo '{"schema": 1, "loader": {"item": {"c:gems": ["minecraft:diamond"], "c:ingots": ["minecraft:iron_ingot"]}}, "mod": {"item": ["c:ingots"]}, "game": {"item": {"minecraft:flowers": ["minecraft:poppy"], "minecraft:planks": ["minecraft:oak_planks"]}}}' > "$K2/tagged/sdk/tags.json"
+echo '{"values": ["minecraft:oak_planks"]}' > "$K2/game/data/minecraft/tags/item/planks.json"
+jar --create --file "$K2/launcher/minecraft/versions/26.3/26.3.jar" -C "$K2/game" data
+cp "$K2/sdk/sdk.json" "$K2/launcher/native/sdk/$SDKC/"
+exits 0 tool pack "$K2/tagged" --sdk "$K2/launcher/native/sdk/$SDKC"
+says "$OUT" "Tags: 2 of NeoForge's convention tags, as its own files and the mod's fill them; 1 of the mod's Minecraft that 26.3 has no more."
+says "$OUT" "note: 1 content file: tags that take members out (\`remove\`, NeoForge's), which Horizon's tag loader doesn't read: those members stay in (README.md lists them)."
+lacks "$OUT" "has no sdk/tags.json"
+TAGS=$(cd "$K2/tagged/sdk/m/data" && for f in c/tags/item/ingots c/tags/item/gems minecraft/tags/item/flowers; do echo "$f $(tr -d ' \n' < $f.json)"; done)
+if [ "$TAGS" = 'c/tags/item/ingots {"values":["m:cube","minecraft:iron_ingot"]}
+c/tags/item/gems {"values":["minecraft:diamond"]}
+minecraft/tags/item/flowers {"values":["minecraft:poppy","m:cube"],"remove":["minecraft:stick"]}' ]; then
+  echo "  ok: the package's tags hold what a NeoForge server's do, in its order"
+else
+  echo "  FAIL: the package's tags hold otherwise: $TAGS"; failures=$((failures + 1))
+fi
+no_file "$K2/tagged/sdk/m/data/minecraft/tags/item/planks.json"
+says "$K2/tagged/sdk/m/README.md" "Tags of the mod's Minecraft that the game Horizon follows has no more, with what they held: minecraft:flowers (item)."
+exits 0 tool pack "$K2/tagged" --sdk "$K2/sdk"
+says "$OUT" "note: the game's own jar isn't beside that SDK"
 exits 0 tool pack "$K2/b" --sdk "$K2/sdk" --out "$K2/elsewhere"
 is_file "$K2/elsewhere/m.hmod"
 is_file "$K2/elsewhere/m/src/lib.rs"

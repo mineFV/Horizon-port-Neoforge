@@ -514,7 +514,8 @@ public final class Main {
                   energy, fluid tanks); what they do is a TODO, and report/machines.md lists
                   what isn't carried over; the mod's own Java, translated by this tool, runs
                   them where its bridge can (java.rs, bridge.rs). --server: the translation
-                  reads that NeoForge server's libraries, as translate --server does.
+                  reads that NeoForge server's libraries, as translate --server does, and with
+                  the bridge, its jars' tags are kept for `pack --sdk` (sdk/tags.json).
                   --refuse-when-run: what can't be translated refuses when it runs, as
                   translate --refuse-when-run. Nothing of the mod is compiled or run. The Horizon commit is
                   --horizon-revision, else the source's .horizon-revision, else git's HEAD there.
@@ -638,9 +639,12 @@ public final class Main {
                   ticking machine whose use opens a menu in NeoForge (sdk/menus.json, which
                   `port` writes from the machines file) keeps its item slots in Horizon, in
                   step with its Java, and gets that menu: its slots where NeoForge's menu
-                  puts them, and the energy gauge the tool knows (Mekanism's cubes'). Not
-                  yet in it: config files (each value its default), energy, tanks and the
-                  slots' faces. Nothing is compiled and nothing is installed.
+                  puts them, and the energy gauge the tool knows (Mekanism's cubes').
+                  NeoForge's convention tags (c:ingots...) and the tags the game dropped
+                  since the mod's Minecraft are in it, from sdk/tags.json, as a NeoForge
+                  server fills them; which were dropped is read in the game's own jar, where
+                  the launcher keeps it beside its SDKs. Not yet in it: energy, tanks and
+                  the slots' faces. Nothing is compiled and nothing is installed.
 
             horizon-port.jar is Horizon-Translator's converter, built in its clone
             (bash mod-converter/build.sh). It is found through --translator, else the
