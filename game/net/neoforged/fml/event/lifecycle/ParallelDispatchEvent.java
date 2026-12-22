@@ -1,12 +1,27 @@
 package net.neoforged.fml.event.lifecycle;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public abstract class ParallelDispatchEvent extends net.neoforged.fml.event.lifecycle.ModLifecycleEvent {
-    protected ParallelDispatchEvent() {
-        super(net.minecraft.HorizonRefused.<net.neoforged.fml.ModContainer>value("net.neoforged.fml.event.lifecycle.ParallelDispatchEvent.<init>"));
-        throw net.minecraft.HorizonRefused.of("net.neoforged.fml.event.lifecycle.ParallelDispatchEvent.<init>");
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
+import net.neoforged.fml.DeferredWorkQueue;
+import net.neoforged.fml.ModContainer;
+
+/**
+ * The stand-in for FML's ParallelDispatchEvent: one sent to the mods side by side, whose listeners leave what must run on
+ * the main thread, once the event is over, on its queue (DeferredWorkQueue).
+ */
+public abstract class ParallelDispatchEvent extends ModLifecycleEvent {
+    private final DeferredWorkQueue queue;
+
+    public ParallelDispatchEvent(ModContainer container, DeferredWorkQueue queue) {
+        super(container);
+        this.queue = queue;
     }
-    public java.util.concurrent.CompletableFuture enqueueWork(java.lang.Runnable p0) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.fml.event.lifecycle.ParallelDispatchEvent.enqueueWork");
+
+    public CompletableFuture<Void> enqueueWork(Runnable work) {
+        return queue.enqueueWork(horizonContainer(), work);
+    }
+
+    public <T> CompletableFuture<T> enqueueWork(Supplier<T> work) {
+        return queue.enqueueWork(horizonContainer(), work);
     }
 }

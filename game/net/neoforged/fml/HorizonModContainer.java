@@ -20,6 +20,20 @@ public final class HorizonModContainer extends ModContainer {
         return bus;
     }
 
+    private static ModContainer active;
+
+    /** The mod whose loading events run now, as FML's ModLoadingContext has it; null outside them. */
+    static synchronized ModContainer horizonActive() {
+        return active;
+    }
+
+    /** The bridge's, around what it sends a mod: the mod that is active from here, null for none; the one before. */
+    public static synchronized ModContainer horizonActive(ModContainer now) {
+        ModContainer was = active;
+        active = now;
+        return was;
+    }
+
     /**
      * The bridge's: each config the mod registered, loaded (its values their defaults: ModConfigSpec), then
      * ModConfigEvent.Loading fired for it on the mod's bus, in the order they were registered.

@@ -1,9 +1,11 @@
 package net.neoforged.fml.event.lifecycle;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class FMLCommonSetupEvent extends net.neoforged.fml.event.lifecycle.ParallelDispatchEvent {
-    protected FMLCommonSetupEvent() {
-        super();
-        throw net.minecraft.HorizonRefused.of("net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.<init>");
+import net.neoforged.fml.DeferredWorkQueue;
+import net.neoforged.fml.ModContainer;
+
+/** The stand-in for FML's FMLCommonSetupEvent: sent once the registries are filled and the configs loaded: the mod's own set-up. The bridge sends it (HorizonBridge.capabilities). */
+public class FMLCommonSetupEvent extends ParallelDispatchEvent {
+    public FMLCommonSetupEvent(ModContainer container, DeferredWorkQueue queue) {
+        super(container, queue);
     }
 }

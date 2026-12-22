@@ -122,8 +122,22 @@ that tick (its own TickRateManager's, `world_running`), and a player list with n
 modelled: what a mod sends to the players tracking a chunk goes to none) whose view distance is Horizon's server's
 ("viewdistance"); the rest of the server refuses. hasTime is Horizon's (`server_has_time`, "hastime"), asked at each
 call as the game's supplier is (TickProbe). Mekanism's energy cables form their networks at ServerTickEvent.Post
-(TransmitterNetworkRegistry.onTick, an @EventBusSubscriber class's). LevelTickEvent, EntityTickEvent and
-ChunkTicketLevelUpdatedEvent aren't fired.
+(TransmitterNetworkRegistry.onTick, an @EventBusSubscriber class's). LevelTickEvent (2026-12-22) is posted around each of
+Horizon's level ticks (Hooks::level_tick_pre and level_tick_post, HorizonBridge.levelTick), its level the one the Java has
+for them all. EntityTickEvent and ChunkTicketLevelUpdatedEvent aren't fired.
+
+The mod's set-up and its data read (2026-12-22). After the registration events, in NeoForge's order: FMLCommonSetupEvent
+and the work its listeners left (ParallelDispatchEvent.enqueueWork, DeferredWorkQueue: run in order once the event is
+over, a piece that throws said and the others run), then InterModEnqueueEvent and InterModProcessEvent, whose messages
+(InterModComms) can only be the mod's to itself: it runs alone. Each time Horizon's data is read (its world opens, or
+/reload: Hooks::tags_updated, asked at the next server tick, HorizonBridge.dataLoaded): AddReloadListenerEvent with a new
+recipe manager still empty, the recipes read into it, the listeners the mod added (a ResourceManagerReloadListener's own
+method; another kind reads the data packs' files itself, which isn't modelled: said, and not run), then that manager is
+the server's, the tags change, and TagsUpdatedEvent is posted. Observed in a server: the order, the threads' sides, what a
+recipe manager and a tag hold at each step (essais' explore Setup, Reloads and CounterData), the events' own members and
+the queue's and the messages' behaviour (SetupProbe). A listener that refuses is passed by, named, and said once for each
+reason. Not sent yet: RegisterDataMapTypesEvent, RegisterTicketControllersEvent, DataMapsUpdatedEvent,
+OnDatapackSyncEvent, LevelEvent, and the server's starting and stopping.
 
 NeoForge's sides (2026-12-18, observed in its server: essais/mekanism/trace-v118): LogicalSide's isClient is true of
 CLIENT alone, isServer of SERVER alone (TickProbe). EffectiveSide.get is the side of the thread that asks: SERVER on the

@@ -148,6 +148,7 @@ public final class GameProbe {
             RegistryCodecProbe.run();
             IngredientProbe.run();
             RecipeProbe.run();
+            SetupProbe.run();
         }
     }
 

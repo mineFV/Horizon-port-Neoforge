@@ -1,15 +1,41 @@
 package net.neoforged.fml.event.lifecycle;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import java.util.function.Predicate;
+import java.util.stream.Stream;
+import net.neoforged.fml.InterModComms;
+import net.neoforged.fml.ModContainer;
+
+/**
+ * The stand-in for FML's ModLifecycleEvent: a step of the mods' loading, sent on each mod's own bus with its container.
+ * Observed (SetupProbe): its text and description are its class's simple name; the messages it gives are those left for
+ * its mod (InterModComms.getMessages).
+ */
 public abstract class ModLifecycleEvent extends net.neoforged.bus.api.Event implements net.neoforged.fml.event.IModBusEvent {
-    public ModLifecycleEvent(net.neoforged.fml.ModContainer p0) {
-        super();
-        throw net.minecraft.HorizonRefused.of("net.neoforged.fml.event.lifecycle.ModLifecycleEvent.<init>");
+    private final ModContainer container;
+
+    public ModLifecycleEvent(ModContainer container) {
+        this.container = container;
     }
-    public java.util.stream.Stream getIMCStream(java.util.function.Predicate p0) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.fml.event.lifecycle.ModLifecycleEvent.getIMCStream");
+
+    public final String description() {
+        return getClass().getSimpleName();
     }
-    public java.lang.String toString() {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.fml.event.lifecycle.ModLifecycleEvent.toString");
+
+    public Stream<InterModComms.IMCMessage> getIMCStream() {
+        return InterModComms.getMessages(container.getModId());
+    }
+
+    public Stream<InterModComms.IMCMessage> getIMCStream(Predicate<String> methods) {
+        return InterModComms.getMessages(container.getModId(), methods);
+    }
+
+    /** Its mod. Not FML's API. */
+    final ModContainer horizonContainer() {
+        return container;
+    }
+
+    @Override
+    public String toString() {
+        return description();
     }
 }

@@ -37,7 +37,7 @@ final class StandIns {
             "probe/horizonneo/probe/IntListProbe.java", "probe/horizonneo/probe/DoubleListProbe.java", "probe/horizonneo/probe/LongListProbe.java",
             "probe/horizonneo/probe/PrimitiveMapsProbe.java", "probe/horizonneo/probe/IntArraySetProbe.java", "probe/horizonneo/probe/CustomMapProbe.java", "probe/horizonneo/probe/SortedMapProbe.java", "probe/horizonneo/probe/LightProbe.java", "probe/horizonneo/probe/TicketProbe.java", "probe/horizonneo/probe/CraftingProbe.java", "probe/horizonneo/probe/LinkedSetProbe.java", "probe/horizonneo/probe/Object2IntProbe.java",
             "probe/horizonneo/probe/ValueProbe.java", "probe/horizonneo/probe/AbilityProbe.java",
-            "probe/horizonneo/probe/OpsProbe.java", "probe/horizonneo/probe/StackCodecProbe.java",
+            "probe/horizonneo/probe/OpsProbe.java", "probe/horizonneo/probe/SetupProbe.java", "probe/horizonneo/probe/StackCodecProbe.java",
             "probe/horizonneo/probe/RefusedProbe.java",
             "probe/horizonneo/probe/CubeProbe.java", "probe/horizonneo/probe/TooltipProbe.java",
             "probe/horizonneo/probe/EventProbe.java", "probe/horizonneo/probe/TickProbe.java", "probe/horizonneo/probe/OpenersProbe.java",
