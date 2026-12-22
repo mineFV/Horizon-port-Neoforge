@@ -227,6 +227,16 @@ public abstract class BlockBehaviour implements FeatureElement {
             return owner == block;
         }
 
+        /** Observed (probe/LightProbe.java): whether the holder's value is its block; the holder is asked nothing else. */
+        public boolean is(net.minecraft.core.Holder<Block> holder) {
+            return owner == holder.value();
+        }
+
+        /** Observed (probe/LightProbe.java): whether the key is its block's in the blocks' registry. */
+        public boolean is(net.minecraft.resources.ResourceKey<Block> key) {
+            return owner.builtInRegistryHolder().is(key);
+        }
+
         /** Observed (probe/BlockItemProbe.java, progress): its block's getDestroyProgress, given this state and the rest as they come. */
         public float getDestroyProgress(net.minecraft.world.entity.player.Player player, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
             return getBlock().getDestroyProgress((BlockState) this, player, level, pos);

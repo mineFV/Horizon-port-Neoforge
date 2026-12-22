@@ -185,6 +185,26 @@ final class LightProbe {
             }
             return b;
         });
+        // Whether a state is a holder's block: what the holder is asked (Mekanism's teleporter asks its frame).
+        for (DeferredBlock<Block> block : blocks) {
+            BlockState s = block.get().defaultBlockState();
+            p("state is holder " + block.getId(), () -> {
+                StringBuilder b = new StringBuilder();
+                for (Block value : new Block[] {block.get(), blocks.get(0).get(), null}) {
+                    java.util.List<String> asked = new java.util.ArrayList<>();
+                    @SuppressWarnings("unchecked") net.minecraft.core.Holder<Block> holder = (net.minecraft.core.Holder<Block>) java.lang.reflect.Proxy.newProxyInstance(LightProbe.class.getClassLoader(),
+                            new Class<?>[] {net.minecraft.core.Holder.class}, (on, method, given) -> {
+                                asked.add(method.getName());
+                                return method.getName().equals("value") ? value : null;
+                            });
+                    b.append(s.is(holder)).append(asked).append(' ');
+                }
+                for (DeferredBlock<Block> other : blocks) b.append(s.is(other)).append(s.is(other.getKey())).append(' ');
+                net.minecraft.core.Holder<Block> none = null;
+                net.minecraft.resources.ResourceKey<Block> noKey = null;
+                return b.append(s.is(s.getBlockHolder())).append(' ').append(t(() -> s.is(none))).append(' ').append(t(() -> s.is(noKey)));
+            });
+        }
         p("light air", () -> {
             BlockState air = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.withDefaultNamespace("air")).defaultBlockState();
             Asked g = new Asked(null);

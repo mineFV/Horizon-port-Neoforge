@@ -418,6 +418,9 @@ what the game was seen to give in a server: never in a dimension without a sky l
 loaded and above the world; below a loaded world's bottom refuses. Not the same: how much the sky is darkened is
 Horizon's own, which follows 26.3's day (1.21.1's was seen to go 0 until tick 12000, then 3, 6, 9 and 11 by 14000, back
 from 22000), so the ticks at which a machine finds the sky dark enough or not may be a few from NeoForge's.
+A position above or below the world is void air for a level and air for its chunk (LevelChunk.getBlockState, which takes a
+position of another chunk by its place in its own), and a state is a holder's block when the holder's value is, the
+holder being asked nothing else (LightProbe): observed.
 
 NeoForge's common tags (net/neoforged/neoforge/common/Tags, 2026-11-23): the keys of those a mod names (Mekanism's:
 ores and three of them, two fluids' and one entity types'), their ids and registries observed in a server, each the one

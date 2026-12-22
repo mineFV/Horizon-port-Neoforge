@@ -2,8 +2,8 @@ package net.minecraft.world.level.chunk;
 
 /**
  * Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run, but a
- * level's loaded chunk, made with its level and position (Level.getChunk), which it gives back (observed), and the block
- * entity at one of its positions (observed).
+ * level's loaded chunk, made with its level and position (Level.getChunk), which it gives back (observed), and the
+ * state and the block entity at one of its positions (observed).
  */
 public class LevelChunk extends net.minecraft.world.level.chunk.ChunkAccess implements net.neoforged.neoforge.attachment.IAttachmentHolder {
     private final net.minecraft.world.level.Level level;
@@ -33,8 +33,15 @@ public class LevelChunk extends net.minecraft.world.level.chunk.ChunkAccess impl
         }
         return found;
     }
-    public net.minecraft.world.level.block.state.BlockState getBlockState(net.minecraft.core.BlockPos p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.chunk.LevelChunk.getBlockState");
+    /**
+     * The state at a position of this chunk, the level's there (observed in a server, 2026-12-22): a position of another
+     * chunk is taken by its place in its own, as if it were here; above and below the world, air (not the void air the
+     * level gives).
+     */
+    public net.minecraft.world.level.block.state.BlockState getBlockState(net.minecraft.core.BlockPos pos) {
+        if (level.isOutsideBuildHeight(pos.getY())) return net.neoforged.neoforge.registries.HorizonRegistries.block("minecraft:air").defaultBlockState();
+        net.minecraft.world.level.ChunkPos here = getPos();
+        return level.getBlockState(new net.minecraft.core.BlockPos(here.x * 16 + (pos.getX() & 15), pos.getY(), here.z * 16 + (pos.getZ() & 15)));
     }
     public net.minecraft.world.level.material.FluidState getFluidState(net.minecraft.core.BlockPos p0) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.chunk.LevelChunk.getFluidState");
