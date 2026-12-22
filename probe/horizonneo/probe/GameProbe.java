@@ -81,6 +81,7 @@ public final class GameProbe {
         LogProbe.run();
         CodecProbe.run();
         CodecRunProbe.run();
+        JsonProbe.run();
         ArithProbe.run();
         NameProbe.run();
         FastutilProbe.run();

@@ -197,6 +197,17 @@ stack that both breaks and stacks. parse, parseOptional and save go through them
 beside the stack, and what can't be read is logged as the game logs it. Observed in a server through RegistryOps and
 NbtOps (StackCodecProbe: 1,452 more answers).
 
+JSON (com/google/gson, com/mojang/serialization/JsonOps; 2026-12-22, for the mod's recipes, which Horizon keeps as
+JSON): Gson's elements as Gson 2.10.1 (Apache 2.0) has them: their texts (its escapes, NaN and Infinity as they come),
+values as each type, equality and hashes (whole numbers alike whatever their type, others by their double), an
+object's members in order and by name, an array's; numbers read are LazilyParsedNumber, their texts kept.
+JsonParser.parseString reads plain JSON alone (HorizonJson): what Gson, lenient there, also takes (comments, bare
+words, an empty text...) is refused. DataFixerUpper's JsonOps (MIT): its answers for each kind of element, null members
+as none, merges, builders and errors; not its compressed maps (COMPRESSED), nor converting to other ops. Observed
+against both (JsonProbe: about 1,650 answers, a record's codec run through it), and on every JSON file of Mekanism,
+NeoForge and the game (4,753: the same texts and hashes). Not here: the views asMap and asList, BigDecimal's and
+BigInteger's getters, and a number's value where Java reads it through a BigDecimal whose text it wouldn't take.
+
 Items' components and a block entity's (2026-12-05): a stack's changed components are written and read by their types'
 codecs (HorizonComponentCodecs; DataComponentPatch.CODEC since 2026-12-18, a dispatched map of "id" or "!id" keys whose
 errors say "No component with type: '...'" or "'...' is not a persistent component"), through RegistryOps over NbtOps as
