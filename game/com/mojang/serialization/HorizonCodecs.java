@@ -16,12 +16,12 @@ import java.util.stream.Stream;
 /**
  * Not the game's: the codecs this model makes, run as DataFixerUpper (MIT) runs its own, each observed through the game's
  * NbtOps (`standins`, CodecRunProbe): their results, errors' messages, partial values, lifecycles, keys and texts. The
- * game's own codecs (ItemStack.CODEC...) are named only, and refuse to run.
+ * game's own codecs that no one here has written yet (BlockState.CODEC...) are named only, and refuse to run.
  */
 public final class HorizonCodecs {
     private HorizonCodecs() {}
 
-    /** A codec of the game's (ItemStack.CODEC...): its name; running it refuses. Not the game's API. */
+    /** A codec of the game's (BlockState.CODEC...): its name; running it refuses. Not the game's API. */
     public static <A> Codec<A> game(String name) {
         return new Game<>(name);
     }
@@ -467,6 +467,27 @@ public final class HorizonCodecs {
         @Override
         public String toString() {
             return "RecursiveCodec[" + maker + "]";
+        }
+    }
+
+    /** The game's ExtraCodecs.optionalEmptyMap (see there): here, as the game's own anonymous class has a number of its own. */
+    public static final class OptionalEmptyMap<A> implements Codec<Optional<A>> {
+        private final Codec<A> codec;
+
+        public OptionalEmptyMap(Codec<A> codec) {
+            this.codec = codec;
+        }
+
+        @Override
+        public <T> DataResult<Pair<Optional<A>, T>> decode(DynamicOps<T> ops, T input) {
+            Optional<MapLike<T>> map = ops.getMap(input).result();
+            if (map.isPresent() && map.get().entries().findFirst().isEmpty()) return DataResult.success(Pair.of(Optional.empty(), input));
+            return codec.decode(ops, input).map(read -> read.mapFirst(Optional::of));
+        }
+
+        @Override
+        public <T> DataResult<T> encode(Optional<A> input, DynamicOps<T> ops, T prefix) {
+            return input.isEmpty() ? DataResult.success(ops.emptyMap()) : codec.encode(input.get(), ops, prefix);
         }
     }
 

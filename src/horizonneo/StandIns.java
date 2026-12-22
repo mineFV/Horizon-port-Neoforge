@@ -50,6 +50,9 @@ final class StandIns {
     static final List<String> ABSENT = List.of("horizonneo/probe/HorizonProbeAbsent.class", "horizonneo/probe/HorizonProbeAbsentFace.class",
             "horizonneo/probe/HorizonProbeAbsentBase.class");
 
+    /** Natives of the stand-ins' that the translation writes in Rust, as the JVM running the probe is given them. */
+    static final List<String> NATIVES = List.of("probe/natives/HorizonLog.java");
+
     /** A run of the probe: what it printed, or why it couldn't run. */
     record Run(List<String> lines, String problem) {}
 
@@ -80,6 +83,11 @@ final class StandIns {
         try {
             Path modelDir = work.resolve("model");
             writeModel(modelDir);
+            String natives = natives(work.resolve("natives"), modelDir);
+            if (natives != null) {
+                out.println("problem: the stand-ins' natives for the probe: " + natives);
+                return 1;
+            }
             String cp = String.join(java.io.File.pathSeparator, jars.stream().map(p -> p.toAbsolutePath().toString()).toList());
             Run game = probe(work.resolve("game"), cp);
             Run ours = probe(work.resolve("ours"), modelDir.toString());
@@ -192,8 +200,10 @@ final class StandIns {
             dumpSaid.toString(StandardCharsets.UTF_8).lines().skip(Math.max(0, dumpSaid.toString(StandardCharsets.UTF_8).lines().count() - 15)).forEach(l -> out.println("  " + l));
             return 1;
         }
-        // Kept where the server ran (Horizon's .local, git-ignored) until the next run: the game's answers, to read.
+        // Kept where the server ran (Horizon's .local, git-ignored) until the next run: the game's answers, and the
+        // stand-ins' beside them, to read (only the first differences are printed).
         List<String> game = Files.readAllLines(answers, StandardCharsets.UTF_8);
+        Files.write(answers.resolveSibling("horizon-probe-standins.txt"), ours, StandardCharsets.UTF_8);
         int differ = 0;
         for (int i = 0; i < Math.max(game.size(), ours.size()); i++) {
             String g = i < game.size() ? game.get(i) : "(nothing)";
@@ -221,6 +231,24 @@ final class StandIns {
                 }
             }
         }
+    }
+
+    /** Compiles the stand-ins' natives of the probe's (NATIVES) over the model's classes: null, or why it couldn't. */
+    private static String natives(Path src, Path modelDir) throws IOException {
+        Files.createDirectories(src);
+        List<String> args = new ArrayList<>(List.of("--release", "21", "-proc:none", "-nowarn", "-cp", modelDir.toString(), "-d", modelDir.toString()));
+        for (String name : NATIVES) {
+            Path file = src.resolve(name.substring(name.lastIndexOf('/') + 1));
+            try (InputStream in = StandIns.class.getResourceAsStream("/" + name)) {
+                if (in == null) return "this tool's jar doesn't carry " + name + " (build it with build.sh)";
+                Files.copy(in, file);
+            }
+            args.add(file.toString());
+        }
+        JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
+        if (javac == null) return "this Java has no compiler (a JDK is needed, not a JRE)";
+        ByteArrayOutputStream said = new ByteArrayOutputStream();
+        return javac.run(null, said, said, args.toArray(String[]::new)) == 0 ? null : "they don't compile: " + firstLine(said.toString(StandardCharsets.UTF_8));
     }
 
     /** Compiles the probe against cp into dir, runs it with cp, and returns what it printed. */

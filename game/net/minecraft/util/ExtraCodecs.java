@@ -21,8 +21,14 @@ public class ExtraCodecs {
         return codec.validate(l -> l.isEmpty() ? com.mojang.serialization.DataResult.error(() -> "List must have contents") : com.mojang.serialization.DataResult.success(l));
     }
 
-    /** Not modelled beyond what it is (an empty map for none): a codec of the game's, by name. */
+    /** Observed (StackCodecProbe): an int between the two, else "Value must be within range [least;most]: " the value. */
+    public static Codec<Integer> intRange(int least, int most) {
+        return Codec.INT.validate(n -> n >= least && n <= most ? com.mojang.serialization.DataResult.success(n)
+                : com.mojang.serialization.DataResult.error(() -> "Value must be within range [" + least + ";" + most + "]: " + n));
+    }
+
+    /** Observed (StackCodecProbe): none as an empty map, whatever it is written after; a map with nothing in it read as none; else the codec's. */
     public static <A> Codec<Optional<A>> optionalEmptyMap(Codec<A> codec) {
-        return com.mojang.serialization.HorizonCodecs.game("ExtraCodecs.optionalEmptyMap");
+        return new com.mojang.serialization.HorizonCodecs.OptionalEmptyMap<>(codec);
     }
 }

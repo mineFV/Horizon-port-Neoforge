@@ -81,7 +81,7 @@ final class ItemProbe {
                         + " " + (ItemStack.hashItemAndComponents(a) == ItemStack.hashItemAndComponents(b)));
             }
         }
-        net.minecraft.core.HolderLookup.Provider r = GameProbe.REGISTRIES;
+        net.minecraft.core.HolderLookup.Provider r = GameProbe.registries();
         p("item holder", () -> {
             net.minecraft.core.Holder<net.minecraft.world.item.Item> h = new ItemStack(Items.DIAMOND, 2).getItemHolder();
             return h + " " + (h.value() == Items.DIAMOND) + " " + (h == Items.DIAMOND.builtInRegistryHolder()) + " " + ItemStack.EMPTY.getItemHolder()

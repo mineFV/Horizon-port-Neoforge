@@ -187,6 +187,16 @@ air refused both ways), DataComponentPatch.CODEC (below) and ExtraCodecs' positi
 are their own ("Value must be positive: 0"; Codec.intRange's had been guessed). Observed in a server through RegistryOps
 and NbtOps (StackCodecProbe: 217 answers, Mekanism's record of the three among them).
 
+The stacks' own codecs run since 2026-12-22 (Mekanism's machines and components save items and fluids with them; without
+them 47 of its machines refused when made or when saved): ItemStack's CODEC, SINGLE_ITEM_CODEC, STRICT_CODEC,
+STRICT_SINGLE_ITEM_CODEC, OPTIONAL_CODEC and SIMPLE_ITEM_CODEC, FluidStack's CODEC, OPTIONAL_CODEC, FLUID_NON_EMPTY_CODEC
+and fixedAmountCodec, ExtraCodecs' intRange and optionalEmptyMap (nothing is an empty map, a map with entries the codec's
+own). An item's count that can't be read or is out of 1 to 99 is read as 1, a fluid's amount is an error, components that
+can't be read leave the stack without them beside the error; a strict codec refuses a count over the stack's most, then a
+stack that both breaks and stacks. parse, parseOptional and save go through them, whatever was given to save after kept
+beside the stack, and what can't be read is logged as the game logs it. Observed in a server through RegistryOps and
+NbtOps (StackCodecProbe: 1,452 more answers).
+
 Items' components and a block entity's (2026-12-05): a stack's changed components are written and read by their types'
 codecs (HorizonComponentCodecs; DataComponentPatch.CODEC since 2026-12-18, a dispatched map of "id" or "!id" keys whose
 errors say "No component with type: '...'" or "'...' is not a persistent component"), through RegistryOps over NbtOps as

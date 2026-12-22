@@ -11,9 +11,28 @@ import net.neoforged.neoforge.common.MutableDataComponentHolder;
 public final class FluidStack implements MutableDataComponentHolder {
     public static final FluidStack EMPTY = new FluidStack((Void) null);
 
-    // The game's codecs: built as objects that don't run yet (HorizonCodecs, HorizonStreamCodecs).
-    public static final com.mojang.serialization.Codec<FluidStack> CODEC = com.mojang.serialization.HorizonCodecs.game("FluidStack.CODEC");
-    public static final com.mojang.serialization.Codec<FluidStack> OPTIONAL_CODEC = com.mojang.serialization.HorizonCodecs.game("FluidStack.OPTIONAL_CODEC");
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+
+    /**
+     * Observed (StackCodecProbe), as the codecs below: a fluid's id (ResourceLocation.CODEC), read as the fluid's own holder
+     * when it has one, "Unknown registry key in " the fluid registry's key and the id when it hasn't; the empty fluid refused
+     * both ways.
+     */
+    public static final com.mojang.serialization.Codec<net.minecraft.core.Holder<Fluid>> FLUID_NON_EMPTY_CODEC = net.minecraft.resources.ResourceLocation.CODEC
+            .<net.minecraft.core.Holder<Fluid>>comapFlatMap(FluidStack::horizonFluid, FluidStack::horizonFluidId)
+            .validate(h -> h.value() == Fluids.EMPTY ? com.mojang.serialization.DataResult.error(() -> "Fluid must not be minecraft:empty") : com.mojang.serialization.DataResult.success(h));
+    /** A fluid that isn't the empty one, an amount above 0, its components when it has some. */
+    public static final com.mojang.serialization.Codec<FluidStack> CODEC = com.mojang.serialization.Codec.lazyInitialized(() ->
+            com.mojang.serialization.codecs.RecordCodecBuilder.create(i -> i.group(
+                    FluidStack.FLUID_NON_EMPTY_CODEC.fieldOf("id").forGetter(FluidStack::getFluidHolder),
+                    net.minecraft.util.ExtraCodecs.POSITIVE_INT.fieldOf("amount").forGetter(FluidStack::getAmount),
+                    net.minecraft.core.component.DataComponentPatch.CODEC.optionalFieldOf("components", net.minecraft.core.component.DataComponentPatch.EMPTY)
+                            .forGetter(FluidStack::getComponentsPatch)
+            ).apply(i, FluidStack::new)));
+    /** As CODEC, an empty stack an empty map (ExtraCodecs.optionalEmptyMap). */
+    public static final com.mojang.serialization.Codec<FluidStack> OPTIONAL_CODEC = net.minecraft.util.ExtraCodecs.optionalEmptyMap(CODEC)
+            .xmap(read -> read.orElse(FluidStack.EMPTY), stack -> stack.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(stack));
+    // The network's codecs: objects that don't run (HorizonStreamCodecs).
     public static final net.minecraft.network.codec.StreamCodec<Object, FluidStack> STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("FluidStack.STREAM_CODEC");
     public static final net.minecraft.network.codec.StreamCodec<Object, FluidStack> OPTIONAL_STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("FluidStack.OPTIONAL_STREAM_CODEC");
 
@@ -112,12 +131,27 @@ public final class FluidStack implements MutableDataComponentHolder {
         return stack == null ? 0 : 31 * (31 + stack.getFluid().hashCode()) + stack.getComponents().hashCode();
     }
 
+    /** Observed (StackCodecProbe): as CODEC, its amount neither written nor read: always the one given. */
+    public static com.mojang.serialization.Codec<FluidStack> fixedAmountCodec(int amount) {
+        return com.mojang.serialization.Codec.lazyInitialized(() -> com.mojang.serialization.codecs.RecordCodecBuilder.create(i -> i.group(
+                FLUID_NON_EMPTY_CODEC.fieldOf("id").forGetter(FluidStack::getFluidHolder),
+                net.minecraft.core.component.DataComponentPatch.CODEC.optionalFieldOf("components", net.minecraft.core.component.DataComponentPatch.EMPTY)
+                        .forGetter(FluidStack::getComponentsPatch)
+        ).apply(i, (fluid, patch) -> new FluidStack(fluid, amount, patch))));
+    }
+
     public FluidType getFluidType() {
         return getFluid().getFluidType();
     }
 
     public FluidStack(net.minecraft.core.Holder<Fluid> fluid, int amount) {
         this(fluid.value(), amount);
+    }
+
+    /** Observed (StackCodecProbe): the changed components set on it. */
+    public FluidStack(net.minecraft.core.Holder<Fluid> fluid, int amount, net.minecraft.core.component.DataComponentPatch patch) {
+        this(fluid.value(), amount);
+        components.applyPatch(patch);
     }
 
     /** Observed: its type's description of it. */
@@ -160,19 +194,20 @@ public final class FluidStack implements MutableDataComponentHolder {
         return tag;
     }
 
+    /** Observed: as save, the compound given kept, in a new one (its own entries replaced by the stack's). */
+    public net.minecraft.nbt.Tag save(net.minecraft.core.HolderLookup.Provider registries, net.minecraft.nbt.Tag prefix) {
+        if (isEmpty()) throw new IllegalStateException("Cannot encode empty FluidStack");
+        return CODEC.encode(this, registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), prefix).getOrThrow();
+    }
+
     public net.minecraft.nbt.Tag saveOptional(net.minecraft.core.HolderLookup.Provider registries) {
         return isEmpty() ? new net.minecraft.nbt.CompoundTag() : save(registries);
     }
 
-    /** Observed: a compound with a known fluid's id that isn't empty, and an amount above 0 (else none). */
+    /** Observed: CODEC's reading, or its partial one when it can't be read whole (components left out), what was wrong logged. */
     public static java.util.Optional<FluidStack> parse(net.minecraft.core.HolderLookup.Provider registries, net.minecraft.nbt.Tag tag) {
-        if (!(tag instanceof net.minecraft.nbt.CompoundTag c) || !c.contains("id", 8) || !c.contains("amount", 99)) return java.util.Optional.empty();
-        net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.tryParse(c.getString("id"));
-        if (id == null) return java.util.Optional.empty();
-        Fluid fluid = net.neoforged.neoforge.registries.HorizonRegistries.knownFluid(id.toString());
-        int amount = c.getInt("amount");
-        if (fluid == null || fluid == Fluids.EMPTY || amount <= 0) return java.util.Optional.empty();
-        return java.util.Optional.of(new FluidStack(fluid, amount));
+        return CODEC.parse(registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), tag)
+                .resultOrPartial(why -> LOGGER.error("Tried to load invalid fluid: '{}'", why));
     }
 
     public static FluidStack parseOptional(net.minecraft.core.HolderLookup.Provider registries, net.minecraft.nbt.CompoundTag tag) {
@@ -182,5 +217,15 @@ public final class FluidStack implements MutableDataComponentHolder {
     @Override
     public String toString() {
         return getAmount() + " " + getFluid().horizonId();
+    }
+
+    private static com.mojang.serialization.DataResult<net.minecraft.core.Holder<Fluid>> horizonFluid(net.minecraft.resources.ResourceLocation id) {
+        Fluid fluid = net.neoforged.neoforge.registries.HorizonRegistries.knownFluid(id.toString());
+        if (fluid == null) return com.mojang.serialization.DataResult.error(() -> "Unknown registry key in " + net.minecraft.core.registries.Registries.FLUID + ": " + id);
+        return com.mojang.serialization.DataResult.success(fluid.builtInRegistryHolder());
+    }
+
+    private static net.minecraft.resources.ResourceLocation horizonFluidId(net.minecraft.core.Holder<Fluid> holder) {
+        return holder.unwrapKey().orElseThrow(() -> new IllegalStateException("writing a fluid's holder without a key isn't modelled (horizon-port-neoforge)")).location();
     }
 }

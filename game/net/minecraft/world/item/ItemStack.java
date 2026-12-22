@@ -11,13 +11,33 @@ import net.neoforged.neoforge.common.extensions.IItemStackExtension;
  */
 public final class ItemStack implements DataComponentHolder, MutableDataComponentHolder, IItemStackExtension {
     public static final ItemStack EMPTY = new ItemStack((Void) null);
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
-    // The game's codecs: built as objects that don't run yet (HorizonCodecs, HorizonStreamCodecs).
-    public static final com.mojang.serialization.Codec<ItemStack> CODEC = com.mojang.serialization.HorizonCodecs.game("ItemStack.CODEC");
-    public static final com.mojang.serialization.Codec<ItemStack> OPTIONAL_CODEC = com.mojang.serialization.HorizonCodecs.game("ItemStack.OPTIONAL_CODEC");
-    public static final com.mojang.serialization.Codec<ItemStack> SINGLE_ITEM_CODEC = com.mojang.serialization.HorizonCodecs.game("ItemStack.SINGLE_ITEM_CODEC");
-    public static final com.mojang.serialization.Codec<ItemStack> STRICT_CODEC = com.mojang.serialization.HorizonCodecs.game("ItemStack.STRICT_CODEC");
-    public static final com.mojang.serialization.Codec<ItemStack> SIMPLE_ITEM_CODEC = com.mojang.serialization.HorizonCodecs.game("ItemStack.SIMPLE_ITEM_CODEC");
+    /**
+     * Observed (StackCodecProbe), as the codecs below: an item that isn't air, a count from 1 to 99 (one that can't be read
+     * as such is 1), its changed components when it has some.
+     */
+    public static final com.mojang.serialization.Codec<ItemStack> CODEC = com.mojang.serialization.Codec.lazyInitialized(() ->
+            com.mojang.serialization.codecs.RecordCodecBuilder.create(i -> i.group(
+                    ItemStack.ITEM_NON_AIR_CODEC.fieldOf("id").forGetter(ItemStack::getItemHolder),
+                    net.minecraft.util.ExtraCodecs.intRange(1, 99).fieldOf("count").orElse(1).forGetter(ItemStack::getCount),
+                    net.minecraft.core.component.DataComponentPatch.CODEC.optionalFieldOf("components", net.minecraft.core.component.DataComponentPatch.EMPTY)
+                            .forGetter(ItemStack::getComponentsPatch)
+            ).apply(i, ItemStack::new)));
+    /** As CODEC, its count neither written nor read: always 1. */
+    public static final com.mojang.serialization.Codec<ItemStack> SINGLE_ITEM_CODEC = com.mojang.serialization.Codec.lazyInitialized(() ->
+            com.mojang.serialization.codecs.RecordCodecBuilder.create(i -> i.group(
+                    ItemStack.ITEM_NON_AIR_CODEC.fieldOf("id").forGetter(ItemStack::getItemHolder),
+                    net.minecraft.core.component.DataComponentPatch.CODEC.optionalFieldOf("components", net.minecraft.core.component.DataComponentPatch.EMPTY)
+                            .forGetter(ItemStack::getComponentsPatch)
+            ).apply(i, (item, patch) -> new ItemStack(item, 1, patch))));
+    /** As CODEC, a stack that breaks a rule refused both ways (horizonStrict). */
+    public static final com.mojang.serialization.Codec<ItemStack> STRICT_CODEC = CODEC.validate(ItemStack::horizonStrict);
+    /** As SINGLE_ITEM_CODEC, a stack that breaks a rule refused both ways (horizonStrict). */
+    public static final com.mojang.serialization.Codec<ItemStack> STRICT_SINGLE_ITEM_CODEC = SINGLE_ITEM_CODEC.validate(ItemStack::horizonStrict);
+    /** As CODEC, an empty stack an empty map (ExtraCodecs.optionalEmptyMap). */
+    public static final com.mojang.serialization.Codec<ItemStack> OPTIONAL_CODEC = net.minecraft.util.ExtraCodecs.optionalEmptyMap(CODEC)
+            .xmap(read -> read.orElse(ItemStack.EMPTY), stack -> stack.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(stack));
     /**
      * Observed (StackCodecProbe): an item's id (ResourceLocation.CODEC), read as the item's own holder when it has one,
      * "Unknown registry key in " the item registry's key and the id when it hasn't; air refused both ways.
@@ -25,6 +45,9 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
     public static final com.mojang.serialization.Codec<net.minecraft.core.Holder<Item>> ITEM_NON_AIR_CODEC = net.minecraft.resources.ResourceLocation.CODEC
             .<net.minecraft.core.Holder<Item>>comapFlatMap(ItemStack::horizonItem, ItemStack::horizonItemId)
             .validate(h -> h.value() == Items.AIR ? com.mojang.serialization.DataResult.error(() -> "Item must not be minecraft:air") : com.mojang.serialization.DataResult.success(h));
+    /** The item's id alone, a stack of one read. */
+    public static final com.mojang.serialization.Codec<ItemStack> SIMPLE_ITEM_CODEC = ITEM_NON_AIR_CODEC.xmap(ItemStack::new, ItemStack::getItemHolder);
+    // The network's codecs: objects that don't run (HorizonStreamCodecs).
     public static final net.minecraft.network.codec.StreamCodec<Object, ItemStack> STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("ItemStack.STREAM_CODEC");
     public static final net.minecraft.network.codec.StreamCodec<Object, ItemStack> OPTIONAL_STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("ItemStack.OPTIONAL_STREAM_CODEC");
     public static final net.minecraft.network.codec.StreamCodec<Object, java.util.List<ItemStack>> LIST_STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("ItemStack.LIST_STREAM_CODEC");
@@ -260,28 +283,21 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
         return tag;
     }
 
+    /** Observed: as save, the compound given kept, in a new one (its own entries replaced by the stack's). */
+    public net.minecraft.nbt.Tag save(net.minecraft.core.HolderLookup.Provider registries, net.minecraft.nbt.Tag prefix) {
+        if (isEmpty()) throw new IllegalStateException("Cannot encode empty ItemStack");
+        return CODEC.encode(this, registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), prefix).getOrThrow();
+    }
+
     /** Observed: an empty compound for an empty stack. */
     public net.minecraft.nbt.Tag saveOptional(net.minecraft.core.HolderLookup.Provider registries) {
         return isEmpty() ? new net.minecraft.nbt.CompoundTag() : save(registries);
     }
 
-    /**
-     * Observed: a compound with the id of an item that isn't air (an unknown or invalid id gives none), its count 1 when
-     * missing, not a number or outside 1 to 99.
-     */
+    /** Observed: CODEC's reading, or its partial one when it can't be read whole (components left out), what was wrong logged. */
     public static java.util.Optional<ItemStack> parse(net.minecraft.core.HolderLookup.Provider registries, net.minecraft.nbt.Tag tag) {
-        if (!(tag instanceof net.minecraft.nbt.CompoundTag c) || !c.contains("id", 8)) return java.util.Optional.empty();
-        net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.tryParse(c.getString("id"));
-        if (id == null) return java.util.Optional.empty();
-        Item item = net.neoforged.neoforge.registries.HorizonRegistries.knownItem(id.toString());
-        if (item == null || item == Items.AIR) return java.util.Optional.empty();
-        int count = c.contains("count", 99) ? c.getInt("count") : 1;
-        if (count < 1 || count > 99) count = 1;
-        ItemStack stack = new ItemStack(item, count);
-        if (c.contains("components")) {
-            stack.applyComponents(net.minecraft.core.component.HorizonComponentCodecs.decode(c.get("components"), registries));
-        }
-        return java.util.Optional.of(stack);
+        return CODEC.parse(registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), tag)
+                .resultOrPartial(why -> LOGGER.error("Tried to load invalid item: '{}'", why));
     }
 
     public static ItemStack parseOptional(net.minecraft.core.HolderLookup.Provider registries, net.minecraft.nbt.CompoundTag tag) {
@@ -291,6 +307,17 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
     @Override
     public String toString() {
         return getCount() + " " + getItem();
+    }
+
+    /** Observed: a stack that can break and stack, then one of more than its most, refused. */
+    private static com.mojang.serialization.DataResult<ItemStack> horizonStrict(ItemStack stack) {
+        net.minecraft.core.component.DataComponentMap components = stack.getComponents();
+        if (components.has(net.minecraft.core.component.DataComponents.MAX_DAMAGE)
+                && components.getOrDefault(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 1) > 1)
+            return com.mojang.serialization.DataResult.error(() -> "Item cannot be both damageable and stackable");
+        if (stack.getCount() > stack.getMaxStackSize())
+            return com.mojang.serialization.DataResult.error(() -> "Item stack with stack size of " + stack.getCount() + " was larger than maximum: " + stack.getMaxStackSize());
+        return com.mojang.serialization.DataResult.success(stack);
     }
 
     private static com.mojang.serialization.DataResult<net.minecraft.core.Holder<Item>> horizonItem(net.minecraft.resources.ResourceLocation id) {

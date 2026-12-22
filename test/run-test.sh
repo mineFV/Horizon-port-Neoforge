@@ -1465,9 +1465,11 @@ if command -v rustc > /dev/null; then
     # the client's while it loads (made, its capabilities), as on NeoForge's loading threads; the server's at its block
     # entity's tick; refused on a thread made there (NeoForge: the server's, a thread made on its thread being in its group).
     says "$BR/ran.txt" "server ticks: sides:{made=CLIENT, capabilities=CLIENT, tick=SERVER, thread=refused} pre early watcher post:true,true,true,0,10,1,SERVER pre early watcher post:true,true,true,0,10,1,SERVER pre early watcher post:false,true,true,0,10,1,SERVER "
-    # The bridge's words: Counter's listener whose lambda refuses (Counter.chance), passed by; the server ticks' two of one
-    # class whose order is unknown, and its listener asking for the overworld, each said once. Nothing else.
+    # The bridge's words: Counter's listener whose lambda refuses (Counter.chance), passed by; the stack whose start its
+    # codec refuses, as the game says it reading such a stack (ItemStack.parse); the server ticks' two of one class whose
+    # order is unknown, and its listener asking for the overworld, each said once. Nothing else.
     SAID="[WARN] ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: a lambda's method isn't translated: com.example.counter.Counter.chance(Lnet/neoforged/neoforge/event/ModifyDefaultComponentsEvent;)V (horizon-port-neoforge)
+[ERROR] Tried to load invalid item: 'seconds below 0: -5 missed input: {\"counter:start\":{seconds:-5L}}'
 [WARN] ServerTickEvent.Pre: passed by, the others ran: two @SubscribeEvent methods of com.example.counter.ServerTicks\$Twins listen to net.neoforged.neoforge.event.tick.ServerTickEvent\$Pre at NORMAL: NeoForge calls them in the order getDeclaredMethods gives, which isn't known (horizon-port-neoforge)
 [WARN] ServerTickEvent.Post: passed by, the others ran: the listener com.example.counter.ServerTicks.late refused: net.minecraft.server.MinecraftServer.overworld isn't modelled (horizon-port-neoforge)"
     if [ "$(cat "$BR/said.txt")" = "$SAID" ]; then

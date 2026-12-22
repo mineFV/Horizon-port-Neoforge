@@ -20,13 +20,16 @@ import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.fluids.FluidStack;
 
 /**
  * The codecs a mod builds a stack's own codec from, as Mekanism's SerializerHelper does for the items in a machine's
  * slots (an item's id that isn't air, a count of any size, the changed components): ResourceLocation.CODEC,
  * ItemStack.ITEM_NON_AIR_CODEC and DataComponentPatch.CODEC, written and read through the ops a stack is saved with
- * (RegistryOps over NbtOps) and through NbtOps alone, then such a record of them. As GameProbe observes the rest (see
- * there); in a server only (the probe's own items and component types, ComponentProbe's).
+ * (RegistryOps over NbtOps) and through NbtOps alone, then such a record of them; and the stacks' own codecs, an item's
+ * and a fluid's, with ExtraCodecs.optionalEmptyMap, which their optional ones are made with. As GameProbe observes the
+ * rest (see there); in a server only (the probe's own items and component types, ComponentProbe's).
  */
 final class StackCodecProbe {
     private StackCodecProbe() {}
@@ -49,6 +52,21 @@ final class StackCodecProbe {
         patches(ops, "registry ops");
         patches(NbtOps.INSTANCE, "nbt ops");
         oversized(ops);
+        ranges(ops);
+        itemStacks(ops, "registry ops", ItemStack.CODEC, "codec");
+        itemStacks(NbtOps.INSTANCE, "nbt ops", ItemStack.CODEC, "codec");
+        itemStacks(ops, "registry ops", ItemStack.SINGLE_ITEM_CODEC, "single codec");
+        itemStacks(ops, "registry ops", ItemStack.STRICT_CODEC, "strict codec");
+        itemStacks(ops, "registry ops", ItemStack.STRICT_SINGLE_ITEM_CODEC, "strict single codec");
+        itemStacks(ops, "registry ops", ItemStack.OPTIONAL_CODEC, "optional codec");
+        itemStacks(ops, "registry ops", ItemStack.SIMPLE_ITEM_CODEC, "simple codec");
+        fluidStacks(ops, "registry ops", FluidStack.CODEC, "codec");
+        fluidStacks(NbtOps.INSTANCE, "nbt ops", FluidStack.CODEC, "codec");
+        fluidStacks(ops, "registry ops", FluidStack.OPTIONAL_CODEC, "optional codec");
+        fluidStacks(ops, "registry ops", FluidStack.fixedAmountCodec(250), "fixed codec");
+        optionals(ops, "registry ops");
+        optionals(NbtOps.INSTANCE, "nbt ops");
+        saves(r);
     }
 
     static Object shown(DataResult<?> result) {
@@ -248,6 +266,179 @@ final class StackCodecProbe {
             ItemStack back = OVERSIZED.parse(ops, t).getOrThrow();
             return t + " " + back + " " + back.getComponentsPatch() + " " + ItemStack.isSameItemSameComponents(s, back) + " " + (back.getCount() == s.getCount());
         });
+    }
+
+    /** ExtraCodecs.intRange, as a stack's count is read. */
+    static void ranges(DynamicOps<Tag> ops) {
+        Codec<Integer> codec = ExtraCodecs.intRange(-2, 7);
+        for (int v : new int[] {-3, -2, 0, 7, 8, Integer.MAX_VALUE, Integer.MIN_VALUE}) {
+            p("int range parse " + v, () -> shown(codec.parse(ops, IntTag.valueOf(v))));
+            p("int range encode " + v, () -> shown(codec.encodeStart(ops, v)));
+        }
+        p("int range parse string", () -> shown(codec.parse(ops, StringTag.valueOf("3"))));
+        p("int range parse double", () -> shown(codec.parse(ops, net.minecraft.nbt.DoubleTag.valueOf(7.9))));
+        p("int range text", () -> String.valueOf(codec));
+    }
+
+    static String shown(ItemStack s) {
+        return s + " " + s.getComponentsPatch() + (s == ItemStack.EMPTY ? " EMPTY" : "");
+    }
+
+    static String shown(FluidStack s) {
+        return s.getAmount() + " " + s.getFluidHolder().getRegisteredName() + " " + s.getComponentsPatch() + (s == FluidStack.EMPTY ? " EMPTY" : "");
+    }
+
+    /** What a codec writes of each value, alone and after a prefix, and reads of each tag, with what is left and the errors heard. */
+    static <A> void codec(String name, Codec<A> codec, DynamicOps<Tag> ops, java.util.function.Function<A, String> text, java.util.List<A> values, Object[][] reads) {
+        for (int n = 0; n < values.size(); n++) {
+            A value = values.get(n);
+            p(name + " encode " + n + " " + text.apply(value), () -> shown(codec.encodeStart(ops, value)));
+            Tag[] prefixes = {ops.empty(), IntTag.valueOf(3), new CompoundTag(), compound("z", IntTag.valueOf(9), "id", StringTag.valueOf("x")), new ListTag()};
+            for (Tag prefix : prefixes) {
+                p(name + " encode " + n + " prefix " + prefix, () -> {
+                    String before = String.valueOf(prefix);
+                    DataResult<Tag> written = codec.encode(value, ops, prefix);
+                    return shown(written) + " " + String.valueOf(prefix).equals(before) + " " + written.result().map(t -> t == prefix);
+                });
+            }
+        }
+        java.util.List<Tag> tags = new java.util.ArrayList<>();
+        for (Object[] read : reads) tags.add(compound(read));
+        tags.addAll(java.util.List.of(IntTag.valueOf(4), StringTag.valueOf("minecraft:stone"), StringTag.valueOf("minecraft:air"), StringTag.valueOf("nope:x"), new ListTag(), net.minecraft.nbt.EndTag.INSTANCE));
+        for (Tag tag : tags) {
+            p(name + " decode " + tag, () -> {
+                DataResult<com.mojang.datafixers.util.Pair<A, Tag>> got = codec.decode(ops, tag);
+                java.util.List<String> heard = new java.util.ArrayList<>();
+                java.util.Optional<com.mojang.datafixers.util.Pair<A, Tag>> taken = got.resultOrPartial(heard::add);
+                return got.map(read -> text.apply(read.getFirst()) + " rest " + read.getSecond()) + " " + got.lifecycle() + " " + taken.map(read -> text.apply(read.getFirst())) + " " + heard;
+            });
+        }
+    }
+
+    /** Stacks of items, as they may be: none, too many, one that breaks a rule or two, with components good and bad. */
+    static java.util.List<ItemStack> itemStacks() {
+        ItemStack breaks = new ItemStack(Items.STONE), both = new ItemStack(Items.STONE, 80), one = new ItemStack(Items.STONE, 80);
+        breaks.set(DataComponents.MAX_DAMAGE, 10);
+        both.set(DataComponents.MAX_DAMAGE, 10);
+        one.set(DataComponents.MAX_DAMAGE, 10);
+        one.set(DataComponents.MAX_STACK_SIZE, 1);
+        ItemStack charged = stack("energy", "facing");
+        charged.setCount(3);
+        return java.util.List.of(ItemStack.EMPTY, new ItemStack(Items.STONE, 3), new ItemStack(Items.STONE, 64), new ItemStack(Items.STONE, 65), new ItemStack(Items.STONE, 100),
+                new ItemStack(Items.DIAMOND, 0), new ItemStack(Items.AIR, 3), new ItemStack(ComponentProbe.STACK16.get(), 17), charged, stack("no level", "no max"), stack("energy bad"), breaks, both, one);
+    }
+
+    static void itemStacks(DynamicOps<Tag> ops, String how, Codec<ItemStack> codec, String name) {
+        codec("item " + name + " " + how, codec, ops, StackCodecProbe::shown, itemStacks(), ITEM_READS);
+    }
+
+    private static final Object[][] ITEM_READS = {
+        {},
+        {"id", StringTag.valueOf("minecraft:stone")},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", IntTag.valueOf(3)},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", net.minecraft.nbt.ByteTag.valueOf((byte) 3)},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", net.minecraft.nbt.DoubleTag.valueOf(3.7)},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", IntTag.valueOf(0)},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", IntTag.valueOf(-1)},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", IntTag.valueOf(65)},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", IntTag.valueOf(99)},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", IntTag.valueOf(100)},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", StringTag.valueOf("x")},
+        {"id", StringTag.valueOf("minecraft:air"), "count", IntTag.valueOf(1)},
+        {"id", StringTag.valueOf("nope:x"), "count", IntTag.valueOf(1)},
+        {"id", IntTag.valueOf(3), "count", StringTag.valueOf("x")},
+        {"count", IntTag.valueOf(1)},
+        {"other", IntTag.valueOf(3)},
+        {"id", StringTag.valueOf("horizonprobe:plain"), "count", IntTag.valueOf(3), "components", compound("horizonprobe:energy", energy(7, 8))},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", IntTag.valueOf(1), "components", compound("minecraft:max_damage", IntTag.valueOf(10))},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", IntTag.valueOf(80), "components", compound("minecraft:max_damage", IntTag.valueOf(10))},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", IntTag.valueOf(1), "components", compound("minecraft:max_stack_size", IntTag.valueOf(200))},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", IntTag.valueOf(1), "components", compound("nope:x", IntTag.valueOf(1))},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", IntTag.valueOf(1), "components", IntTag.valueOf(3)},
+        {"id", StringTag.valueOf("minecraft:stone"), "count", IntTag.valueOf(1), "components", new CompoundTag()},
+        {"id", StringTag.valueOf("horizonprobe:stack16"), "count", IntTag.valueOf(17)}};
+
+    static java.util.List<FluidStack> fluidStacks() {
+        FluidStack part = new FluidStack(Fluids.WATER, 5), bad = new FluidStack(Fluids.WATER, 5);
+        part.set(ComponentProbe.LEVEL.get(), 4);
+        bad.set(ComponentProbe.LEVEL.get(), 40);
+        return java.util.List.of(FluidStack.EMPTY, new FluidStack(Fluids.WATER, 3), new FluidStack(Fluids.LAVA, 5000), part, new FluidStack(Fluids.WATER, 0), new FluidStack(Fluids.EMPTY, 3),
+                new FluidStack(Fluids.FLOWING_WATER, 9), new FluidStack(Fluids.LAVA, -4), new FluidStack(Fluids.WATER, Integer.MAX_VALUE), bad,
+                new FluidStack(Fluids.LAVA.builtInRegistryHolder(), 7, part.getComponentsPatch()));
+    }
+
+    static void fluidStacks(DynamicOps<Tag> ops, String how, Codec<FluidStack> codec, String name) {
+        codec("fluid " + name + " " + how, codec, ops, StackCodecProbe::shown, fluidStacks(), FLUID_READS);
+    }
+
+    private static final Object[][] FLUID_READS = {
+        {},
+        {"id", StringTag.valueOf("minecraft:water")},
+        {"id", StringTag.valueOf("minecraft:water"), "amount", IntTag.valueOf(3)},
+        {"id", StringTag.valueOf("minecraft:water"), "amount", net.minecraft.nbt.LongTag.valueOf(3L)},
+        {"id", StringTag.valueOf("minecraft:water"), "amount", IntTag.valueOf(0)},
+        {"id", StringTag.valueOf("minecraft:water"), "amount", IntTag.valueOf(-1)},
+        {"id", StringTag.valueOf("minecraft:water"), "amount", IntTag.valueOf(Integer.MAX_VALUE)},
+        {"id", StringTag.valueOf("minecraft:water"), "amount", StringTag.valueOf("x")},
+        {"id", StringTag.valueOf("minecraft:empty"), "amount", IntTag.valueOf(1)},
+        {"id", StringTag.valueOf("nope:x"), "amount", IntTag.valueOf(1)},
+        {"id", StringTag.valueOf("Bad Id!"), "amount", IntTag.valueOf(1)},
+        {"id", IntTag.valueOf(3), "amount", StringTag.valueOf("x")},
+        {"id", StringTag.valueOf("minecraft:flowing_water"), "amount", IntTag.valueOf(1)},
+        {"amount", IntTag.valueOf(1)},
+        {"other", IntTag.valueOf(3)},
+        {"id", StringTag.valueOf("minecraft:water"), "amount", IntTag.valueOf(1), "components", compound("horizonprobe:level", IntTag.valueOf(4))},
+        {"id", StringTag.valueOf("minecraft:water"), "amount", IntTag.valueOf(1), "components", compound("horizonprobe:level", IntTag.valueOf(40))},
+        {"id", StringTag.valueOf("minecraft:water"), "amount", IntTag.valueOf(1), "components", compound("!horizonprobe:level", new CompoundTag())},
+        {"id", StringTag.valueOf("minecraft:water"), "amount", IntTag.valueOf(1), "components", IntTag.valueOf(3)}};
+
+    /** ExtraCodecs.optionalEmptyMap over a number's codec and over a map's, and the one a fluid's id alone is read with. */
+    static void optionals(DynamicOps<Tag> ops, String how) {
+        Object[][] reads = {{}, {"a", IntTag.valueOf(1)}, {"a", StringTag.valueOf("x")}, {"b", IntTag.valueOf(1)}, {"a", IntTag.valueOf(1), "b", IntTag.valueOf(2)}};
+        java.util.List<java.util.Optional<Integer>> values = java.util.List.of(java.util.Optional.empty(), java.util.Optional.of(3));
+        codec("optional empty map, a number, " + how, ExtraCodecs.optionalEmptyMap(Codec.INT), ops, String::valueOf, values, reads);
+        codec("optional empty map, a field, " + how, ExtraCodecs.optionalEmptyMap(Codec.INT.fieldOf("a").codec()), ops, String::valueOf, values, reads);
+        codec("fluid not empty " + how, FluidStack.FLUID_NON_EMPTY_CODEC, ops, h -> h.getRegisteredName() + (h == h.value().builtInRegistryHolder()),
+                java.util.List.of(Fluids.WATER.builtInRegistryHolder(), Fluids.EMPTY.builtInRegistryHolder(), Fluids.FLOWING_LAVA.builtInRegistryHolder()), new Object[][] {{}});
+        for (String id : new String[] {"minecraft:water", "water", "minecraft:empty", "nope:x", "Bad!"}) {
+            p("fluid not empty " + how + " parse " + id, () -> shown(FluidStack.FLUID_NON_EMPTY_CODEC.parse(ops, StringTag.valueOf(id)).map(Holder::getRegisteredName)));
+        }
+    }
+
+    /** What a stack saves itself as, and is read back from. */
+    static void saves(HolderLookup.Provider r) {
+        java.util.List<ItemStack> items = itemStacks();
+        for (int n = 0; n < items.size(); n++) {
+            ItemStack s = items.get(n);
+            p("item save " + n, () -> s.save(r));
+            p("item save optional " + n, () -> s.saveOptional(r));
+            p("item save after " + n, () -> {
+                CompoundTag prefix = compound("z", IntTag.valueOf(9), "id", StringTag.valueOf("x"));
+                Tag t = s.save(r, prefix);
+                return t + " " + prefix + " " + (t == prefix);
+            });
+        }
+        java.util.List<FluidStack> fluids = fluidStacks();
+        for (int n = 0; n < fluids.size(); n++) {
+            FluidStack s = fluids.get(n);
+            p("fluid save " + n, () -> s.save(r));
+            p("fluid save optional " + n, () -> s.saveOptional(r));
+            p("fluid save after " + n, () -> {
+                CompoundTag prefix = compound("z", IntTag.valueOf(9), "id", StringTag.valueOf("x"));
+                Tag t = s.save(r, prefix);
+                return t + " " + prefix + " " + (t == prefix);
+            });
+        }
+        for (Object[] read : ITEM_READS) {
+            CompoundTag tag = compound(read);
+            p("item parse " + tag, () -> ItemStack.parse(r, tag).map(StackCodecProbe::shown) + " " + shown(ItemStack.parseOptional(r, tag)));
+        }
+        for (Object[] read : FLUID_READS) {
+            CompoundTag tag = compound(read);
+            p("fluid parse " + tag, () -> FluidStack.parse(r, tag).map(StackCodecProbe::shown) + " " + shown(FluidStack.parseOptional(r, tag)));
+        }
+        p("item parse not a compound", () -> ItemStack.parse(r, IntTag.valueOf(3)) + " " + ItemStack.parse(r, new ListTag()));
+        p("fluid parse not a compound", () -> FluidStack.parse(r, IntTag.valueOf(3)) + " " + FluidStack.parse(r, new ListTag()));
     }
 
     static void p(String key, java.util.function.Supplier<Object> call) {
