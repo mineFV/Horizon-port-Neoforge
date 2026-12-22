@@ -46,6 +46,9 @@ public abstract class Fluid implements IFluidExtension {
         return false;
     }
 
+    /** The bucket it fills: air for a fluid that has none (observed, BucketProbe). */
+    public abstract net.minecraft.world.item.Item getBucket();
+
     public abstract boolean isSource(FluidState state);
 
     public abstract int getAmount(FluidState state);

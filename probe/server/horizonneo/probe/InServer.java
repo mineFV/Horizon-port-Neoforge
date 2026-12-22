@@ -29,6 +29,8 @@ public final class InServer {
         GearProbe.load();
         ModFluidProbe.TYPES.register(bus);
         ModFluidProbe.FLUIDS.register(bus);
+        ModFluidProbe.ITEMS.register(bus);
+        net.neoforged.neoforge.common.NeoForgeMod.enableMilkFluid();
         ComponentProbe.ITEMS.register(bus);
         ComponentProbe.TYPES.register(bus);
         EntityTypeProbe.ENTITIES.register(bus);

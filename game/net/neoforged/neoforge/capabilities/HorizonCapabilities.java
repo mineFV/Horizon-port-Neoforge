@@ -39,6 +39,24 @@ public final class HorizonCapabilities {
         return out;
     }
 
+    /**
+     * What NeoForge itself gives for an item no mod's provider gave anything for: a bucket as a fluid container
+     * (FluidBucketWrapper), the game's empty, water and lava ones, milk's once a mod asked for it as a fluid, and a mod's of
+     * the game's own class (observed on every item of a server with Mekanism, essais' explore Buckets, and BucketProbe).
+     * Not here: the shulker boxes' items as item handlers (no mod's code asks them for one yet).
+     */
+    @SuppressWarnings("unchecked")
+    static <T> T neoForges(ItemCapability<T, ?> capability, net.minecraft.world.item.ItemStack stack) {
+        if (capability != Capabilities.FluidHandler.ITEM || stack.isEmpty()) return null;
+        net.minecraft.world.item.Item item = stack.getItem();
+        boolean bucket = item.getClass() == net.minecraft.world.item.BucketItem.class || switch (String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item))) {
+            case "minecraft:bucket", "minecraft:water_bucket", "minecraft:lava_bucket" -> true;
+            case "minecraft:milk_bucket" -> net.neoforged.neoforge.common.NeoForgeMod.horizonMilkFluid();
+            default -> false;
+        };
+        return bucket ? (T) new net.neoforged.neoforge.fluids.capability.wrappers.FluidBucketWrapper(stack) : null;
+    }
+
     /** A new event of registration, for the bridge to fire. */
     public static RegisterCapabilitiesEvent event() {
         return new RegisterCapabilitiesEvent();

@@ -15,11 +15,13 @@ public abstract class BaseFlowingFluid extends net.minecraft.world.level.materia
     private final Supplier<? extends FluidType> fluidType;
     private final Supplier<? extends Fluid> still;
     private final Supplier<? extends Fluid> flowing;
+    private final Supplier<? extends net.minecraft.world.item.Item> bucket;
 
     protected BaseFlowingFluid(Properties properties) {
         this.fluidType = properties.fluidType;
         this.still = properties.still;
         this.flowing = properties.flowing;
+        this.bucket = properties.bucket;
     }
 
     static UnsupportedOperationException refused(String member) {
@@ -39,6 +41,12 @@ public abstract class BaseFlowingFluid extends net.minecraft.world.level.materia
     @Override
     public Fluid getSource() {
         return still.get();
+    }
+
+    /** Observed: air when its properties gave none. */
+    @Override
+    public net.minecraft.world.item.Item getBucket() {
+        return bucket == null ? net.minecraft.world.item.Items.AIR : bucket.get();
     }
 
     @Override

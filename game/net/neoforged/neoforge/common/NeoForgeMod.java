@@ -1,11 +1,13 @@
 package net.neoforged.neoforge.common;
 
 /**
- * The stand-in for NeoForge's NeoForgeMod: what a mod asks of NeoForge's own content. Milk as a fluid is NeoForge's
- * content, not the mod's: here the request is kept, for Horizon's side to honour (it isn't yet).
+ * The stand-in for NeoForge's NeoForgeMod: what a mod asks of NeoForge's own content: milk as a fluid, registered under
+ * the game's namespace once a mod asks for it (Mekanism does), its bucket then a container of it (observed, BucketProbe).
+ * Horizon's world has no such fluid: it is what the mod's tanks hold, never a block's.
  */
 public class NeoForgeMod {
     private static boolean milkFluid;
+    private static final net.minecraft.resources.ResourceKey<?> FLUID_TYPES = net.minecraft.resources.ResourceKey.createRegistryKey(net.minecraft.resources.ResourceLocation.parse("neoforge:fluid_type"));
 
     /** The game's fluid types, as NeoForge registers them (observed, FluidTypeProbe). */
     public static final net.minecraft.core.Holder<net.neoforged.neoforge.fluids.FluidType> EMPTY_TYPE = type("empty",
@@ -16,16 +18,36 @@ public class NeoForgeMod {
             net.neoforged.neoforge.fluids.FluidType.Properties.create().descriptionId("block.minecraft.lava").lightLevel(15).density(3000).viscosity(6000).temperature(1300));
 
     private static net.minecraft.core.Holder<net.neoforged.neoforge.fluids.FluidType> type(String name, net.neoforged.neoforge.fluids.FluidType.Properties properties) {
-        net.minecraft.resources.ResourceKey<net.neoforged.neoforge.fluids.FluidType> key = net.minecraft.resources.ResourceKey.create(
-                net.minecraft.resources.ResourceKey.createRegistryKey(net.minecraft.resources.ResourceLocation.parse("neoforge:fluid_type")),
+        net.minecraft.resources.ResourceKey<net.neoforged.neoforge.fluids.FluidType> key = net.minecraft.resources.ResourceKey.create(FLUID_TYPES,
                 net.minecraft.resources.ResourceLocation.withDefaultNamespace(name));
         return net.neoforged.neoforge.registries.HorizonRegistries.bind(key, new net.neoforged.neoforge.fluids.FluidType(properties));
+    }
+
+    public static final net.neoforged.neoforge.registries.DeferredHolder<net.neoforged.neoforge.fluids.FluidType, net.neoforged.neoforge.fluids.FluidType> MILK_TYPE = milk(FLUID_TYPES, "milk");
+    public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.world.level.material.Fluid, net.minecraft.world.level.material.Fluid> MILK = milk(net.minecraft.core.registries.Registries.FLUID, "milk");
+    public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.world.level.material.Fluid, net.minecraft.world.level.material.Fluid> FLOWING_MILK = milk(net.minecraft.core.registries.Registries.FLUID, "flowing_milk");
+
+    public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.sounds.SoundEvent, net.minecraft.sounds.SoundEvent> BUCKET_EMPTY_MILK = milk(net.minecraft.core.registries.Registries.SOUND_EVENT, "item.bucket.empty_milk");
+    public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.sounds.SoundEvent, net.minecraft.sounds.SoundEvent> BUCKET_FILL_MILK = milk(net.minecraft.core.registries.Registries.SOUND_EVENT, "item.bucket.fill_milk");
+
+    private static <T> net.neoforged.neoforge.registries.DeferredHolder<T, T> milk(net.minecraft.resources.ResourceKey<?> registry, String name) {
+        return net.neoforged.neoforge.registries.DeferredHolder.create(registry, net.minecraft.resources.ResourceLocation.withDefaultNamespace(name));
     }
 
     private NeoForgeMod() {}
 
     public static void enableMilkFluid() {
+        if (milkFluid) return;
         milkFluid = true;
+        net.neoforged.neoforge.fluids.BaseFlowingFluid.Properties milk = new net.neoforged.neoforge.fluids.BaseFlowingFluid.Properties(MILK_TYPE, MILK, FLOWING_MILK)
+                .bucket(() -> net.neoforged.neoforge.registries.HorizonRegistries.item("minecraft:milk_bucket"));
+        for (net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.sounds.SoundEvent, net.minecraft.sounds.SoundEvent> sound : java.util.List.of(BUCKET_EMPTY_MILK, BUCKET_FILL_MILK)) {
+            net.neoforged.neoforge.registries.HorizonRegistries.neoForges(sound.getKey(), () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(sound.getId()));
+        }
+        net.neoforged.neoforge.registries.HorizonRegistries.neoForges(MILK_TYPE.getKey(), () -> new net.neoforged.neoforge.fluids.FluidType(net.neoforged.neoforge.fluids.FluidType.Properties.create().density(1024).viscosity(1024)
+                .sound(SoundActions.BUCKET_FILL, BUCKET_FILL_MILK.get()).sound(SoundActions.BUCKET_EMPTY, BUCKET_EMPTY_MILK.get())));
+        net.neoforged.neoforge.registries.HorizonRegistries.neoForges(MILK.getKey(), () -> new net.neoforged.neoforge.fluids.BaseFlowingFluid.Source(milk));
+        net.neoforged.neoforge.registries.HorizonRegistries.neoForges(FLOWING_MILK.getKey(), () -> new net.neoforged.neoforge.fluids.BaseFlowingFluid.Flowing(milk));
     }
 
     /** Not the game's: whether a mod asked for milk as a fluid. */

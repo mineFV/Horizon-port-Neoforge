@@ -625,6 +625,16 @@ adding nothing to its properties (observed in a server); using, emptying or fill
 DeferredRegister.addAlias changes nothing: observed in a server, the registry's lookups don't follow an alias (the old id
 gives the default, and nothing else); what NeoForge does with one (the ids of saved data) is Horizon's.
 
+A bucket as a fluid container (2026-12-22, how a fluid tank is filled by hand and Mekanism's machines fill and empty the
+buckets in their slots): NeoForge gives one by itself to the game's empty, water and lava buckets, to milk's once a mod asked
+for milk as a fluid (NeoForgeMod.enableMilkFluid, which Mekanism calls: the fluid, its flowing one, its type and two sounds
+are registered then), and to a mod's buckets of the game's own class: FluidBucketWrapper, asked after the mod's own
+providers. A bucket's volume, whole or nothing, of one bucket at a time; filled or emptied it is a new stack of another
+item, without what the first had of its own. A fluid's bucket: Fluid.getBucket (air for one that has none), FluidType's and
+FluidUtil's for a stack. Observed in a server on every item there is (essais' explore Buckets, with Mekanism) and on nine
+items, nine fluids and each amount (BucketProbe). Not here: shulker boxes' items as item handlers, which no code of
+Mekanism's asks for; milk in Horizon's world, which has no such fluid.
+
 A biome at a position (LevelReader.getBiome, 2026-12-19) is Horizon's answer: its id (LevelRef::biome_at, the biome
 LevelReader.getBiome selects with the level's biome zoom) and its climate (LevelRef::biome_properties: base temperature,
 downfall, precipitation, and whether its temperature modifier is the frozen one), asked of Horizon's world ("biome x y

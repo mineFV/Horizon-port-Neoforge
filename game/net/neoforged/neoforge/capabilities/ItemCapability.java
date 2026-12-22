@@ -10,7 +10,8 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * The stand-in for NeoForge's ItemCapability: one for each name, and its providers for each item, asked in the order
- * they were registered until one gives something (observed, `standins --horizon-src`).
+ * they were registered until one gives something (observed, `standins --horizon-src`); then NeoForge's own
+ * (HorizonCapabilities.neoForges).
  */
 public final class ItemCapability<T, C> extends BaseCapability<T, C> {
     final Map<Item, List<ICapabilityProvider<ItemStack, C, T>>> providers = new IdentityHashMap<>();
@@ -42,6 +43,6 @@ public final class ItemCapability<T, C> extends BaseCapability<T, C> {
             T found = p.getCapability(stack, context);
             if (found != null) return found;
         }
-        return null;
+        return HorizonCapabilities.neoForges(this, stack);
     }
 }

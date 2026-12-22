@@ -93,6 +93,11 @@ public final class HorizonRegistries {
                         return fluid("minecraft:" + kind);
                     }
 
+                    @Override
+                    public net.minecraft.world.item.Item getBucket() {
+                        return item("minecraft:" + kind + "_bucket");
+                    }
+
                     /** Observed: a bucket's fill sound, lava's its own, still and flowing alike. */
                     @Override
                     public java.util.Optional<net.minecraft.sounds.SoundEvent> getPickupSound() {
@@ -127,6 +132,11 @@ public final class HorizonRegistries {
                     }
 
                     @Override
+                    public net.minecraft.world.item.Item getBucket() {
+                        return item("minecraft:air");
+                    }
+
+                    @Override
                     public boolean isSource(net.minecraft.world.level.material.FluidState state) {
                         return false;
                     }
@@ -148,6 +158,11 @@ public final class HorizonRegistries {
                     }
 
                     @Override
+                    public net.minecraft.world.item.Item getBucket() {
+                        throw new UnsupportedOperationException("the bucket of " + this + " isn't modelled (horizon-port-neoforge)");
+                    }
+
+                    @Override
                     public boolean isSource(net.minecraft.world.level.material.FluidState state) {
                         throw new UnsupportedOperationException("the states of " + this + " aren't modelled (horizon-port-neoforge)");
                     }
@@ -162,6 +177,25 @@ public final class HorizonRegistries {
             FLUIDS.put(id, f);
         }
         return f;
+    }
+
+    /**
+     * What a bucket of the game's holds, null for another item (observed, BucketProbe): water, its fishes' too; lava; milk
+     * once a mod asked NeoForge for it as a fluid. Not the game's API.
+     */
+    public static net.minecraft.world.level.material.Fluid bucketContent(net.minecraft.world.item.Item item) {
+        return switch (String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item))) {
+            case "minecraft:water_bucket", "minecraft:cod_bucket", "minecraft:salmon_bucket", "minecraft:pufferfish_bucket", "minecraft:tropical_fish_bucket", "minecraft:axolotl_bucket",
+                "minecraft:tadpole_bucket" -> fluid("minecraft:water");
+            case "minecraft:lava_bucket" -> fluid("minecraft:lava");
+            case "minecraft:milk_bucket" -> net.neoforged.neoforge.common.NeoForgeMod.horizonMilkFluid() ? net.neoforged.neoforge.common.NeoForgeMod.MILK.get() : null;
+            default -> null;
+        };
+    }
+
+    /** What NeoForge registers of its own when a mod asks for it (milk as a fluid). Not the game's API. */
+    public static synchronized void neoForges(ResourceKey<?> key, Supplier<?> supplier) {
+        SUPPLIERS.putIfAbsent(key, supplier);
     }
 
     /** Observed: the game's fluids' types, NeoForgeMod's; another library's fluid's type isn't modelled. */
@@ -590,6 +624,7 @@ public final class HorizonRegistries {
         }
         if (made instanceof net.minecraft.world.level.block.Block block) block.horizonRegistered(key.location());
         if (made instanceof net.minecraft.world.item.Item item) item.horizonRegistered(key.location());
+        if (made instanceof net.minecraft.world.level.material.Fluid fluid) fluid.horizonRegistered(key.location());
         synchronized (HorizonRegistries.class) {
             net.minecraft.core.Holder.Reference<?> own = INTRUSIVE.get(made);
             if (own != null) ((net.minecraft.core.Holder.Reference<Object>) own).horizonBind((ResourceKey<Object>) key);

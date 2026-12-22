@@ -118,6 +118,7 @@ public final class GameProbe {
             GearProbe.run();
             ToolProbe.run();
             ModFluidProbe.run();
+            BucketProbe.run();
             TextProbe.run();
             TagProbe.run();
             LogProbe.levels();

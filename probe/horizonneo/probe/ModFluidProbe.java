@@ -26,8 +26,26 @@ final class ModFluidProbe {
     static final DeferredHolder<Fluid, BaseFlowingFluid.Source> SOURCE = FLUIDS.register("goo", () -> new BaseFlowingFluid.Source(properties()));
     static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING = FLUIDS.register("flowing_goo", () -> new BaseFlowingFluid.Flowing(properties()));
 
+    /** Another of that type, with a bucket of the game's own class, and one of a class of the mod's (BucketProbe). */
+    static final DeferredRegister<net.minecraft.world.item.Item> ITEMS = DeferredRegister.create(Registries.ITEM, "horizonprobe");
+    static final DeferredHolder<Fluid, BaseFlowingFluid.Source> BREW = FLUIDS.register("brew", () -> new BaseFlowingFluid.Source(brew()));
+    static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_BREW = FLUIDS.register("flowing_brew", () -> new BaseFlowingFluid.Flowing(brew()));
+    static final DeferredHolder<net.minecraft.world.item.Item, net.minecraft.world.item.BucketItem> BREW_BUCKET = ITEMS.register("brew_bucket",
+            () -> new net.minecraft.world.item.BucketItem(BREW.get(), new net.minecraft.world.item.Item.Properties().stacksTo(1)));
+    static final DeferredHolder<net.minecraft.world.item.Item, net.minecraft.world.item.BucketItem> OWN_BUCKET = ITEMS.register("own_bucket", () -> new Own(BREW.get(), new net.minecraft.world.item.Item.Properties()));
+
+    static final class Own extends net.minecraft.world.item.BucketItem {
+        Own(Fluid content, net.minecraft.world.item.Item.Properties properties) {
+            super(content, properties);
+        }
+    }
+
     private static BaseFlowingFluid.Properties properties() {
         return new BaseFlowingFluid.Properties(TYPE, SOURCE, FLOWING);
+    }
+
+    private static BaseFlowingFluid.Properties brew() {
+        return new BaseFlowingFluid.Properties(TYPE, BREW, FLOWING_BREW).bucket(BREW_BUCKET);
     }
 
     static void run() {

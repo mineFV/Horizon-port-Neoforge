@@ -44,8 +44,9 @@ public class FluidType {
         return getSound(action);
     }
 
+    /** The stack's fluid's bucket, one, whatever the amount and what it has besides (observed, BucketProbe). */
     public net.minecraft.world.item.ItemStack getBucket(FluidStack stack) {
-        throw new UnsupportedOperationException("a fluid's bucket isn't modelled");
+        return new net.minecraft.world.item.ItemStack(stack.getFluid().getBucket());
     }
 
     public boolean canBePlacedInLevel(net.minecraft.world.level.BlockAndTintGetter getter, net.minecraft.core.BlockPos pos, FluidStack stack) {
