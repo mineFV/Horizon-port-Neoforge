@@ -1012,6 +1012,7 @@ final class JarRust {
             parts.append(accepts());
             for (String h : helpers) parts.append('\n').append("#[allow(dead_code)]\n").append(MethodRust.HELPERS.get(h)).append('\n');
             if (MethodRust.needsFdlibm(helpers)) parts.append('\n').append(MethodRust.fdlibmText());
+            if (natives.contains(Library.LOCAL_TIME)) parts.append('\n').append(Library.localTimeText());
             parts.append(staticText).append(initText).append(testText).append(literalText).append(nativeText).append(generated).append(functionText);
             return parts.toString();
         }
@@ -1988,17 +1989,32 @@ final class JarRust {
                 }
             }
 
-            /// Java's monitors: by object, the thread that holds it and how many times (they are reentrant), and how
-            /// many notifies it had (for wait).
+            /// Java's monitors: by object, the thread that holds it and how many times (they are reentrant); how many threads
+            /// wait for one another holds, which a release wakes; and by object, those in its wait: how many, and how many
+            /// notifies it had since the first of them came. A release or a notify no one waits for wakes no one: each is a
+            /// call to the system.
             #[allow(dead_code)]
             struct JMonitors {
                 held: std::collections::HashMap<usize, (std::thread::ThreadId, u32)>,
-                notified: std::collections::HashMap<usize, u64>,
+                blocked: usize,
+                waiting: std::collections::HashMap<usize, (u32, u64)>,
             }
 
+            /// The monitors; what a release wakes; what a notify wakes.
             #[allow(dead_code)]
-            static JMONITORS: LazyLock<(Mutex<JMonitors>, Condvar)> =
-                LazyLock::new(|| (Mutex::new(JMonitors { held: std::collections::HashMap::new(), notified: std::collections::HashMap::new() }), Condvar::new()));
+            static JMONITORS: LazyLock<(Mutex<JMonitors>, Condvar, Condvar)> = LazyLock::new(|| {
+                let none = JMonitors { held: std::collections::HashMap::new(), blocked: 0, waiting: std::collections::HashMap::new() };
+                (Mutex::new(none), Condvar::new(), Condvar::new())
+            });
+
+            /// Waits for a monitor another thread holds to be let go (or a wake-up of its own: the caller looks again).
+            #[allow(dead_code)]
+            fn jmonitor_blocked<'a>(mut m: std::sync::MutexGuard<'a, JMonitors>, released: &Condvar) -> std::sync::MutexGuard<'a, JMonitors> {
+                m.blocked += 1;
+                m = released.wait(m).unwrap_or_else(|e| e.into_inner());
+                m.blocked -= 1;
+                m
+            }
 
             thread_local! {
                 /// The current thread's Thread object, once asked for or started.
@@ -2011,7 +2027,7 @@ final class JarRust {
             fn jmonitor_enter(r: &Ref) -> JR<()> {
                 let key = Arc::as_ptr(jobj(r)?) as usize;
                 let me = std::thread::current().id();
-                let (lock, released) = &*JMONITORS;
+                let (lock, released, _) = &*JMONITORS;
                 let mut m = jlock(lock);
                 loop {
                     match m.held.get_mut(&key) {
@@ -2023,7 +2039,7 @@ final class JarRust {
                             *count += 1;
                             return Ok(());
                         }
-                        _ => m = released.wait(m).unwrap_or_else(|e| e.into_inner()),
+                        _ => m = jmonitor_blocked(m, released),
                     }
                 }
             }
@@ -2033,14 +2049,16 @@ final class JarRust {
             fn jmonitor_exit(r: &Ref) -> JR<()> {
                 let key = Arc::as_ptr(jobj(r)?) as usize;
                 let me = std::thread::current().id();
-                let (lock, released) = &*JMONITORS;
+                let (lock, released, _) = &*JMONITORS;
                 let mut m = jlock(lock);
                 match m.held.get_mut(&key) {
                     Some((owner, count)) if *owner == me => {
                         *count -= 1;
                         if *count == 0 {
                             m.held.remove(&key);
-                            released.notify_all();
+                            if m.blocked > 0 {
+                                released.notify_all();
+                            }
                         }
                         Ok(())
                     }

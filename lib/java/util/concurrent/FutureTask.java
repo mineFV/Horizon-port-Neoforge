@@ -1,8 +1,10 @@
 package java.util.concurrent;
 
 /**
- * The model of java.util.concurrent.FutureTask: run computes once; get waits for the result, throws what the task
- * threw in an ExecutionException, or a CancellationException once cancelled. Its state is guarded by its monitor.
+ * The model of java.util.concurrent.FutureTask: run computes once (runAndReset again and again); get waits for the
+ * result, throws what the task threw in an ExecutionException, or a CancellationException once cancelled, a task that
+ * runs too: it goes on, its result lost. Interrupting it then (cancel(true)) isn't modelled. Its state is guarded by its
+ * monitor.
  */
 public class FutureTask<V> implements RunnableFuture<V> {
     /** 0: new, 1: running, 2: done, 3: failed, 4: cancelled. */
@@ -34,6 +36,27 @@ public class FutureTask<V> implements RunnableFuture<V> {
         }
     }
 
+    /** Runs it without keeping what it gives, new again after; false once it failed or was cancelled. */
+    protected boolean runAndReset() {
+        Callable<V> c;
+        synchronized (this) {
+            if (state != 0) return false;
+            state = 1;
+            c = callable;
+        }
+        try {
+            c.call();
+        } catch (Throwable ex) {
+            set(3, ex);
+            return false;
+        }
+        synchronized (this) {
+            if (state != 1) return false;
+            state = 0;
+            return true;
+        }
+    }
+
     private synchronized void set(int s, Object value) {
         if (state != 1) return;
         state = s;
@@ -46,7 +69,8 @@ public class FutureTask<V> implements RunnableFuture<V> {
     protected void done() {}
 
     public synchronized boolean cancel(boolean mayInterruptIfRunning) {
-        if (state != 0) return false;
+        if (state >= 2) return false;
+        if (state == 1 && mayInterruptIfRunning) throw new UnsupportedOperationException("interrupting a task that runs isn't modelled (horizon-port-neoforge)");
         state = 4;
         callable = null;
         notifyAll();

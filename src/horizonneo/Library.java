@@ -418,6 +418,15 @@ final class Library {
                         })
                     }
                     """)),
+            Map.entry("java/time/LocalDate.jOffset(J)I", new Native("jnative_local_offset", """
+                    /// How far the system's local time is from UTC at an instant, in seconds (jlocaltime).
+                    #[allow(dead_code)]
+                    fn jnative_local_offset(seconds: i64) -> JR<i32> {
+                        jlocaltime::offset(seconds).map_err(|why| {
+                            jexception(JID_UNSUPPORTED, Some(&format!("the local time isn't modelled here: {why} (horizon-port-neoforge)")))
+                        })
+                    }
+                    """)),
             Map.entry("java/lang/System.nanoTime()J", new Native("jnative_system_nano_time", """
                     /// System.nanoTime: nanoseconds from the first time it is asked (the JDK's origin is arbitrary too).
                     #[allow(dead_code)]
@@ -654,30 +663,41 @@ final class Library {
                     fn jnative_object_wait(this: Ref, millis: i64) -> JR<()> {
                         let key = Arc::as_ptr(jobj(&this)?) as usize;
                         let me = std::thread::current().id();
-                        let (lock, changed) = &*JMONITORS;
+                        let (lock, released, notified) = &*JMONITORS;
                         let mut m = jlock(lock);
                         let count = match m.held.get(&key) {
                             Some((owner, count)) if *owner == me => *count,
                             _ => return Err(jexception(JID_ILLEGAL_MONITOR, Some("current thread is not owner"))),
                         };
+                        let here = m.waiting.entry(key).or_insert((0, 0));
+                        here.0 += 1;
+                        let seen = here.1;
                         m.held.remove(&key);
-                        changed.notify_all();
-                        let seen = *m.notified.get(&key).unwrap_or(&0);
-                        let until = if millis > 0 { Some(std::time::Instant::now() + std::time::Duration::from_millis(millis as u64)) } else { None };
-                        while *m.notified.get(&key).unwrap_or(&0) == seen {
+                        if m.blocked > 0 {
+                            released.notify_all();
+                        }
+                        let until = if millis > 0 { std::time::Instant::now().checked_add(std::time::Duration::from_millis(millis as u64)) } else { None };
+                        while m.waiting.get(&key).is_some_and(|here| here.1 == seen) {
                             match until {
-                                None => m = changed.wait(m).unwrap_or_else(|e| e.into_inner()),
+                                None => m = notified.wait(m).unwrap_or_else(|e| e.into_inner()),
                                 Some(t) => {
                                     let now = std::time::Instant::now();
                                     if now >= t {
                                         break;
                                     }
-                                    m = changed.wait_timeout(m, t - now).unwrap_or_else(|e| e.into_inner()).0;
+                                    m = notified.wait_timeout(m, t - now).unwrap_or_else(|e| e.into_inner()).0;
                                 }
                             }
                         }
+                        let last = m.waiting.get_mut(&key).is_some_and(|here| {
+                            here.0 -= 1;
+                            here.0 == 0
+                        });
+                        if last {
+                            m.waiting.remove(&key);
+                        }
                         while m.held.contains_key(&key) {
-                            m = changed.wait(m).unwrap_or_else(|e| e.into_inner());
+                            m = jmonitor_blocked(m, released);
                         }
                         m.held.insert(key, (me, count));
                         Ok(())
@@ -689,14 +709,16 @@ final class Library {
                     fn jnative_object_notify(this: Ref) -> JR<()> {
                         let key = Arc::as_ptr(jobj(&this)?) as usize;
                         let me = std::thread::current().id();
-                        let (lock, changed) = &*JMONITORS;
+                        let (lock, _, notified) = &*JMONITORS;
                         let mut m = jlock(lock);
                         match m.held.get(&key) {
                             Some((owner, _)) if *owner == me => {}
                             _ => return Err(jexception(JID_ILLEGAL_MONITOR, Some("current thread is not owner"))),
                         }
-                        *m.notified.entry(key).or_insert(0) += 1;
-                        changed.notify_all();
+                        if let Some(here) = m.waiting.get_mut(&key) {
+                            here.1 += 1;
+                            notified.notify_all();
+                        }
                         Ok(())
                     }
                     """)),
@@ -1195,6 +1217,18 @@ final class Library {
                         Ok((language.to_string(), script.to_string(), territory.to_string()))
                     }
                     """;
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    /** The native that reads the system's time zone, whose module (localtime.rs, which build.sh puts beside this class) is written with it. */
+    static final String LOCAL_TIME = "jnative_local_offset";
+
+    static String localTimeText() {
+        try (java.io.InputStream in = Library.class.getResourceAsStream("localtime.rs")) {
+            if (in == null) throw new IllegalStateException("the tool was built without its time zones' reader (build.sh copies localtime.rs)");
+            return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }

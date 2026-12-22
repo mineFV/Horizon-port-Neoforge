@@ -997,7 +997,7 @@ public final class Gathered {
             b.append(single.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)).append(single.isTerminated()).append(single.isShutdown());
             pool.shutdown();
             b.append(pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)).append(" ");
-            // A single-thread scheduled executor made, asked and shut down (its tasks aren't modelled: none is given).
+            // A single-thread scheduled executor made, asked and shut down (Times has its tasks).
             java.util.concurrent.ScheduledExecutorService timer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
             java.util.concurrent.ScheduledExecutorService named = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "timer" + n));
             b.append(timer.getClass().getName()).append(timer.isShutdown()).append(timer.isTerminated());

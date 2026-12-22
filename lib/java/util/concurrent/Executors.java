@@ -6,9 +6,8 @@ import java.util.List;
 
 /**
  * The model of java.util.concurrent.Executors: fixed pools of threads (a single one among them), their threads
- * named "pool-N-thread-M" and started as tasks come, as the JDK's. A single-thread scheduled executor is made, shut
- * down and asked as the JDK's (no thread starts until a task comes), but running a task on it refuses. Not modelled:
- * the scheduled pools' tasks, the cached pools, work stealing, invokeAll.
+ * named "pool-N-thread-M" and started as tasks come, as the JDK's; the scheduled pools, a single thread's hidden behind
+ * an executor that is no more than one. Not modelled: the cached pools, work stealing, invokeAll.
  */
 public class Executors {
     private Executors() {}
@@ -23,87 +22,79 @@ public class Executors {
     }
 
     public static ScheduledExecutorService newSingleThreadScheduledExecutor() {
-        return new DelegatedScheduledExecutorService();
+        return new DelegatedScheduledExecutorService(new ScheduledThreadPoolExecutor(1));
     }
 
     public static ScheduledExecutorService newSingleThreadScheduledExecutor(ThreadFactory threadFactory) {
-        if (threadFactory == null) throw new NullPointerException();
-        return new DelegatedScheduledExecutorService();
+        return new DelegatedScheduledExecutorService(new ScheduledThreadPoolExecutor(1, threadFactory));
     }
 
-    /**
-     * newSingleThreadScheduledExecutor's executor: shut down and asked as the JDK's, which starts no thread before a
-     * task; a task given to it (now or later) refuses, scheduled tasks not being modelled.
-     */
-    private static final class DelegatedScheduledExecutorService implements ScheduledExecutorService {
-        private boolean shutdown;
+    public static ScheduledExecutorService newScheduledThreadPool(int corePoolSize) {
+        return new ScheduledThreadPoolExecutor(corePoolSize);
+    }
 
-        private static UnsupportedOperationException tasks() {
-            return new UnsupportedOperationException("a scheduled executor's tasks aren't modelled (horizon-port-neoforge)");
+    public static ScheduledExecutorService newScheduledThreadPool(int corePoolSize, ThreadFactory threadFactory) {
+        return new ScheduledThreadPoolExecutor(corePoolSize, threadFactory);
+    }
+
+    /** newSingleThreadScheduledExecutor's: the pool of one thread, which can't be reached as one. */
+    private static final class DelegatedScheduledExecutorService implements ScheduledExecutorService {
+        private final ScheduledExecutorService e;
+
+        DelegatedScheduledExecutorService(ScheduledExecutorService executor) {
+            e = executor;
         }
 
         public void execute(Runnable command) {
-            if (command == null) throw new NullPointerException();
-            throw tasks();
+            e.execute(command);
         }
 
-        public synchronized void shutdown() {
-            shutdown = true;
+        public void shutdown() {
+            e.shutdown();
         }
 
-        public synchronized List<Runnable> shutdownNow() {
-            shutdown = true;
-            return new ArrayList<>();
+        public List<Runnable> shutdownNow() {
+            return e.shutdownNow();
         }
 
-        public synchronized boolean isShutdown() {
-            return shutdown;
+        public boolean isShutdown() {
+            return e.isShutdown();
         }
 
-        /** With no task ever run, it is terminated once shut down. */
-        public synchronized boolean isTerminated() {
-            return shutdown;
+        public boolean isTerminated() {
+            return e.isTerminated();
         }
 
         public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
-            if (unit == null) throw new NullPointerException();
-            if (isShutdown()) return true;
-            throw new UnsupportedOperationException("waiting on a scheduled executor that isn't shut down isn't modelled (horizon-port-neoforge)");
+            return e.awaitTermination(timeout, unit);
         }
 
         public <T> Future<T> submit(Callable<T> task) {
-            if (task == null) throw new NullPointerException();
-            throw tasks();
+            return e.submit(task);
         }
 
         public <T> Future<T> submit(Runnable task, T result) {
-            if (task == null) throw new NullPointerException();
-            throw tasks();
+            return e.submit(task, result);
         }
 
         public Future<?> submit(Runnable task) {
-            if (task == null) throw new NullPointerException();
-            throw tasks();
+            return e.submit(task);
         }
 
         public ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit) {
-            if (command == null || unit == null) throw new NullPointerException();
-            throw tasks();
+            return e.schedule(command, delay, unit);
         }
 
         public <V> ScheduledFuture<V> schedule(Callable<V> callable, long delay, TimeUnit unit) {
-            if (callable == null || unit == null) throw new NullPointerException();
-            throw tasks();
+            return e.schedule(callable, delay, unit);
         }
 
         public ScheduledFuture<?> scheduleAtFixedRate(Runnable command, long initialDelay, long period, TimeUnit unit) {
-            if (command == null || unit == null) throw new NullPointerException();
-            throw tasks();
+            return e.scheduleAtFixedRate(command, initialDelay, period, unit);
         }
 
         public ScheduledFuture<?> scheduleWithFixedDelay(Runnable command, long initialDelay, long delay, TimeUnit unit) {
-            if (command == null || unit == null) throw new NullPointerException();
-            throw tasks();
+            return e.scheduleWithFixedDelay(command, initialDelay, delay, unit);
         }
     }
 

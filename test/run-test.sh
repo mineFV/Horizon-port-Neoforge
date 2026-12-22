@@ -1009,6 +1009,29 @@ no_file "$K2/bad/sdk/m.hmod"
 exits 2 tool pack "$K2/b" --sdk "$K2/sdk" --horizon-src "$H"
 says "$ERR" "\`pack --sdk\` reads the SDK's folder alone"
 
+echo; echo "== the local time"
+# A time zone's offset from UTC as the translation reads it in the system's zone files (src/horizonneo/localtime.rs):
+# zones of every kind, at instants of many years and at each change of theirs, compared with this JDK's rules.
+LT=$B/localtime
+mkdir -p "$LT/classes"
+javac --release 21 -d "$LT/classes" test/localtime/LocalTimeCheck.java
+if [ ! -d /usr/share/zoneinfo ]; then
+  echo "  (skipped: the time zones: this system has no zone files in /usr/share/zoneinfo)"
+elif command -v rustc > /dev/null; then
+  if rustc --edition 2021 -O -o "$LT/check" test/localtime/localtime_check.rs > "$LT/rustc.txt" 2>&1; then
+    lacks "$LT/rustc.txt" "warning"
+    if java -cp "$LT/classes" LocalTimeCheck | "$LT/check" > "$LT/out.txt"; then
+      echo "  ok: $(cat "$LT/out.txt")"
+    else
+      echo "  FAIL: the time zones' offsets differ from the JDK's:"; head -20 "$LT/out.txt"; failures=$((failures + 1))
+    fi
+  else
+    echo "  FAIL: localtime.rs doesn't compile:"; head -20 "$LT/rustc.txt"; failures=$((failures + 1))
+  fi
+else
+  echo "  (skipped: the time zones: there is no rustc here)"
+fi
+
 echo; echo "== fdlibm"
 # Math's and StrictMath's transcendental functions in the translation: fdlibm 5.3 ported (src/horizonneo/fdlibm.rs),
 # run on the inputs FdlibmCheck.java makes, its results compared with this JDK's StrictMath, bit for bit.
@@ -1047,7 +1070,7 @@ cp "$TR/jar/META-INF/services/com.example.numbers.Services\$Greeter" "$TR/classe
 printf 'modLoader = "javafml"\nloaderVersion = "[4,)"\nlicense = "MIT"\n[[mods]]\nmodId = "numbers"\nversion = "1.0"\ndisplayName = "Numbers"\n' > "$TR/jar/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/numbers.jar" -C "$TR/jar" . -C "$TR/classes" com
 exits 0 tool translate "$B/jars/numbers.jar" --out "$TR/out"
-says "$OUT" "numbers.jar: 596 of 598 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 642 of 644 methods translated from their bytecode"
 # A lambda whose method isn't translated is made all the same (its class initializer is translated), and refuses when run.
 says "$TR/out/translation.md" '- `com.example.numbers.Lazy.<clinit>()V` as `lazy__clinit`'
 says "$TR/out/translation.md" '## Lambdas made whose method isn'"'"'t translated'
@@ -1213,7 +1236,7 @@ says "$OUT" "absent.jar: 41 of 41 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 0 methods written all the same, refusing when called; 14 instructions in 13 translated methods (translation.md lists them)"
 says "$TR/absent-refusing/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;` at 0: it calls another library or mod: com.othermod.Gadget.value()I'
 exits 0 tool translate "$B/jars/numbers.jar" --refuse-when-run --out "$TR/out-refusing"
-says "$OUT" "numbers.jar: 596 of 598 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 642 of 644 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 2 methods written all the same, refusing when called; 0 instructions in 0 translated methods (translation.md lists them)"
 says "$TR/out-refusing/translation.md" '## Methods written all the same, refusing when called'
 # A virtual call that selects no translated method on the class of its object refuses there when it runs, though no
@@ -1313,6 +1336,23 @@ if command -v rustc > /dev/null; then
         fi
       done
     done
+    # Now's date and time under several time zones, TZ's or the system's: the JDK's offset from UTC, or the model refusing.
+    for zone in system "" UTC Asia/Kolkata :America/St_Johns posix/Australia/Sydney; do
+      if [ "$zone" = system ]; then prefix=(env -u TZ); else prefix=(env "TZ=$zone"); fi
+      "${prefix[@]}" "$TR/check" today > "$TR/rust-today.txt" 2>&1 || true
+      if grep -q "(horizon-port-neoforge)" "$TR/rust-today.txt"; then
+        echo "  (skipped: the local time, TZ=$zone: the model refuses: $(cut -d' ' -f4- "$TR/rust-today.txt" | head -1))"
+        continue
+      fi
+      "${prefix[@]}" java -cp "$TR/classes:build/model" NumbersCheck today > "$TR/java-today.txt"
+      if cmp -s "$TR/java-today.txt" "$TR/rust-today.txt"; then
+        echo "  ok: the local time alike (TZ=$zone: $(cut -d' ' -f4- "$TR/java-today.txt"))"
+      else
+        echo "  FAIL: the local time differs (TZ=$zone):"; diff "$TR/java-today.txt" "$TR/rust-today.txt" | head -5; failures=$((failures + 1))
+      fi
+    done
+    TZ=CET-1CEST "$TR/check" today > "$TR/rust-today.txt" 2>&1 || true
+    says "$TR/rust-today.txt" "the local time isn't modelled here: /usr/share/zoneinfo/CET-1CEST: "
     # The stand-ins against Horizon's own answers (game/README.md): its test of the packed form, an offset that
     # wraps as Java's int does, a position's text and hash (a HashMap's order), north's opposite, normal and name.
     says "$TR/java.txt" "packed limits -> -9223371899415824384"

@@ -4,6 +4,7 @@ import com.example.numbers.Numbers;
 import com.example.numbers.Places;
 import com.example.numbers.Shapes;
 import com.example.numbers.Texts;
+import com.example.numbers.Times;
 
 /** Runs `Numbers` on the inputs `numbers_check.rs` gives its translation, and prints the results the same way. */
 public final class NumbersCheck {
@@ -16,6 +17,11 @@ public final class NumbersCheck {
         if (args.length > 0 && args[0].equals("paths")) {
             // Paths that aren't ASCII, which depend on the system's charset: run by the test in several environments.
             p("unicodePaths", "", com.example.numbers.Folders::unicode);
+            return;
+        }
+        if (args.length > 0 && args[0].equals("today")) {
+            // Now's date and time, which depend on the system's time zone: run by the test under several TZ.
+            p("today", "", () -> Times.today(0));
             return;
         }
         if (args.length > 0 && args[0].equals("default")) {
@@ -186,6 +192,10 @@ public final class NumbersCheck {
             p("buffers", n, () -> com.example.numbers.Buffers.buffers(n));
             p("threads", n, () -> Gathered.threads(n));
             p("executors", n, () -> Gathered.executors(n));
+            p("dates", n, () -> Times.dates(n));
+            p("clock", n, () -> Times.clock(n));
+            p("today", n, () -> Times.today(n));
+            p("timers", n, () -> Times.timers(n));
             p("unicode", n, () -> Gathered.unicode(n));
             p("concurrentMaps", n, () -> Gathered.concurrentMaps(n));
             p("futures", n, () -> Gathered.futures(n));

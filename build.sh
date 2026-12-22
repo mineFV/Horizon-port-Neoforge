@@ -27,6 +27,8 @@ java --add-opens java.base/java.lang=ALL-UNNAMED tools/UnicodeTables.java "$out/
 java tools/NumberFormats.java "$out/classes/horizonneo/numbers.rs"
 # fdlibm 5.3 in Rust, for Math's and StrictMath's transcendental functions (src/horizonneo/fdlibm.rs, ported by hand).
 cp src/horizonneo/fdlibm.rs "$out/classes/horizonneo/fdlibm.rs"
+# The system's time zone, for java.time's now() (src/horizonneo/localtime.rs).
+cp src/horizonneo/localtime.rs "$out/classes/horizonneo/localtime.rs"
 cp -r "$out/model/." "$out/classes/model/"
 # The machines exporter isn't compiled here (it needs NeoForge's jars): `dump` compiles it against a server's own.
 # The stand-ins' probe (probe/) isn't compiled here either: `standins` compiles it against a server's jars and the stand-ins.

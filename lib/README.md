@@ -104,17 +104,27 @@ Thread ids count from 1 for the first thread asked about (a JVM's own threads ta
 
 Executors' fixed pools (the single-thread one among them) start a thread for each task until they have their size,
 then queue, as the JDK's; their threads are named "pool-N-thread-M". A task that throws by execute ends its thread,
-and the next task gets a new one. A single-thread scheduled executor (newSingleThreadScheduledExecutor) is made, shut
-down and asked as the JDK's, which starts no thread before a task comes (terminated once shut down); a task given to
-it refuses, now or later, and so does waiting on one that isn't shut down (2026-11-25, for Mekanism's HolidayManager).
+and the next task gets a new one. The scheduled ones (2026-12-22, for Mekanism's HolidayManager;
+ScheduledThreadPoolExecutor) run a task once it is due, by the time each is due at, then in the order they were given;
+one run at a fixed rate is due a period after it was last due, one with a fixed delay that long after it ended, until it
+fails or is cancelled; a thread starts for each task given until they have their size. Shut down, they still run what was
+to run once and cancel what runs again and again; shut down at once, they hand back what waits, not cancelled (in the
+order it was due: the JDK's order isn't checked past two). Not modelled: their policies, interrupts (cancelling a task
+that runs, asking to interrupt it, refuses).
 
 A SequencedMap's first entry and a LinkedHashMap's last, taken or removed, are copies that can't be set
 (jdk.internal.util.NullableKeyValueHolder, "not supported"), as the JDK's defaults give them on Java 21 and 25 alike.
 
-java.time (2026-11-26, for Mekanism's holidays): Month's twelve constants and their numbers; LocalDate's year, month
-and day of the month. Today's date (LocalDate.now) refuses: it is the date in the system's time zone, which the JDK
-finds from TZ and /etc/localtime and reads with rules of its own, not modelled; nothing else makes a date. Not
-modelled: the rest of java.time (LocalTime, ChronoUnit, durations, zones, formats).
+java.time (2026-11-26 and 2026-12-22, for Mekanism's holidays): Month's twelve constants and their numbers; LocalDate, a
+date of the ISO calendar from its year, month and day or from the days since 1970, what it says of itself, its order,
+hash, text and errors; LocalTime, a time of the day, the same, and how many of ChronoUnit's units there are until
+another; ChronoUnit's constants. Now's date and time are the system's clock (to the millisecond, where the JDK's has
+microseconds) in the system's time zone: the one the JDK takes on Linux (observed on Java 21 and 25), TZ's (`Area/City`,
+`:Area/City`, `posix/Area/City`, `UTC`), else /etc/localtime's, its offset read in the system's zone files (TZif, RFC
+8536; `src/horizonneo/localtime.rs`), whose IANA database may be of another version than the JDK's: on 591 zones,
+400 instants each from 1980 to 2100 and 30 years of changes, every offset was the JDK's but Cuba's from November 2026
+(2026f against the JDK's). The JDK makes a fixed offset of some other TZ and GMT of the rest: refused, as Windows is. Not
+modelled: the rest of java.time (durations, zones, instants, formats, adding to a date or a time).
 
 Unicode's tables (case, categories, digits, what is cased) are the JDK's that builds the tool: build.sh runs
 `tools/UnicodeTables.java`, which writes them as Rust statics (data of its Unicode version, no code), and the
@@ -142,7 +152,7 @@ the call. Regular expressions aren't modelled.
 
 Not modelled: toArray's runtime types beyond copying an array's own class, Class.getComponentType, limit, skip,
 takeWhile, dropWhile, iterate, generate, DoubleStream, list iterators, reversed views, the views of sorted maps
-and sets (headMap, subSet, descendingMap...), the other concurrent collections, interrupts, scheduled tasks, cached thread pools,
+and sets (headMap, subSet, descendingMap...), the other concurrent collections, interrupts, cached thread pools,
 CompletableFuture's Async stages, timeouts and either stages.
 
 

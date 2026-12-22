@@ -94,6 +94,11 @@ fn main() {
         p("unicodePaths", String::new(), text(folders__unicode()));
         return;
     }
+    if std::env::args().nth(1).as_deref() == Some("today") {
+        // Now's date and time, which depend on the system's time zone: run by the test under several TZ.
+        p("today", String::new(), text(times__today(0)));
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("default") {
         // The default locale's number formats: run by the test in several environments (lib/README.md).
         for (i, d0) in format_doubles().into_iter().enumerate() {
@@ -282,6 +287,10 @@ fn main() {
         p("buffers", n.to_string(), text(buffers__buffers(n)));
         p("threads", n.to_string(), text(gathered__threads(n)));
         p("executors", n.to_string(), text(gathered__executors(n)));
+        p("dates", n.to_string(), text(times__dates(n)));
+        p("clock", n.to_string(), text(times__clock(n)));
+        p("today", n.to_string(), text(times__today(n)));
+        p("timers", n.to_string(), text(times__timers(n)));
         p("unicode", n.to_string(), text(gathered__unicode(n)));
         p("concurrentMaps", n.to_string(), text(gathered__concurrent_maps(n)));
         p("futures", n.to_string(), text(gathered__futures(n)));
