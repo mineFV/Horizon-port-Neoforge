@@ -2,18 +2,20 @@ package net.minecraft.server;
 
 /**
  * The stand-in for the game's MinecraftServer: Horizon's server as the bridge stands for it (HorizonServer, the one there
- * is), with its tick rate manager (whose runsNormally is Horizon's, set at each tick) and its player list (players not
- * modelled: PlayerList). What a mod names of the rest refuses when run.
+ * is), with its tick rate manager (whose runsNormally is Horizon's, set at each tick), its player list (players not
+ * modelled: PlayerList) and its recipe manager. What a mod names of the rest refuses when run.
  */
 public abstract class MinecraftServer extends net.minecraft.util.thread.ReentrantBlockableEventLoop implements net.minecraft.server.ServerInfo, net.minecraft.world.level.chunk.storage.ChunkIOErrorReporter, net.minecraft.commands.CommandSource, java.lang.AutoCloseable {
     private final ServerTickRateManager tickRateManager;
     private final net.minecraft.server.players.PlayerList playerList;
+    private final net.minecraft.world.item.crafting.RecipeManager recipeManager;
 
     /** HorizonServer's: the game's own constructor takes what makes a server, which isn't modelled. */
     protected MinecraftServer() {
         super(null);
         tickRateManager = new ServerTickRateManager(this);
         playerList = new net.minecraft.server.players.HorizonPlayerList(this);
+        recipeManager = net.minecraft.world.item.crafting.RecipeManager.horizonMade();
     }
     public net.minecraft.server.ServerAdvancementManager getAdvancements() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getAdvancements");
@@ -33,8 +35,9 @@ public abstract class MinecraftServer extends net.minecraft.util.thread.Reentran
     public net.minecraft.server.players.GameProfileCache getProfileCache() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getProfileCache");
     }
+    /** Its recipe manager, the same each time (RecipeManager: what it answers so far). */
     public net.minecraft.world.item.crafting.RecipeManager getRecipeManager() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getRecipeManager");
+        return recipeManager;
     }
     public boolean isHardcore() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.isHardcore");

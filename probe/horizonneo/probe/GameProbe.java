@@ -142,6 +142,7 @@ public final class GameProbe {
             BiomeProbe.run();
             LightProbe.run();
             CraftingProbe.run();
+            CraftingProbe.started();
             CustomMapProbe.strategies();
         }
     }

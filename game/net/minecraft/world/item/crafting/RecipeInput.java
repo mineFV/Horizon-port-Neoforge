@@ -6,8 +6,9 @@ public interface RecipeInput {
 
     int size();
 
-    /** The game's default asks its items: not observed yet, refused (an input of the mod's gives its own answer). */
+    /** Observed: its items asked in their order, its size before each, until one isn't empty. */
     default boolean isEmpty() {
-        throw new UnsupportedOperationException("RecipeInput.isEmpty's default isn't modelled (horizon-port-neoforge)");
+        for (int i = 0; i < size(); i++) if (!getItem(i).isEmpty()) return false;
+        return true;
     }
 }

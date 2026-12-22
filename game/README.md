@@ -527,8 +527,18 @@ chunk refuses: a mod's tickets aren't wired to Horizon's yet (its documentation 
 TicketController.forceChunk). Mekanism forces one only for a machine that holds an anchor upgrade, and for its
 dimensional stabilizer while it runs on energy (TileComponentChunkLoader.canOperate).
 
-The game's empty CraftingInput and its positioned one (2026-12-21, Mekanism's RecipeFormula.EMPTY is made of it): their
-sizes, items, equality and hash, observed (CraftingProbe). An input of items refuses.
+A crafting input (CraftingInput, 2026-12-21 and 22; Mekanism's RecipeFormula and its QIO dashboard make them): a grid's
+items cut to the smallest rectangle that holds every stack, with where it was (Positioned), the list itself kept when
+that is the whole grid; the empty one when no cell holds anything, but for a grid of one empty cell, which stays as it
+is; how many stacks it holds counted when it is made; its equality and hash. SingleRecipeInput, and RecipeInput's own
+isEmpty. Observed (CraftingProbe: all 1,022 grids of up to three by three with each cell full or empty, lists shorter
+and longer than their grid, stacks changed afterwards, what a mod's own RecipeInput is asked). A negative size refuses;
+its contents as recipes count them (stackedContents) aren't here.
+
+A level's server and its recipe manager (2026-12-22): ServerLevel.getServer is the one there is (HorizonServer, made
+when it is first asked for), and Level.getRecipeManager that server's, the same object from every level (observed). Its
+recipes aren't read yet: it finds none for an input that holds nothing, whatever the kind and the level (observed), and
+the rest refuses.
 
 Refused, as world questions are until Horizon answers them: whether a block passes weak redstone power on
 (IBlockExtension.shouldCheckWeakPower; a block's own override runs).

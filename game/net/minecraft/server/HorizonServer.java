@@ -2,7 +2,8 @@ package net.minecraft.server;
 
 /**
  * Not the game's: Horizon's server as a mod sees it (MinecraftServer), the one there is, made by the bridge at its
- * first server tick (HorizonBridge.serverTick): from then on NeoForge's ServerLifecycleHooks.getCurrentServer gives it,
+ * first server tick (HorizonBridge.serverTick), or when a level is first asked for its server (ServerLevel.getServer: a
+ * block entity loaded before that tick): from then on NeoForge's ServerLifecycleHooks.getCurrentServer gives it,
  * as NeoForge's gives the server once it is about to start, after every mod is loaded (null before). Running a task on
  * its thread and closing it aren't modelled.
  */

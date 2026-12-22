@@ -1,8 +1,9 @@
 package net.neoforged.neoforge.resource;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/**
+ * The stand-in for NeoForge's ContextAwareReloadListener: its supertype alone. The bridge's recipe manager is one; what
+ * NeoForge gives it as its data load again (conditions, registries) isn't here, loading resources being Horizon's.
+ */
 public abstract class ContextAwareReloadListener implements net.minecraft.server.packs.resources.PreparableReloadListener {
-    public ContextAwareReloadListener() {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.resource.ContextAwareReloadListener.<init>");
-    }
+    public ContextAwareReloadListener() {}
 }

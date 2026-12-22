@@ -136,6 +136,14 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
         return HorizonWorld.gameTime();
     }
 
+    /** A server's level gives its server (ServerLevel); no other is made here. */
+    @Override
+    public net.minecraft.server.MinecraftServer getServer() {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.Level.getServer");
+    }
+
+    public abstract net.minecraft.world.item.crafting.RecipeManager getRecipeManager();
+
     /** setBlock with flags 3 (update neighbours and clients), as the API documents it. */
     public boolean setBlockAndUpdate(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
         return setBlock(pos, state, 3);

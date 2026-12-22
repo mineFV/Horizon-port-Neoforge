@@ -1,6 +1,6 @@
 package net.minecraft.world.level;
 
-/** The stand-in for the game's LevelAccessor: its supertypes, and whether a chunk is loaded (game/README.md, "What isn't here"). */
+/** The stand-in for the game's LevelAccessor: its supertypes, its server, and whether a chunk is loaded (game/README.md, "What isn't here"). */
 public interface LevelAccessor extends net.minecraft.world.level.CommonLevelAccessor, net.minecraft.world.level.LevelTimeAccess {
     /**
      * Whether the chunk at chunk coordinates is loaded, asked of Horizon's world (HorizonWorld): Horizon answers the
@@ -10,4 +10,6 @@ public interface LevelAccessor extends net.minecraft.world.level.CommonLevelAcce
     default boolean hasChunk(int x, int z) {
         return HorizonWorld.hasChunk(x, z);
     }
+
+    net.minecraft.server.MinecraftServer getServer();
 }

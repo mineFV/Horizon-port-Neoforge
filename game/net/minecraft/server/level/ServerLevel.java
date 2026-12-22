@@ -17,6 +17,18 @@ public class ServerLevel extends Level implements WorldGenLevel {
         return chunkSource;
     }
 
+    /** The server it is of: Horizon's (HorizonServer), the one there is, before its first tick too, as in the game. */
+    @Override
+    public net.minecraft.server.MinecraftServer getServer() {
+        return net.minecraft.server.HorizonServer.start();
+    }
+
+    /** Its server's (observed: the same object). */
+    @Override
+    public net.minecraft.world.item.crafting.RecipeManager getRecipeManager() {
+        return getServer().getRecipeManager();
+    }
+
     /** Not modelled: what closing a level does is the game's. */
     @Override
     public native void close();
