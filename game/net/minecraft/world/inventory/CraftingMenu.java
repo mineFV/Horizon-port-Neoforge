@@ -12,4 +12,13 @@ public class CraftingMenu extends net.minecraft.world.inventory.RecipeBookMenu {
     public void removed(net.minecraft.world.entity.player.Player p0) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.CraftingMenu.removed");
     }
+    public void slotsChanged(net.minecraft.world.Container p0) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.CraftingMenu.slotsChanged");
+    }
+    public boolean stillValid(net.minecraft.world.entity.player.Player p0) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.CraftingMenu.stillValid");
+    }
+    public net.minecraft.world.item.ItemStack quickMoveStack(net.minecraft.world.entity.player.Player p0, int p1) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.CraftingMenu.quickMoveStack");
+    }
 }

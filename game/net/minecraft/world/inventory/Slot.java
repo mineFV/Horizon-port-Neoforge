@@ -1,69 +1,141 @@
 package net.minecraft.world.inventory;
 
+import com.mojang.datafixers.util.Pair;
+import java.util.Optional;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+
 /**
- * The stand-in for the game's Slot: made with its container, its index there and its place on the screen, which it
- * keeps (observed: `standins`, MenuSlotProbe); its index in a menu 0 until a menu adds it. Its other members refuse
- * when run (made from the game's signatures): a mod's slot overrides what a menu asks of it (Mekanism's
- * InventoryContainerSlot, which the bridge asks whether it takes a stack).
+ * The stand-in for the game's Slot: a container's stack at a place of a menu's screen (observed: MenuSlotProbe, MenuProbe), its
+ * index in a menu 0 until a menu adds it. What a click does with it (taking, putting in as much as fits) is Horizon's own menu's: it
+ * refuses. A mod's slot overrides what a menu asks of it (Mekanism's InventoryContainerSlot, which has no container).
  */
 public class Slot {
     private final int slot;
-    public net.minecraft.world.Container container;
+    public final Container container;
     public int index;
-    public int x;
-    public int y;
-    public Slot(net.minecraft.world.Container p0, int p1, int p2, int p3) {
-        this.container = p0;
-        this.slot = p1;
-        this.x = p2;
-        this.y = p3;
+    public final int x;
+    public final int y;
+    private Pair<ResourceLocation, ResourceLocation> background;
+
+    public Slot(Container container, int slot, int x, int y) {
+        this.container = container;
+        this.slot = slot;
+        this.x = x;
+        this.y = y;
     }
-    public int getContainerSlot() {
-        return slot;
+
+    public void onQuickCraft(ItemStack before, ItemStack after) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.onQuickCraft");
     }
-    protected void checkTakeAchievements(net.minecraft.world.item.ItemStack p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.checkTakeAchievements");
+
+    protected void onQuickCraft(ItemStack stack, int amount) {}
+
+    protected void onSwapCraft(int crafted) {}
+
+    protected void checkTakeAchievements(ItemStack stack) {}
+
+    public void onTake(Player player, ItemStack stack) {
+        setChanged();
     }
-    public net.minecraft.world.item.ItemStack getItem() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.getItem");
+
+    public boolean mayPlace(ItemStack stack) {
+        return true;
     }
-    public int getMaxStackSize(net.minecraft.world.item.ItemStack p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.getMaxStackSize");
+
+    public ItemStack getItem() {
+        return container.getItem(slot);
     }
+
+    public boolean hasItem() {
+        return !getItem().isEmpty();
+    }
+
+    public void setByPlayer(ItemStack stack) {
+        setByPlayer(stack, getItem());
+    }
+
+    public void setByPlayer(ItemStack stack, ItemStack before) {
+        set(stack);
+    }
+
+    public void set(ItemStack stack) {
+        container.setItem(slot, stack);
+        setChanged();
+    }
+
+    public void setChanged() {
+        container.setChanged();
+    }
+
+    public int getMaxStackSize() {
+        return container.getMaxStackSize();
+    }
+
+    public int getMaxStackSize(ItemStack stack) {
+        return Math.min(getMaxStackSize(), stack.getMaxStackSize());
+    }
+
+    public Pair<ResourceLocation, ResourceLocation> getNoItemIcon() {
+        return background;
+    }
+
+    public ItemStack remove(int amount) {
+        return container.removeItem(slot, amount);
+    }
+
+    public boolean mayPickup(Player player) {
+        return true;
+    }
+
+    public boolean isActive() {
+        return true;
+    }
+
     public int getSlotIndex() {
         return slot;
     }
-    public boolean hasItem() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.hasItem");
+
+    public boolean isSameInventory(Slot other) {
+        return container == other.container;
     }
-    public boolean isActive() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.isActive");
+
+    public Slot setBackground(ResourceLocation atlas, ResourceLocation sprite) {
+        background = Pair.of(atlas, sprite);
+        return this;
     }
-    public boolean mayPickup(net.minecraft.world.entity.player.Player p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.mayPickup");
-    }
-    public boolean mayPlace(net.minecraft.world.item.ItemStack p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.mayPlace");
-    }
-    public void onTake(net.minecraft.world.entity.player.Player p0, net.minecraft.world.item.ItemStack p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.onTake");
-    }
-    public net.minecraft.world.item.ItemStack remove(int p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.remove");
-    }
-    public void set(net.minecraft.world.item.ItemStack p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.set");
-    }
-    public net.minecraft.world.inventory.Slot setBackground(net.minecraft.resources.ResourceLocation p0, net.minecraft.resources.ResourceLocation p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.setBackground");
-    }
-    public void setByPlayer(net.minecraft.world.item.ItemStack p0, net.minecraft.world.item.ItemStack p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.setByPlayer");
-    }
-    public void setChanged() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.setChanged");
-    }
-    public java.util.Optional tryRemove(int p0, int p1, net.minecraft.world.entity.player.Player p2) {
+
+    public Optional<ItemStack> tryRemove(int count, int decrement, Player player) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.tryRemove");
+    }
+
+    public ItemStack safeTake(int count, int decrement, Player player) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.safeTake");
+    }
+
+    public ItemStack safeInsert(ItemStack stack) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.safeInsert");
+    }
+
+    public ItemStack safeInsert(ItemStack stack, int increment) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.safeInsert");
+    }
+
+    public boolean allowModification(Player player) {
+        return mayPickup(player) && mayPlace(getItem());
+    }
+
+    public int getContainerSlot() {
+        return slot;
+    }
+
+    public boolean isHighlightable() {
+        return true;
+    }
+
+    public boolean isFake() {
+        return false;
     }
 }

@@ -44,7 +44,7 @@ final class StandIns {
             "probe/horizonneo/probe/BiomeProbe.java", "probe/horizonneo/probe/SkyProbe.java",
             "probe/horizonneo/probe/ExtraCodecProbe.java", "probe/horizonneo/probe/RegistryCodecProbe.java", "probe/horizonneo/probe/IngredientProbe.java",
             "probe/horizonneo/probe/RecipeProbe.java",
-            "probe/horizonneo/probe/GameBlocksProbe.java");
+            "probe/horizonneo/probe/GameBlocksProbe.java", "probe/horizonneo/probe/MenuProbe.java");
 
     /**
      * Classes of the probe deleted once it is compiled (AbsentProbe): what naming a class that isn't there does, and

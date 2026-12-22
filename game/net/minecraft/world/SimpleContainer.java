@@ -1,16 +1,30 @@
 package net.minecraft.world;
 
+import net.minecraft.core.NonNullList;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+
 /**
- * The stand-in for the game's SimpleContainer: made with its size, which it gives, and its text with nothing in it
- * (observed: `standins`, MenuSlotProbe); what it holds isn't modelled, so what would put or read something in it
- * refuses when run, and it stays empty. Mekanism makes its menu slots with an empty one.
+ * The stand-in for the game's SimpleContainer: a list of stacks, observed (MenuSlotProbe, MenuProbe): empty past its ends, a
+ * stack put in cut to the most its container holds, its text those it has. Mekanism makes its menu slots with an empty one.
+ * Its listeners, and putting a stack where there is room, aren't here.
  */
 public class SimpleContainer implements Container, net.minecraft.world.inventory.StackedContentsCompatible {
     private final int size;
+    public final NonNullList<ItemStack> items;
 
     public SimpleContainer(int size) {
-        if (size < 0) throw net.minecraft.HorizonRefused.of("net.minecraft.world.SimpleContainer.<init> with a negative size");
         this.size = size;
+        this.items = NonNullList.withSize(size, ItemStack.EMPTY);
+    }
+
+    public SimpleContainer(ItemStack... items) {
+        this.size = items.length;
+        this.items = NonNullList.of(ItemStack.EMPTY, items);
+    }
+
+    public NonNullList<ItemStack> getItems() {
+        return items;
     }
 
     @Override
@@ -19,23 +33,61 @@ public class SimpleContainer implements Container, net.minecraft.world.inventory
     }
 
     @Override
-    public net.minecraft.world.item.ItemStack getItem(int slot) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.SimpleContainer.getItem");
+    public boolean isEmpty() {
+        for (ItemStack s : items) if (!s.isEmpty()) return false;
+        return true;
     }
 
     @Override
-    public void setItem(int slot, net.minecraft.world.item.ItemStack stack) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.SimpleContainer.setItem");
+    public ItemStack getItem(int slot) {
+        return slot >= 0 && slot < items.size() ? items.get(slot) : ItemStack.EMPTY;
     }
 
-    /** Observed: an empty one's text is its empty list of stacks. */
     @Override
-    public String toString() {
-        return "[]";
+    public ItemStack removeItem(int slot, int amount) {
+        ItemStack taken = slot >= 0 && slot < items.size() && !items.get(slot).isEmpty() && amount > 0 ? items.get(slot).split(amount) : ItemStack.EMPTY;
+        if (!taken.isEmpty()) setChanged();
+        return taken;
+    }
+
+    @Override
+    public ItemStack removeItemNoUpdate(int slot) {
+        ItemStack there = items.get(slot);
+        if (there.isEmpty()) return ItemStack.EMPTY;
+        items.set(slot, ItemStack.EMPTY);
+        return there;
+    }
+
+    @Override
+    public void setItem(int slot, ItemStack stack) {
+        items.set(slot, stack);
+        if (!stack.isEmpty() && stack.getCount() > getMaxStackSize(stack)) stack.setCount(getMaxStackSize(stack));
+        setChanged();
+    }
+
+    @Override
+    public void setChanged() {}
+
+    @Override
+    public boolean stillValid(Player player) {
+        return true;
+    }
+
+    @Override
+    public void clearContent() {
+        items.clear();
+        setChanged();
     }
 
     @Override
     public void fillStackedContents(net.minecraft.world.entity.player.StackedContents contents) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.SimpleContainer.fillStackedContents");
+    }
+
+    @Override
+    public String toString() {
+        java.util.List<ItemStack> there = new java.util.ArrayList<>();
+        for (ItemStack s : items) if (!s.isEmpty()) there.add(s);
+        return there.toString();
     }
 }

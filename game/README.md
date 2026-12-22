@@ -920,6 +920,13 @@ BlockBehaviour.onRemove's own part, a state's onRemove, setRemoved, clearRemoved
 in the game: a block replaced by another state of its own block isn't told (Horizon says nothing then, and the game's part
 does nothing); a block broken and placed again before the Java's next turn is told air took its place.
 
+A mod's own menu (2026-12-22), as Mekanism makes its machines': its type (MenuType, made by a function of the menu's number
+and the player's inventory, or of the bytes its opener sent too: NeoForge's IContainerFactory), its slots, numbered as they
+are added, over a container of stacks (Slot, SimpleContainer), the stack carried, a player's inventory (Inventory: its four
+containers and their numbers) and what a menu's features are (FeatureFlags), observed in a server (MenuProbe). What a click
+does to the slots, and what a server sends its client of them, is Horizon's own menu's: asked here, they refuse. An
+inventory holds what the mod puts in it: what the player has in Horizon isn't read.
+
 A broken block's item (2026-12-22): Horizon rolls the block's loot table, where `copy_components` finds nothing on a mod's
 block entity; HorizonBridge.packed gives what the table copies of it, as the game's function takes it (the block entity's
 collectComponents, those the table includes, over the item's own; the name with copy_name), and the package puts it on

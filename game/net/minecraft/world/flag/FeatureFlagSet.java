@@ -1,13 +1,50 @@
 package net.minecraft.world.flag;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/** The stand-in for the game's FeatureFlagSet: which of the game's features are on (observed: MenuProbe); its hash isn't modelled. */
 public final class FeatureFlagSet {
-    protected FeatureFlagSet() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.flag.FeatureFlagSet.<init>");
+    private static final FeatureFlagSet EMPTY = new FeatureFlagSet(0);
+    private final long mask;
+
+    private FeatureFlagSet(long mask) {
+        this.mask = mask;
     }
-    public boolean equals(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.flag.FeatureFlagSet.equals");
+
+    public static FeatureFlagSet of() {
+        return EMPTY;
     }
+
+    public static FeatureFlagSet of(FeatureFlag flag) {
+        return new FeatureFlagSet(flag.mask);
+    }
+
+    public static FeatureFlagSet of(FeatureFlag flag, FeatureFlag... others) {
+        long mask = flag.mask;
+        for (FeatureFlag f : others) mask |= f.mask;
+        return new FeatureFlagSet(mask);
+    }
+
+    public boolean contains(FeatureFlag flag) {
+        return (mask & flag.mask) != 0;
+    }
+
+    public boolean isEmpty() {
+        return mask == 0;
+    }
+
+    public boolean isSubsetOf(FeatureFlagSet set) {
+        return (mask & ~set.mask) == 0;
+    }
+
+    public boolean intersects(FeatureFlagSet set) {
+        return (mask & set.mask) != 0;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return this == o || o instanceof FeatureFlagSet s && s.mask == mask;
+    }
+
+    @Override
     public int hashCode() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.flag.FeatureFlagSet.hashCode");
     }

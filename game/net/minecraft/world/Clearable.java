@@ -1,8 +1,10 @@
 package net.minecraft.world;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/** The stand-in for the game's Clearable: what can be emptied. */
 public interface Clearable {
-    static void tryClear(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.Clearable.tryClear");
+    void clearContent();
+
+    static void tryClear(Object object) {
+        if (object instanceof Clearable clearable) clearable.clearContent();
     }
 }
