@@ -75,7 +75,13 @@ it has none (C.UTF-8 under LANG=de_DE gives en_DE). "C" and "POSIX" are en_US, C
 Latin script, @euro and @valencia nothing; iw, ji and in are he, yi and id. Refused, saying why, when it can't be
 told: another system than Linux, LOCPATH set, an alias, a path, another modifier, a locale whose less precise name
 alone is installed (glibc would check its codeset), C.UTF-8 not installed (glibc may have it built in).
-Not modelled: parsing, the setters, the currency and percent instances, the symbols' object, format(Object).
+Not modelled: reading a number (NumberFormat.parse), the setters, the currency and percent instances, the symbols' object, format(Object).
+
+Numbers read from a text (2026-12-22): Double's and Float's parseDouble, parseFloat and valueOf (the nearest value, as
+Rust's own parsing gives it too; FloatingText reads the text first as Java's grammar does: white space around it, a
+sign, a final d or f, NaN, Infinity), Short's and Byte's as Integer's within their range, Boolean's. Compared with the
+JDK on 6 million texts made at random; the errors' messages are Java 25's (Java 21 trims the text it quotes). Refused:
+hexadecimal texts of a float ("0x1p3").
 
 A Path (2026-11-23) is the JDK's on Linux and macOS, sun.nio.fs.UnixPath, observed: its text with each run of
 slashes one and no slash at the end but the root's, its names, parent, root and file name by the slashes (the empty

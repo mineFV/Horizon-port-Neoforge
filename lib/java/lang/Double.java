@@ -15,6 +15,17 @@ public final class Double extends Number implements Comparable<Double> {
         return new Double(d);
     }
 
+    /** The nearest double to the text FloatingText.read gives. */
+    static native double jParse(String text);
+
+    public static double parseDouble(String s) {
+        return jParse(FloatingText.read(s));
+    }
+
+    public static Double valueOf(String s) {
+        return new Double(parseDouble(s));
+    }
+
     public int intValue() {
         return (int) value;
     }

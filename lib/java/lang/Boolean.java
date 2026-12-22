@@ -17,6 +17,15 @@ public final class Boolean implements java.io.Serializable, Comparable<Boolean> 
         return b ? TRUE : FALSE;
     }
 
+    /** "true" in any case, nothing else, null included. */
+    public static boolean parseBoolean(String s) {
+        return "true".equalsIgnoreCase(s);
+    }
+
+    public static Boolean valueOf(String s) {
+        return parseBoolean(s) ? TRUE : FALSE;
+    }
+
     public boolean booleanValue() {
         return value;
     }

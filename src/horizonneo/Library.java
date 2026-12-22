@@ -295,6 +295,20 @@ final class Library {
                         Ok(f64::from_bits(b as u64))
                     }
                     """)),
+            Map.entry("java/lang/Double.jParse(Ljava/lang/String;)D", new Native("jnative_double_parse", """
+                    /// Double.jParse: the nearest double to a decimal text (FloatingText.read's), ties to even.
+                    #[allow(dead_code)]
+                    fn jnative_double_parse(text: Ref) -> JR<f64> {
+                        Ok(String::from_utf16_lossy(&jstring_units(&text)?).parse().unwrap_or(f64::NAN))
+                    }
+                    """)),
+            Map.entry("java/lang/Float.jParse(Ljava/lang/String;)F", new Native("jnative_float_parse", """
+                    /// Float.jParse: the nearest float to a decimal text (FloatingText.read's), ties to even.
+                    #[allow(dead_code)]
+                    fn jnative_float_parse(text: Ref) -> JR<f32> {
+                        Ok(String::from_utf16_lossy(&jstring_units(&text)?).parse().unwrap_or(f32::NAN))
+                    }
+                    """)),
             Map.entry("[.clone()Ljava/lang/Object;", new Native("jnative_array_clone", """
                     /// An array's clone: a new array of its class with its elements (a shallow copy).
                     #[allow(dead_code)]

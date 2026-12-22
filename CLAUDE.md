@@ -704,8 +704,8 @@ Say so rather than assume it works:
   82 with energy, 16 with tanks; since 2026-12-04 (facts-v9), 98 menus read by using each block. The tests run `Machines` on a made-up
   machines file; the exporter itself only compiles and runs against a real server;
 - the machine helpers passed `check` (by reading) on Mekanism's bundle, never cargo nor the game;
-- the library model leaves out reflection on members, parsing numbers (Character's Unicode tables), case
-  mapping (toUpperCase), limit and skip: a method that uses them isn't translated. Where its
+- the library model leaves out reflection on members, hexadecimal floats, regular expressions, limit and skip: a
+  method that uses them isn't translated. Where its
   collections differ from the JDK's is in `lib/README.md` (a HashMap bin the JDK makes a tree, Set.of's order);
 - Mekanism (2026-11-15, afternoon): 9058 of 24149 methods without `--server`, 9075 with it (NeoForge 21.1.266's
   libraries), in about 35 s and 1 GB, the same output run after run. The steps, each type-checked: 6414 (the

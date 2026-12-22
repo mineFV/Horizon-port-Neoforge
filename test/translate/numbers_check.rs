@@ -336,6 +336,13 @@ fn main() {
         p("cube", format!("{} {} {}", a, b, c), text(grids__cube(a, b, c)));
     }
     p("dimensions", String::new(), text(grids__types()));
+    for i in 0..decimals__count().unwrap() {
+        p("decimal", i.to_string(), text(decimals__read(i)));
+    }
+    p("decimalNone", String::new(), text(decimals__none()));
+    for seed in 0..40 {
+        p("decimals", seed.to_string(), text(decimals__made(seed, 500)));
+    }
     for n in [0, 1, 2, 5, 12, 40] {
         p("slots", n.to_string(), text(turns__slots(n)));
     }

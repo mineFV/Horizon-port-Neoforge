@@ -244,6 +244,16 @@ public final class NumbersCheck {
             p("cube", n[0] + " " + n[1] + " " + n[2], () -> com.example.numbers.Grids.cube(n[0], n[1], n[2]));
         }
         p("dimensions", "", com.example.numbers.Grids::types);
+        // Texts read as numbers, awkward ones and ones made at random.
+        for (int i = 0; i < com.example.numbers.Decimals.count(); i++) {
+            int a = i;
+            p("decimal", i, () -> com.example.numbers.Decimals.read(a));
+        }
+        p("decimalNone", "", com.example.numbers.Decimals::none);
+        for (int seed = 0; seed < 40; seed++) {
+            int a = seed;
+            p("decimals", seed, () -> com.example.numbers.Decimals.made(a, 500));
+        }
         // The game's libraries and arithmetic: fastutil's int list and map by identity, the sine table, turned points.
         for (int n : new int[] {0, 1, 2, 5, 12, 40}) p("slots", n, () -> com.example.numbers.Turns.slots(n));
         for (int n : new int[] {0, 1, 7, 30}) p("identity", n, () -> com.example.numbers.Turns.identity(n));

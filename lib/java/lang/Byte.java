@@ -23,6 +23,23 @@ public final class Byte extends Number implements Comparable<Byte> {
         return new Byte(i);
     }
 
+    /** An int read as Integer.parseInt does, within the type's range. */
+    public static byte parseByte(String s, int radix) {
+        int i = Integer.parseInt(s, radix);
+        if (i < -128 || i > 127) {
+            throw new NumberFormatException("Value out of range. Value:\"".concat(s).concat("\" Radix:").concat(Integer.toString(radix)));
+        }
+        return (byte) i;
+    }
+
+    public static byte parseByte(String s) {
+        return parseByte(s, 10);
+    }
+
+    public static Byte valueOf(String s) {
+        return valueOf(parseByte(s, 10));
+    }
+
     public int intValue() {
         return (int) value;
     }

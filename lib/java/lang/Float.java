@@ -15,6 +15,17 @@ public final class Float extends Number implements Comparable<Float> {
         return new Float(d);
     }
 
+    /** The nearest float to the text FloatingText.read gives. */
+    static native float jParse(String text);
+
+    public static float parseFloat(String s) {
+        return jParse(FloatingText.read(s));
+    }
+
+    public static Float valueOf(String s) {
+        return new Float(parseFloat(s));
+    }
+
     public int intValue() {
         return (int) value;
     }

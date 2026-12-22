@@ -23,6 +23,23 @@ public final class Short extends Number implements Comparable<Short> {
         return new Short(i);
     }
 
+    /** An int read as Integer.parseInt does, within the type's range. */
+    public static short parseShort(String s, int radix) {
+        int i = Integer.parseInt(s, radix);
+        if (i < -32768 || i > 32767) {
+            throw new NumberFormatException("Value out of range. Value:\"".concat(s).concat("\" Radix:").concat(Integer.toString(radix)));
+        }
+        return (short) i;
+    }
+
+    public static short parseShort(String s) {
+        return parseShort(s, 10);
+    }
+
+    public static Short valueOf(String s) {
+        return valueOf(parseShort(s, 10));
+    }
+
     public int intValue() {
         return (int) value;
     }
