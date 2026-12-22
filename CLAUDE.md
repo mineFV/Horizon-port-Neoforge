@@ -179,6 +179,12 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 
 ## Found the hard way
 
+- **The mod's own object is one of the objects there are, though no instruction of the mod's makes it** (2026-12-22): the
+  bridge does (`jexport_mod`). The translator didn't count its class, so a call on it had no arm of its own: Mekanism's
+  listeners bound to the mod's object (`this::...`) panicked ("entered unreachable code") the first time one ran, and its
+  recipes, tags and reload listeners never came. Neither rustc nor the tests saw it, no made-up mod having one: Counter
+  has since. Found by running Mekanism's package out of the game, on a made-up world (`essais/harness`, about five
+  minutes to build, two to run its 154 machines), before any 25-minute build for the game.
 - **The tests read lib.rs, they don't type it** (2026-12-22): only rustc against the SDK the launcher keeps does. A
   package with a type error in it had been pushed. After each change to `SdkRust` or `BridgeRust`, type-check the package
   of Counter that way (`essais/tools/counter_api.sh`, half a minute).

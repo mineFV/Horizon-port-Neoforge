@@ -38,8 +38,14 @@ public final class Counter {
         SPEC = b.build();
     }
 
+    /** The mod's own object, as NeoForge makes it: DataWatch asks it its id, as Mekanism's code asks its own for its managers. */
+    static Counter instance;
+    private final String id;
+
     public Counter(IEventBus bus, ModContainer container) {
         side("made");
+        instance = this;
+        id = container.getModId();
         container.registerConfig(ModConfig.Type.COMMON, SPEC);
         ModBlocks.BLOCKS.register(bus);
         ModItems.ITEMS.register(bus);
@@ -60,6 +66,10 @@ public final class Counter {
         ServerTicks.Watcher gone = new ServerTicks.Watcher("gone");
         NeoForge.EVENT_BUS.register(gone);
         NeoForge.EVENT_BUS.unregister(gone);
+    }
+
+    String id() {
+        return id;
     }
 
     /**

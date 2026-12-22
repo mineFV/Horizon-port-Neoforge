@@ -1416,8 +1416,8 @@ javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/c
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
-# 129: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
-says "$OUT" "counter.jar: 128 of 129 methods translated from their bytecode"
+# 130: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
+says "$OUT" "counter.jar: 129 of 130 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1512,10 +1512,11 @@ if command -v rustc > /dev/null; then
     # and no tag holding anything yet: a recipe whose items it asks then takes none ("barrier") for good. The tags after.
     # A level's end: its recipes are that manager's, a diamond counts for none so, and smelting's, read from Minecraft
     # 26.3's form, take their tag's items. Read again (/reload), on the server's thread: a new manager, the tag still what
-    # it was for the listener. A NeoForge server gives the same, but for the recipe of an item 1.21.1 hasn't (observed
+    # it was for the listener. The listeners' event asks the mod's own object its id, as Mekanism's code asks its own for its
+    # managers: made by the bridge alone, it counts among the objects there are. A NeoForge server gives the same, but for the recipe of an item 1.21.1 hasn't (observed
     # 2026-12-22 with the mod built against NeoForge and these files: essais' explore CounterData). What isn't Horizon's
     # to know (the mod's own item, none of its items here) stays in the tag as the mod's files have it.
-    says "$BR/ran.txt" "data: setup:20,1 work:0 sent:1 message:counter,to itself listeners:CLIENT,[] reload:CLIENT,[counter:nugget=2(copper_nugget);counter:nothing=4(barrier);counter:tagged=3(barrier)] tags:SERVER_DATA_LOAD,true,(diamond,counter) level:minecraft:the_nether,true recipes:true,true,none,nugget(diamond,counter)(copper_nugget) listeners:CLIENT,[] reload:SERVER,[counter:tagged=5(diamond,counter)] tags:SERVER_DATA_LOAD,true,(copper_nugget,counter) level:minecraft:the_nether,true recipes:true,true,tagged,nugget(diamond,copper_nugget,counter)(copper_nugget) "
+    says "$BR/ran.txt" "data: setup:20,1 work:0 sent:1 message:counter,to itself listeners:counter,CLIENT,[] reload:CLIENT,[counter:nugget=2(copper_nugget);counter:nothing=4(barrier);counter:tagged=3(barrier)] tags:SERVER_DATA_LOAD,true,(diamond,counter) level:minecraft:the_nether,true recipes:true,true,none,nugget(diamond,counter)(copper_nugget) listeners:counter,CLIENT,[] reload:SERVER,[counter:tagged=5(diamond,counter)] tags:SERVER_DATA_LOAD,true,(copper_nugget,counter) level:minecraft:the_nether,true recipes:true,true,tagged,nugget(diamond,copper_nugget,counter)(copper_nugget) "
     # Asked once each time the data is read: the recipes of the mod's type and smelting's, a tag's members; an item the
     # stand-ins weren't given, once.
     says "$BR/ran.txt" "asked of the data: items; item minecraft:copper_nugget minecraft:lore,minecraft:max_stack_size,minecraft:rarity; recipes counter:counting; recipes minecraft:smelting; tag item counter:counted; registered item counter:counter; items; recipes counter:counting; recipes minecraft:smelting; tag item counter:counted; registered item counter:counter"

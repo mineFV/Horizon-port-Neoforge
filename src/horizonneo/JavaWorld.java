@@ -90,6 +90,9 @@ final class JavaWorld {
     /** The jar's services files (META-INF/services): each service's providers, as listed, by internal name. */
     final Map<String, List<String>> services = new TreeMap<>();
 
+    /** The jar's one @Mod class a server makes, "" for none (JarRust.modClass); null until it is asked. */
+    String modClass;
+
     /**
      * The providers ServiceLoader makes of a service of the jar's: each listed once, in order; null when that isn't
      * known (a service outside the jar may have providers elsewhere) or one can't be made as the JDK makes it: a

@@ -58,7 +58,7 @@ public final class DataWatch {
     @SubscribeEvent
     static void listeners(AddReloadListenerEvent event) {
         RecipeManager recipes = event.getServerResources().getRecipeManager();
-        SEEN.append("listeners:").append(EffectiveSide.get()).append(',').append(counting(recipes)).append(' ');
+        SEEN.append("listeners:").append(Counter.instance.id()).append(',').append(EffectiveSide.get()).append(',').append(counting(recipes)).append(' ');
         event.addListener(new ResourceManagerReloadListener() {
             @Override
             public void onResourceManagerReload(ResourceManager manager) {
