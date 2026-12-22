@@ -359,7 +359,7 @@ final class SdkRust {
             /// answered from it; a block's property isn't set (the host's own level, which `set` writes, may be another).
             fn level_tick(host: &mut dyn ServerHost, level: LevelRef, post: bool) {
                 let dimension = level.dimension().id(&*host);
-                let mut world = |question: &[u16]| answer(&mut *host, Some(level), Some(&dimension), question, false);
+                let mut world = |question: &[u16]| answer(&mut *host, Some(level), dimension.as_deref(), question, false);
                 bridge::level_tick(post, &mut world);
             }
 

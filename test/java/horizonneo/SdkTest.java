@@ -157,7 +157,7 @@ final class SdkTest {
                 && lib.contains("bridge::data_loaded(reload, &mut world);"));
         c.yes("a level's ticks, the server's alone, asked of that level", lib.contains("fn level_tick_pre(&self, side: HostSide<'_>, event: &mut LevelTickPreEvent) {")
                 && lib.contains("fn level_tick_post(&self, side: HostSide<'_>, event: &mut LevelTickPostEvent) {")
-                && lib.contains("answer(&mut *host, Some(level), Some(&dimension), question, false);\n    bridge::level_tick(post, &mut world);"));
+                && lib.contains("answer(&mut *host, Some(level), dimension.as_deref(), question, false);\n    bridge::level_tick(post, &mut world);"));
         c.yes("a type's recipes in force, each its id then its JSON", lib.contains("for recipe in host.recipes_of_type(kind).iter() {")
                 && lib.contains("text.push_str(&format!(\"{}\\n{}\\n\", recipe.id, recipe.json));"));
         c.yes("a tag's members, of the three registries Horizon answers for", lib.contains("\"item\" => tags.items(key)?") && lib.contains("\"block\" => tags.blocks(key)?")

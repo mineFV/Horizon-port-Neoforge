@@ -179,6 +179,10 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 
 ## Found the hard way
 
+- **The tests read lib.rs, they don't type it** (2026-12-22): only rustc against the SDK the launcher keeps does. A
+  package with a type error in it had been pushed. After each change to `SdkRust` or `BridgeRust`, type-check the package
+  of Counter that way (`essais/tools/counter_api.sh`, half a minute).
+
 - **The game's error output is kept by the launcher, and the bridge's errors are there**: each run's stderr in
   `~/.local/share/horizon-launcher/run-records/<id>/stderr.log` (its `launch.json` names the version run), not in the
   instance's `logs/latest.log`. A mod that couldn't be loaded says so there (`[mekanism] the mod couldn't be loaded:
