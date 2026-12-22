@@ -41,6 +41,11 @@ public abstract class ImmutableCollection<E> extends java.util.AbstractCollectio
     }
 
     @Override
+    public final boolean removeIf(java.util.function.Predicate<? super E> filter) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public final boolean retainAll(java.util.Collection<?> elementsToKeep) {
         throw new UnsupportedOperationException();
     }

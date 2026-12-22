@@ -62,8 +62,83 @@ final class GuavaProbe {
             }
             return r.append(b.build());
         });
+        sets();
         tables();
         multimaps();
+        concats();
+    }
+
+    /** An immutable set as a mod builds one (Mekanism's modules by item): the first of equal elements kept, in order. */
+    static void sets() {
+        for (int n : new int[] {0, 1, 2, 7, 40}) {
+            p("guava set " + n, () -> {
+                com.google.common.collect.ImmutableSet.Builder<Object> b = com.google.common.collect.ImmutableSet.builder();
+                for (int i = 0; i < n; i++) b.add("e" + i * 7 % 11).add(i % 5 * 16);
+                com.google.common.collect.ImmutableSet<Object> set = b.build();
+                java.util.Set<Object> same = new java.util.HashSet<>(set);
+                StringBuilder r = new StringBuilder().append(set).append(' ').append(set.size()).append(' ').append(set.hashCode()).append(' ').append(set.equals(same)).append(same.equals(set))
+                        .append(set.equals(java.util.List.copyOf(set))).append(set.contains("e7")).append(set.contains(16)).append(set.contains(17)).append(set.contains(null)).append(set.isEmpty())
+                        .append(' ').append(set.asList()).append(java.util.Arrays.toString(set.toArray())).append(set.equals(b.add("more").build())).append(b.build().size())
+                        .append(com.google.common.collect.ImmutableSet.copyOf(set) == set).append(com.google.common.collect.ImmutableSet.copyOf(same).equals(set))
+                        .append(com.google.common.collect.ImmutableSet.copyOf(set.iterator())).append(com.google.common.collect.ImmutableSet.copyOf(set.toArray()));
+                for (java.util.function.Supplier<Object> change : java.util.List.<java.util.function.Supplier<Object>>of(() -> set.add("x"), () -> set.remove("e0"), () -> set.removeIf(x -> true), () -> {
+                    set.clear();
+                    return null;
+                }, () -> {
+                    java.util.Iterator<Object> it = set.iterator();
+                    if (it.hasNext()) it.next();
+                    it.remove();
+                    return null;
+                })) {
+                    try {
+                        r.append(" | ").append(change.get());
+                    } catch (RuntimeException e) {
+                        r.append(" | ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage());
+                    }
+                }
+                return r;
+            });
+        }
+        // Of two equal elements the first is kept; which one is asked whether it equals the other shows in who answers.
+        p("guava set equal ones", () -> {
+            StringBuilder asked = new StringBuilder();
+            record Named(int hash, String name, StringBuilder asked) {
+                @Override
+                public int hashCode() {
+                    return hash;
+                }
+
+                @Override
+                public boolean equals(Object other) {
+                    asked.append(name);
+                    return other instanceof Named n && n.hash == hash;
+                }
+
+                @Override
+                public String toString() {
+                    return name;
+                }
+            }
+            com.google.common.collect.ImmutableSet<Named> set = com.google.common.collect.ImmutableSet.<Named>builder().add(new Named(3, "a", asked)).add(new Named(5, "b", asked)).build();
+            asked.append(set.contains(new Named(3, "c", asked))).append(set.contains(new Named(5, "d", asked))).append(set.contains(new Named(7, "e", asked)));
+            return asked.append(com.google.common.collect.ImmutableSet.of(new Named(3, "f", asked), new Named(5, "g", asked), new Named(3, "h", asked)).size());
+        });
+        p("guava set of", () -> {
+            StringBuilder r = new StringBuilder().append(com.google.common.collect.ImmutableSet.of()).append(com.google.common.collect.ImmutableSet.of("a"))
+                    .append(com.google.common.collect.ImmutableSet.of("b", "a")).append(com.google.common.collect.ImmutableSet.of("b", "a", "b")).append(com.google.common.collect.ImmutableSet.of("d", "c", "b", "a"))
+                    .append(com.google.common.collect.ImmutableSet.of("e", "d", "c", "b", "a")).append(com.google.common.collect.ImmutableSet.of("e", "d", "c", "b", "a", "z", "y", "e"));
+            for (java.util.function.Supplier<Object> make : java.util.List.<java.util.function.Supplier<Object>>of(() -> com.google.common.collect.ImmutableSet.of((String) null),
+                    () -> com.google.common.collect.ImmutableSet.of("a", null), () -> com.google.common.collect.ImmutableSet.copyOf(java.util.Arrays.asList("a", "b", null)),
+                    () -> com.google.common.collect.ImmutableSet.copyOf(java.util.Arrays.asList("a", null).iterator()), () -> com.google.common.collect.ImmutableSet.builder().add((Object) null),
+                    () -> com.google.common.collect.ImmutableSet.builder().add("a", null), () -> com.google.common.collect.ImmutableSet.builder().addAll((Iterable<String>) null))) {
+                try {
+                    r.append(" | ").append(make.get());
+                } catch (NullPointerException e) {
+                    r.append(" | NullPointerException ").append(e.getMessage() != null && e.getMessage().startsWith("Cannot ") ? "" : e.getMessage());
+                }
+            }
+            return r;
+        });
     }
 
     /**
@@ -306,5 +381,53 @@ final class GuavaProbe {
             source.put("z", 26);
             return m + " " + m.size();
         });
+    }
+
+    /** Two iterables one after the other: walked, changed through, when each is asked for its iterator, its ends. */
+    private static void concats() {
+        java.util.List<java.util.List<String>> lists = java.util.List.of(java.util.List.of(), java.util.List.of("a"), java.util.List.of("b", "c", "d"));
+        for (java.util.List<String> a : lists) {
+            for (java.util.List<String> b : lists) {
+                p("guava concat " + a + b, () -> {
+                    java.util.List<String> first = new java.util.ArrayList<>(a), second = new java.util.ArrayList<>(b);
+                    Iterable<String> both = com.google.common.collect.Iterables.concat(first, second);
+                    StringBuilder r = new StringBuilder().append(both).append(' ');
+                    for (String s : both) r.append(s);
+                    java.util.Iterator<String> it = both.iterator();
+                    r.append(' ').append(LightProbe.t(() -> {
+                        it.remove();
+                        return "removed";
+                    }));
+                    while (it.hasNext()) {
+                        String s = it.next();
+                        it.hasNext();
+                        if (!s.equals("c")) it.remove();
+                    }
+                    r.append(' ').append(LightProbe.t(it::next)).append(' ').append(first).append(second).append(both).append(' ').append(LightProbe.t(() -> {
+                        it.remove();
+                        it.remove();
+                        return "removed";
+                    }));
+                    first.add("z");
+                    return r.append(' ').append(both).append(' ').append(it.hasNext());
+                });
+            }
+        }
+        p("guava concat asks", () -> {
+            StringBuilder r = new StringBuilder();
+            Iterable<String> one = () -> {
+                r.append("one ");
+                return java.util.List.of("1").iterator();
+            }, two = () -> {
+                r.append("two ");
+                return java.util.List.of("2").iterator();
+            };
+            Iterable<String> both = com.google.common.collect.Iterables.concat(one, two);
+            r.append("made ");
+            java.util.Iterator<String> it = both.iterator();
+            r.append("walked ").append(it.hasNext()).append(' ').append(it.next()).append(' ').append(it.next()).append(' ').append(it.hasNext());
+            return r.toString();
+        });
+        p("guava concat null", () -> LightProbe.t(() -> com.google.common.collect.Iterables.concat(null, java.util.List.of())) + " " + LightProbe.t(() -> com.google.common.collect.Iterables.concat(java.util.List.of(), null)));
     }
 }

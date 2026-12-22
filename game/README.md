@@ -221,7 +221,9 @@ by their codecs ("components"; none written when one can't be). All observed in 
 block entity of the probe's (ComponentProbe.own, BlockItemProbe.applied). HorizonBridge.applyStack gives a block placed
 in Horizon its stack, before its first tick. Guava's ImmutableMap (copyOf, of; Mekanism's side configuration reads
 its maps into one): in its entries' order, refusing null and changes, equal to any map of the same entries, observed
-against Guava 32 (GuavaProbe); one class of the model's for every size, its views unmodifiable ones.
+against Guava 32 (GuavaProbe); one class of the model's for every size, its views unmodifiable ones. ImmutableSet (2026-12-22: of,
+copyOf, its builder; in the order its elements first came, one class of the model's here too) and Iterables.concat of two,
+observed the same way.
 
 A mod's config (net/neoforged/neoforge/common/ModConfigSpec, 2026-11-18, decision 3): its values by path, read as
 NeoForge reads them (before loading, an error; once read, the same value until the cache is cleared, set or not), each
