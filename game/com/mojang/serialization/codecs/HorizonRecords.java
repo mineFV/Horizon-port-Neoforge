@@ -4,11 +4,14 @@ import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.Lifecycle;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.MapDecoder;
+import com.mojang.serialization.MapEncoder;
 import com.mojang.serialization.MapLike;
 import com.mojang.serialization.RecordBuilder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -28,6 +31,41 @@ final class HorizonRecords {
             int k = n / 2;
             Level first = of(inner, mapped + 1, from, from + k);
             return of(first, 0, from + k, to);
+        }
+    }
+
+    /** A field read by the decoder another field's value chooses (RecordCodecBuilder.dependent), as a map codec. Not the game's class. */
+    static final class Dependent<O, F, E> extends MapCodec<E> {
+        private final RecordCodecBuilder<O, F> first;
+        private final MapEncoder<E> encoder;
+        private final Function<? super F, ? extends MapDecoder<E>> decoderGetter;
+
+        Dependent(RecordCodecBuilder<O, F> first, MapEncoder<E> encoder, Function<? super F, ? extends MapDecoder<E>> decoderGetter) {
+            this.first = first;
+            this.encoder = encoder;
+            this.decoderGetter = decoderGetter;
+        }
+
+        @Override
+        public <T> Stream<T> keys(DynamicOps<T> ops) {
+            return encoder.keys(ops);
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public <T> DataResult<E> decode(DynamicOps<T> ops, MapLike<T> input) {
+            DataResult<MapDecoder<E>> decoder = ((DataResult<F>) first.readPart(ops, input)).map(decoderGetter);
+            return decoder.flatMap(d -> d.decode(ops, input).map(Function.identity()));
+        }
+
+        @Override
+        public <T> RecordBuilder<T> encode(E input, DynamicOps<T> ops, RecordBuilder<T> prefix) {
+            return encoder.encode(input, ops, prefix);
+        }
+
+        @Override
+        public String toString() {
+            return "Dependent[" + encoder + "]";
         }
     }
 

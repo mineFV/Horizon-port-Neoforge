@@ -190,8 +190,9 @@ game does), their texts observed (a lambda's and an identity hash's parts change
 Lifecycle and Codec.checkRange whole. Since 2026-12-05 they encode and decode, as DataFixerUpper (MIT) does: primitives,
 lists, fields and optional fields, records of one to sixteen fields, xmaps and validations, alternatives and eithers,
 orElse and promotePartial, units, lazy codecs, dispatches, unbounded and dispatched maps (the last since 2026-12-18:
-a key that can't be read fails its value with it, so its message comes twice); DynamicOps' defaults, MapLike, and the list
-and record builders; the game's NbtOps (EndTag its empty value; lists of bytes, ints and longs as arrays, mixed kinds
+a key that can't be read fails its value with it, so its message comes twice), a record's field whose codec another field
+gives (RecordCodecBuilder.dependent, since 2026-12-22: Mekanism's sawing recipes, whose second output has a chance only
+when it is there); DynamicOps' defaults, MapLike, and the list and record builders; the game's NbtOps (EndTag its empty value; lists of bytes, ints and longs as arrays, mixed kinds
 as compounds wrapping each tag under ""), RegistryOps (its delegate's, but DataFixerUpper's own builders on it) and a
 StringRepresentable's codec (by name). Each observed through NbtOps (CodecRunProbe, OpsProbe in a server): results,
 errors' messages (joined the last first, a record's fields the last first, its writing level by level as

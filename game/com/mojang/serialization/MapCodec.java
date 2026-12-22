@@ -11,7 +11,7 @@ import java.util.stream.Stream;
 /**
  * The stand-in for DataFixerUpper's MapCodec (MIT): fields of a map, built and run as DataFixerUpper does (HorizonCodecs,
  * RecordCodecBuilder), observed through the game's NbtOps (`standins`, CodecRunProbe). Not modelled: assumeMapUnsafe
- * and dependent fields.
+ * and MapCodec.dependent.
  */
 public abstract class MapCodec<A> extends CompressorHolder implements MapDecoder<A>, MapEncoder<A> {
     public MapCodec() {}

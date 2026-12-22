@@ -8,6 +8,8 @@ import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.Lifecycle;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.MapDecoder;
+import com.mojang.serialization.MapEncoder;
 import com.mojang.serialization.MapLike;
 import com.mojang.serialization.RecordBuilder;
 import java.util.ArrayList;
@@ -61,6 +63,14 @@ public final class RecordCodecBuilder<O, F> implements App<RecordCodecBuilder.Mu
 
     public static <O, F> RecordCodecBuilder<O, F> of(Function<O, F> getter, MapCodec<F> codec) {
         return new RecordCodecBuilder<>(getter, codec, null, null, null, null);
+    }
+
+    /**
+     * Observed: a field read by the decoder that what this field reads chooses, from the same entries (either's error
+     * is its); the encoder alone writes it, and says its keys. Its text "Dependent[" the encoder's "]".
+     */
+    public <E> RecordCodecBuilder<O, E> dependent(Function<O, E> getter, MapEncoder<E> encoder, Function<? super F, ? extends MapDecoder<E>> decoderGetter) {
+        return of(getter, new HorizonRecords.Dependent<>(this, encoder, decoderGetter));
     }
 
     public static <O, F> RecordCodecBuilder<O, F> point(F value) {

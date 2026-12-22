@@ -8,6 +8,7 @@ import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.Lifecycle;
 import com.mojang.serialization.ListBuilder;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.MapDecoder;
 import com.mojang.serialization.MapLike;
 import com.mojang.serialization.RecordBuilder;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -89,6 +90,7 @@ final class CodecRunProbe {
         lists();
         fields();
         records();
+        dependent();
         derived();
         maps();
         names();
@@ -475,6 +477,62 @@ final class CodecRunProbe {
             Codec<Two> dep = RecordCodecBuilder.create(i -> i.group(Codec.LONG.fieldOf("a").forGetter(Two::a), Codec.STRING.fieldOf("b").deprecated(3).forGetter(Two::b)).apply(i, Two::new));
             return r(stable.parse(OPS, compound("a", l(1), "b", str("x")))) + " | " + r(dep.parse(OPS, compound("a", l(1), "b", str("x")))) + " | "
                     + rk(dep.encodeStart(OPS, new Two(1, "x"))) + " | " + rk(stable.encodeStart(OPS, new Two(1, "x")));
+        });
+    }
+
+    record Three3(Optional<Integer> a, Optional<String> b, Optional<Long> c) {}
+
+    /** What a field is read with when nothing may be there: an error where the map has its key, else nothing. */
+    static final class Needed<A> extends MapDecoder.Implementation<Optional<A>> {
+        private final MapCodec<Optional<A>> codec;
+        private final String why;
+
+        Needed(MapCodec<Optional<A>> codec, String why) {
+            this.codec = codec;
+            this.why = why;
+        }
+
+        @Override
+        public <T> DataResult<Optional<A>> decode(DynamicOps<T> ops, MapLike<T> input) {
+            DataResult<Optional<A>> read = codec.decode(ops, input);
+            return read.error().isPresent() || read.result().orElse(Optional.empty()).isPresent() ? read : DataResult.error(() -> why);
+        }
+
+        @Override
+        public <T> Stream<T> keys(DynamicOps<T> ops) {
+            return codec.keys(ops);
+        }
+    }
+
+    /** Fields read by the decoder another field's value chooses, as a mod's recipes have them (one of two needed, one with another). */
+    static void dependent() {
+        Codec<Integer> bad = Codec.INT.validate(n -> n >= 0 ? DataResult.success(n) : DataResult.error(() -> "neg " + n));
+        Codec<Integer> half = Codec.INT.validate(n -> n >= 0 ? DataResult.success(n) : DataResult.error(() -> "neg " + n, -n));
+        MapCodec<Optional<String>> b = Codec.STRING.optionalFieldOf("b");
+        MapCodec<Optional<Long>> c = Codec.LONG.optionalFieldOf("c");
+        for (boolean partial : new boolean[] {false, true}) {
+            RecordCodecBuilder<Three3, Optional<Integer>> a = (partial ? half : bad).optionalFieldOf("a").forGetter(Three3::a);
+            MapCodec<Three3> map = RecordCodecBuilder.mapCodec(i -> i.group(a, a.dependent(Three3::b, b, read -> read.isPresent() ? b : new Needed<>(b, "a or b")),
+                    a.dependent(Three3::c, c, read -> read.isEmpty() ? c : new Needed<>(c, "c with a"))).apply(i, Three3::new));
+            Tag[] maps = {new CompoundTag(), compound("a", i(1)), compound("b", str("x")), compound("a", i(1), "c", l(4)), compound("a", i(1), "b", str("x"), "c", l(4)), compound("b", i(3), "c", l(4)),
+                compound("a", i(-2), "b", str("x"), "c", l(4)), compound("a", str("q")), compound("a", i(-2), "c", str("w")), compound("a", i(5), "b", i(6), "c", str("w"))};
+            for (int k = 0; k < maps.length; k++) {
+                Tag m = maps[k];
+                p("dependent " + partial + " " + k, () -> r(map.codec().parse(OPS, m)));
+            }
+            p("dependent " + partial + " writes", () -> rk(map.codec().encodeStart(OPS, new Three3(Optional.of(1), Optional.of("x"), Optional.empty()))) + " | "
+                    + rk(map.codec().encodeStart(OPS, new Three3(Optional.of(-1), Optional.empty(), Optional.of(3L)))) + " | " + map.keys(OPS).map(Object::toString).toList());
+            p("dependent " + partial + " text", () -> map + " | " + map.codec());
+        }
+        // One whose choice is a value, a group's, or of another lifecycle; an encoder and a decoder that aren't codecs.
+        p("dependent others", () -> {
+            RecordCodecBuilder<Two, Long> two = RecordCodecBuilder.point(2L);
+            Codec<Two> onPoint = RecordCodecBuilder.create(i -> i.group(two.dependent(Two::a, Codec.LONG.fieldOf("a"), n -> Codec.LONG.fieldOf("a").map(v -> v * n)),
+                    RecordCodecBuilder.<Two, Long>stable(3L).dependent(Two::b, Codec.STRING.fieldOf("b"), n -> Codec.STRING.fieldOf("b"))).apply(i, Two::new));
+            Codec<Two> old = RecordCodecBuilder.create(i -> i.group(Codec.LONG.fieldOf("a").forGetter(Two::a),
+                    Codec.LONG.fieldOf("a").deprecated(4).<Two>forGetter(Two::a).dependent(Two::b, Codec.STRING.fieldOf("b").comap(s -> s + "!"), n -> Codec.STRING.fieldOf("b").map(s -> s + n))).apply(i, Two::new));
+            return r(onPoint.parse(OPS, compound("a", l(5), "b", str("x")))) + " | " + rk(onPoint.encodeStart(OPS, new Two(7, "y"))) + " | " + r(onPoint.parse(OPS, compound("a", l(5)))) + " | " + r(old.parse(OPS, compound("a", l(5), "b", str("x"))))
+                    + " | " + rk(old.encodeStart(OPS, new Two(7, "y"))) + " | " + r(old.parse(OPS, new CompoundTag()));
         });
     }
 

@@ -1397,7 +1397,7 @@ for v in same upper; do
 done
 exits 0 tool standins --server "$SI/same"
 says "$OUT" "ok: the 1152 stand-ins have the supertypes and the methods of the server's classes"
-says "$OUT" "ok: the game and the stand-ins give the same 26126 answers to the probe"
+says "$OUT" "ok: the game and the stand-ins give the same 26151 answers to the probe"
 says "$OUT" "no server, no world, no mod"
 no_file logs
 exits 1 tool standins --server "$SI/upper"
