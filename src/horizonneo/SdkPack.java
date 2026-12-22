@@ -172,7 +172,7 @@ final class SdkPack {
         List<String> placed = placedItems(types, blockItems(code.resolve(BLOCK_ITEMS)), known);
         ItemLooks looks = itemLooks(code.resolve(ITEM_LOOKS), known);
         sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks, models.transmitters(), models.layered(),
-                drops(types, content2))
+                drops(types, content2), kept.bare())
                 .getBytes(StandardCharsets.UTF_8));
         sources.put("README.md", readme(id, content2, tabs, models.notes(), kept, tags).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
@@ -273,7 +273,7 @@ final class SdkPack {
     }
 
     /** The menus the package declares, and those left out, by block, with why. */
-    record Kept(List<Menus.Menu> menus, Map<String, String> leftOut) {}
+    record Kept(List<Menus.Menu> menus, Map<String, String> leftOut, Map<String, Integer> bare) {}
 
     /**
      * The menus of sdk/menus.json the package declares: a block's whose block entity type is declared and ticks here
@@ -297,7 +297,12 @@ final class SdkPack {
             else if (!owned.contains(namespace(m.type()))) leftOut.put(m.block(), "its menu type " + m.type() + " isn't in the package's namespaces");
             else menus.add(m);
         }
-        return new Kept(menus, leftOut);
+        // Item slots without a menu of these: those whose block entity ticks here.
+        Map<String, Integer> bare = new TreeMap<>();
+        read.bare().forEach((block, n) -> {
+            if (owned.contains(namespace(block)) && ticking.contains(block)) bare.put(block, n);
+        });
+        return new Kept(menus, leftOut, bare);
     }
 
     /** The file, in the bundle's sdk/, that `port` writes: each recipe serializer of the mod's, with its recipe type, from the facts. */
@@ -742,7 +747,7 @@ final class SdkPack {
 
     /** README.md: what of the mod's content the package leaves out, and why. */
     static String readme(String id, Filtered f, List<Tab> tabs, List<String> models) {
-        return readme(id, f, tabs, models, new Kept(List.of(), Map.of()));
+        return readme(id, f, tabs, models, new Kept(List.of(), Map.of(), Map.of()));
     }
 
     static String readme(String id, Filtered f, List<Tab> tabs, List<String> models, Kept menus) {

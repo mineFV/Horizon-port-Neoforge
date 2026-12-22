@@ -83,6 +83,8 @@ final class SdkTest {
         c.yes("who placed a block, with its stack", lib.contains("let player = event.placer.map(|p| (p.uuid(), p.name(&*host).unwrap_or_default()));") && lib.contains("bridge::placed(event.pos, stack, player);"));
         c.yes("a block beside a machine that changed, and where it is", lib.contains("notified.push_back((event.dimension, [event.pos.x, event.pos.y, event.pos.z]));")
                 && lib.contains("Some(from) => bridge::beside(pos, block, from, event.moved),"));
+        c.yes("a container with no menu for each block that has slots alone", lib.contains("for &(block, slots) in types::SLOTS {") && lib.contains("registrar.block_container(&key, ModContainer { slots, ..Default::default() });")
+                && lib.contains("let bare = || types::SLOTS.iter().find(|s| s.0 == block).map(|s| s.1);"));
         c.yes("a game event of no entity's, and a game rule", lib.contains("let context = GameEventContext { source_entity: None, affected_state };") && lib.contains("level.game_event(&mut *host, id, ")
                 && lib.contains("[\"gamerule\", name] => match level.game_rule(&*host, name).ok()?? {"));
         c.yes("a game's block's states and what one is", lib.contains("host.block_states().definition(key)?.iter().map(|p| format!(\"{}={}\", p.name, p.values.join(\"|\"))).collect();")
@@ -261,8 +263,12 @@ final class SdkTest {
         c.yes("a slot outside a screen 176 wide: left out", String.valueOf(read.leftOut().get("m:wide")).contains("outside a screen 176 wide"));
         c.yes("no item handler slots: left out", String.valueOf(read.leftOut().get("m:tank")).contains("no item handler slots"));
         c.yes("a player's inventory Horizon's screens can't lay out: left out", String.valueOf(read.leftOut().get("m:odd")).contains("player's inventory where Horizon's screens can't"));
+        c.same("the item slots of those without such a menu", Map.of("m:odd", 1, "m:wide", 1), read.bare());
+        c.same("kept where the block entity ticks here", Map.of("m:wide", 1), SdkPack.menus(read, List.of(new SdkRust.Type("m:wide_type", List.of("m:wide"), "m:wide"), new SdkRust.Type("m:odd_type", List.of("m:odd"), null)), Set.of("m")).bare());
         String withMenus = SdkRust.types(types, List.of(), List.of(), read.menus());
         c.yes("each container: its block, slot count and menu type", withMenus.contains("    (\"m:cube\", 2, \"m:cube_menu\"),\n"));
+        c.yes("item slots without a menu: how many", SdkRust.types(types, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), SdkPack.ItemLooks.NONE, List.of(), List.of(), List.of(), Map.of("m:bin", 1))
+                .contains("pub const SLOTS: &[(&str, usize)] = &[\n    (\"m:bin\", 1),\n];"));
         c.yes("each screen: its size, its slots' places, its inventory", withMenus.contains("    (\"m:cube\", [176.0, 166.0], &[Some([17.0, 35.0]), Some([143.0, 35.0])], [8.0, 84.0]),\n"));
         c.yes("a slot not shown: None", withMenus.contains("&[None, None, Some([10.0, 10.0])]"));
         c.yes("the gauges", withMenus.contains("pub const GAUGES: &[(&str, [f32; 2])] = &[\n    (\"m:battery\", [55.0, 18.0]),\n];"));

@@ -1,6 +1,7 @@
 package horizonneo;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * The code of an SDK package, Horizon's native mod format since about 2026-11-18 (its docs: docs/modding/src/how-to/
@@ -70,6 +71,13 @@ final class SdkRust {
     static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus, List<SdkPack.Tab> tabs,
             List<String> components, List<String> placed, SdkPack.ItemLooks looks, List<Models.Transmitter> transmitters, List<Models.Layered> layered,
             List<Drops.Drop> drops) {
+        return types(types, leftOut, serializers, menus, tabs, components, placed, looks, transmitters, layered, drops, Map.of());
+    }
+
+    /** As the above, with the blocks that keep item slots without a menu of these, and how many each has (Menus.Read.bare). */
+    static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus, List<SdkPack.Tab> tabs,
+            List<String> components, List<String> placed, SdkPack.ItemLooks looks, List<Models.Transmitter> transmitters, List<Models.Layered> layered,
+            List<Drops.Drop> drops, Map<String, Integer> bare) {
         StringBuilder b = new StringBuilder();
         b.append("// Each block entity type of the mod's, as NeoForge made them in a server (`dump`'s machines file): its id, the\n");
         b.append("// blocks whose newBlockEntity makes it, and the block the mod's Java makes it with when it ticks on the server (one\n");
@@ -95,6 +103,10 @@ final class SdkRust {
         b.append("/// for a player using the block (`dump`). No face reaches its slots: hoppers and pipes aren't wired yet.\n");
         b.append("pub const CONTAINERS: &[(&str, usize, &str)] = &[\n");
         for (Menus.Menu m : menus) b.append("    (").append(Machines.rust(m.block())).append(", ").append(m.slots()).append(", ").append(Machines.rust(m.type())).append("),\n");
+        b.append("];\n\n");
+        b.append("/// Each block whose block entity keeps its item slots in Horizon without a menu of the package's: how many.\n");
+        b.append("pub const SLOTS: &[(&str, usize)] = &[\n");
+        bare.forEach((block, n) -> b.append("    (").append(Machines.rust(block)).append(", ").append(n).append("),\n"));
         b.append("];\n\n");
         b.append("/// Each of those blocks' screens, laid out as NeoForge's menu lays it out: its size, where each slot of its container\n");
         b.append("/// is (None: the menu doesn't show it), the player inventory's first column and row.\n");
@@ -248,6 +260,10 @@ final class SdkRust {
                         let key = registrar.block_key(block);
                         let container = ModContainer { slots, menu: Some(menu.to_string()), ..Default::default() };
                         registrar.block_container(&key, container);
+                    }
+                    for &(block, slots) in types::SLOTS {
+                        let key = registrar.block_key(block);
+                        registrar.block_container(&key, ModContainer { slots, ..Default::default() });
                     }
                     for &menu in types::MENU_TYPES {
                         registrar.menu_part(menu, Slots);
@@ -469,7 +485,8 @@ final class SdkRust {
                 let Some(entity) = level.and_then(|level| host.block_entity(level, pos)) else {
                     return;
                 };
-                let slots = types::CONTAINERS.iter().find(|c| c.0 == block).map_or(0, |c| c.1 as u32);
+                let bare = || types::SLOTS.iter().find(|s| s.0 == block).map(|s| s.1);
+                let slots = types::CONTAINERS.iter().find(|c| c.0 == block).map(|c| c.1).or_else(bare).unwrap_or(0) as u32;
                 let items: Vec<Option<Compound>> = (0..slots).map(|i| entity.item_slot(&*host, i).ok().flatten().and_then(|s| s.to_nbt(&*host))).collect();
                 let nbt = own_data(entity.data(&*host));
                 let held = {

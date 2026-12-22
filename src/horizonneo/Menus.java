@@ -58,8 +58,11 @@ final class Menus {
     /** Vanilla's container screens: 176 wide; the player's inventory 82 above the bottom, its hotbar 58 below its first row. */
     static final int WIDTH = 176, BELOW = 82, HOTBAR = 58;
 
-    /** The menus read from the machines file, and the blocks with a menu left out, each with why. */
-    record Read(List<Menu> menus, Map<String, String> leftOut) {}
+    /**
+     * The menus read from the machines file, the blocks with a menu left out, each with why, and those whose block entity
+     * keeps item slots without one of these menus: how many each has (`bare`).
+     */
+    record Read(List<Menu> menus, Map<String, String> leftOut, Map<String, Integer> bare) {}
 
     /**
      * Writes sdk/menus.json from the machines file. A menu type whose blocks' containers have different slot counts
@@ -85,6 +88,7 @@ final class Menus {
         root.put("schema", 1);
         root.put("menus", menus);
         root.put("left_out", new TreeMap<String, Object>(read.leftOut()));
+        root.put("without_menu", new TreeMap<String, Object>(read.bare()));
         Files.writeString(folder.resolve(FILE), Json.write(root) + "\n", StandardCharsets.UTF_8);
     }
 
@@ -125,7 +129,14 @@ final class Menus {
             String declared = counts.get(type).size() == 1 ? type : type + "_" + n;
             out.add(new Menu(block, declared, n, places, inventory, new int[] {WIDTH, inventory[1] + BELOW}, GAUGES.get(type), notes));
         });
-        return new Read(out, leftOut);
+        Map<String, Integer> bare = new TreeMap<>();
+        if (machines.get("blocks") instanceof Map<?, ?> blocks) {
+            for (Object key : blocks.keySet()) {
+                int n = key instanceof String block && !found.containsKey(block) ? handlerSlots(machines, block) : 0;
+                if (n > 0 && n <= 256) bare.put((String) key, n);
+            }
+        }
+        return new Read(out, leftOut, bare);
     }
 
     /** Why a block's menu can't be declared: none of its slots shows one of its item handler's, or its screen isn't one Horizon lays out. */
@@ -186,7 +197,8 @@ final class Menus {
     static Read read(Path file) throws IOException {
         List<Menu> out = new ArrayList<>();
         Map<String, String> leftOut = new TreeMap<>();
-        if (!Files.isRegularFile(file)) return new Read(out, leftOut);
+        Map<String, Integer> bare = new TreeMap<>();
+        if (!Files.isRegularFile(file)) return new Read(out, leftOut, bare);
         Map<String, Object> root;
         try {
             root = Json.object(Json.parse(Files.readString(file, StandardCharsets.UTF_8)));
@@ -203,7 +215,8 @@ final class Menus {
             out.add(new Menu(block, Json.text(m, "type"), m.get("slots") instanceof Number n ? n.intValue() : 0, places, pair(m.get("inventory")), pair(m.get("size")), gauge, notes));
         });
         Json.object(root.get("left_out")).forEach((block, why) -> leftOut.put(block, String.valueOf(why)));
-        return new Read(out, leftOut);
+        Json.object(root.get("without_menu")).forEach((block, n) -> bare.put(block, ((Number) n).intValue()));
+        return new Read(out, leftOut, bare);
     }
 
     private static int[] pair(Object o) {
