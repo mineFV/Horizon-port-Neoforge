@@ -21,6 +21,16 @@ public abstract class BlockBehaviour implements FeatureElement {
     protected void neighborChanged(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block neighborBlock, net.minecraft.core.BlockPos neighborPos, boolean movedByPiston) {}
 
     /**
+     * What a block does once another state stands in its place, the level already holding it: its block entity goes when
+     * the new state's block is another one (Level.removeBlockEntity), nothing for another state of its own, nor for a
+     * state without a block entity (observed in a server with a recording block, probe/RemovalProbe.java). A block's own
+     * override runs in its place, and calls this.
+     */
+    protected void onRemove(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, BlockState newState, boolean movedByPiston) {
+        if (state.hasBlockEntity() && !state.is(newState.getBlock())) level.removeBlockEntity(pos);
+    }
+
+    /**
      * How far one hit of a player takes the block's breaking: a player's mining is Horizon's (its tools, effects and the
      * block's hardness in the world), so the game's own answer refuses; a block's own override runs.
      */
@@ -241,6 +251,11 @@ public abstract class BlockBehaviour implements FeatureElement {
         /** Observed (probe/BlockItemProbe.java, progress): its block's getDestroyProgress, given this state and the rest as they come. */
         public float getDestroyProgress(net.minecraft.world.entity.player.Player player, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
             return getBlock().getDestroyProgress((BlockState) this, player, level, pos);
+        }
+
+        /** Observed (probe/RemovalProbe.java): its block's onRemove, given this state and the rest as they come. */
+        public void onRemove(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, BlockState newState, boolean movedByPiston) {
+            getBlock().onRemove((BlockState) this, level, pos, newState, movedByPiston);
         }
 
         /** Observed (probe/BlockItemProbe.java, neighbours): its block's neighborChanged, given this state and the rest as they come. */

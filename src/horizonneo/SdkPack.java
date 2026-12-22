@@ -150,6 +150,7 @@ final class SdkPack {
         List<Tab> tabs = creativeTabs(code.resolve(TABS), owned, knownItems(resources));
         Map<String, byte[]> made = new TreeMap<>();
         for (Tab t : tabs) made.put(t.file(), t.text().getBytes(StandardCharsets.UTF_8));
+        content2.rewritten().forEach((file, text) -> made.put(file, text.getBytes(StandardCharsets.UTF_8)));
         // Models drawn through a loader of the mod's that the tool knows: their static elements (Models).
         Models.Rewritten models = Models.rewrite(resources);
         made.putAll(models.files());
@@ -167,7 +168,8 @@ final class SdkPack {
         Set<String> known = knownItems(resources);
         List<String> placed = placedItems(types, blockItems(code.resolve(BLOCK_ITEMS)), known);
         ItemLooks looks = itemLooks(code.resolve(ITEM_LOOKS), known);
-        sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks, models.transmitters(), models.layered())
+        sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks, models.transmitters(), models.layered(),
+                drops(types, content2))
                 .getBytes(StandardCharsets.UTF_8));
         sources.put("README.md", readme(id, content2, tabs, models.notes(), kept).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
@@ -236,9 +238,10 @@ final class SdkPack {
         long ticking = types.stream().filter(t -> t.ticker() != null).count();
         out.println("Packed " + file + " and its folder " + folder + ": an SDK package for Horizon " + commit + " (game " + game + ").");
         out.println("  " + types.size() + " block entity type" + (types.size() == 1 ? "" : "s") + " declared, " + ticking + " ticked by the mod's own Java, translated"
-                + (leftOut.isEmpty() ? "" : "; " + leftOut.size() + " left out (src/types.rs says why)") + "; " + resources.size() + " content files.");
+                + (leftOut.isEmpty() ? "" : "; " + leftOut.size() + " left out (src/types.rs says why)") + "; " + (resources.size() + content2.rewritten().size()) + " content files.");
         for (SdkRust.LeftOut l : leftOut) out.println("  note: " + l.id() + " left out: " + l.why() + ".");
         out.println("  " + content2.serializers().size() + " recipe serializer" + (content2.serializers().size() == 1 ? "" : "s") + " of the mod's registered raw (their recipes kept as JSON for the mod).");
+        content2.lacking().forEach((what, files) -> out.println("  note: " + files.size() + " content file" + (files.size() == 1 ? "" : "s") + ": " + what + " (README.md lists them)."));
         content2.leftOut().forEach((reason, files) -> out.println("  note: " + files.size() + " content file" + (files.size() == 1 ? "" : "s") + " left out: " + reason + " (README.md lists them)."));
         for (String n : models.notes()) out.println("  Models: " + n + ".");
         for (Tab t : tabs) {
@@ -608,14 +611,20 @@ final class SdkPack {
         return out;
     }
 
-    /** The content the package carries, what it leaves out (files by reason), and the serializers it registers. */
-    record Filtered(Map<String, Path> kept, Map<String, List<String>> leftOut, List<SdkRust.Serializer> serializers) {}
+    /**
+     * The content the package carries, what it leaves out (files by reason), the serializers it registers, and the files it
+     * writes in another form than the mod's (each its text), with those files by what their form lacks.
+     */
+    record Filtered(Map<String, Path> kept, Map<String, List<String>> leftOut, List<SdkRust.Serializer> serializers, Map<String, String> rewritten,
+            Map<String, List<String>> lacking) {}
 
     /**
      * What of the content the game takes from a mod, as far as it is known: the game refuses a recipe whose serializer
      * no one registered, and stops (observed on 2b77287, 2026-12-02). Kept: assets/, and of data/ the declarations
      * (horizon/), tags, damage types, loot tables naming the game's types only, and recipes of the game's serializers
-     * or of the mod's whose recipe type is the mod's (registered raw). Left out, with why: recipes of the mod's
+     * or of the mod's whose recipe type is the mod's (registered raw). A loot table that names nothing of the mod's but loot
+     * functions is written without them (Mekanism's personal chest's: the chest drops, its contents apart), a block left
+     * without one dropping nothing. Left out, with why: recipes of the mod's
      * serializers whose type is the game's (a crafting kind of the mod's own, not ported), and every other kind of data
      * (worldgen, advancements, NeoForge's biome modifiers and data maps, other mods' data...), whose types only NeoForge
      * or the mod registers.
@@ -623,7 +632,8 @@ final class SdkPack {
     static Filtered filter(Map<String, Path> resources, Set<String> owned, Map<String, String> recipeTypes) throws IOException {
         Map<String, Path> kept = new TreeMap<>();
         Map<String, List<String>> leftOut = new TreeMap<>();
-        Map<String, String> used = new TreeMap<>();
+        Map<String, String> used = new TreeMap<>(), rewritten = new TreeMap<>();
+        Map<String, List<String>> lacking = new TreeMap<>();
         for (Map.Entry<String, Path> e : resources.entrySet()) {
             String n = e.getKey();
             String[] parts = n.split("/");
@@ -635,8 +645,15 @@ final class SdkPack {
             String why = switch (kind) {
                 case "horizon", "tags", "damage_type" -> null;
                 case "loot_table" -> {
-                    String named = modType(read(e.getValue()), Set.of("type", "function", "condition"));
-                    yield named == null ? null : "loot tables naming " + named + ", which only the mod registers";
+                    Object json = read(e.getValue());
+                    if (modType(json, LOOT_KINDS) == null) yield null;
+                    Set<String> functions = new TreeSet<>();
+                    Object without = Drops.withoutModFunctions(json, functions);
+                    String named = modType(without, LOOT_KINDS);
+                    if (named != null) yield "loot tables naming " + named + ", which only the mod registers";
+                    rewritten.put(n, Json.write(without));
+                    lacking.computeIfAbsent("loot tables written without " + Drops.named(functions) + ", which only the mod registers: what they drop lacks what it does", k -> new ArrayList<>()).add(n);
+                    yield null;
                 }
                 case "recipe" -> {
                     Object json = read(e.getValue());
@@ -651,12 +668,36 @@ final class SdkPack {
                 }
                 default -> "data/<namespace>/" + kind + "/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet";
             };
+            if (rewritten.containsKey(n)) continue;
             if (why == null) kept.put(n, e.getValue());
             else leftOut.computeIfAbsent(why, k -> new ArrayList<>()).add(n);
         }
         List<SdkRust.Serializer> serializers = new ArrayList<>();
         used.forEach((k, v) -> serializers.add(new SdkRust.Serializer(k, v)));
-        return new Filtered(kept, leftOut, serializers);
+        return new Filtered(kept, leftOut, serializers, rewritten, lacking);
+    }
+
+    /** The keys that name a kind of loot in a loot table. */
+    private static final Set<String> LOOT_KINDS = Set.of("type", "function", "condition");
+
+    /** What the items of these types' blocks take of their block entity (Drops), by the loot tables the package carries. */
+    static List<Drops.Drop> drops(List<SdkRust.Type> types, Filtered content) throws IOException {
+        Map<String, Object> tables = new TreeMap<>();
+        for (SdkRust.Type t : types) {
+            for (String block : t.blocks()) {
+                String file = Drops.file(block), text = content.rewritten().get(file);
+                Path from = content.kept().get(file);
+                if (from != null) tables.put(block, read(from));
+                else if (text != null) {
+                    try {
+                        tables.put(block, Json.parse(text));
+                    } catch (Json.Invalid e) {
+                        throw new IOException(file + " can't be read: " + e.getMessage());
+                    }
+                }
+            }
+        }
+        return Drops.of(types, tables);
     }
 
     /** The first string value of those keys, anywhere in it, in a namespace other than the game's; null when none. */
@@ -720,6 +761,10 @@ final class SdkPack {
             if (!t.leftOut().isEmpty()) b.append(" Left out, not declared in the content: ").append(String.join(", ", t.leftOut())).append('.');
             b.append('\n');
         }
+        f.lacking().forEach((what, files) -> {
+            b.append("\n").append(files.size()).append(files.size() == 1 ? " file of " : " files of ").append(what).append(".\n");
+            for (String file : files) b.append("  - `").append(file).append("`\n");
+        });
         if (f.leftOut().isEmpty()) return b.append("\nNothing of the mod's content is left out.\n").toString();
         b.append("\n## Left out of the content\n");
         f.leftOut().forEach((reason, files) -> {

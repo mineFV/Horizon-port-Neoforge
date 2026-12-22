@@ -1,6 +1,7 @@
 package com.example.counter;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
@@ -12,7 +13,11 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 
-/** A block with a block entity that ticks on the server, lit or not (its block entity switches it each second). */
+/**
+ * A block with a block entity that ticks on the server, lit or not (its block entity switches it each second). When it
+ * goes, it notes what it is told and whether its block entity is still found there, before and after the game's own part
+ * (CounterBlockEntity.GOINGS), as Mekanism's blocks look their block entity up there.
+ */
 public class CounterBlock extends Block implements EntityBlock {
     public static final BooleanProperty LIT = BlockStateProperties.LIT;
 
@@ -29,6 +34,13 @@ public class CounterBlock extends Block implements EntityBlock {
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new CounterBlockEntity(pos, state);
+    }
+
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        CounterBlockEntity.told(pos, "onRemove:" + BuiltInRegistries.BLOCK.getKey(newState.getBlock()).getPath() + "," + movedByPiston + "," + (level.getBlockEntity(pos) != null));
+        super.onRemove(state, level, pos, newState, movedByPiston);
+        CounterBlockEntity.told(pos, "after:" + (level.getBlockEntity(pos) != null));
     }
 
     @Override

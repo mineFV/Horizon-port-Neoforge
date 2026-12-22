@@ -56,10 +56,10 @@ final class SdkTest {
                 && lib.contains("let (min, height) = level.height(&*host)?;"));
         c.yes("the comparators beside a block told its output changed, as Horizon's own update_neighbors does it",
                 lib.contains("[\"outputsignal\", x, y, z] => {") && lib.contains("level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()")
-                && lib.contains("NeighbourUpdate, OnBlockPlacedByEvent, OnChunkUnloadedEvent,"));
+                && lib.contains(" NeighbourUpdate,"));
         c.yes("whether a block of the game's has a block entity, as Horizon's has_block_entity answers it for its first state",
                 lib.contains("[\"blockentity\", id] => {") && lib.contains("let state = states.states_of(host.block_key(id)?)?.first();")
-                && lib.contains("states.has_block_entity(state)?.to_string()") && lib.contains("Hooks, HostBlockStates,\n    HostSide,"));
+                && lib.contains("states.has_block_entity(state)?.to_string()") && lib.contains(" HostBlockStates,"));
         c.yes("the biome at a position and a biome's climate, as Horizon's biome_at and biome_properties answer them",
                 lib.contains("[\"biome\", x, y, z] => level") && lib.contains(".biome_at(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])")
                 && lib.contains("[\"climate\", id] => match level.biome_properties(&*host, id) {") && lib.contains("climate.temperature.to_bits() as i32,")
@@ -72,7 +72,7 @@ final class SdkTest {
         c.yes("a block's light checked again at the level's next light update, as Horizon's check_light queues it",
                 lib.contains("[\"checklight\", x, y, z] => level.check_light(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),"));
         c.yes("a block removed, or its chunk unloaded on the server, lets the bridge's block entity go",
-                lib.contains("bridge::removed([event.pos.x, event.pos.y, event.pos.z]);") && lib.contains("if let HostSide::Server(_) = side {\n            bridge::removed(event.pos);"));
+                lib.contains("bridge::removed([event.pos.x, event.pos.y, event.pos.z], event.moved);") && lib.contains("if let HostSide::Server(_) = side {\n            bridge::unloaded(event.pos);"));
         c.yes("what the Java saved written back, else nothing changed",
                 lib.contains("if let Some(saved) = ticked.nbt {\n            event.entity.nbt = saved;") && lib.contains("if !changed {\n            *event.reply = BlockEntityTickReply::Unchanged;"));
         c.yes("Horizon's item slots given to the bridge, in Horizon's own form", lib.contains("bridge::tick_slots(block, &id, event.pos, &event.entity.nbt, items, energy, &mut world)")

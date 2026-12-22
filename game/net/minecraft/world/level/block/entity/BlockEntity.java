@@ -202,12 +202,16 @@ public abstract class BlockEntity extends AttachmentHolder implements IBlockEnti
         return remove;
     }
 
+    /** Observed (probe/RemovalProbe.java): marked removed, then its capabilities invalidated. */
     public void setRemoved() {
         remove = true;
+        invalidateCapabilities();
     }
 
+    /** Observed (probe/RemovalProbe.java): no longer removed, then its capabilities invalidated. */
     public void clearRemoved() {
         remove = false;
+        invalidateCapabilities();
     }
 
     public BlockEntityType<?> getType() {

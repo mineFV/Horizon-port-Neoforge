@@ -36,14 +36,16 @@ final class BridgeRust {
             new String[] {"configFile", "(I)Ljava/lang/String;"},
             new String[] {"configText", "(I)Ljava/lang/String;"},
             new String[] {"configLoad", "(Ljava/lang/String;Ljava/lang/String;Z)Z"},
-            new String[] {"make", "(Ljava/lang/String;III)Lnet/minecraft/world/level/block/entity/BlockEntity;"},
+            new String[] {"make", "(Ljava/lang/String;IIILnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/world/level/block/entity/BlockEntity;"},
             new String[] {"onLoad", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)V"},
             new String[] {"keep", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)V"},
             new String[] {"forget", "(III)V"},
+            new String[] {"removed", "(IIIZ)V"},
+            new String[] {"unloaded", "(III)V"},
+            new String[] {"packed", "(Lnet/minecraft/world/level/block/entity/BlockEntity;Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"applyStack", "(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/nbt/CompoundTag;)V"},
             new String[] {"ticker", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)Lnet/minecraft/world/level/block/entity/BlockEntityTicker;"},
             new String[] {"tickWith", "(Lnet/minecraft/world/level/block/entity/BlockEntityTicker;Lnet/minecraft/world/level/block/entity/BlockEntity;)V"},
-            new String[] {"load", "(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/nbt/CompoundTag;)V"},
             new String[] {"save", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"slots", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)I"},
             new String[] {"slotItem", "(Lnet/minecraft/world/level/block/entity/BlockEntity;I)Lnet/minecraft/nbt/CompoundTag;"},
@@ -297,6 +299,8 @@ final class BridgeRust {
                 id: String,
                 object: j::Ref,
                 ticker: j::Ref,
+                /// Whether it was told it is loaded (NeoForge's onLoad), and its ticker asked for: at its first tick.
+                loaded: bool,
                 /// The compound as written here last, and the keys the mod's own save gave.
                 saved: Compound,
                 keys: BTreeSet<JavaString>,
@@ -462,16 +466,113 @@ final class BridgeRust {
                 lock(&PLACED).insert(pos, stack);
             }
 
-            /// The places whose block entity Horizon dropped (its block removed, its chunk unloaded): each let go at the next
-            /// tick of any of the mod's block entities, on the Java thread, before anything else (HorizonBridge.forget: its
-            /// level's capabilities there invalidated, as NeoForge does when a block entity is removed). Never waited for:
-            /// Horizon may say so in the middle of a tick.
-            static REMOVED: LazyLock<Mutex<Vec<[i32; 3]>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+            /// The places whose block entity Horizon dropped, in order: its block removed (`Some`, whether a piston pushed
+            /// it) or its chunk unloaded (`None`). Each is told to the Java at its next turn, before anything else (let_go):
+            /// never waited for, Horizon may say so in the middle of a tick.
+            static REMOVED: LazyLock<Mutex<Vec<([i32; 3], Option<bool>)>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
-            /// The mod's block entity at `pos` is gone from Horizon's world (its block removed, or its chunk unloaded):
-            /// the Java's object there is let go at the next tick, and one placed there again is made anew.
-            pub fn removed(pos: [i32; 3]) {
-                lock(&REMOVED).push(pos);
+            /// The block of the mod's block entity at `pos` was removed from Horizon's world (broken, replaced; `moved`: pushed
+            /// by a piston): at the Java's next turn its block and its block entity are told, as the game tells them, and one
+            /// placed there again is made anew.
+            pub fn removed(pos: [i32; 3], moved: bool) {
+                lock(&PLACED).remove(&pos);
+                lock(&REMOVED).push((pos, Some(moved)));
+            }
+
+            /// The chunk of the mod's block entity at `pos` was unloaded: it is told so at the Java's next turn, and made again
+            /// from its saved compound once the chunk is back.
+            pub fn unloaded(pos: [i32; 3]) {
+                lock(&REMOVED).push((pos, None));
+            }
+
+            /// What the items of the blocks being broken take of their block entity (broken), by position, until they drop
+            /// (packed) or the server ticks again.
+            static PACKED: LazyLock<Mutex<HashMap<[i32; 3], Compound>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+            /// The block `block` at `pos` is being broken, and the item its loot table gives, `item`, takes of its block
+            /// entity (`id`) what the table copies, `copies` (HorizonBridge.packed): the mod's Java gives it, from the block
+            /// entity it keeps there, else from one made of `nbt` (a block that doesn't tick, or hasn't yet). It is kept for
+            /// the drop (packed). `items`: the block's slots in Horizon, before they are emptied; what comes back are those whose
+            /// items the drop holds, which are to be, or they would spill besides. The others (what the Java can't read, or
+            /// what the table doesn't copy) stay there and spill. `items` None: they spill already, and the drop holds none.
+            /// None when the Java couldn't tell: nothing is kept for the drop.
+            pub fn broken(block: &str, id: &str, pos: [i32; 3], nbt: &Compound, items: Option<Vec<Option<Compound>>>, item: &str, copies: &str,
+                world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Vec<usize>> {
+                let (block, id, nbt, item, copies) = (block.to_string(), id.to_string(), nbt.clone(), item.to_string(), copies.to_string());
+                run(move || match broken_here(&block, &id, pos, &nbt, items.as_deref(), &item, &copies) {
+                    Ok(taken) => taken,
+                    Err(e) => {
+                        said(format!("{} at {:?} was broken: what its item takes of it couldn't be read: {}", id, pos, j::jdescribe(&e)));
+                        None
+                    }
+                }, world).flatten()
+            }
+
+            /// The components the drop of the block broken at `pos` takes (broken), once: None when its Java gave none.
+            pub fn packed(pos: [i32; 3]) -> Option<Compound> {
+                lock(&PACKED).remove(&pos)
+            }
+
+            fn broken_here(block: &str, id: &str, pos: [i32; 3], nbt: &Compound, items: Option<&[Option<Compound>]>, item: &str, copies: &str) -> j::JR<Option<Vec<usize>>> {
+                if let Err(e) = &*LOADED {
+                    said(format!("the mod couldn't be loaded: {}", e));
+                    return Ok(None);
+                }
+                let _side = Side::enter(1);
+                let placed = lock(&PLACED).remove(&pos);
+                let mut kept = lock(&KEPT);
+                let_go(&mut kept);
+                if placed.is_some() || kept.get(&pos).is_none_or(|k| k.id != id || (!k.loaded && &k.saved != nbt)) {
+                    forget(&mut kept, pos);
+                    if let Some(k) = make(block, id, pos, nbt, placed.as_ref())? {
+                        kept.insert(pos, k);
+                    }
+                }
+                let Some(k) = kept.get_mut(&pos) else {
+                    return Ok(None);
+                };
+                // Its slots as Horizon has them now; one its Java can't take stays in Horizon, and isn't in the drop. They
+                // are all empty in the end: were the block there still, its next tick would give it Horizon's again.
+                k.horizon.clear();
+                k.java.clear();
+                let object = k.object.clone();
+                let slots = {slots}(object.clone())?.max(0) as usize;
+                let mut filled = Vec::new();
+                for i in 0..slots {
+                    let stack = items.and_then(|items| items.get(i)).cloned().flatten();
+                    let given = to_java(&Tag::Compound(stack.clone().unwrap_or_default())).and_then(|tag| {setSlotItem}(object.clone(), i as i32, tag));
+                    match given {
+                        Ok(_) if stack.is_some() => filled.push(i),
+                        Ok(_) => {}
+                        Err(e) => {
+                            said(format!("{} at {:?} was broken: its slot {} couldn't be given to it, and isn't in its item: {}", id, pos, i, j::jdescribe(&e)));
+                            {setSlotItem}(object.clone(), i as i32, {compound}()?)?;
+                        }
+                    }
+                }
+                let mut held = packed_of(&object, item, copies)?;
+                lock(&PACKED).insert(pos, held.clone());
+                let mut taken = Vec::new();
+                for i in filled {
+                    {setSlotItem}(object.clone(), i as i32, {compound}()?)?;
+                    let without = packed_of(&object, item, copies)?;
+                    if without != held {
+                        taken.push(i);
+                        held = without;
+                    }
+                }
+                Ok(Some(taken))
+            }
+
+            /// The components of the item a block drops, as its Java's block entity gives them now (HorizonBridge.packed).
+            fn packed_of(object: &j::Ref, item: &str, copies: &str) -> j::JR<Compound> {
+                Ok(match from_java(&{packed}(object.clone(), text(item), text(copies))?)? {
+                    Tag::Compound(mut stack) => match stack.remove(&JavaString::from("components")) {
+                        Some(Tag::Compound(components)) => components,
+                        _ => Compound::new(),
+                    },
+                    _ => Compound::new(),
+                })
             }
 
             /// Horizon's server tick, its start (`post` false: NeoForge's ServerTickEvent.Pre, before any level ticks) or
@@ -490,12 +591,9 @@ final class BridgeRust {
                 }
                 // The server's tick events run on its thread.
                 let _side = Side::enter(1);
-                {
-                    let mut kept = lock(&KEPT);
-                    let gone = std::mem::take(&mut *lock(&REMOVED));
-                    for at in gone {
-                        forget(&mut kept, at);
-                    }
+                let_go(&mut lock(&KEPT));
+                if !post {
+                    lock(&PACKED).clear();
                 }
                 if let Err(e) = {serverTick}(post, running) {
                     said(format!("the server tick's {} stopped in the mod's Java: {}", if post { "end" } else { "start" }, j::jdescribe(&e)));
@@ -741,8 +839,25 @@ final class BridgeRust {
                 }
             }
 
-            /// `job` on the mod's Java thread, `world` answering what it asks: its result, or None when the thread stopped.
+            thread_local! {
+                /// Whether this thread is waiting for the mod's Java (run).
+                static WAITING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+            }
+
+            /// `job` on the mod's Java thread, `world` answering what it asks: its result, or None when the thread stopped, or
+            /// when this thread already waits for it (Horizon calling back in the middle of an answer: it would wait forever).
             fn run<R: Send + 'static>(job: impl FnOnce() -> R + Send + 'static, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<R> {
+                struct Waiting;
+                impl Drop for Waiting {
+                    fn drop(&mut self) {
+                        WAITING.with(|w| w.set(false));
+                    }
+                }
+                if WAITING.with(|w| w.replace(true)) {
+                    said("Horizon called the mod's Java while it was answering it: that call isn't run".to_string());
+                    return None;
+                }
+                let _waiting = Waiting;
                 let mut thread = lock(&THREAD);
                 if thread.is_none() {
                     *thread = spawn();
@@ -789,25 +904,12 @@ final class BridgeRust {
                 let _side = Side::enter(1);
                 let placed = lock(&PLACED).remove(&pos);
                 let mut kept = lock(&KEPT);
-                let gone = std::mem::take(&mut *lock(&REMOVED));
-                for at in gone {
-                    forget(&mut kept, at);
-                }
+                let_go(&mut kept);
                 let fresh = placed.is_some() || kept.get(&pos).map_or(true, |k| k.id != id || &k.saved != nbt);
                 if fresh {
                     forget(&mut kept, pos);
-                    match make(block, id, pos, nbt) {
+                    match make(block, id, pos, nbt, placed.as_ref()) {
                         Ok(Some(k)) => {
-                            if let Some(stack) = &placed {
-                                let given = to_java(&Tag::Compound(stack.clone())).and_then(|tag| {applyStack}(k.object.clone(), tag));
-                                if let Err(e) = given {
-                                    said(format!("{} at {:?}: the components of the stack it was placed from couldn't be given to it: {}", id, pos, j::jdescribe(&e)));
-                                }
-                            }
-                            // Its level finds it there from now on (Level.getBlockEntity), as its neighbours ask.
-                            if let Err(e) = {keep}(k.object.clone()) {
-                                said(format!("{} at {:?}: its level couldn't be told it is there: {}", id, pos, j::jdescribe(&e)));
-                            }
                             kept.insert(pos, k);
                         }
                         Ok(None) => {
@@ -823,6 +925,19 @@ final class BridgeRust {
                 let Some(k) = kept.get_mut(&pos) else {
                     return out;
                 };
+                if !k.loaded {
+                    match {onLoad}(k.object.clone()).and_then(|()| {ticker}(k.object.clone())) {
+                        Ok(ticker) => {
+                            k.ticker = ticker;
+                            k.loaded = true;
+                        }
+                        Err(e) => {
+                            said(format!("{} at {:?} couldn't be made: {}", id, pos, j::jdescribe(&e)));
+                            forget(&mut kept, pos);
+                            return out;
+                        }
+                    }
+                }
                 if k.ticker.is_none() {
                     return out;
                 }
@@ -875,7 +990,27 @@ final class BridgeRust {
                 out
             }
 
-            /// The block entity kept at `pos`, if any, let go here and in its level (HorizonBridge.forget).
+            /// What Horizon dropped since the Java's last turn, told in its order: each block entity kept there goes, its block
+            /// removed (HorizonBridge.removed: the block's onRemove, then its setRemoved, as the game runs them; a cable leaves
+            /// its network) or its chunk unloaded (HorizonBridge.unloaded: onChunkUnloaded, then setRemoved).
+            fn let_go(kept: &mut HashMap<[i32; 3], Kept>) {
+                let gone = std::mem::take(&mut *lock(&REMOVED));
+                for (pos, how) in gone {
+                    let Some(k) = kept.remove(&pos) else {
+                        continue;
+                    };
+                    let told = match how {
+                        Some(moved) => {removed}(pos[0], pos[1], pos[2], moved),
+                        None => {unloaded}(pos[0], pos[1], pos[2]),
+                    };
+                    if let Err(e) = told {
+                        let what = if how.is_some() { "removal" } else { "chunk's unloading" };
+                        said(format!("{} at {:?}: its {} stopped in the mod's Java: {}", k.id, pos, what, j::jdescribe(&e)));
+                    }
+                }
+            }
+
+            /// The block entity kept at `pos`, if any, let go here and in its level (HorizonBridge.forget): another is made.
             fn forget(kept: &mut HashMap<[i32; 3], Kept>, pos: [i32; 3]) {
                 if kept.remove(&pos).is_some() {
                     if let Err(e) = {forget}(pos[0], pos[1], pos[2]) {
@@ -884,23 +1019,32 @@ final class BridgeRust {
                 }
             }
 
-            /// The mod's block entity for this place, loaded from Horizon's compound (with its id and position, as the
-            /// game's saved one has them), told it is loaded (onLoad), and the ticker its block gives it on the server.
-            fn make(block: &str, id: &str, pos: [i32; 3], nbt: &Compound) -> j::JR<Option<Kept>> {
-                let object = {make}(text(block), pos[0], pos[1], pos[2])?;
+            /// The mod's block entity for this place, as a server makes one: loaded from Horizon's compound when that holds
+            /// anything (with its id and position, as the game's saved one has them), then in its level, which finds it there
+            /// from now on; the stack its block was just placed from gives it its components (`placed`), what it can't take
+            /// said. Its first tick tells it that it is loaded (tick_here).
+            fn make(block: &str, id: &str, pos: [i32; 3], nbt: &Compound, placed: Option<&Compound>) -> j::JR<Option<Kept>> {
+                let mut loaded = None;
+                if !nbt.is_empty() {
+                    let mut whole = nbt.clone();
+                    whole.insert(JavaString::from("id"), Tag::String(JavaString::from(id)));
+                    whole.insert(JavaString::from("x"), Tag::Int(pos[0]));
+                    whole.insert(JavaString::from("y"), Tag::Int(pos[1]));
+                    whole.insert(JavaString::from("z"), Tag::Int(pos[2]));
+                    loaded = to_java(&Tag::Compound(whole))?;
+                }
+                let object = {make}(text(block), pos[0], pos[1], pos[2], loaded)?;
                 if object.is_none() {
                     return Ok(None);
                 }
-                let mut whole = nbt.clone();
-                whole.insert(JavaString::from("id"), Tag::String(JavaString::from(id)));
-                whole.insert(JavaString::from("x"), Tag::Int(pos[0]));
-                whole.insert(JavaString::from("y"), Tag::Int(pos[1]));
-                whole.insert(JavaString::from("z"), Tag::Int(pos[2]));
-                {load}(object.clone(), to_java(&Tag::Compound(whole))?)?;
-                // In a loaded chunk, before its first tick: NeoForge's onLoad.
-                {onLoad}(object.clone())?;
-                let ticker = {ticker}(object.clone())?;
-                Ok(Some(Kept { id: id.to_string(), object, ticker, saved: nbt.clone(), keys: BTreeSet::new(), horizon: Vec::new(), java: Vec::new() }))
+                {keep}(object.clone())?;
+                if let Some(stack) = placed {
+                    let given = to_java(&Tag::Compound(stack.clone())).and_then(|tag| {applyStack}(object.clone(), tag));
+                    if let Err(e) = given {
+                        said(format!("{} at {:?}: the components of the stack it was placed from couldn't be given to it: {}", id, pos, j::jdescribe(&e)));
+                    }
+                }
+                Ok(Some(Kept { id: id.to_string(), object, ticker: None, loaded: false, saved: nbt.clone(), keys: BTreeSet::new(), horizon: Vec::new(), java: Vec::new() }))
             }
 
             /// A tag of Horizon's as the mod's.

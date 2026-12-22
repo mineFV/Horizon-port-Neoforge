@@ -57,6 +57,15 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     }
 
     /**
+     * The mod's block entity kept at a position goes: the level no longer finds it, then it is told (setRemoved), in the
+     * order observed in a server (essais' explore Removals). The comparators beside it, which the game then tells, are
+     * Horizon's: its own removal of the block does it.
+     */
+    public void removeBlockEntity(net.minecraft.core.BlockPos pos) {
+        net.minecraft.world.level.block.entity.HorizonBridge.removeBlockEntity(pos);
+    }
+
+    /**
      * Whether a position is within the world's bounds (30,000,000 blocks on x and z, and the level's build height), as
      * Horizon's world answers it (HorizonWorld: "bounds").
      */

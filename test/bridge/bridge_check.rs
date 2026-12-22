@@ -19,6 +19,21 @@ fn shown(c: &Compound) -> String {
     parts.join(" ")
 }
 
+/// A compound as the game writes one in commands, for the few kinds of tag a counter's start has.
+fn text(c: &Compound) -> String {
+    let parts = c.iter().map(|(k, v)| {
+        let key = String::from_utf16_lossy(&k.0);
+        let value = match v {
+            Tag::Compound(inner) => text(inner),
+            Tag::Long(n) => format!("{n}L"),
+            Tag::String(s) => format!("{:?}", String::from_utf16_lossy(&s.0)),
+            other => format!("{other:?}"),
+        };
+        if key.contains(':') { format!("{key:?}:{value}") } else { format!("{key}:{value}") }
+    });
+    format!("{{{}}}", parts.collect::<Vec<_>>().join(","))
+}
+
 /// A made-up world: stone below y = 2, air above, the Counter block at the positions ticked, with its `lit` kept;
 /// how many questions it was asked, and how many times it was lit. A Pusher below one more Counter, which is there
 /// (NEIGHBOUR 0), taken away (1), or there in a chunk that isn't loaded (2): no question about it is answered then. In
@@ -26,12 +41,17 @@ fn shown(c: &Compound) -> String {
 static ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static LIT: std::sync::Mutex<Option<std::collections::HashMap<(i32, i32, i32), bool>>> = std::sync::Mutex::new(None);
 static LIT_ON: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-const COUNTERS: [(i32, i32, i32); 2] = [(1, 2, 3), (4, 5, 6)];
+const COUNTERS: [(i32, i32, i32); 3] = [(1, 2, 3), (4, 5, 6), (1001, 100, 1000)];
 const ABOVE: (i32, i32, i32) = (20, 21, 22);
 const PUSHER: (i32, i32, i32) = (20, 20, 22);
 static NEIGHBOUR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// How many times the comparators beside the Pusher were told its output changed ("outputsignal x y z").
 static OUTPUT_SIGNALS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// The counter that comes and goes, at x = 1000 where it notes what it is told, and the block there now.
+const GOING: [i32; 3] = [1000, 100, 1000];
+static THERE: std::sync::Mutex<&str> = std::sync::Mutex::new("counter:counter[lit=false]");
+/// Whether the world calls the bridge back while the Java waits for its answer, as Horizon may.
+static CALLS_BACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The blocks the world was asked whether they have a block entity ("blockentity id"), in order.
 static BLOCK_ENTITY_ASKED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
@@ -43,9 +63,15 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
     let lit = lit.get_or_insert_with(std::collections::HashMap::new);
     let place = |x: &str, y: &str, z: &str| Some((x.parse::<i32>().ok()?, y.parse::<i32>().ok()?, z.parse::<i32>().ok()?));
     let neighbour = NEIGHBOUR.load(std::sync::atomic::Ordering::Relaxed);
+    if CALLS_BACK.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        println!("called back while it waits: {:?}", bridge::item_bar(&Compound::new(), &mut |_| None));
+    }
     let answer = match words.as_slice() {
         ["block", x, y, z] => {
             let at = place(x, y, z)?;
+            if at == (GOING[0], GOING[1], GOING[2]) {
+                return Some(THERE.lock().unwrap().encode_utf16().collect());
+            }
             if at == ABOVE && neighbour == 2 {
                 return None;
             }
@@ -194,13 +220,13 @@ fn main() {
     ticks([7, 8, 9], 45, &mut fast);
     println!("reloaded: {} {}; {}", found, missing, shown(&fast));
     // Its item slots, kept by Horizon: three diamonds put in the first go to its Java, which moves one a second to the
-    // second slot (10 ticks a second now); what it changed comes back, and isn't given to it again. The game's item ids,
-    // and the diamond's components (a stack placed below reads them), given first, as `dump`'s facts give them. Its
-    // compound saves no items: they are Horizon's slots.
-    let text = |s: &str| java::jbridge_string(&s.encode_utf16().collect::<Vec<u16>>());
-    for (registry, ids) in [("item", "minecraft:diamond"), ("item_blocks", ""), ("block_items", ""),
+    // second slot (10 ticks a second now); what it changed comes back, and isn't given to it again. The game's block and
+    // item ids, and the diamond's components (a stack placed below reads them), given first, as `dump`'s facts give them.
+    // Its compound saves no items: they are Horizon's slots.
+    let given = |s: &str| java::jbridge_string(&s.encode_utf16().collect::<Vec<u16>>());
+    for (registry, ids) in [("block", "minecraft:air,minecraft:stone,minecraft:chest"), ("item", "minecraft:diamond"), ("item_blocks", ""), ("block_items", ""),
         ("components", "minecraft:diamond=max_stack_size:64,lore:empty,enchantments:empty,repair_cost:0,attribute_modifiers:empty,rarity:common")] {
-        java::horizon_bridge__known(text(registry), text(ids)).expect("the game's item ids given");
+        java::horizon_bridge__known(given(registry), given(ids)).expect("the game's ids given");
     }
     let stone = |n: i32| {
         let mut c = Compound::new();
@@ -288,7 +314,7 @@ fn main() {
         look(what, &mut pusher);
     }
     NEIGHBOUR.store(1, std::sync::atomic::Ordering::Relaxed);
-    bridge::removed(above);
+    bridge::removed(above, false);
     look("the counter removed", &mut pusher);
     NEIGHBOUR.store(0, std::sync::atomic::Ordering::Relaxed);
     bridge::tick("counter:counter", "counter:counter", above, &Compound::new(), &mut world);
@@ -303,6 +329,76 @@ fn main() {
     // An energy gauge's text: none for a mod without the glue for its own GUI (Mekanism's alone has one).
     println!("energy text without the mod's glue: {:?}", bridge::energy_text(1, 2, &mut world));
     println!("pusher told the comparators beside it {} times", OUTPUT_SIGNALS.load(std::sync::atomic::Ordering::Relaxed));
+    // A counter that comes and goes, noting what it is told (goings), as NeoForge's level tells it (essais' explore
+    // CounterGoings gives the same words): placed from a stack, three diamonds in its first slot and one in its second,
+    // then broken: its item takes what its loot table copies of it (its start, with how many its first slot holds), so
+    // the first slot's diamonds are in the item and the second's spill. Then replaced by stone, broken before its first
+    // tick, and its chunk unloaded, then back: read from its save. Last, by a pusher, itself a block with a block entity.
+    let nothing = "minecraft:air";
+    let there = |block: &'static str| *THERE.lock().unwrap() = block;
+    let (mut said, mut beside) = (0, Compound::new());
+    let mut goings = |what: &str| {
+        // What the counters there were told since: any of them saves it all, one beside it that stays.
+        ticks([1001, 100, 1000], 1, &mut beside);
+        let all = match beside.get(&JavaString::from("goings")) {
+            Some(Tag::String(text)) => String::from_utf16_lossy(&text.0),
+            other => format!("{:?}", other),
+        };
+        println!("goings, {}: {}", what, &all[said.min(all.len())..]);
+        said = all.len();
+    };
+    goings("another beside it");
+    let mut full = Compound::new();
+    let filled = |nbt: &mut Compound| {
+        bridge::placed(GOING, placed(100));
+        *nbt = Compound::new();
+        let items = vec![Some(stone(3)), Some(stone(1))];
+        if let Some(next) = bridge::tick_slots("counter:counter", "counter:counter", GOING, nbt, items, false, &mut world).nbt {
+            *nbt = next;
+        }
+    };
+    let broken = |nbt: &Compound, items: Option<Vec<Option<Compound>>>| {
+        let taken = bridge::broken("counter:counter", "counter:counter", GOING, nbt, items, "counter:counter", "counter:start", &mut world);
+        println!("broken: slots in its item {:?}; it takes {}; again {:?}", taken, bridge::packed(GOING).as_ref().map_or("none".to_string(), text), bridge::packed(GOING));
+    };
+    filled(&mut full);
+    goings("placed");
+    broken(&full, Some(vec![Some(stone(3)), Some(stone(1))]));
+    goings("being broken");
+    there(nothing);
+    bridge::removed(GOING, false);
+    goings("broken");
+    there("counter:counter[lit=false]");
+    filled(&mut full);
+    goings("placed again");
+    broken(&full, None);
+    there("minecraft:stone");
+    bridge::removed(GOING, false);
+    goings("replaced by stone, its slots spilt");
+    there("counter:counter[lit=false]");
+    bridge::placed(GOING, placed(100));
+    broken(&Compound::new(), Some(vec![None, None]));
+    there(nothing);
+    bridge::removed(GOING, false);
+    goings("placed and broken at once");
+    there("counter:counter[lit=false]");
+    filled(&mut full);
+    goings("placed once more");
+    bridge::unloaded(GOING);
+    goings("its chunk unloaded");
+    bridge::tick_slots("counter:counter", "counter:counter", GOING, &full, vec![None, None], false, &mut world);
+    goings("its chunk back");
+    there("counter:pusher");
+    bridge::removed(GOING, true);
+    goings("replaced by a pusher, as if pushed");
+    // One the bridge doesn't keep (a block that doesn't tick), broken: made from its save.
+    there("counter:counter[lit=false]");
+    broken(&full, Some(vec![Some(stone(2)), None]));
+    // Horizon calls the bridge back while the Java waits for the answer: not run, and said.
+    CALLS_BACK.store(true, std::sync::atomic::Ordering::Relaxed);
+    let mut other = Compound::new();
+    ticks([50, 51, 52], 1, &mut other);
+    println!("called back: {}", shown(&other));
     // The server's ticks, as Horizon's server_tick gives them: two where the world runs, then one where it doesn't (a
     // frozen world). Their listeners on the game's bus say what they saw; a counter ticked afterwards saves it.
     for running in [true, true, false] {
@@ -323,8 +419,8 @@ fn main() {
     for (registry, ids) in [("item", "minecraft:barrier,minecraft:diamond"), ("component", "minecraft:max_stack_size,minecraft:rarity,minecraft:lore"),
         ("components", concat!("minecraft:barrier=max_stack_size:64,lore:empty,enchantments:empty,repair_cost:0,attribute_modifiers:empty,rarity:epic,name:block.minecraft.barrier;",
             "minecraft:diamond=max_stack_size:64,lore:empty,enchantments:empty,repair_cost:0,attribute_modifiers:empty,rarity:common")),
-        ("namespaces", "counter"), ("tags_item", "counter:counted=counter:counter,minecraft:diamond"), ("recipe_files", "1294")] {
-        java::horizon_bridge__known(text(registry), text(ids)).expect("the game's data given");
+        ("namespaces", "counter"), ("tags_item", "counter:counted=counter:counter,minecraft:diamond"), ("recipe_files", "1294")] {\"#counter:counted\": {\"value\": 5},\"counter:counter\": 7,\"counter:lost\": 1}}\n")] {
+        java::horizon_bridge__known(given(registry), given(ids)).expect("the game's data given");
     }
     for read in [1, 2] {
         DATA.store(read, std::sync::atomic::Ordering::Relaxed);

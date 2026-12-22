@@ -82,7 +82,10 @@ public final class HorizonBridge {
         net.neoforged.fml.ModContainer before = net.neoforged.fml.HorizonModContainer.horizonActive(own());
         try {
             bus.post(net.neoforged.neoforge.registries.HorizonRegistries.newRegistryEvent());
-            for (net.neoforged.neoforge.registries.RegisterEvent event : net.neoforged.neoforge.registries.HorizonRegistries.registerEvents()) bus.post(event);
+            for (net.neoforged.neoforge.registries.RegisterEvent event : net.neoforged.neoforge.registries.HorizonRegistries.registerEvents()) {
+                bus.post(event);
+                if (event.getRegistry() instanceof net.minecraft.core.HorizonRegistry<?> filled) filled.horizonFill();
+            }
             if (loadConfigs && own() != null) own().horizonLoadConfigs();
             if (own() != null) {
                 net.neoforged.fml.DeferredWorkQueue queue = new net.neoforged.fml.DeferredWorkQueue("Common Setup");
@@ -284,18 +287,19 @@ public final class HorizonBridge {
 
     /**
      * The block entity the block registered under `blockId` makes at that position (EntityBlock.newBlockEntity, with
-     * the block's default state), in the level, and told it is no longer removed (clearRemoved), as the level does once it
-     * holds one: observed when a block is placed (essais/mekanism/trace-v117: the constructor, setLevel, clearRemoved,
-     * then the placed stack's components); one loaded with its chunk isn't observed. Mekanism's transmitters join their
-     * network at their next tick once told (TileEntityTransmitter.clearRemoved). Null when no such block is registered or
-     * it makes none.
+     * the block's default state), in the order a server makes one (observed: essais' explore Unloads, and
+     * essais/mekanism/trace-v117 for a placed block's): one read with its chunk (`saved`, its compound) loads it before it
+     * has a level; one just placed (null) has none to load; then it is given its level and told it is no longer removed
+     * (clearRemoved, which invalidates the capabilities there). Mekanism's transmitters join their network at their next
+     * tick once told (TileEntityTransmitter.clearRemoved). Null when no such block is registered or it makes none.
      */
-    public static BlockEntity make(String blockId, int x, int y, int z) {
+    public static BlockEntity make(String blockId, int x, int y, int z, CompoundTag saved) {
         Object value = HorizonRegistries.get(ResourceKey.create(Registries.BLOCK, ResourceLocation.parse(blockId)));
         if (!(value instanceof Block block) || !(block instanceof EntityBlock entityBlock)) return null;
         BlockState state = block.defaultBlockState();
         BlockEntity made = entityBlock.newBlockEntity(new BlockPos(x, y, z), state);
         if (made == null) return null;
+        if (saved != null) made.loadWithComponents(saved, REGISTRIES);
         made.setLevel(LEVEL);
         made.clearRemoved();
         return made;
@@ -303,40 +307,93 @@ public final class HorizonBridge {
 
     /**
      * The block entities Horizon's side keeps, by position: each one made by its block and loaded from its compound
-     * there (keep), until that side lets it go (forget). Only the Java's own thread reads or changes it.
+     * there (keep), until that side lets it go (removed, unloaded, forget). Only the Java's own thread reads or changes it.
      */
     private static final java.util.Map<BlockPos, BlockEntity> KEPT = new java.util.HashMap<>();
 
     /**
-     * Kept for its position once Horizon's side has made it, loaded it and asked its ticker: the level finds it there.
-     * The capabilities at that position are invalidated, as NeoForge invalidates them when a block entity is created
-     * there (its documentation, "Block capability invalidation"): a neighbour's cache asks again.
+     * Kept for its position once made (make): the level finds it there from now on, before the stack its block was placed
+     * from is given to it and before its onLoad, as in a server. A neighbour's cache asks again: its clearRemoved
+     * invalidated the capabilities there. One still kept there is told it is removed, as the one a level replaces is
+     * (observed: essais' explore Removals).
      */
     public static void keep(BlockEntity entity) {
-        BlockPos pos = entity.getBlockPos().immutable();
-        KEPT.put(pos, entity);
-        LEVEL.invalidateCapabilities(pos);
+        BlockEntity before = KEPT.put(entity.getBlockPos().immutable(), entity);
+        if (before != null && before != entity) before.setRemoved();
+    }
+
+    /** The position whose block is being removed (removed): its block entity is still found there, the block already another. */
+    private static BlockPos removing;
+
+    /**
+     * The block of the block entity kept at that position was removed from Horizon's world, broken, replaced or
+     * (`moved`) pushed: what the game does then, in the order observed in a server (essais' explore Removals), once
+     * Horizon's side has told it, at the next tick. The state that was there is told, the new one already in the level,
+     * the block entity still found (BlockState.onRemove: Mekanism empties its transporters and takes its bounding blocks
+     * there); the game's own part of that lets the block entity go (removeBlockEntity: no longer found, then setRemoved,
+     * which invalidates the capabilities there; a cable leaves its network). When the block there now is its block again
+     * (broken, then placed anew before that tick), the state it was replaced by isn't known: air stands for it. What
+     * the mod's code can't do is thrown once the block entity has gone.
+     */
+    public static void removed(int x, int y, int z, boolean moved) {
+        BlockPos pos = new BlockPos(x, y, z);
+        BlockEntity entity = KEPT.get(pos);
+        if (entity == null) return;
+        BlockState was = entity.getBlockState();
+        BlockState now = null;
+        try {
+            now = LEVEL.getBlockState(pos);
+        } catch (RuntimeException e) {
+            // Horizon's side can't say what is there (no level known yet).
+        }
+        if (now == null || now.getBlock() == was.getBlock()) now = HorizonRegistries.block("minecraft:air").defaultBlockState();
+        removing = pos;
+        try {
+            was.onRemove(LEVEL, pos, now, moved);
+        } finally {
+            removing = null;
+            removeBlockEntity(pos);
+        }
     }
 
     /**
-     * Let go: Horizon's side no longer keeps a block entity at that position (its block removed, its chunk unloaded, or
-     * one to be made again). The capabilities there are invalidated, as NeoForge does when a block entity is removed.
+     * The chunk of the block entity kept at that position was unloaded: what NeoForge tells it then (observed: essais'
+     * explore Unloads), its onChunkUnloaded, then setRemoved, the level no longer finding it.
+     */
+    public static void unloaded(int x, int y, int z) {
+        BlockEntity entity = KEPT.remove(new BlockPos(x, y, z));
+        if (entity == null) return;
+        try {
+            entity.onChunkUnloaded();
+        } finally {
+            entity.setRemoved();
+        }
+    }
+
+    /**
+     * Let go: Horizon's side makes a block entity anew at that position (its compound isn't the one written there last,
+     * or its code threw). The one before is told so, as the one a level replaces is (observed: setRemoved).
      */
     public static void forget(int x, int y, int z) {
-        BlockPos pos = new BlockPos(x, y, z);
-        if (KEPT.remove(pos) != null) LEVEL.invalidateCapabilities(pos);
+        removeBlockEntity(new BlockPos(x, y, z));
+    }
+
+    /** Level.removeBlockEntity: the block entity kept there no longer found, then told it is removed. */
+    public static void removeBlockEntity(BlockPos pos) {
+        BlockEntity entity = KEPT.remove(pos);
+        if (entity != null) entity.setRemoved();
     }
 
     /**
      * The block entity at a position, as a level finds it (Level.getBlockEntity): the one kept there, while the block
      * there is still its block, its state following the world's as a tick's does (tickWith); null when none is kept
-     * there, or the block there is another one. One made by Horizon's side is kept from its first tick: before that,
-     * none is found; one whose block was put back is found again (Horizon's side makes a new one at its next tick when
-     * it is another block entity).
+     * there, or the block there is another one (but while its own removal is told: removed). One made by Horizon's side is
+     * kept from its first tick: before that, none is found; one whose block was put back is found again (Horizon's side
+     * makes a new one at its next tick when it is another block entity).
      */
     public static BlockEntity at(Level level, BlockPos pos) {
         BlockEntity kept = KEPT.get(pos);
-        if (kept == null) return null;
+        if (kept == null || pos.equals(removing)) return kept;
         BlockState state = level.getBlockState(pos);
         if (state.getBlock() != kept.getBlockState().getBlock()) return null;
         kept.setBlockState(state);
@@ -379,12 +436,34 @@ public final class HorizonBridge {
         ticker.tick(LEVEL, entity.getBlockPos(), state, entity);
     }
 
-    public static void load(BlockEntity entity, CompoundTag tag) {
-        entity.loadWithComponents(tag, REGISTRIES);
-    }
-
     public static CompoundTag save(BlockEntity entity) {
         return entity.saveWithoutMetadata(REGISTRIES);
+    }
+
+    /**
+     * What the item a broken block drops takes of its block entity, as the block's loot table copies it (`copies`, commas
+     * between: "name", its custom name; "*", every component; else the component types): one of that item, saved as the
+     * game saves a stack. Observed in a server on each of Mekanism's blocks, broken by a player, by the level and by an
+     * explosion alike (essais' explore Broken): the block entity's components (collectComponents), those the table names,
+     * given to the stack over its item's own (applyComponents), and its name when it has one.
+     */
+    public static CompoundTag packed(BlockEntity entity, String item, String copies) {
+        net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(ResourceLocation.parse(item)));
+        java.util.Set<String> types = new java.util.HashSet<>(java.util.Arrays.asList(copies.split(",")));
+        if (types.contains("name") && entity instanceof net.minecraft.world.Nameable named && named.getCustomName() != null) {
+            stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, named.getCustomName());
+        }
+        net.minecraft.core.component.DataComponentMap.Builder taken = net.minecraft.core.component.DataComponentMap.builder();
+        for (net.minecraft.core.component.TypedDataComponent<?> held : entity.collectComponents()) {
+            ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(held.type());
+            if (types.contains("*") || id != null && types.contains(id.toString())) take(taken, held);
+        }
+        stack.applyComponents(taken.build());
+        return (CompoundTag) stack.save(REGISTRIES);
+    }
+
+    private static <T> void take(net.minecraft.core.component.DataComponentMap.Builder taken, net.minecraft.core.component.TypedDataComponent<T> held) {
+        taken.set(held.type(), held.value());
     }
 
     // ---- its item slots, which Horizon keeps (the block's container) ----

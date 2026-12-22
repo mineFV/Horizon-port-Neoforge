@@ -137,7 +137,7 @@ jar --create --file "$B/jars/tidy.jar" -C "$B/tidy" . -C test/fixture/tidy/resou
 
 echo; echo "== unit tests"
 javac --release 21 -Xlint:all -Werror -cp build/classes -d "$B/classes" test/java/horizonneo/*.java
-for t in TomlTest JsonTest MetadataTest LicenceCheckTest ClassDataTest AnalyzerTest ReportTest StandInTest BundleTest EventTableTest WiringTest ContentTest RustTextTest PackTest DumpTest DeclarationsTest MachinesTest TranslatorTest BlockersTest SdkTest; do
+for t in TomlTest JsonTest MetadataTest LicenceCheckTest ClassDataTest AnalyzerTest ReportTest StandInTest BundleTest EventTableTest WiringTest ContentTest RustTextTest PackTest DumpTest DeclarationsTest MachinesTest TranslatorTest BlockersTest SdkTest DropsTest; do
   # Their arguments, for the tests that read them: the first mod's classes, its jar, the stand-ins' jar, the second mod's jar.
   java -cp "build/classes:$B/classes" "horizonneo.$t" "$B/mod" "$J" "$B/jars/neoforge-stubs.jar" "$B/jars/oddities.jar" || failures=$((failures + 1))
 done
@@ -936,17 +936,23 @@ echo '{"type": "m:crushing", "input": {}}' > "$K2/b/content/data/m/recipe/crush.
 echo '{"type": "m:mek_data"}' > "$K2/b/content/data/m/recipe/kit.json"
 echo '{}' > "$K2/b/content/data/m/worldgen/placed_feature/ore.json"
 echo '{"schema": 1, "serializers": {"m:crushing": "m:crushing", "m:mek_data": "minecraft:crafting"}}' > "$K2/b/sdk/recipes.json"
+# Its loot tables, in Minecraft 26.3's form as the carry writes them: one copying of the block entity what its item keeps, one
+# with a loot function of the mod's.
+mkdir -p "$K2/b/content/data/m/loot_table/blocks"
+echo '{"pools": [{"entries": [{"type": "minecraft:item", "name": "m:cube", "modifier": {"type": "minecraft:copy_components", "source": "block_entity", "include": ["m:energy"]}}]}]}' > "$K2/b/content/data/m/loot_table/blocks/cube.json"
+echo '{"pools": [{"entries": [{"type": "minecraft:item", "name": "m:press", "modifier": [{"type": "m:contents"}]}]}]}' > "$K2/b/content/data/m/loot_table/blocks/press.json"
 # Its creative tab as NeoForge built it (`port` writes it from the machines file): one item the content doesn't declare.
 echo '{"schema": 1, "tabs": {"m:main": {"title": "Machines", "icon": "m:cube", "items": ["m:cube", "m:odd"], "variants": 2}}}' > "$K2/b/sdk/creative_tabs.json"
 SDKC=0123456789abcdef0123456789abcdef01234567 SDKM=89abcdef0123456789abcdef0123456789abcdef
 printf '{"schema": 1, "build": {"commit": "%s", "game": "26.3", "date": "2026-11-22"}, "mixins": {"rev": "%s", "patch": "x"}, "content_api": "0.2"}\n' "$SDKC" "$SDKM" > "$K2/sdk/sdk.json"
 exits 0 tool pack "$K2/b" --sdk "$K2/sdk"
 says "$OUT" "Packed $PWD/$K2/b/sdk/m.hmod and its folder $PWD/$K2/b/sdk/m: an SDK package for Horizon $SDKC (game 26.3)."
-says "$OUT" "1 block entity type declared, 1 ticked by the mod's own Java, translated; 2 left out (src/types.rs says why); 5 content files."
+says "$OUT" "1 block entity type declared, 1 ticked by the mod's own Java, translated; 2 left out (src/types.rs says why); 7 content files."
 says "$OUT" "1 recipe serializer of the mod's registered raw (their recipes kept as JSON for the mod)."
 says "$OUT" "Creative tab data/m/horizon/creative_tab/main.json, as NeoForge builds it; 1 item the content doesn't declare left out; 2 variants with components of their own left out (a tab lists ids)."
 says "$OUT" "note: 1 content file left out: recipes of m:mek_data, whose type is minecraft:crafting: a crafting kind of the mod's own, not ported (README.md lists them)."
 says "$OUT" "note: 1 content file left out: data/<namespace>/worldgen/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet (README.md lists them)."
+says "$OUT" "note: 1 content file: loot tables written without m:contents, which only the mod registers: what they drop lacks what it does (README.md lists them)."
 says "$OUT" "note: m:press left out: its block m:big_press isn't declared in the content."
 says "$OUT" "note: m:stolen left out: its block minecraft:furnace isn't the mod's, and the game refuses a type that claims another's block."
 says "$OUT" "horizon-launcher native-build \"$PWD/$K2/b/sdk/m\" --instance <name> --trust-native-code"
@@ -964,6 +970,10 @@ says "$K2/b/sdk/m/Cargo.toml" 'version = "1.2.3"'
 says "$K2/b/sdk/m/src/types.rs" '("m:cube", &["m:cube"], Some("m:cube")),'
 says "$K2/b/sdk/m/src/types.rs" "//   m:press: its block m:big_press isn't declared in the content"
 lacks "$K2/b/sdk/m/src/types.rs" '("m:press"'
+says "$K2/b/sdk/m/src/types.rs" '    ("m:cube", "m:cube", "m:cube", "m:energy"),'
+says "$K2/b/sdk/m/data/m/loot_table/blocks/cube.json" 'm:energy'
+says "$K2/b/sdk/m/data/m/loot_table/blocks/press.json" '"m:press"'
+lacks "$K2/b/sdk/m/data/m/loot_table/blocks/press.json" 'm:contents'
 says "$K2/b/sdk/m/src/lib.rs" "//! Machines 1.2.3 for Horizon"
 says "$K2/b/sdk/m/src/types.rs" '("m:crushing", "m:crushing"),'
 is_file "$K2/b/sdk/m/data/m/recipe/crush.json"
@@ -1416,8 +1426,8 @@ javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/c
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
-# 130: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
-says "$OUT" "counter.jar: 129 of 130 methods translated from their bytecode"
+# 140: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
+says "$OUT" "counter.jar: 139 of 140 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1441,9 +1451,10 @@ if command -v rustc > /dev/null; then
     says "$BR/ran.txt" 'loaded: below=String(JavaString([66, 108, 111, 99, 107, 123, 109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 97, 105, 114, 125])) capabilities=Int(1) horizon=Int(7) seconds=Long(3) ticks=Int(70)'
     # Its compound changed by something else: made again from it.
     says "$BR/ran.txt" "seconds=Long(2) ticks=Int(1005)"
-    # Each tick, the state there (the ticker gets the world's); each second, the block below and the state again, then
-    # lit switched: at 20 and 40 ticks, then at 60 elsewhere. 84 questions; lit twice, put out once.
-    says "$BR/ran.txt" "asked: 84; lit 2 times; lit now at (1, 2, 3): Some(false)"
+    # Each tick, the state there (the ticker gets the world's), and once more for each of the three made, which looks itself up
+    # as it is loaded; each second, the block below and the state again, then lit switched: at 20 and 40 ticks, then at 60
+    # elsewhere. 87 questions; lit twice, put out once.
+    says "$BR/ran.txt" "asked: 87; lit 2 times; lit now at (1, 2, 3): Some(false)"
     says "$BR/ran.txt" "round trip: true"
     # Its config file as Horizon writes a new one (NeoForge's text), then read again with 10 ticks a second: 45 ticks, 4 seconds.
     says "$BR/ran.txt" 'config: common counter-common.toml "#Ticks in a second\n# Default: 20\n# Range: 1 ~ 1000\nticks_per_second = 20\n"'
@@ -1505,6 +1516,36 @@ if command -v rustc > /dev/null; then
     # the client's while it loads (made, its capabilities), as on NeoForge's loading threads; the server's at its block
     # entity's tick; refused on a thread made there (NeoForge: the server's, a thread made on its thread being in its group).
     says "$BR/ran.txt" "server ticks: sides:{made=CLIENT, capabilities=CLIENT, tick=SERVER, thread=refused} pre early watcher post:true,true,true,0,10,1,SERVER pre early watcher post:true,true,true,0,10,1,SERVER pre early watcher post:false,true,true,0,10,1,SERVER "
+    # A counter that comes and goes (CounterBlock, CounterBlockEntity's goings): what it is told, in NeoForge's order (a
+    # server gives the same words, observed 2026-12-22 with the mod built against NeoForge: essais' explore CounterGoings):
+    # made, given its level, told it isn't removed, its stack's components, told it is loaded at its first tick; its block
+    # told it goes, the new state in the level and the block entity still found, then that let go: told it is removed,
+    # its capabilities invalidated, no longer found; its chunk's unloading told first; read from its save, with no level
+    # yet. Its broken item takes what its loot table copies, how many items its first slot holds among them: that slot is
+    # in the item, its second would spill. A slot that spilt already isn't in it.
+    GOINGS='goings, another beside it: made level cleared invalidated:false loaded:true 
+goings, placed: made level cleared invalidated:false given loaded:true 
+broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 3",seconds:100L}}; again None
+goings, being broken: 
+goings, broken: onRemove:air,false,true removed:false invalidated:true after:false 
+goings, placed again: made level cleared invalidated:false given loaded:true 
+broken: slots in its item Some([]); it takes {"counter:start":{note:"holding 0",seconds:100L}}; again None
+goings, replaced by stone, its slots spilt: onRemove:stone,false,true removed:false invalidated:true after:false 
+broken: slots in its item Some([]); it takes {"counter:start":{note:"holding 0",seconds:100L}}; again None
+goings, placed and broken at once: made level cleared invalidated:false given onRemove:air,false,true removed:false invalidated:true after:false 
+goings, placed once more: made level cleared invalidated:false given loaded:true 
+goings, its chunk unloaded: unloaded:false removed:false invalidated:true 
+goings, its chunk back: made read:false level cleared invalidated:false loaded:true 
+goings, replaced by a pusher, as if pushed: onRemove:pusher,true,true removed:false invalidated:true after:false 
+broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2",seconds:100L}}; again None'
+    if [ "$(grep '^goings\|^broken' "$BR/ran.txt")" = "$GOINGS" ]; then
+      echo "  ok: a counter comes and goes as in NeoForge, and its broken item takes what its loot table copies"
+    else
+      echo "  FAIL: a counter comes and goes otherwise:"; grep '^goings\|^broken' "$BR/ran.txt" | head -20; failures=$((failures + 1))
+    fi
+    # Horizon calling the bridge while the Java waits for its answer: not run (it would wait for ever), the tick going on.
+    says "$BR/ran.txt" "called back while it waits: None"
+    says "$BR/ran.txt" "called back: below=String(JavaString([])) capabilities=Int(1) seconds=Long(0) ticks=Int(1)"
     # The loading's last steps and the game's data (DataWatch): the set-up (its config loaded, the items' RegisterEvent
     # over) before the work it leaves, that before the capabilities; a message to itself read, one to no mod lost. Then
     # the data read as the world opens: a reload listener asked for on a loading thread, the manager it is given empty;
@@ -1521,11 +1562,12 @@ if command -v rustc > /dev/null; then
     # stand-ins weren't given, once.
     says "$BR/ran.txt" "asked of the data: items; item minecraft:copper_nugget minecraft:lore,minecraft:max_stack_size,minecraft:rarity; recipes counter:counting; recipes minecraft:smelting; tag item counter:counted; registered item counter:counter; items; recipes counter:counting; recipes minecraft:smelting; tag item counter:counted; registered item counter:counter"
     # The bridge's words: Counter's listener whose lambda refuses (Counter.chance), passed by; the stack whose start its
-    # codec refuses, as the game says it reading such a stack (ItemStack.parse); the server ticks' two of one class whose
+    # codec refuses, as the game says it reading such a stack (ItemStack.parse); the call made while it waited; the server ticks' two of one class whose
     # order is unknown, and its listener asking for the overworld, each said once; the recipe its serializer refuses, as
     # the game says it, and how many were read. Nothing else.
     SAID="[WARN] ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: a lambda's method isn't translated: com.example.counter.Counter.chance(Lnet/neoforged/neoforge/event/ModifyDefaultComponentsEvent;)V (horizon-port-neoforge)
 [ERROR] Tried to load invalid item: 'seconds below 0: -5 missed input: {\"counter:start\":{seconds:-5L}}'
+[counter] Horizon called the mod's Java while it was answering it: that call isn't run
 [WARN] ServerTickEvent.Pre: passed by, the others ran: two @SubscribeEvent methods of com.example.counter.ServerTicks\$Twins listen to net.neoforged.neoforge.event.tick.ServerTickEvent\$Pre at NORMAL: NeoForge calls them in the order getDeclaredMethods gives, which isn't known (horizon-port-neoforge)
 [WARN] ServerTickEvent.Post: passed by, the others ran: the listener com.example.counter.ServerTicks.late refused: net.minecraft.server.MinecraftServer.overworld isn't modelled (horizon-port-neoforge)
 [ERROR] Parsing error loading recipe counter:broken: Value 0 outside of range [1:1000]

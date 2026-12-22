@@ -129,6 +129,7 @@ public final class GameProbe {
             EntityTypeProbe.run();
             FuelProbe.run();
             BlockItemProbe.run();
+            RemovalProbe.run();
             IntrusiveProbe.run();
             AttributeProbe.run();
             ArmorProbe.run();

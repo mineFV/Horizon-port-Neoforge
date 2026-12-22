@@ -158,6 +158,9 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `Models` | `pack --sdk`: a block model drawn through a model loader of the mod's that the tool knows (Mekanism's energy cube), written with the elements the loader draws without the block entity's data, and the item the mod draws from that block given its model; Mekanism's data-based models as the one drawn without data; its transmitters' OBJ through NeoForge's loader, in pieces their block entity draws from its connections (`SdkRust`'s lib.rs); the blocks a renderer of the mod's draws as an entity model layer (`LAYERED`: the personal chest) |
 | `Menus` | `port` writes `sdk/menus.json` from the machines file, `pack --sdk` declares them: each machine's container, its menu type (`data/<ns>/horizon/menu/`), its screen laid out as NeoForge's menu lays it out, and the energy gauge the tool knows (Mekanism's cubes'), drawn as the mod draws it |
 | `apis/` (not in `src/`), `game/.../HorizonMekanism.java` | The glue for Mekanism's own API: what its menu slot takes, its energy; compiled against `apis/` (the API's signatures alone, left out of the model by `build.sh`), in Mekanism's translation alone (`Library.glue`) |
+| `Drops` | What the item of a broken block takes of its block entity, read in the mod's loot tables (`copy_components`, `copy_name`), in 1.21.1's form and in 26.3's, which the carry writes; the tables naming loot functions of the mod's written without them. `SdkRust`'s lib.rs asks the Java for it (`bridge::broken`, `packed`) and puts it on the drop |
+| `JarData` | The counts and tags of the mod's data files the bridge gives the stand-ins |
+| `localtime.rs` | The system's local time (its zone files read), for java.time's now(), copied into the jar by `build.sh`; `test/localtime/` |
 | `Report` | `report.md` and `report.json` |
 | `Toml`, `Json`, `Translator` | Small readers, and the one place that starts `horizon-port.jar` |
 
@@ -188,6 +191,10 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 - **The tests read lib.rs, they don't type it** (2026-12-22): only rustc against the SDK the launcher keeps does. A
   package with a type error in it had been pushed. After each change to `SdkRust` or `BridgeRust`, type-check the package
   of Counter that way (`essais/tools/counter_api.sh`, half a minute).
+- **The carry writes a mod's data in Minecraft 26.3's form** (2026-12-22): in a loot table, `functions` is `modifier`, one
+  function or a list of them, each with `type` and `condition` where 1.21.1 has `function` and `conditions`. A first
+  version of `Drops` read the jar's form alone, and found nothing in Mekanism's bundle: its test's tables were in the
+  form its author had read. Read the bundle's own files before writing a reader of them.
 
 - **The game's error output is kept by the launcher, and the bridge's errors are there**: each run's stderr in
   `~/.local/share/horizon-launcher/run-records/<id>/stderr.log` (its `launch.json` names the version run), not in the
@@ -685,17 +692,19 @@ Say so rather than assume it works:
   is Horizon's own update_neighbors with OutputSignal ("outputsignal x y z"); since 2026-12-11 whether a block of the
   game's has a block entity (NeoForge's capability lookup asks it of every neighbour) is Horizon's has_block_entity
   ("blockentity id", asked once for each block); since 2026-12-14 a translation's text the stand-ins weren't given is
-  asked of whoever runs the Java ("text key": a screen's tooltip asks Horizon's client; a tick, nothing). keep and
-  forget invalidate the capabilities at their position, as NeoForge does when a block entity is created or removed
+  asked of whoever runs the Java ("text key": a screen's tooltip asks Horizon's client; a tick, nothing). One that comes
+  or goes invalidates the capabilities at its position, as NeoForge does when a block entity is created or removed
   (its documentation): Mekanism's own caches (BlockEnergyCapabilityCache) keep an answer, even none, until then, so
   without it a cube that asked before its neighbour's first tick would never see it. Horizon says when a mod's block
   is removed (BlockPart::affect_neighbors_after_removal) or a mod block entity's chunk unloads on the server
-  (BlockEntityPart::on_chunk_unloaded): bridge::removed queues the position, let go at the next tick on the Java
-  thread (never waited for: Horizon may say it in the middle of a tick). What the game does to a block entity then
-  besides (setRemoved, onChunkUnloaded) isn't done yet; kept positions don't know their dimension. The native path's
+  (BlockEntityPart::on_chunk_unloaded): bridge::removed and bridge::unloaded queue the position, told at the next tick
+  on the Java thread (never waited for: Horizon may say it in the middle of a tick), which then does what a server does,
+  in its order (2026-12-22, game/README.md, "A block entity comes and goes"): the state's onRemove, setRemoved,
+  onChunkUnloaded. Kept positions don't know their dimension. The native path's
   bridged tick (Machines.bridgedTick, retired with `.hnmod`) doesn't answer the three new questions. Tested by
   Counter's Pusher in bridge_check.rs (a neighbour there, gone, unloaded, back, removed, placed again, with the
-  invalidations its cache is told). Since 2026-12-18 the bridge fires the server's ticks, NeoForge's ServerTickEvent.Pre
+  invalidations its cache is told), and by the counters at x of 1000 and more, which note what they are told when they
+  come and go: word for word what they note in a NeoForge server (essais' explore CounterGoings). Since 2026-12-18 the bridge fires the server's ticks, NeoForge's ServerTickEvent.Pre
   and Post at the start and end of Horizon's (Hooks::server_tick, which says whether the world runs: the server's tick
   rate manager), on NeoForge.EVENT_BUS, the bus now registering objects and classes as bus 8.0.5 does (trace-v116), and
   registers the mod's @EventBusSubscriber classes once its constructor has run, as FML does (HorizonSubscribers, from

@@ -8,6 +8,9 @@ public interface IBlockEntityExtension {
     /** Observed: nothing on a server's level, a block entity's own aside. */
     default void onLoad() {}
 
+    /** Observed (probe/RemovalProbe.java): nothing, a block entity's own aside. */
+    default void onChunkUnloaded() {}
+
     /** Observed: nothing on a server's level (a model's data is the client's). */
     default void requestModelDataUpdate() {}
 

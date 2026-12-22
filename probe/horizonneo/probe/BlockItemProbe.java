@@ -159,6 +159,11 @@ final class BlockItemProbe {
             NEIGHBORED.add("change " + level + " " + pos + " " + (state == defaultBlockState()) + " " + neighbor);
         }
     });
+    /** Blocks with a block entity, for their removal (RemovalProbe): one keeping the game's part, one noting what it is told. */
+    static final DeferredBlock<Block> GOING = BLOCKS.register("going", () -> new RemovalProbe.Going(BlockBehaviour.Properties.of(), false));
+    static final DeferredBlock<Block> TOLD_GONE = BLOCKS.register("told_gone", () -> new RemovalProbe.Going(BlockBehaviour.Properties.of(), true));
+    static final DeferredHolder<net.minecraft.world.level.block.entity.BlockEntityType<?>, net.minecraft.world.level.block.entity.BlockEntityType<RemovalProbe.Gone>> GONE = BLOCK_ENTITIES.register("gone",
+            () -> net.minecraft.world.level.block.entity.BlockEntityType.Builder.of(RemovalProbe.Gone::new, GOING.get(), TOLD_GONE.get()).build(null));
     /** Blocks made with a copy of another's properties (ofLegacyCopy): their states answer as the other's. */
     static final DeferredBlock<Block> LEGACY_HARD = BLOCKS.register("legacy_hard", () -> new Block(BlockBehaviour.Properties.ofLegacyCopy(HARD.get())));
     static final DeferredBlock<Block> LEGACY_CLEAR = BLOCKS.register("legacy_clear", () -> new Block(BlockBehaviour.Properties.ofLegacyCopy(CLEAR.get())));

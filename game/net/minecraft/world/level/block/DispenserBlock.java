@@ -19,6 +19,9 @@ public class DispenserBlock extends net.minecraft.world.level.block.BaseEntityBl
     protected void neighborChanged(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.Block p3, net.minecraft.core.BlockPos p4, boolean p5) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.neighborChanged");
     }
+    protected void onRemove(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.onRemove");
+    }
     public static void registerBehavior(net.minecraft.world.level.ItemLike p0, net.minecraft.core.dispenser.DispenseItemBehavior p1) {
         synchronized (REGISTERED) {
             REGISTERED.put(p0.asItem(), p1);

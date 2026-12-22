@@ -63,6 +63,13 @@ final class SdkRust {
     /** As the above, with the blocks drawn by their block entity as a renderer of the mod's draws an entity model layer (Models.Layered). */
     static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus, List<SdkPack.Tab> tabs,
             List<String> components, List<String> placed, SdkPack.ItemLooks looks, List<Models.Transmitter> transmitters, List<Models.Layered> layered) {
+        return types(types, leftOut, serializers, menus, tabs, components, placed, looks, transmitters, layered, List.of());
+    }
+
+    /** As the above, with what each broken block's item takes of its block entity (Drops). */
+    static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus, List<SdkPack.Tab> tabs,
+            List<String> components, List<String> placed, SdkPack.ItemLooks looks, List<Models.Transmitter> transmitters, List<Models.Layered> layered,
+            List<Drops.Drop> drops) {
         StringBuilder b = new StringBuilder();
         b.append("// Each block entity type of the mod's, as NeoForge made them in a server (`dump`'s machines file): its id, the\n");
         b.append("// blocks whose newBlockEntity makes it, and the block the mod's Java makes it with when it ticks on the server (one\n");
@@ -157,6 +164,15 @@ final class SdkRust {
             for (int i = 0; i < l.parts().size(); i++) b.append(i == 0 ? "" : ", ").append(Machines.rust(l.parts().get(i)));
             b.append("]),\n");
         }
+        b.append("];\n\n");
+        b.append("/// The blocks whose broken item takes something of their block entity, as their loot table copies it (Drops): the\n");
+        b.append("/// block, its block entity's type, the item the table gives, and what it copies (\"name\", the block entity's custom\n");
+        b.append("/// name; \"*\", every component; else component types).\n");
+        b.append("pub const DROPS: &[(&str, &str, &str, &str)] = &[\n");
+        for (Drops.Drop d : drops) {
+            b.append("    (").append(Machines.rust(d.block())).append(", ").append(Machines.rust(d.type())).append(", ").append(Machines.rust(d.item())).append(", ")
+                    .append(Machines.rust(d.copies())).append("),\n");
+        }
         return b.append("];\n").toString();
     }
 
@@ -183,14 +199,16 @@ final class SdkRust {
             #![deny(unsafe_code)]
 
             use mod_api::{
-                AffectNeighborsAfterRemovalEvent, BlockEntityDrawContext, BlockEntityPart, BlockEntitySubmitEvent, BlockEntityTickEvent,
-                BlockEntityTickReply, BlockEntityTicksEvent, BlockEntityUpdateTagEvent, BlockEntityViewDistanceEvent, BlockPart,
-                BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, DrawContext, Host, Hooks, HostBlockStates,
-                HostSide, Identifier, InteractionResult, ItemBarEvent, ItemPart, ItemStack, LevelHost, LevelRef, LevelTickPostEvent,
-                LevelTickPreEvent, MenuContainer, MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef,
-                NeighbourUpdate, OnBlockPlacedByEvent, OnChunkUnloadedEvent, Registrar, RegistrationContext, Screen, ScreenDrawEvent,
-                ScreenEvent, ScreenTooltipEvent, ServerHost, ServerTickEvent, ServerTickPhase, StandaloneModelsEvent, Tag, TagsUpdateCause,
-                TagsUpdatedEvent, TerrainMaterial, TerrainModelOptions, TerrainShade, TooltipEvent, UseWithoutItemEvent,
+                AffectNeighborsAfterRemovalEvent, BlockDropsEvent, BlockEntityDrawContext, BlockEntityItemError, BlockEntityPart,
+                BlockEntitySubmitEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent, BlockEntityUpdateTagEvent,
+                BlockEntityViewDistanceEvent, BlockPart, BlockState, BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent,
+                Compound, DrawContext, Flow, Host, Hooks, HostBlockStates, HostSide, HostTransaction, Identifier, InteractionResult,
+                ItemBarEvent, ItemKey, ItemPart, ItemStack, LevelHost, LevelRef, LevelTickPostEvent, LevelTickPreEvent, MenuContainer,
+                MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef, NeighbourUpdate,
+                OnBlockExplodedEvent, OnBlockPlacedByEvent, OnChunkUnloadedEvent, OnDestroyedByPlayerEvent, Registrar, RegistrationContext,
+                Screen, ScreenDrawEvent, ScreenEvent, ScreenTooltipEvent, ServerHost, ServerTickEvent, ServerTickPhase,
+                StandaloneModelsEvent, Tag, TagsUpdateCause, TagsUpdatedEvent, TerrainMaterial, TerrainModelOptions, TerrainShade,
+                TooltipEvent, UseWithoutItemEvent,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -231,6 +249,12 @@ final class SdkRust {
                     for &menu in types::MENU_TYPES {
                         registrar.menu_part(menu, Slots);
                     }
+                    let mut dropped = DROPPED.lock().unwrap_or_else(|e| e.into_inner());
+                    dropped.clear();
+                    for &(_, _, item, _) in types::DROPS {
+                        dropped.push((registrar.item_key(item), item));
+                    }
+                    drop(dropped);
                     let mut items: Vec<&str> = types::PLACED_ITEMS.iter().chain(types::BAR_ITEMS).chain(types::TOOLTIP_ITEMS).copied().collect();
                     items.sort_unstable();
                     items.dedup();
@@ -352,6 +376,100 @@ final class SdkRust {
                         let mut world = |question: &[u16]| answer(&mut *host, None, None, question, false);
                         bridge::data_loaded(reload, &mut world);
                     }
+                }
+
+                /// A block's drops, before they are in the world: the item its loot table gives takes what the table copies of
+                /// its block entity (types.rs, DROPS), as its Java gave it when a player or an explosion broke the block
+                /// (`broken`), or gives it now for a break of the level's own (water, `/setblock ... destroy`), whose slots
+                /// spill by themselves: none of them is in the item then.
+                fn block_drops(&self, host: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
+                    let Some(&(block, kind, item, copies)) = host.state_block(event.state).and_then(|b| types::DROPS.iter().find(|d| d.0 == b)) else {
+                        return Flow::Continue;
+                    };
+                    let pos = [event.pos.x, event.pos.y, event.pos.z];
+                    let mut taken = bridge::packed(pos);
+                    if let (None, Some(entity)) = (&taken, event.block_entity) {
+                        let nbt = own_data(host.block_entity_data(entity));
+                        bridge::broken(block, kind, pos, &nbt, None, item, copies, &mut |question| read(host, question));
+                        taken = bridge::packed(pos);
+                    }
+                    let Some(taken) = taken else {
+                        return Flow::Continue;
+                    };
+                    let dropped = DROPPED.lock().unwrap_or_else(|e| e.into_inner());
+                    for drop in event.drops.iter_mut() {
+                        let key = drop.stack.item();
+                        if dropped.iter().any(|d| d.0 == key && d.1 == item) {
+                            if let Err(e) = drop.stack.apply_components(&taken) {
+                                bridge::said(format!("{block} at {pos:?}: its item can't take what its block entity gives it: {e:?}"));
+                            }
+                        }
+                    }
+                    Flow::Continue
+                }
+            }
+
+            /// The items that take something of their broken block's block entity (types.rs, DROPS), as Horizon knows them.
+            static DROPPED: std::sync::Mutex<Vec<(ItemKey, &'static str)>> = std::sync::Mutex::new(Vec::new());
+
+            /// A block entity's saved data without Horizon's own copy of its slots, which isn't the mod's.
+            fn own_data(data: Option<Compound>) -> Compound {
+                data.unwrap_or_default().into_iter().filter(|(key, _)| String::from_utf16_lossy(&key.0) != "items").collect()
+            }
+
+            /// What the mod's Java asks of the world while the level is written (a block's drops), when it can only be read:
+            /// "block x y z", "isloaded x y z" and "height", as `answer` gives them, and "outputsignal x y z", which tells
+            /// nothing ("false"): the block is gone, and its removal tells its neighbours. None for the rest.
+            fn read(host: &dyn LevelHost, question: &[u16]) -> Option<Vec<u16>> {
+                let question = String::from_utf16_lossy(question);
+                let words: Vec<&str> = question.split(' ').collect();
+                let answer = match words.as_slice() {
+                    ["block", x, y, z] => host.state_string(host.block_state([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?)?,
+                    ["isloaded", x, y, z] => host.is_loaded([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
+                    ["height"] => format!("{} {}", host.min_y(), host.height()),
+                    ["outputsignal", ..] => "false".to_string(),
+                    _ => return None,
+                };
+                Some(answer.encode_utf16().collect())
+            }
+
+            /// A block of the mod's is about to be broken by a player or an explosion, its block entity still there: when its
+            /// loot table copies something of it, its Java gives that for the drop (bridge.rs, broken; Hooks::block_drops),
+            /// and the slots whose items the drop holds are emptied, or Horizon would spill them besides. The others (what
+            /// its Java can't read, or the table doesn't copy) stay and spill. `drops` false: nothing drops (a player in
+            /// creative, a tool the block refuses), and what the block holds goes with it, as in NeoForge.
+            fn broken(host: &mut dyn ServerHost, pos: [i32; 3], state: BlockState, drops: bool) {
+                let Some(text) = host.block_state_string(state) else {
+                    return;
+                };
+                let name = text.split('[').next().unwrap_or(&text);
+                let Some(&(block, kind, item, copies)) = types::DROPS.iter().find(|d| d.0 == name) else {
+                    return;
+                };
+                let dimension = host.dimension();
+                let level = host.level(dimension);
+                let Some(entity) = level.and_then(|level| host.block_entity(level, pos)) else {
+                    return;
+                };
+                let slots = types::CONTAINERS.iter().find(|c| c.0 == block).map_or(0, |c| c.1 as u32);
+                let items: Vec<Option<Compound>> = (0..slots).map(|i| entity.item_slot(&*host, i).ok().flatten().and_then(|s| s.to_nbt(&*host))).collect();
+                let nbt = own_data(entity.data(&*host));
+                let held = {
+                    let mut world = |question: &[u16]| answer(&mut *host, level, Some(dimension), question, false);
+                    bridge::broken(block, kind, pos, &nbt, Some(items), item, copies, &mut world)
+                };
+                let Some(held) = held else {
+                    return;
+                };
+                let emptied: Vec<u32> = if drops { held.into_iter().map(|i| i as u32).collect() } else { (0..slots).collect() };
+                let done = host.transaction(|host, tx| {
+                    for &i in &emptied {
+                        entity.set_item_slot(host, tx, i, None)?;
+                    }
+                    Ok::<(), BlockEntityItemError>(())
+                });
+                if let Err(e) = done {
+                    bridge::said(format!("{block} at {pos:?} was broken: its slots couldn't be emptied into its item: {e:?}"));
                 }
             }
 
@@ -717,10 +835,22 @@ final class SdkRust {
                     }
                 }
 
-                /// The block was removed from the world (broken, replaced, pushed): the mod's block entity there goes with
-                /// it, as the game removes a block entity with its block; the bridge lets it go at its next tick.
+                /// A player breaks the block: what its item takes of its block entity is asked while that is there (`broken`);
+                /// Horizon removes the block.
+                fn on_destroyed_by_player(&self, host: &mut dyn ServerHost, event: &mut OnDestroyedByPlayerEvent<'_>) -> Option<bool> {
+                    broken(host, event.pos, event.state, event.will_harvest);
+                    None
+                }
+
+                /// An explosion does.
+                fn on_block_exploded(&self, host: &mut dyn ServerHost, event: &mut OnBlockExplodedEvent<'_>) {
+                    broken(host, [event.pos.x, event.pos.y, event.pos.z], event.state, true);
+                }
+
+                /// The block was removed from the world (broken, replaced, pushed): the bridge tells its block and the mod's
+                /// block entity there at the Java's next turn, as the game tells them (bridge.rs, removed).
                 fn affect_neighbors_after_removal(&self, _: &dyn LevelHost, event: &mut AffectNeighborsAfterRemovalEvent<'_>) {
-                    bridge::removed([event.pos.x, event.pos.y, event.pos.z]);
+                    bridge::removed([event.pos.x, event.pos.y, event.pos.z], event.moved);
                 }
             }
 
@@ -733,11 +863,11 @@ final class SdkRust {
                     }
                 }
 
-                /// Its chunk unloads on the server: the bridge lets the mod's block entity go at its next tick, as the game
-                /// drops a chunk's block entities (made again from its saved compound once the chunk is back).
+                /// Its chunk unloads on the server: the bridge tells the mod's block entity at the Java's next turn (bridge.rs,
+                /// unloaded), and it is made again from its saved compound once the chunk is back.
                 fn on_chunk_unloaded(&self, side: HostSide<'_>, event: &mut OnChunkUnloadedEvent<'_>) {
                     if let HostSide::Server(_) = side {
-                        bridge::removed(event.pos);
+                        bridge::unloaded(event.pos);
                     }
                 }
 

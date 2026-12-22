@@ -791,9 +791,9 @@ A capability's cache at a position (2026-11-23): BlockCapabilityCache made as Ne
 
 A level's neighbours (2026-12-05). Level.getBlockEntity gives the mod's block entity the bridge keeps at a position
 (HorizonBridge.at: made at its first tick in Horizon's world, kept while the block there is its block), null
-elsewhere; a block entity of a block that isn't the mod's isn't reached. When the bridge keeps one or lets one go, the
+elsewhere; a block entity of a block that isn't the mod's isn't reached. When one comes or goes, the
 capabilities at its position are invalidated, as NeoForge does when a block entity is created or removed (its
-documentation, "Block capability invalidation"). BlockCapability.getCapability finds what it
+documentation, "Block capability invalidation"; below, by its clearRemoved and setRemoved). BlockCapability.getCapability finds what it
 isn't given as NeoForge's API has it (the state at the position, then the block entity there when the state has one),
 and ILevelExtension's getCapability asks it. BlockCapabilityCache asks its level each time it is asked (none where the
 level isn't loaded): the invalidations a level hears here (the bridge's block entities kept or let go) aren't all the
@@ -810,6 +810,27 @@ HorizonWorld: "blockentity id", BlockStates::has_block_entity for the block's fi
 block of this state carries" in Horizon's documentation), asked once for each block: Mekanism's creative cube, placed
 on grass in the maintainer's game, refused it at its first tick and lost its stack's energy. Its other properties
 (air, fluid, destroy speed, occlusion, replaceable) still refuse.
+
+A block entity comes and goes (2026-12-22), told in the order a server tells it, observed there (essais' explore Removals,
+Unloads and CounterGoings, the last on the made-up Counter mod, whose bridge gives the same words in the tests):
+- one read with its chunk loads its saved compound before it has a level; then, and for a placed one at once, its level
+  is given, clearRemoved (its capabilities invalidated), the components of the stack its block was placed from, and at its
+  first tick onLoad (HorizonBridge.make, keep, applyStack, onLoad);
+- its block broken, replaced or pushed, Horizon says so once it is done (BlockPart::affect_neighbors_after_removal), and
+  the Java is told at its next turn (HorizonBridge.removed): the state that was there runs its block's onRemove, the new
+  state in the level and the block entity still found there (Mekanism empties its transporters and takes a machine's
+  bounding blocks there); the game's own part of onRemove lets it go when the new block is another one
+  (Level.removeBlockEntity): no longer found, then setRemoved (its capabilities invalidated; a cable leaves its network);
+- its chunk unloaded (BlockEntityPart::on_chunk_unloaded): onChunkUnloaded, then setRemoved (HorizonBridge.unloaded).
+BlockBehaviour.onRemove's own part, a state's onRemove, setRemoved, clearRemoved and onChunkUnloaded: RemovalProbe. Not as
+in the game: a block replaced by another state of its own block isn't told (Horizon says nothing then, and the game's part
+does nothing); a block broken and placed again before the Java's next turn is told air took its place.
+
+A broken block's item (2026-12-22): Horizon rolls the block's loot table, where `copy_components` finds nothing on a mod's
+block entity; HorizonBridge.packed gives what the table copies of it, as the game's function takes it (the block entity's
+collectComponents, those the table includes, over the item's own; the name with copy_name), and the package puts it on
+the drop (SdkRust's `broken` and `block_drops`, for the blocks Drops found in the tables). Observed on each of Mekanism's
+blocks broken by a level, a player and an explosion alike (essais' explore Broken).
 
 What isn't here, and what it costs: BlockPos's getCenter, betweenClosed and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),
