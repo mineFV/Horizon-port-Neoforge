@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.world.AuxiliaryLightManager;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -130,6 +131,36 @@ final class LightProbe {
         }
     }
 
+    /** The properties a block was made with (a protected field). */
+    static BlockBehaviour.Properties properties(Block block) {
+        try {
+            java.lang.reflect.Field f = BlockBehaviour.class.getDeclaredField("properties");
+            f.setAccessible(true);
+            return (BlockBehaviour.Properties) f.get(block);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static java.lang.reflect.Field field() {
+        try {
+            java.lang.reflect.Field f = BlockBehaviour.Properties.class.getDeclaredField("lightEmission");
+            f.setAccessible(true);
+            return f;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static java.util.function.ToIntFunction<BlockState> light(java.lang.reflect.Field held, BlockBehaviour.Properties of) {
+        try {
+            return (java.util.function.ToIntFunction<BlockState>) held.get(of);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     static void run() {
         BlockPos at = new BlockPos(3, 70, -5);
         p("light aux defaults", () -> {
@@ -174,6 +205,17 @@ final class LightProbe {
                 return b;
             });
         }
+        // The function a block's properties hold, which NeoForge lets a mod read through its access transformer (Mekanism
+        // adds its own light to it: BlockStateHelper): the one there is when none was given, asked of no state at all.
+        p("light properties", () -> {
+            java.lang.reflect.Field held = field();
+            java.util.function.ToIntFunction<BlockState> mine = s -> 7;
+            BlockBehaviour.Properties none = BlockBehaviour.Properties.of(), given = BlockBehaviour.Properties.of().lightLevel(mine);
+            java.util.function.ToIntFunction<BlockState> a = light(held, none), b = light(held, BlockBehaviour.Properties.of());
+            return a.applyAsInt(null) + " " + a.applyAsInt(blocks.get(0).get().defaultBlockState()) + " " + (a == b) + " " + (light(held, given) == mine) + " "
+                    + (light(held, BlockBehaviour.Properties.ofLegacyCopy(BlockItemProbe.BRIGHT.get())) == light(held, properties(BlockItemProbe.BRIGHT.get()))) + " "
+                    + light(held, given.lightLevel(null)) + " " + light(held, BlockBehaviour.Properties.ofLegacyCopy(blocks.get(0).get())).applyAsInt(null);
+        });
         // A server's level, as Mekanism's fluid tank asks it of its own state (its block entity's checkLight).
         p("light level", () -> {
             net.minecraft.server.level.ServerLevel level = GameProbe.level();

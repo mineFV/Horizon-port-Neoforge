@@ -56,7 +56,8 @@ public abstract class BlockBehaviour implements FeatureElement {
         StateArgumentPredicate<net.minecraft.world.entity.EntityType<?>> isValidSpawn;
         StatePredicate isSuffocating;
         StatePredicate isViewBlocking;
-        java.util.function.ToIntFunction<BlockState> lightEmission;
+        /** What lightLevel gave, or no light from any state, not even one looked at (observed: probe/LightProbe.java). */
+        java.util.function.ToIntFunction<BlockState> lightEmission = state -> 0;
         net.minecraft.world.level.block.state.properties.NoteBlockInstrument instrument;
         net.minecraft.world.level.material.PushReaction pushReaction;
         boolean noCollission, noOcclusion, noLootTable, liquid, replaceable, dynamicShape, requiresCorrectToolForDrops, isAir;
@@ -317,10 +318,10 @@ public abstract class BlockBehaviour implements FeatureElement {
             return own("whether it can be replaced").replaceable;
         }
 
-        /** Observed (probe/LightProbe.java): its properties' light (lightLevel), 0 when none was given; not its block's own in the world. */
+        /** Observed (probe/LightProbe.java): its properties' light (lightLevel), none when none was given; not its block's own in the world. */
         public int getLightEmission() {
             Properties p = own("its light");
-            return p.lightEmission == null ? 0 : p.lightEmission.applyAsInt((BlockState) this);
+            return p.lightEmission.applyAsInt((BlockState) this);
         }
 
         /** What depends on the world around it is Horizon's: asking the stand-in says so. */

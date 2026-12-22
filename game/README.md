@@ -544,7 +544,9 @@ LevelReader.getBiome gives: observed in a server (BiomeProbe, the managers' at 7
 (its effects, colours, spawns, features) and the manager's noise biomes aren't here.
 
 A block's light (2026-12-21, Mekanism's fluid tanks, whose block says how bright its fluid is). BlockStateBase's
-getLightEmission is its block's properties' (Properties.lightLevel), none given 0; in the world, NeoForge's
+getLightEmission is its block's properties' (Properties.lightLevel): where none was given, a function that gives 0 whatever
+the state, which Mekanism adds its own light to (NeoForge lets a mod read it; without it, 2026-12-22, its fluid tanks threw a
+NullPointerException each tick); in the world, NeoForge's
 getLightEmission(level, pos) asks the block's own (IBlockExtension.getLightEmission, given the state, the getter and the
 position as they come), whose default is the state's own light, and hasDynamicLightEmission false; an
 IBlockGetterExtension's auxiliary light manager is none for a getter that isn't a level or a chunk. Observed with
