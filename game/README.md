@@ -397,6 +397,16 @@ the array refused with fastutil's text); of's duplicates refused, two elements w
 whose array is as long as the original's. Observed against fastutil (IntArraySetProbe). Refusing: its spliterator, a
 subclass's copy (fastutil copies the object as Object.clone does). Not here: its serialization.
 
+ObjectArraySet (2026-12-22, a cached recipe's tracker keeps its errors in one: Mekanism's CachedRecipe.OperationTracker,
+so every machine working on a recipe), as fastutil 8.5.12 writes it: IntArraySet's array with objects compared with equals,
+nulls among them; made from arrays, collections and sets, `of` refusing duplicates and `ofUnchecked` keeping them; its
+iterator, which removes and skips, and its spliterator, which goes as far as the set does until it is split; a copy. And
+ReferenceOpenHashSet, made empty until then: the object set's open hash table with its elements by identity (==,
+System.identityHashCode), its growth, removals (while iterating too), trims and copies, its order the object set's for the
+same hashes. Both observed against fastutil (ObjectSetsProbe), the second beside an object set of keys whose hash is their
+identity's, since identity hashes change from run to run: no order of one is the same twice, in the game either. Refusing:
+a copy of a subclass of the first. Not here: their serialization, the second's collectors.
+
 ByteConsumer (2026-12-20, how Mekanism reads a transmitter's saved bytes, its connections and acceptors:
 NBTUtils.setByteIfPresent; without it, no transmitter could be remade from its save, so none survived a world's
 reload): a Consumer of bytes and an IntConsumer, a Byte unboxed, an int outside a byte's range refused with fastutil's
@@ -759,8 +769,8 @@ blocks, fluids, component types and armour materials they name (CLAUDE.md, "maki
   state's, and the network's: ByteBufCodecs.idMapper over the states' numbers, Block.BLOCK_STATE_REGISTRY), made, not
   run, as the game's other codecs are here: encoding or decoding with one refuses, and so does asking the states'
   numbers (IdMapper);
-- fastutil's sorted map of objects to longs (an empty one, an unmodifiable view), its short map (made
-  empty, a synchronized view) and its reference set (made empty): made from their signatures by the helper of the refusing
+- fastutil's sorted map of objects to longs (an empty one, an unmodifiable view) and its short map (made
+  empty, a synchronized view): made from their signatures by the helper of the refusing
   stand-ins, what a mod makes of them working (HorizonFastutil's objects for those it hands out), using them refusing.
 
 Menus' slots (net/minecraft/world/inventory, net/minecraft/world, 2026-12-04): a Slot made with its container, its
