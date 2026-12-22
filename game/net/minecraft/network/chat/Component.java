@@ -70,18 +70,20 @@ public interface Component extends com.mojang.brigadier.Message, FormattedText {
     }
 
     /**
-     * The stand-in for the game's Component.Serializer: a text as JSON and back, refusing (the game writes it with its
-     * codecs and Gson, not modelled; a block entity's custom name is saved so).
+     * The stand-in for the game's Component.Serializer: a text as JSON and back (a block entity's custom name is saved so),
+     * through its codec (observed, TextCodecProbe). Read, plain JSON alone: what else Gson takes, lenient there, refuses.
      */
     class Serializer {
         private Serializer() {}
 
         public static String toJson(Component text, net.minecraft.core.HolderLookup.Provider registries) {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.network.chat.Component$Serializer.toJson");
+            return ComponentSerialization.CODEC.encodeStart(registries.createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), text)
+                    .getOrThrow(com.google.gson.JsonParseException::new).toString();
         }
 
         public static MutableComponent fromJson(String json, net.minecraft.core.HolderLookup.Provider registries) {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.network.chat.Component$Serializer.fromJson");
+            return (MutableComponent) ComponentSerialization.CODEC.parse(registries.createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), com.google.gson.JsonParser.parseString(json))
+                    .getOrThrow(com.google.gson.JsonParseException::new);
         }
     }
 }

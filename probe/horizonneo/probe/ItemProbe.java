@@ -33,7 +33,8 @@ final class ItemProbe {
                     + ",minecraft:water_bucket,minecraft:milk_bucket,minecraft:powder_snow_bucket,minecraft:cod_bucket");
             known.invoke(null, "block", "minecraft:air,minecraft:stone,minecraft:cave_air,minecraft:void_air,minecraft:furnace,minecraft:crafting_table,minecraft:cobblestone");
             known.invoke(null, "fluid", "minecraft:empty,minecraft:flowing_water,minecraft:water,minecraft:flowing_lava,minecraft:lava");
-            known.invoke(null, "component", "minecraft:tool,minecraft:max_stack_size,minecraft:max_damage,minecraft:damage,minecraft:repair_cost,minecraft:lore,minecraft:enchantments,minecraft:attribute_modifiers,minecraft:rarity");
+            known.invoke(null, "component", "minecraft:tool,minecraft:max_stack_size,minecraft:max_damage,minecraft:damage,minecraft:repair_cost,minecraft:lore,minecraft:enchantments,minecraft:attribute_modifiers,minecraft:rarity"
+                    + ",minecraft:custom_name,minecraft:item_name,minecraft:fire_resistant,minecraft:custom_data,minecraft:stored_enchantments,minecraft:firework_explosion,minecraft:map_id,minecraft:custom_model_data,minecraft:dyed_color");
             known.invoke(null, "components", COMPONENTS);
             // The game's block items among those asked, whole there (`dump`'s item_blocks and block_items).
             known.invoke(null, "item_blocks", "minecraft:stone=minecraft:stone;minecraft:furnace=minecraft:furnace;minecraft:crafting_table=minecraft:crafting_table;"

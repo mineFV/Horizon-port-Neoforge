@@ -25,6 +25,12 @@ public class RegistryOps<T> extends DelegatingOps<T> {
         return new RegistryOps<>(delegate, lookupProvider);
     }
 
+    /** These registries over other ops: itself over its own (observed, TextCodecProbe). */
+    @SuppressWarnings("unchecked")
+    public <U> RegistryOps<U> withParent(com.mojang.serialization.DynamicOps<U> ops) {
+        return ops == delegate ? (RegistryOps<U>) this : new RegistryOps<>(ops, lookupProvider);
+    }
+
     /** What owns a registry's holders; none when these ops haven't the registry. */
     public <E> Optional<HolderOwner<E>> owner(ResourceKey<? extends net.minecraft.core.Registry<? extends E>> registry) {
         return lookupProvider.<E>lookup(registry).map(RegistryInfo::owner);

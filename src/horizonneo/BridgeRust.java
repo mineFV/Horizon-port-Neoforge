@@ -1081,8 +1081,16 @@ final class BridgeRust {
                     }
                     Tag::List(items) => {
                         let list = {list}()?;
+                        // A list of several kinds, which Minecraft 26.3's NBT has and 1.21.1's hasn't: as 1.21.1 writes one, what
+                        // isn't a compound in a compound of its own, under no name.
+                        let mixed = items.iter().any(|item| std::mem::discriminant(item) != std::mem::discriminant(&items[0]));
                         for item in items {
-                            let element = to_java(item)?;
+                            let mut element = to_java(item)?;
+                            if mixed && !matches!(item, Tag::Compound(_)) {
+                                let wrapped = {compound}()?;
+                                {put}(wrapped.clone(), j::jbridge_string(&[]), element)?;
+                                element = wrapped;
+                            }
                             {add}(list.clone(), element)?;
                         }
                         list
@@ -1124,7 +1132,11 @@ final class BridgeRust {
                         let n = {size}(tag.clone())?;
                         let mut v = Vec::with_capacity(n as usize);
                         for i in 0..n {
-                            v.push(from_java(&{at}(tag.clone(), i)?)?);
+                            v.push(match from_java(&{at}(tag.clone(), i)?)? {
+                                // One of several kinds, as 1.21.1 writes it (to_java).
+                                Tag::Compound(mut c) if c.len() == 1 && c.keys().next().is_some_and(|k| k.0.is_empty()) => c.pop_first().map_or(Tag::End, |(_, only)| only),
+                                element => element,
+                            });
                         }
                         Tag::List(v)
                     }

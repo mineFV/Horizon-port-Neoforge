@@ -8,8 +8,9 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 /**
  * The stand-in for the game's DataComponents: the types every item's components have (COMMON_ITEM_COMPONENTS), an
- * item's durability, a stack's custom name and a tool's, with their ids. Their codecs are kept as objects of no behaviour (what they do isn't modelled):
- * that they are persistent is all that can be asked of them here. The other types of the game aren't here.
+ * item's durability, a stack's names and a tool's, with their ids. Their codecs here are objects of no behaviour, which
+ * only say they are persistent: a stack's components are written and read by HorizonComponentCodecs, which has them. The
+ * other types of the game aren't here.
  */
 public class DataComponents {
     public static final DataComponentType<Integer> MAX_STACK_SIZE = register("max_stack_size");
@@ -21,8 +22,9 @@ public class DataComponents {
     public static final DataComponentType<ItemAttributeModifiers> ATTRIBUTE_MODIFIERS = register("attribute_modifiers");
     public static final DataComponentType<Rarity> RARITY = register("rarity");
     public static final DataComponentType<net.minecraft.util.Unit> FIRE_RESISTANT = register("fire_resistant");
-    /** A stack's custom name (Mekanism's block entities take it when placed): asked of a stack, none here holds one. */
+    /** A stack's custom name (Mekanism's block entities take it when placed), and a name in place of its item's. */
     public static final DataComponentType<net.minecraft.network.chat.Component> CUSTOM_NAME = register("custom_name");
+    public static final DataComponentType<net.minecraft.network.chat.Component> ITEM_NAME = register("item_name");
     public static final DataComponentType<net.minecraft.world.item.component.Tool> TOOL = register("tool");
 
     /** Observed in a server: their types and values, in this order. */

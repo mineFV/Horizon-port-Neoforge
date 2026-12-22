@@ -183,11 +183,19 @@ texts, equality and plain text (getString), observed; items' and blocks' names (
 its block's, given with the game's items' components). A translation's text is the language's (Language), which holds
 what was given (HorizonLanguage) and asks Horizon for any other key (2026-12-14; HorizonWorld: "text key"): its client
 answers in the player's language (ClientHost::translate), for a screen's tooltip; a server's tick has no language to
-ask, so there a key not given says so. Not here: click
-and hover events, fonts, the other kinds of contents (keybinds, scores, selectors, NBT), visiting a text, its JSON.
+ask, so there a key not given says so. Not here: hover events, the other kinds of contents (keybinds, scores,
+selectors, NBT), visiting a text.
 A text in the game's JSON form is written for Horizon to draw (2026-12-16; HorizonText.json, not the game's API: the
 public format /tellraw takes): "text" or "translate" with "fallback" and "with", the style's colour and formats where
 set, the siblings in "extra"; click and hover events aren't written.
+
+Texts as data (2026-12-22, a machine's name: Mekanism saves one as JSON, so a machine named on an anvil threw at each
+tick). ComponentSerialization's codecs (HorizonTextCodecs), by a text's structure and as its JSON in a string, and
+Component.Serializer: written from what the game's give, through JsonOps and NbtOps, on texts of every kind modelled and on
+65 more read, right and wrong: fields, their order, errors, partial texts, a translation's arguments (a plain text there is
+its word, a number read from JSON of the least type that holds it), a colour's forms, a click event. Observed in a server
+(TextCodecProbe: about 420 answers). Refused: a hover event, the contents not modelled, JSON that isn't plain (which the
+game, lenient, takes).
 
 Items' looks (2026-12-16, the maintainer's request: an energy cube's charge seen in the inventory): Item's
 isBarVisible, getBarWidth, getBarColor and appendHoverText, and BlockItem's appendHoverText, refuse (the game's own bar
@@ -295,7 +303,15 @@ errors say "No component with type: '...'" or "'...' is not a persistent compone
 the game saves a stack: the game's four number
 types by their ranges, a mod's own types by the codecs it gave them (Mekanism's energy, side configuration...); several
 errors' messages in the patch's order (DataFixerUpper's record builder on RegistryOps), what can't be read left out, a
-value's partial one taken. A block entity is given a stack's components as BlockItem.place gives them
+value's partial one taken. Since 2026-12-22 the game's others too, so that an item goes through a machine as it came:
+its names and its lore's lines (texts: above), its rarity, whether it resists fire; its enchantments, attribute modifiers
+and tool, whose classes hold the data they were read from and refuse what they say of them; and any other component of the
+game's, kept as data and written back as they were (HorizonCarried), equal when the data are. Observed in a server
+(TextCodecProbe: thirteen components saved, read back, compared). Horizon's stacks are Minecraft 26.3's, which the bridge
+says (HorizonComponentCodecs.later): a text there is NBT by its structure, where 1.21.1 saves its JSON in a string, and a
+component 1.21.1 hasn't is kept too; a text that says more than this model reads (a click, as 26.3 writes it) keeps its
+data beside what is read of it (HorizonCarriedText). So a stack the mod's Java saves in its own data has 26.3's form.
+A block entity is given a stack's components as BlockItem.place gives them
 (applyComponentsFromItemStack: applyImplicitComponents asks through DataComponentInput, NeoForge's getters by a type's
 holder included, and the block entity holds the patch's values it didn't ask for), and saves and reads those it holds
 by their codecs ("components"; none written when one can't be). All observed in a server with component types and a

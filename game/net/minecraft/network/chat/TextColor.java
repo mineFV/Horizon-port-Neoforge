@@ -53,4 +53,19 @@ public final class TextColor {
     public static TextColor fromRgb(int rgb) {
         return new TextColor(rgb, null);
     }
+
+    /** Observed (TextCodecProbe): "#" and a number of base 16 up to six digits' worth, or a legacy colour's name. */
+    public static com.mojang.serialization.DataResult<TextColor> parseColor(String text) {
+        if (text.startsWith("#")) {
+            try {
+                int rgb = Integer.parseInt(text.substring(1), 16);
+                if (rgb < 0 || rgb > 0xFFFFFF) return com.mojang.serialization.DataResult.error(() -> "Color value out of range: " + text);
+                return com.mojang.serialization.DataResult.success(fromRgb(rgb), com.mojang.serialization.Lifecycle.stable());
+            } catch (NumberFormatException e) {
+                return com.mojang.serialization.DataResult.error(() -> "Invalid color value: " + text);
+            }
+        }
+        for (TextColor legacy : LEGACY) if (legacy != null && legacy.name.equals(text)) return com.mojang.serialization.DataResult.success(legacy, com.mojang.serialization.Lifecycle.stable());
+        return com.mojang.serialization.DataResult.error(() -> "Invalid color name: " + text);
+    }
 }

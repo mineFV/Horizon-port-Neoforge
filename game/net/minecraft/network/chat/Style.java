@@ -5,10 +5,10 @@ import net.minecraft.ChatFormatting;
 
 /**
  * The stand-in for the game's Style: a colour and the formats (bold, italic, underlined, strikethrough, obfuscated),
- * each set or not. Click and hover events, insertions and fonts aren't modelled. Texts observed (`standins --horizon-src`).
+ * each set or not, a click event, a hover event (the type alone), an insertion and a font. Texts observed (`standins --horizon-src`).
  */
 public class Style {
-    public static final Style EMPTY = new Style(null, null, null, null, null, null, null, null);
+    public static final Style EMPTY = new Style(null, null, null, null, null, null, null, null, null, null);
 
     final TextColor color;
     final Boolean bold;
@@ -18,8 +18,11 @@ public class Style {
     final Boolean obfuscated;
     final ClickEvent clickEvent;
     final HoverEvent hoverEvent;
+    final String insertion;
+    final net.minecraft.resources.ResourceLocation font;
 
-    private Style(TextColor color, Boolean bold, Boolean italic, Boolean underlined, Boolean strikethrough, Boolean obfuscated, ClickEvent clickEvent, HoverEvent hoverEvent) {
+    private Style(TextColor color, Boolean bold, Boolean italic, Boolean underlined, Boolean strikethrough, Boolean obfuscated, ClickEvent clickEvent, HoverEvent hoverEvent,
+            String insertion, net.minecraft.resources.ResourceLocation font) {
         this.color = color;
         this.bold = bold;
         this.italic = italic;
@@ -28,13 +31,16 @@ public class Style {
         this.obfuscated = obfuscated;
         this.clickEvent = clickEvent;
         this.hoverEvent = hoverEvent;
+        this.insertion = insertion;
+        this.font = font;
     }
 
-    private static Style of(TextColor color, Boolean bold, Boolean italic, Boolean underlined, Boolean strikethrough, Boolean obfuscated, ClickEvent clickEvent,
-            HoverEvent hoverEvent) {
+    /** Not the game's: a style of all these, EMPTY when none is set. */
+    static Style of(TextColor color, Boolean bold, Boolean italic, Boolean underlined, Boolean strikethrough, Boolean obfuscated, ClickEvent clickEvent,
+            HoverEvent hoverEvent, String insertion, net.minecraft.resources.ResourceLocation font) {
         if (color == null && bold == null && italic == null && underlined == null && strikethrough == null && obfuscated == null && clickEvent == null
-                && hoverEvent == null) return EMPTY;
-        return new Style(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent);
+                && hoverEvent == null && insertion == null && font == null) return EMPTY;
+        return new Style(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent, insertion, font);
     }
 
     public ClickEvent getClickEvent() {
@@ -46,11 +52,28 @@ public class Style {
     }
 
     public Style withClickEvent(ClickEvent clickEvent) {
-        return Objects.equals(this.clickEvent, clickEvent) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent);
+        return Objects.equals(this.clickEvent, clickEvent) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent, insertion, font);
     }
 
     public Style withHoverEvent(HoverEvent hoverEvent) {
-        return Objects.equals(this.hoverEvent, hoverEvent) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent);
+        return Objects.equals(this.hoverEvent, hoverEvent) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent, insertion, font);
+    }
+
+    public String getInsertion() {
+        return insertion;
+    }
+
+    public Style withInsertion(String insertion) {
+        return Objects.equals(this.insertion, insertion) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent, insertion, font);
+    }
+
+    /** Observed: the game's default font when none is set. */
+    public net.minecraft.resources.ResourceLocation getFont() {
+        return font != null ? font : net.minecraft.resources.ResourceLocation.withDefaultNamespace("default");
+    }
+
+    public Style withFont(net.minecraft.resources.ResourceLocation font) {
+        return Objects.equals(this.font, font) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent, insertion, font);
     }
 
     public TextColor getColor() {
@@ -82,7 +105,7 @@ public class Style {
     }
 
     public Style withColor(TextColor color) {
-        return Objects.equals(this.color, color) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent);
+        return Objects.equals(this.color, color) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent, insertion, font);
     }
 
     public Style withColor(ChatFormatting formatting) {
@@ -94,23 +117,23 @@ public class Style {
     }
 
     public Style withBold(Boolean bold) {
-        return Objects.equals(this.bold, bold) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent);
+        return Objects.equals(this.bold, bold) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent, insertion, font);
     }
 
     public Style withItalic(Boolean italic) {
-        return Objects.equals(this.italic, italic) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent);
+        return Objects.equals(this.italic, italic) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent, insertion, font);
     }
 
     public Style withUnderlined(Boolean underlined) {
-        return Objects.equals(this.underlined, underlined) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent);
+        return Objects.equals(this.underlined, underlined) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent, insertion, font);
     }
 
     public Style withStrikethrough(Boolean strikethrough) {
-        return Objects.equals(this.strikethrough, strikethrough) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent);
+        return Objects.equals(this.strikethrough, strikethrough) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent, insertion, font);
     }
 
     public Style withObfuscated(Boolean obfuscated) {
-        return Objects.equals(this.obfuscated, obfuscated) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent);
+        return Objects.equals(this.obfuscated, obfuscated) ? this : of(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent, insertion, font);
     }
 
     /** A format sets its flag; a colour, the colour; RESET, nothing at all. */
@@ -128,7 +151,7 @@ public class Style {
             }
             default -> c = TextColor.fromLegacyFormat(f);
         }
-        return of(c, b, i, u, s, o, clickEvent, hoverEvent);
+        return of(c, b, i, u, s, o, clickEvent, hoverEvent, insertion, font);
     }
 
     public Style applyFormats(ChatFormatting... formats) {
@@ -143,7 +166,8 @@ public class Style {
         if (other == EMPTY) return this;
         return of(color != null ? color : other.color, bold != null ? bold : other.bold, italic != null ? italic : other.italic,
                 underlined != null ? underlined : other.underlined, strikethrough != null ? strikethrough : other.strikethrough,
-                obfuscated != null ? obfuscated : other.obfuscated, clickEvent != null ? clickEvent : other.clickEvent, hoverEvent != null ? hoverEvent : other.hoverEvent);
+                obfuscated != null ? obfuscated : other.obfuscated, clickEvent != null ? clickEvent : other.clickEvent, hoverEvent != null ? hoverEvent : other.hoverEvent,
+                insertion != null ? insertion : other.insertion, font != null ? font : other.font);
     }
 
     @Override
@@ -158,6 +182,8 @@ public class Style {
         field(b, first, "obfuscated", obfuscated);
         field(b, first, "clickEvent", clickEvent);
         field(b, first, "hoverEvent", hoverEvent);
+        field(b, first, "insertion", insertion);
+        field(b, first, "font", font);
         return b.append('}').toString();
     }
 
@@ -174,11 +200,12 @@ public class Style {
     public boolean equals(Object other) {
         return this == other || other instanceof Style s && Objects.equals(color, s.color) && Objects.equals(bold, s.bold) && Objects.equals(italic, s.italic)
                 && Objects.equals(underlined, s.underlined) && Objects.equals(strikethrough, s.strikethrough) && Objects.equals(obfuscated, s.obfuscated)
-                && Objects.equals(clickEvent, s.clickEvent) && Objects.equals(hoverEvent, s.hoverEvent);
+                && Objects.equals(clickEvent, s.clickEvent) && Objects.equals(hoverEvent, s.hoverEvent)
+                && Objects.equals(insertion, s.insertion) && Objects.equals(font, s.font);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent, null);
+        return Objects.hash(color, bold, italic, underlined, strikethrough, obfuscated, clickEvent, hoverEvent, insertion);
     }
 }

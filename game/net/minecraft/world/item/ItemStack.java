@@ -133,15 +133,15 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
     }
 
     /**
-     * Observed (TextProbe): its custom name itself, before any other, else its item's name for it. An item name of its
-     * own isn't modelled: where its components aren't all modelled, one among them can't be ruled out, and listing them
+     * Observed (TextProbe, TextCodecProbe): its custom name itself, before any other, then an item name of its own, else its
+     * item's name for it. Where its item's components aren't all modelled, one among them can't be ruled out, and asking
      * says so.
      */
     public net.minecraft.network.chat.Component getHoverName() {
         net.minecraft.network.chat.Component custom = get(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
         if (custom != null) return custom;
-        getComponents().keySet();
-        return getItem().getName(this);
+        net.minecraft.network.chat.Component own = get(net.minecraft.core.component.DataComponents.ITEM_NAME);
+        return own != null ? own : getItem().getName(this);
     }
 
     public boolean is(net.minecraft.tags.TagKey<Item> tag) {

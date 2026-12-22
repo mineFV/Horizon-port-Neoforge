@@ -23,7 +23,7 @@ public final class HorizonGivenComponents implements DataComponentMap {
     @SuppressWarnings("unchecked")
     public <T> T get(DataComponentType<? extends T> type) {
         if (values == null) throw new IllegalStateException("the game's components of " + item + " weren't given (HorizonRegistries.known)");
-        if (!complete && !values.containsKey(type)) throw new IllegalStateException("the game's components of " + item + " aren't all modelled: " + type + " can't be answered");
+        if (!complete && !values.containsKey(type) && !HorizonComponentCodecs.never(type)) throw new IllegalStateException("the game's components of " + item + " aren't all modelled: " + type + " can't be answered");
         return (T) values.get(type);
     }
 

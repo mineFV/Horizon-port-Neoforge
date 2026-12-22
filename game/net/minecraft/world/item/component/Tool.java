@@ -12,6 +12,23 @@ public record Tool(List<Rule> rules, float defaultMiningSpeed, int damagePerBloc
     public static final com.mojang.serialization.Codec<Tool> CODEC = com.mojang.serialization.HorizonCodecs.game("Tool.CODEC");
     public static final net.minecraft.network.codec.StreamCodec<Object, Tool> STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("Tool.STREAM_CODEC");
 
+    /** A tool kept as a stack had it (HorizonCarried.Unread) answers neither of the next two. */
+    private void told() {
+        if (!rules.isEmpty()) rules.get(0);
+    }
+
+    @Override
+    public float defaultMiningSpeed() {
+        told();
+        return defaultMiningSpeed;
+    }
+
+    @Override
+    public int damagePerBlock() {
+        told();
+        return damagePerBlock;
+    }
+
     public float getMiningSpeed(net.minecraft.world.level.block.state.BlockState state) {
         throw new UnsupportedOperationException("a tool's speed on a block isn't modelled (horizon-port-neoforge)");
     }

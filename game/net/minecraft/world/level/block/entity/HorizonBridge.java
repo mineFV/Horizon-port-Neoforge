@@ -49,6 +49,8 @@ public final class HorizonBridge {
      */
     public static net.neoforged.bus.api.IEventBus bus() {
         net.minecraft.tags.HorizonTags.unbound(true);
+        // Horizon's stacks are Minecraft 26.3's.
+        net.minecraft.core.component.HorizonComponentCodecs.later();
         return new net.neoforged.bus.api.HorizonEventBus();
     }
 

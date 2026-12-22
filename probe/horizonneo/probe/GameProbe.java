@@ -120,6 +120,7 @@ public final class GameProbe {
             ModFluidProbe.run();
             BucketProbe.run();
             TextProbe.run();
+            TextCodecProbe.run();
             TagProbe.run();
             LogProbe.levels();
             BuiltInProbe.run();

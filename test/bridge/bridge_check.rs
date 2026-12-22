@@ -224,7 +224,7 @@ fn main() {
     // item ids, and the diamond's components (a stack placed below reads them), given first, as `dump`'s facts give them.
     // Its compound saves no items: they are Horizon's slots.
     let given = |s: &str| java::jbridge_string(&s.encode_utf16().collect::<Vec<u16>>());
-    for (registry, ids) in [("block", "minecraft:air,minecraft:stone,minecraft:chest"), ("item", "minecraft:diamond"), ("item_blocks", ""), ("block_items", ""),
+    for (registry, ids) in [("block", "minecraft:air,minecraft:stone,minecraft:chest"), ("item", "minecraft:diamond"), ("item_blocks", ""), ("block_items", ""), ("component", "minecraft:enchantments"),
         ("components", "minecraft:diamond=max_stack_size:64,lore:empty,enchantments:empty,repair_cost:0,attribute_modifiers:empty,rarity:common")] {
         java::horizon_bridge__known(given(registry), given(ids)).expect("the game's ids given");
     }
@@ -253,6 +253,28 @@ fn main() {
         }
     }
     println!("slots: {:?}; saved: {}", items.iter().map(|i| i.as_ref().map(shown)).collect::<Vec<_>>(), shown(&nbt));
+    // Stacks of Minecraft 26.3's with what the mod's Java doesn't read of them (a name with a click, a lore of lines of two
+    // kinds, enchantments, a component 1.21.1 hasn't): moved from slot to slot by its Java, they are as they were.
+    let s = |text: &str| Tag::String(JavaString::from(text));
+    let map = |pairs: Vec<(&str, Tag)>| pairs.into_iter().map(|(k, v)| (JavaString::from(k), v)).collect::<Compound>();
+    let mut named = stone(2);
+    named.insert(JavaString::from("components"), Tag::Compound(map(vec![
+        ("minecraft:custom_name", Tag::Compound(map(vec![("text", s("Shiny")), ("color", s("gold")), ("click_event", Tag::Compound(map(vec![("action", s("run_command")), ("command", s("say hi"))])))]))),
+        ("minecraft:lore", Tag::List(vec![s("plain"), Tag::Compound(map(vec![("text", s("bold")), ("bold", Tag::Byte(1))]))])),
+        ("minecraft:enchantments", Tag::Compound(map(vec![("minecraft:mending", Tag::Int(1))]))),
+        ("minecraft:item_model", s("a:b")),
+    ])));
+    let (mut nbt, mut items) = (Compound::new(), vec![Some(named.clone()), None]);
+    for _ in 0..15 {
+        let ticked = bridge::tick_slots("counter:counter", "counter:counter", [27, 8, 9], &nbt, items.clone(), false, &mut world);
+        nbt = ticked.nbt.unwrap_or(nbt);
+        for (i, item) in &ticked.items {
+            items[*i] = item.clone();
+        }
+        bridge::wrote([27, 8, 9], &ticked.items);
+    }
+    println!("carried: {}", items.iter().map(|i| i.as_ref().map_or("none".to_string(), |c| format!("{:?} {}", c.get(&JavaString::from("count")),
+        c.get(&JavaString::from("components")) == named.get(&JavaString::from("components"))))).collect::<Vec<_>>().join(", "));
     // What its slots take: no answer without the glue for a mod's own API (Mekanism's alone has one).
     println!("takes: {:?}", bridge::takes([7, 8, 9], 0, &stone(1), &mut world));
     // Placed from a stack whose component says where to start: its Java takes it before its first tick, as the game's

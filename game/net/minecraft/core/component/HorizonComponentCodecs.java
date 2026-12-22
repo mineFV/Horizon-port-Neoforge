@@ -9,9 +9,9 @@ import net.minecraft.nbt.Tag;
  * Not the game's: DataComponentPatch.CODEC, a stack's changed components, and the same to and from NBT as a server writes
  * and reads them (observed, `standins --horizon-src`: ComponentProbe through a stack, StackCodecProbe through the codec):
  * each value by its type's codec, a stack's through the ops it is saved with (RegistryOps over NbtOps). The game's types
- * whose codec is a number's (max stack size, max damage, damage and repair cost) by their range; a mod's own types by
- * the codecs it gave them, which run here (game/README.md, "Codecs"). Any other type of the game's isn't modelled:
- * writing or reading it says so.
+ * whose codec is a number's (max stack size, max damage, damage and repair cost) by their range, a name, a lore's lines
+ * and a rarity by theirs; a mod's own types by the codecs it gave them, which run here (game/README.md, "Codecs"). Any
+ * other type of the game's isn't read: its data are kept and written back as they are (HorizonCarried).
  *
  * <p>Observed: a dispatched map (DataFixerUpper's), written in the patch's order, a transient type left out, a type taken
  * out as "!" its id with an empty map; an error of any value stops the whole (its messages joined). Read entry by entry,
@@ -43,9 +43,69 @@ public final class HorizonComponentCodecs {
                     ? com.mojang.serialization.DataResult.success(v) : com.mojang.serialization.DataResult.error(() -> rangeMessage(r, v)));
             return (com.mojang.serialization.Codec) ranged;
         }
-        com.mojang.serialization.Codec<?> codec = type.codec();
+        com.mojang.serialization.Codec<?> codec = game(type);
+        if (codec == null) codec = type.codec();
         if (codec == null || codec instanceof HorizonCodec<?>) throw new IllegalStateException("the codec of " + id + " isn't modelled (horizon-port-neoforge)");
         return (com.mojang.serialization.Codec) codec;
+    }
+
+    /**
+     * Whether stacks come from a game of Minecraft 26.3's, which Horizon is (HorizonBridge): a text in one is NBT by its
+     * structure, enchantments are their levels alone, and there are types 1.21.1 hasn't. Not in the probe, which asks
+     * what 1.21.1 answers.
+     */
+    private static boolean later;
+
+    public static void later() {
+        later = true;
+    }
+
+    /** The codecs of the game's types that aren't numbers' (observed, TextCodecProbe); null for another type. */
+    private static com.mojang.serialization.Codec<?> game(DataComponentType<?> type) {
+        if (type == DataComponents.CUSTOM_NAME || type == DataComponents.ITEM_NAME) return text();
+        if (type == DataComponents.LORE) return text().sizeLimitedListOf(256).xmap(net.minecraft.world.item.component.ItemLore::new, net.minecraft.world.item.component.ItemLore::lines);
+        if (type == DataComponents.RARITY) return net.minecraft.util.StringRepresentable.fromEnum(net.minecraft.world.item.Rarity::values);
+        if (type == DataComponents.FIRE_RESISTANT) return com.mojang.serialization.Codec.unit(net.minecraft.util.Unit.INSTANCE);
+        if (type == DataComponents.ENCHANTMENTS) {
+            return HorizonCarried.CODEC.xmap(c -> net.minecraft.world.item.enchantment.ItemEnchantments.horizonCarried(c.data()), net.minecraft.world.item.enchantment.ItemEnchantments::horizonData);
+        }
+        if (type == DataComponents.ATTRIBUTE_MODIFIERS) {
+            return HorizonCarried.CODEC.xmap(c -> new net.minecraft.world.item.component.ItemAttributeModifiers(new HorizonCarried.Unread<>(c.data(), "an item's attribute modifiers"), true), m -> unread(m.modifiers(), "attribute modifiers"));
+        }
+        if (type == DataComponents.TOOL) {
+            return HorizonCarried.CODEC.xmap(c -> new net.minecraft.world.item.component.Tool(new HorizonCarried.Unread<>(c.data(), "a tool's rules"), 1.0F, 1), tool -> unread(tool.rules(), "a tool"));
+        }
+        return null;
+    }
+
+    private static com.mojang.serialization.Codec<net.minecraft.network.chat.Component> text() {
+        return later ? net.minecraft.network.chat.HorizonCarriedText.LATER : net.minecraft.network.chat.ComponentSerialization.FLAT_CODEC;
+    }
+
+    private static HorizonCarried unread(java.util.List<?> kept, String what) {
+        if (kept instanceof HorizonCarried.Unread<?> u) return new HorizonCarried(u.data);
+        throw new UnsupportedOperationException("writing " + what + " of the mod's making isn't modelled (horizon-port-neoforge)");
+    }
+
+    /** The types kept as they are (HorizonCarried), one for each id. */
+    private static final Map<net.minecraft.resources.ResourceLocation, DataComponentType<HorizonCarried>> CARRIED = new java.util.HashMap<>();
+
+    private static synchronized DataComponentType<?> carried(net.minecraft.resources.ResourceLocation id) {
+        DataComponentType<HorizonCarried> type = CARRIED.get(id);
+        if (type == null) {
+            type = DataComponentType.<HorizonCarried>builder().persistent(HorizonCarried.CODEC).build();
+            DataComponentType.horizonRegistered(type, id);
+            CARRIED.put(id, type);
+        }
+        return type;
+    }
+
+    /**
+     * Whether no item of the game's has one of its own: a stack's custom name (none of 26.3's 1658 items) and what this
+     * model keeps unread, whose default isn't known here (Horizon saves in a stack what differs from its item's).
+     */
+    static boolean never(DataComponentType<?> type) {
+        return type == DataComponents.CUSTOM_NAME || type.codec() == (Object) HorizonCarried.CODEC;
     }
 
     /**
@@ -174,18 +234,19 @@ public final class HorizonComponentCodecs {
         return b.build();
     }
 
-    /** The component type of an id: the game's modelled one, the mod's own; null when the game has none; the game's others say they aren't modelled. */
+    /** The component type of an id: the game's modelled one, the mod's own, another of the game's kept as it is; null when there is none. */
     public static DataComponentType<?> type(net.minecraft.resources.ResourceLocation id) {
         return byId(id);
     }
 
     private static DataComponentType<?> byId(net.minecraft.resources.ResourceLocation id) {
-        DataComponentType<?>[] game = {DataComponents.MAX_STACK_SIZE, DataComponents.MAX_DAMAGE, DataComponents.DAMAGE, DataComponents.LORE,
-            DataComponents.ENCHANTMENTS, DataComponents.REPAIR_COST, DataComponents.ATTRIBUTE_MODIFIERS, DataComponents.RARITY, DataComponents.TOOL};
+        DataComponentType<?>[] game = {DataComponents.MAX_STACK_SIZE, DataComponents.MAX_DAMAGE, DataComponents.DAMAGE, DataComponents.LORE, DataComponents.CUSTOM_NAME, DataComponents.ITEM_NAME,
+            DataComponents.ENCHANTMENTS, DataComponents.REPAIR_COST, DataComponents.ATTRIBUTE_MODIFIERS, DataComponents.RARITY, DataComponents.TOOL, DataComponents.FIRE_RESISTANT};
         for (DataComponentType<?> t : game) if (id.equals(DataComponentType.horizonId(t))) return t;
         Object own = net.neoforged.neoforge.registries.HorizonRegistries.get(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DATA_COMPONENT_TYPE, id));
         if (own instanceof DataComponentType<?> t) return t;
-        if (net.neoforged.neoforge.registries.HorizonRegistries.knownComponent(id.toString())) throw new IllegalStateException("the game's component " + id + " isn't modelled (horizon-port-neoforge)");
+        // Another of the game's: kept as it is. So is one that only the later game has.
+        if (net.neoforged.neoforge.registries.HorizonRegistries.knownComponent(id.toString()) || later && id.getNamespace().equals("minecraft")) return carried(id);
         return null;
     }
 }

@@ -80,6 +80,20 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
         return new HorizonCodecs.EitherMapCodec<>(first, second);
     }
 
+    /** A string of some lengths: DataFixerUpper's (MIT), observed (TextCodecProbe). */
+    static Codec<String> string(int min, int max) {
+        return STRING.validate(s -> {
+            int length = s.length();
+            if (length < min) return DataResult.error(() -> "String \"" + s + "\" is too short: " + length + ", expected range [" + min + "-" + max + "]");
+            if (length > max) return DataResult.error(() -> "String \"" + s + "\" is too long: " + length + ", expected range [" + min + "-" + max + "]");
+            return DataResult.success(s);
+        });
+    }
+
+    static Codec<String> sizeLimitedString(int max) {
+        return string(0, max);
+    }
+
     static <E> Codec<List<E>> list(Codec<E> element) {
         return list(element, 0, Integer.MAX_VALUE);
     }

@@ -1498,6 +1498,9 @@ if command -v rustc > /dev/null; then
     says "$BR/ran.txt" "slots at 29: 0=none 1=count=Int(1) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100]))"
     says "$BR/ran.txt" 'slots: [None, Some("count=Int(1) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100]))")]; saved: below=String(JavaString([66, 108, 111, 99, 107, 123, 109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 97, 105, 114, 125])) capabilities=Int(1) seconds=Long(4) ticks=Int(45)'
     lacks "$BR/ran.txt" "slots at 39"
+    # Two diamonds with a name, a lore, enchantments and a component of Minecraft 26.3's alone, one moved to the other slot
+    # by its Java: each has them still, to the last tag, though the Java reads none but a part of the name and the lore.
+    says "$BR/ran.txt" "carried: Some(Int(1)) true, Some(Int(1)) true"
     # What its slots take: no answer without the glue for a mod's own API (Mekanism's alone has one).
     says "$BR/ran.txt" "takes: None"
     # Placed from a stack with the mod's start component, read by its codec: 100 seconds, its note "placed" (the codec's
