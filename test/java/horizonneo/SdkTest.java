@@ -64,6 +64,11 @@ final class SdkTest {
                 lib.contains("[\"biome\", x, y, z] => level") && lib.contains(".biome_at(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])")
                 && lib.contains("[\"climate\", id] => match level.biome_properties(&*host, id) {") && lib.contains("climate.temperature.to_bits() as i32,")
                 && lib.contains("climate.downfall.to_bits() as i32,"));
+        c.yes("a level's dimension type, day time, weather and sky, as Horizon answers them",
+                lib.contains("[\"dimensiontype\"] => {") && lib.contains("let kind = level.dimension_type(&*host)?;") && lib.contains("kind.coordinate_scale.to_bits() as i64,")
+                && lib.contains("[\"skydarken\"] => level.get_sky_darken(&*host)?.to_string(),") && lib.contains("[\"daytime\"] => level.day_time(&*host)?.to_string(),")
+                && lib.contains("let (rain, thunder) = level.weather(&*host)?;") && lib.contains("level.is_raining(&*host)?, level.is_thundering(&*host)?)")
+                && lib.contains("[\"cansee\", x, y, z] => match level.can_see_sky(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]) {"));
         c.yes("a block's light checked again at the level's next light update, as Horizon's check_light queues it",
                 lib.contains("[\"checklight\", x, y, z] => level.check_light(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),"));
         c.yes("a block removed, or its chunk unloaded on the server, lets the bridge's block entity go",

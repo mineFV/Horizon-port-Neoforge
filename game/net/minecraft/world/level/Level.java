@@ -117,7 +117,6 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
         return random;
     }
 
-    /** The game time of Horizon's world (HorizonWorld: "time"). */
     /** Horizon's world's light (LevelLightEngine: checking a block again is Horizon's), the same object each time. */
     private final net.minecraft.world.level.lighting.LevelLightEngine horizonLight = net.minecraft.world.level.lighting.LevelLightEngine.horizonMade();
 
@@ -132,8 +131,51 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
         return net.minecraft.world.level.biome.HorizonBiomes.MANAGER;
     }
 
+    /** The game time of Horizon's world (HorizonWorld: "time"). */
     public long getGameTime() {
         return HorizonWorld.gameTime();
+    }
+
+    /** The day time of Horizon's world (HorizonWorld: "daytime"). */
+    public long getDayTime() {
+        return HorizonWorld.dayTime();
+    }
+
+    /** The level's dimension type, as Horizon gives it (HorizonWorld: "dimensiontype"), the same object each time. */
+    @Override
+    public net.minecraft.world.level.dimension.DimensionType dimensionType() {
+        return HorizonWorld.dimensionType();
+    }
+
+    /** How much the sky light is lowered, as Horizon's world has it (HorizonWorld: "skydarken"). */
+    @Override
+    public int getSkyDarken() {
+        return HorizonWorld.skyDarken();
+    }
+
+    /**
+     * The rain's level, 0 to 1, at the tick's end (HorizonWorld: "weather"); Horizon doesn't say what it was at its
+     * start, so another partial tick refuses.
+     */
+    public float getRainLevel(float partialTick) {
+        if (partialTick != 1.0F) throw new UnsupportedOperationException("the weather within a tick isn't known (horizon-port-neoforge): getRainLevel(" + partialTick + ")");
+        return HorizonWorld.rainLevel();
+    }
+
+    /** The thunder's level, the rain's counted in it, as getRainLevel. */
+    public float getThunderLevel(float partialTick) {
+        if (partialTick != 1.0F) throw new UnsupportedOperationException("the weather within a tick isn't known (horizon-port-neoforge): getThunderLevel(" + partialTick + ")");
+        return HorizonWorld.thunderLevel();
+    }
+
+    /** Whether it rains in Horizon's world (HorizonWorld: "weather"). */
+    public boolean isRaining() {
+        return HorizonWorld.isRaining();
+    }
+
+    /** Whether it thunders in Horizon's world (HorizonWorld: "weather"). */
+    public boolean isThundering() {
+        return HorizonWorld.isThundering();
     }
 
     /** A server's level gives its server (ServerLevel); no other is made here. */

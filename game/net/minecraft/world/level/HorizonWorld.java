@@ -11,7 +11,8 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
  * Its questions: the block at a position, by its id; setting a property of it; whether a chunk or a block is loaded;
  * whether a block is in the world's bounds; the level's key, heights and game time; telling the comparators beside a
  * block that its output changed; whether a block of the game's has a block entity; a translation key's text; the
- * server's view distance and whether its tick still has time; the biome at a position and a biome's climate.
+ * server's view distance and whether its tick still has time; the biome at a position and a biome's climate; the
+ * level's dimension type, day time, weather and sky.
  */
 public final class HorizonWorld {
     private HorizonWorld() {}
@@ -31,11 +32,16 @@ public final class HorizonWorld {
 
     /**
      * The state at a position: its block (the mod's own, or one made for a block the mod didn't register, with its id),
-     * in the state of the properties Horizon gives ("id[key=value,...]"), its default state when they don't match.
+     * in the state of the properties Horizon gives ("id[key=value,...]"), its default state when they don't match. Above
+     * and below the world, where Horizon has none, void air, as the game gives (observed in a server, 2026-12-22).
      */
     public static BlockState blockState(BlockPos pos) {
         String answer = ask("block " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
-        if (answer == null) throw new IllegalStateException("no world answers for " + pos);
+        if (answer == null) {
+            String heights = ask("height");
+            if (heights != null && (pos.getY() < heights()[0] || pos.getY() >= heights()[0] + heights()[1])) return HorizonRegistries.block("minecraft:void_air").defaultBlockState();
+            throw new IllegalStateException("no world answers for " + pos);
+        }
         int bracket = answer.indexOf('[');
         String id = bracket < 0 ? answer : answer.substring(0, bracket);
         Block block = HorizonRegistries.block(id);
@@ -140,6 +146,74 @@ public final class HorizonWorld {
         String answer = ask("climate " + id);
         if (answer == null) throw new IllegalStateException("no world answers for the climate of " + id);
         return answer.equals("-") ? null : answer;
+    }
+
+    /**
+     * The level's dimension type ("dimensiontype": Horizon's LevelRef::dimension_type, HorizonDimensions.of's text), the
+     * same object for the same answer.
+     */
+    public static net.minecraft.world.level.dimension.DimensionType dimensionType() {
+        String answer = ask("dimensiontype");
+        if (answer == null) throw new IllegalStateException("no world answers for its dimension type");
+        return net.minecraft.world.level.dimension.HorizonDimensions.of(answer);
+    }
+
+    /** How much the level's sky light is lowered ("skydarken": Horizon's LevelRef::get_sky_darken, Level.getSkyDarken's). */
+    public static int skyDarken() {
+        String answer = ask("skydarken");
+        if (answer == null) throw new IllegalStateException("no world answers for the sky's darkening");
+        return Integer.parseInt(answer);
+    }
+
+    /** The day time ("daytime": Horizon's LevelRef::day_time, the ticks /time counts, past 24000). */
+    public static long dayTime() {
+        String answer = ask("daytime");
+        if (answer == null) throw new IllegalStateException("no world answers for the day time");
+        return Long.parseLong(answer);
+    }
+
+    /**
+     * The level's rain and thunder ("weather": Horizon's LevelRef::weather, Level.getRainLevel's and getThunderLevel's at
+     * the tick's end, two floats' bits), then whether it rains and thunders (is_raining, is_thundering), as a text's four words.
+     */
+    private static String[] weather() {
+        String answer = ask("weather");
+        if (answer == null) throw new IllegalStateException("no world answers for the weather");
+        return answer.split(" ");
+    }
+
+    /** The rain's level at the tick's end (weather). */
+    public static float rainLevel() {
+        return Float.intBitsToFloat(Integer.parseInt(weather()[0]));
+    }
+
+    /** The thunder's level at the tick's end, the rain's counted in it (weather). */
+    public static float thunderLevel() {
+        return Float.intBitsToFloat(Integer.parseInt(weather()[1]));
+    }
+
+    public static boolean isRaining() {
+        return weather()[2].equals("true");
+    }
+
+    public static boolean isThundering() {
+        return weather()[3].equals("true");
+    }
+
+    /**
+     * Whether the sky light at a position is full ("cansee x y z": Horizon's LevelRef::can_see_sky), or, where Horizon has
+     * none to read, what the game gives (observed in a server of 1.21.1, 2026-12-22): never in a dimension without sky
+     * light; in one with it, yes in a chunk that isn't loaded, and above the world. Below the world refuses.
+     */
+    public static boolean canSeeSky(BlockPos pos) {
+        String answer = ask("cansee " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        if (answer == null) throw new IllegalStateException("no world answers for the sky above " + pos);
+        if (!answer.equals("-")) return answer.equals("true");
+        if (!dimensionType().hasSkyLight()) return false;
+        if (!hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) return true;
+        int[] heights = heights();
+        if (pos.getY() >= heights[0] + heights[1]) return true;
+        throw new UnsupportedOperationException("the sky light below the world isn't known (horizon-port-neoforge): at " + pos);
     }
 
     /** The game time of Horizon's world ("time": its ticks, as Horizon counts the game's). */

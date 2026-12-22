@@ -362,10 +362,16 @@ final class SdkRust {
             /// state); "biome x y z", the biome there (LevelRef::biome_at: the id LevelReader.getBiome selects with the
             /// level's biome zoom; "-" where Horizon has none, its column not loaded); "climate id", that biome's climate
             /// (LevelRef::biome_properties: its base temperature's and downfall's float bits, as ints, whether it has
-            /// precipitation, whether its temperature modifier is frozen; "-" for a biome the level doesn't know). And of
-            /// the server, wherever it is asked: "hastime", whether its tick still has time
-            /// (ConfigHost::server_has_time, which Horizon gives as ServerTickEvent.hasTime's); "viewdistance", its view
-            /// distance in chunks (ConfigServerHost::server_view_distance: PlayerList.getViewDistance's).
+            /// precipitation, whether its temperature modifier is frozen; "-" for a biome the level doesn't know);
+            /// "dimensiontype", the level's dimension type (LevelRef::dimension_type: its id, whether its time is fixed,
+            /// whether it has a sky light and a ceiling, its coordinate scale's bits, whether respawn anchors work, its lowest
+            /// y, height and logical height, its ambient light's bits); "skydarken", how much its sky light is lowered
+            /// (get_sky_darken); "daytime", its day time (day_time); "weather", its rain's and thunder's bits (weather), then
+            /// whether it rains and thunders (is_raining, is_thundering); "cansee x y z", whether the sky light there is
+            /// full (can_see_sky; "-" where there is none to read). And of the server, wherever it is asked: "hastime",
+            /// whether its tick still has time (ConfigHost::server_has_time, which Horizon gives as
+            /// ServerTickEvent.hasTime's); "viewdistance", its view distance in chunks
+            /// (ConfigServerHost::server_view_distance: PlayerList.getViewDistance's).
             fn answer(host: &mut dyn ServerHost, level: Option<LevelRef>, dimension: Option<&'static str>, question: &[u16], ticking: bool) -> Option<Vec<u16>> {
                 let question = String::from_utf16_lossy(question);
                 let words: Vec<&str> = question.split(' ').collect();
@@ -416,6 +422,32 @@ final class SdkRust {
                                     climate.has_precipitation,
                                     climate.frozen
                                 ),
+                                None => "-".to_string(),
+                            },
+                            ["dimensiontype"] => {
+                                let kind = level.dimension_type(&*host)?;
+                                format!(
+                                    "{} {} {} {} {} {} {} {} {} {}",
+                                    kind.id,
+                                    kind.has_fixed_time,
+                                    kind.has_skylight,
+                                    kind.has_ceiling,
+                                    kind.coordinate_scale.to_bits() as i64,
+                                    kind.respawn_anchor_works,
+                                    kind.min_y,
+                                    kind.height,
+                                    kind.logical_height,
+                                    kind.ambient_light.to_bits() as i32
+                                )
+                            }
+                            ["skydarken"] => level.get_sky_darken(&*host)?.to_string(),
+                            ["daytime"] => level.day_time(&*host)?.to_string(),
+                            ["weather"] => {
+                                let (rain, thunder) = level.weather(&*host)?;
+                                format!("{} {} {} {}", rain.to_bits() as i32, thunder.to_bits() as i32, level.is_raining(&*host)?, level.is_thundering(&*host)?)
+                            }
+                            ["cansee", x, y, z] => match level.can_see_sky(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]) {
+                                Some(sees) => sees.to_string(),
                                 None => "-".to_string(),
                             },
                             _ => return None,

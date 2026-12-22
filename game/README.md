@@ -398,7 +398,23 @@ was missing every maker of a block or a state dropped.
 The game's folders (net/neoforged/fml/loading/FMLPaths, 2026-11-23): under the one the server runs in, as Horizon's
 game folder is by default: GAMEDIR the current directory, MODSDIR, CONFIGDIR and FMLCONFIG under it, and
 getOrCreateGameRelativePath making a folder there, observed in a server. DimensionType's height limits (MAX_Y, MIN_Y
-and the others), observed in a server; not a dimension's own type.
+and the others), observed in a server.
+
+A level's dimension type, day time, weather and sky (2026-12-22, Mekanism's solar neutron activator, its teleporter) are
+Horizon's answers for the level the block entity ticks in (HorizonWorld: "dimensiontype", "daytime", "weather",
+"skydarken", "cansee x y z"; LevelRef::dimension_type, day_time, weather with is_raining and is_thundering,
+get_sky_darken and can_see_sky). The dimension type is one object for each (Level.dimensionType gives the same one each
+time, observed), holding what Horizon says of it; the rest refuses (ultra warm, natural, beds, its effects, a fixed time
+that isn't the game's own Nether's or End's, comparing two, its text and hash). Its time of day is 1.21.1's: found from
+the game's answers alone, (2 d + 1/2 - cos(pi d) / 2) / 3 with d the part of the day gone since noon, the sum made a
+float before it is divided, gives each tick of a day and thousands of other longs bit for bit (SkyProbe, on the game's
+three dimension types from the server's registry); LevelTimeAccess.getTimeOfDay is that of the level's day time whatever
+the partial tick (observed). The rain's and thunder's levels are asked for a tick's end alone (partial tick 1, as
+Mekanism does): Horizon says no other. BlockAndTintGetter.canSeeSky is Horizon's where it has a sky light to read, else
+what the game was seen to give in a server: never in a dimension without a sky light, always in a chunk that isn't
+loaded and above the world; below a loaded world's bottom refuses. Not the same: how much the sky is darkened is
+Horizon's own, which follows 26.3's day (1.21.1's was seen to go 0 until tick 12000, then 3, 6, 9 and 11 by 14000, back
+from 22000), so the ticks at which a machine finds the sky dark enough or not may be a few from NeoForge's.
 
 NeoForge's common tags (net/neoforged/neoforge/common/Tags, 2026-11-23): the keys of those a mod names (Mekanism's:
 ores and three of them, two fluids' and one entity types'), their ids and registries observed in a server, each the one

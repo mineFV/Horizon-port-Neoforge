@@ -143,6 +143,7 @@ public final class GameProbe {
             LightProbe.run();
             CraftingProbe.run();
             CraftingProbe.started();
+            SkyProbe.run();
             CustomMapProbe.strategies();
         }
     }
