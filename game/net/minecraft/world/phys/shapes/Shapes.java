@@ -81,34 +81,63 @@ public final class Shapes {
         return joinUnoptimized(first, second, op).optimize();
     }
 
+    /** `op` is asked of its four pairs once, a function of the two alone. */
     public static VoxelShape joinUnoptimized(VoxelShape first, VoxelShape second, BooleanOp op) {
         if (op.apply(false, false)) throw new IllegalArgumentException();
-        if (first == second) return op.apply(true, true) ? first : empty();
+        boolean both = op.apply(true, true);
+        if (first == second) return both ? first : empty();
         boolean onlyFirst = op.apply(true, false), onlySecond = op.apply(false, true);
         if (first.isEmpty()) return onlySecond ? second : empty();
         if (second.isEmpty()) return onlyFirst ? first : empty();
         Object[][] m = mergers(first, second, onlyFirst, onlySecond);
         int nx = coords(m[0]).length - 1, ny = coords(m[1]).length - 1, nz = coords(m[2]).length - 1;
-        if ((long) nx * ny * nz > 1 << 20) throw new UnsupportedOperationException("a voxel shape of more than 2^20 cells isn't modelled (horizon-port-neoforge)");
-        boolean[] occupied = new boolean[nx * ny * nz];
+        VoxelShape.checkSize(nx, ny, nz);
+        int[] firstX = first(m[0]), firstY = first(m[1]), firstZ = first(m[2]), secondX = second(m[0]), secondY = second(m[1]), secondZ = second(m[2]);
+        long[] firstCells = first.cells, secondCells = second.cells, cells = new long[(nx * ny * nz + 63) / 64];
+        int firstSize = first.sizes[2], secondSize = second.sizes[2];
+        int minX = nx, minY = ny, minZ = nz, maxX = 0, maxY = 0, maxZ = 0;
+        long word = 0;
         int i = 0;
         for (int x = 0; x < nx; x++) {
+            int fx = firstX[x], sx = secondX[x];
             for (int y = 0; y < ny; y++) {
+                int firstRow = first.row(fx, firstY[y]), secondRow = second.row(sx, secondY[y]);
+                boolean any = false;
                 for (int z = 0; z < nz; z++) {
-                    boolean a = first.isFull(first(m[0])[x], first(m[1])[y], first(m[2])[z]);
-                    boolean b = second.isFull(second(m[0])[x], second(m[1])[y], second(m[2])[z]);
-                    occupied[i++] = op.apply(a, b);
+                    boolean a = false, b = false;
+                    if (firstRow >= 0) {
+                        int at = firstZ[z];
+                        a = at >= 0 && at < firstSize && VoxelShape.full(firstCells, firstRow + at);
+                    }
+                    if (secondRow >= 0) {
+                        int at = secondZ[z];
+                        b = at >= 0 && at < secondSize && VoxelShape.full(secondCells, secondRow + at);
+                    }
+                    if (a ? b ? both : onlyFirst : b && onlySecond) {
+                        word |= 1L << (i & 63);
+                        any = true;
+                        if (z < minZ) minZ = z;
+                        if (z >= maxZ) maxZ = z + 1;
+                    }
+                    if ((++i & 63) == 0) {
+                        cells[(i >> 6) - 1] = word;
+                        word = 0;
+                    }
+                }
+                if (any) {
+                    if (x < minX) minX = x;
+                    maxX = x + 1;
+                    if (y < minY) minY = y;
+                    if (y >= maxY) maxY = y + 1;
                 }
             }
         }
-        boolean cube = discreteCube(m[0]) && discreteCube(m[1]) && discreteCube(m[2]);
-        VoxelShape shape = VoxelShape.build(new double[][] {coords(m[0]), coords(m[1]), coords(m[2])}, occupied, cube,
-                new boolean[] {cubeRange(m[0]), cubeRange(m[1]), cubeRange(m[2])});
-        if (shape.isEmpty()) {
-            int min = Integer.MAX_VALUE, max = Integer.MIN_VALUE + 1;
-            return shape.withDiscreteBounds(new int[] {min, min, min}, new int[] {max, max, max});
-        }
-        return shape;
+        if ((i & 63) != 0) cells[i >> 6] = word;
+        boolean cube = discreteCube(m[0]) && discreteCube(m[1]) && discreteCube(m[2]), none = maxX == 0;
+        // An empty one's discrete bounds are what the game finds of no cell at all.
+        int least = Integer.MAX_VALUE, most = Integer.MIN_VALUE + 1;
+        return VoxelShape.make(new double[][] {coords(m[0]), coords(m[1]), coords(m[2])}, cells, cube, new boolean[] {cubeRange(m[0]), cubeRange(m[1]), cubeRange(m[2])},
+                none ? new int[] {least, least, least} : new int[] {minX, minY, minZ}, none ? new int[] {most, most, most} : new int[] {maxX, maxY, maxZ}, none);
     }
 
     public static boolean joinIsNotEmpty(VoxelShape first, VoxelShape second, BooleanOp op) {
@@ -120,16 +149,7 @@ public final class Shapes {
         for (net.minecraft.core.Direction.Axis axis : net.minecraft.core.Direction.Axis.values()) {
             if (first.max(axis) < second.min(axis) - EPSILON || second.max(axis) < first.min(axis) - EPSILON) return onlyFirst || onlySecond;
         }
-        Object[][] m = mergers(first, second, onlyFirst, onlySecond);
-        int nx = coords(m[0]).length - 1, ny = coords(m[1]).length - 1, nz = coords(m[2]).length - 1;
-        for (int x = 0; x < nx; x++) {
-            for (int y = 0; y < ny; y++) {
-                for (int z = 0; z < nz; z++) {
-                    if (op.apply(first.isFull(first(m[0])[x], first(m[1])[y], first(m[2])[z]), second.isFull(second(m[0])[x], second(m[1])[y], second(m[2])[z]))) return true;
-                }
-            }
-        }
-        return false;
+        return !joinUnoptimized(first, second, op).isEmpty();
     }
 
     public interface DoubleLineConsumer {
