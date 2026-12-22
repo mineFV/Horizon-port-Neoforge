@@ -34,6 +34,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.common.crafting.IngredientType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
@@ -69,6 +70,7 @@ final class RegistryCodecProbe {
         registry(json, "block", BuiltInRegistries.BLOCK, BuiltInRegistries.BLOCK.get(ResourceLocation.parse("minecraft:stone")), null, "minecraft:stone", "nope:x");
         registry(json, "recipe type", BuiltInRegistries.RECIPE_TYPE, RecipeType.SMELTING, new Kind(), "minecraft:smelting", "smelting", "nope:x");
         registry(json, "component type", BuiltInRegistries.DATA_COMPONENT_TYPE, DataComponents.DAMAGE, unregistered, "minecraft:damage", "nope:x");
+        registry(json, "ingredient type", NeoForgeRegistries.INGREDIENT_TYPES, NeoForgeRegistries.INGREDIENT_TYPES.get(ResourceLocation.parse("neoforge:compound")), ingredientType(), "neoforge:compound", "nope:x");
         sets();
         lists(json);
         keys(json);
@@ -83,6 +85,11 @@ final class RegistryCodecProbe {
         public String toString() {
             return "a:b";
         }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static IngredientType<?> ingredientType() {
+        return new IngredientType<>((MapCodec) MapCodec.unit("x"));
     }
 
     /** A text with each ingredient's type (its codecs whole, asked elsewhere) cut to its name. */
@@ -231,7 +238,7 @@ final class RegistryCodecProbe {
         p("lookup none", () -> items.getOrThrow(key(Registries.ITEM, "nope:x")));
         p("lookup tag", () -> (items.get(WOODS).get() == BuiltInRegistries.ITEM.getTag(WOODS).get()) + " " + items.get(tag("horizonprobe:none")) + " " + items.get(NOPE) + " " + (items.getOrThrow(WOODS) == items.get(WOODS).get()));
         p("lookup no tag", () -> items.getOrThrow(tag("horizonprobe:none")));
-        p("registry access", () -> (access.registryOrThrow(Registries.ITEM) == BuiltInRegistries.ITEM) + " " + (access.registry(Registries.FLUID).get() == BuiltInRegistries.FLUID));
+        p("registry access", () -> (access.registryOrThrow(Registries.ITEM) == BuiltInRegistries.ITEM) + " " + (access.registry(Registries.FLUID).get() == BuiltInRegistries.FLUID) + " " + (access.registryOrThrow(NeoForgeRegistries.Keys.INGREDIENT_TYPES) == NeoForgeRegistries.INGREDIENT_TYPES));
         p("registry access holder", () -> access.holder(key(Registries.ITEM, "minecraft:stone")) + " " + access.holder(key(Registries.ITEM, "nope:x")) + " " + (access.holderOrThrow(key(Registries.ITEM, "minecraft:stone")) == stone));
         p("registry access holder none", () -> access.holderOrThrow(key(Registries.ITEM, "nope:x")));
     }

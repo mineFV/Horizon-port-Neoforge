@@ -225,6 +225,13 @@ withAlternative, dispatchMapOrElse, xor): their results, errors, partial values 
 ExtraCodecProbe). The registries a level, a server and what is saved are given are one object (HorizonAccess), as the
 game's are the same: the ones modelled and the mod's own; a data pack's (biomes, enchantments, damage types) refuse.
 
+Ingredients (2026-12-22): the game's Ingredient as NeoForge has it (items, tags, a list of them; its stacks, one of each
+alike but for their count, the same array each time; the barrier named "Empty Tag: ..." for a tag with nothing in it),
+NeoForge's compound, difference, intersection and component ones, SizedIngredient, a mod's own kinds
+(ICustomIngredient, IngredientType), and the same for fluids (FluidIngredient and its kinds, SizedFluidIngredient): what
+each takes, how it is read and written, its errors, equality and texts, observed in a server (IngredientProbe). Not here:
+an ingredient's stacking ids (the recipe book's), sending one over the network.
+
 Items' components and a block entity's (2026-12-05): a stack's changed components are written and read by their types'
 codecs (HorizonComponentCodecs; DataComponentPatch.CODEC since 2026-12-18, a dispatched map of "id" or "!id" keys whose
 errors say "No component with type: '...'" or "'...' is not a persistent component"), through RegistryOps over NbtOps as

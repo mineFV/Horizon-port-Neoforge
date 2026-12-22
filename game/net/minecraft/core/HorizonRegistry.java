@@ -138,6 +138,8 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
             case "data_component_type" -> net.minecraft.core.component.HorizonComponentCodecs.type(id);
             case "recipe_type" -> net.minecraft.world.item.crafting.HorizonRecipeTypes.byId(text);
             case "entity_type" -> HorizonRegistries.knownEntityType(text);
+            case "ingredient_serializer" -> net.neoforged.neoforge.common.crafting.HorizonIngredientTypes.item(text);
+            case "fluid_ingredient_type" -> net.neoforged.neoforge.common.crafting.HorizonIngredientTypes.fluid(text);
             default -> throw new UnsupportedOperationException("the game's values of the registry " + key.location() + " aren't modelled (horizon-port-neoforge)");
         };
     }

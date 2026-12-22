@@ -146,6 +146,7 @@ public final class GameProbe {
             CustomMapProbe.strategies();
             ExtraCodecProbe.run();
             RegistryCodecProbe.run();
+            IngredientProbe.run();
         }
     }
 

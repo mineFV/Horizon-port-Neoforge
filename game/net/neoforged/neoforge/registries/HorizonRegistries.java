@@ -409,7 +409,8 @@ public final class HorizonRegistries {
         return List.of(net.minecraft.core.registries.BuiltInRegistries.FLUID, net.minecraft.core.registries.BuiltInRegistries.BLOCK,
                 net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE, net.minecraft.core.registries.BuiltInRegistries.ITEM,
                 net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE, net.minecraft.core.registries.BuiltInRegistries.MENU,
-                net.minecraft.core.registries.BuiltInRegistries.RECIPE_TYPE, net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE);
+                net.minecraft.core.registries.BuiltInRegistries.RECIPE_TYPE, net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+                NeoForgeRegistries.INGREDIENT_TYPES, NeoForgeRegistries.FLUID_INGREDIENT_TYPES);
     }
 
     /** NewRegistryEvent's: a registry of the mod's, whose RegisterEvent is fired after the game's. */
