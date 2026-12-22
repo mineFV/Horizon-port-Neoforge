@@ -224,6 +224,7 @@ public final class Gathered {
         java.util.SequencedMap<String, Integer> usm = Collections.unmodifiableSequencedMap(ordered);
         s += " " + usm + " " + usm.firstEntry() + " " + usm.getClass().getName() + " " + (Collections.unmodifiableSequencedMap(usm) == usm) + " "
                 + attempt(() -> usm.pollFirstEntry()) + " " + attempt(() -> usm.put("q", 2)) + " " + usm.equals(ordered) + " " + usm.hashCode() + " " + usm.values();
+        s += " " + sequenced(usm, n) + sequenced(ordered, n) + sequenced(new java.util.TreeMap<>(Map.of("m", n, "b", 2, "y", 3)), n);
         List<Integer> sorted = new ArrayList<>(List.of(4, 1, n, 9, -n));
         Collections.sort(sorted);
         s += " | " + sorted;
@@ -232,6 +233,18 @@ public final class Gathered {
         Collections.addAll(sorted, 7, 7);
         s += " " + sorted + " " + Collections.max(sorted) + " " + Collections.min(sorted) + " " + Collections.frequency(sorted, 7) + " " + Collections.nCopies(3, "c" + n);
         return s;
+    }
+
+    /** A sequenced map's values, keys and entries as sequenced views: what they hold, refuse and change in the map. */
+    private static String sequenced(java.util.SequencedMap<String, Integer> m, int n) {
+        java.util.SequencedCollection<Integer> values = m.sequencedValues();
+        java.util.SequencedSet<String> keys = m.sequencedKeySet();
+        java.util.SequencedSet<Map.Entry<String, Integer>> entries = m.sequencedEntrySet();
+        String s = "[" + values + keys + entries + values.size() + values.contains(n) + values.isEmpty() + values.equals(values) + keys.equals(Set.of("z", "a")) + (keys.hashCode() == m.keySet().hashCode())
+                + entries.equals(m.entrySet()) + values.stream().mapToInt(v -> v).sum() + Arrays.toString(values.toArray()) + Arrays.toString(keys.toArray(new String[0])) + values.getFirst() + keys.getFirst()
+                + entries.getFirst() + " " + attempt(() -> values.add(1)) + " " + attempt(() -> keys.addAll(List.of("n"))) + " " + attempt(() -> { values.addFirst(2); return 0; });
+        s += " " + attempt(() -> values.remove(n)) + " " + attempt(() -> values.removeIf(v -> v == n + 1)) + " " + attempt(() -> keys.remove("b")) + m + " " + attempt(() -> values.removeFirst()) + m + values + keys;
+        return s + attempt(() -> { entries.clear(); return m.toString(); }) + attempt(() -> values.getFirst()) + "]";
     }
 
     // ---- Optional ----

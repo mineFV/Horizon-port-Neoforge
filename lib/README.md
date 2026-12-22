@@ -114,6 +114,10 @@ that runs, asking to interrupt it, refuses).
 
 A SequencedMap's first entry and a LinkedHashMap's last, taken or removed, are copies that can't be set
 (jdk.internal.util.NullableKeyValueHolder, "not supported"), as the JDK's defaults give them on Java 21 and 25 alike.
+Its values, keys and entries as sequenced views (2026-12-22, for Mekanism's module containers) are those defaults' own,
+SequencedMapView, which call the map's views and refuse adding, observed on both; a LinkedHashMap's too, where the JDK
+gives its values(), keySet() and entrySet() themselves (addAll of nothing is refused here, and `==` tells them apart).
+Not modelled: reversed, and getLast, whose default goes through it.
 
 java.time (2026-11-26 and 2026-12-22, for Mekanism's holidays): Month's twelve constants and their numbers; LocalDate, a
 date of the ISO calendar from its year, month and day or from the days since 1970, what it says of itself, its order,
