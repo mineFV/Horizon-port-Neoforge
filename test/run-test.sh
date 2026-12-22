@@ -1457,7 +1457,7 @@ cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
 # 144: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
-says "$OUT" "counter.jar: 152 of 153 methods translated from their bytecode"
+says "$OUT" "counter.jar: 154 of 155 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1580,22 +1580,27 @@ pump: Block{minecraft:air}: minecraft:empty 0 air, replaced true false -> Block{
     says "$BR/ran.txt" "set 30 99 30 waterlogged false 3; gameevent minecraft:fluid_pickup 30.5 99.5 30.5; destroyblock 30 99 30 false; destroyblock 30 99 30 false; setblock 30 99 30 counter:pusher 3; neighbours 30 99 30 counter:pusher; neighbours 30 99 30 counter:pusher up;"
     # A counter that comes and goes (CounterBlock, CounterBlockEntity's goings): what it is told, in NeoForge's order (a
     # server gives the same words, observed 2026-12-22 with the mod built against NeoForge: essais' explore CounterGoings):
-    # made, given its level, told it isn't removed, its stack's components, told it is loaded at its first tick; its block
+    # made, given its level, told it isn't removed, its stack's components, its block told who placed it, told it is loaded
+    # at its first tick; the blocks beside it that change, with the redstone that reaches it then; its block
     # told it goes, the new state in the level and the block entity still found, then that let go: told it is removed,
     # its capabilities invalidated, no longer found; its chunk's unloading told first; read from its save, with no level
     # yet. Its broken item takes what its loot table copies, how many items its first slot holds among them: that slot is
     # in the item, its second would spill. A slot that spilt already isn't in it.
     GOINGS='goings, another beside it: made level cleared invalidated:false loaded:true 
-goings, placed: made level cleared invalidated:false given loaded:true 
+goings, placed: made level cleared invalidated:false given placedBy:41c82c87-7afb-4024-ba57-13d2c99cae77,[Minecraft],true,1,counter,true,true loaded:true 
 broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 3",seconds:100L}}; again None
 goings, being broken: 
 goings, broken: onRemove:air,false,true removed:false invalidated:true after:false 
-goings, placed again: made level cleared invalidated:false given loaded:true 
+goings, placed again: made level cleared invalidated:false given placedBy:41c82c87-7afb-4024-ba57-13d2c99cae77,[Minecraft],true,1,counter,true,true loaded:true 
 broken: slots in its item Some([]); it takes {"counter:start":{note:"holding 0",seconds:100L}}; again None
 goings, replaced by stone, its slots spilt: onRemove:stone,false,true removed:false invalidated:true after:false 
 broken: slots in its item Some([]); it takes {"counter:start":{note:"holding 0",seconds:100L}}; again None
-goings, placed and broken at once: made level cleared invalidated:false given onRemove:air,false,true removed:false invalidated:true after:false 
-goings, placed once more: made level cleared invalidated:false given loaded:true 
+goings, placed and broken at once: made level cleared invalidated:false given placedBy:41c82c87-7afb-4024-ba57-13d2c99cae77,[Minecraft],true,1,counter,true,true onRemove:air,false,true removed:false invalidated:true after:false 
+goings, placed once more: made level cleared invalidated:false given placedBy:41c82c87-7afb-4024-ba57-13d2c99cae77,[Minecraft],true,1,counter,true,true loaded:true 
+goings, a stone beside it: beside:air,1/0/0,false,false,0 
+goings, a redstone block above it: beside:air,0/1/0,false,true,15 
+goings, that taken away: beside:redstone_block,0/1/0,false,false,0 
+goings, the north told it too, as a lever: beside:lever,0/0/-1,false,false,0 
 goings, its chunk unloaded: unloaded:false removed:false invalidated:true 
 goings, its chunk back: made read:false level cleared invalidated:false loaded:true 
 goings, replaced by a pusher, as if pushed: onRemove:pusher,true,true removed:false invalidated:true after:false 

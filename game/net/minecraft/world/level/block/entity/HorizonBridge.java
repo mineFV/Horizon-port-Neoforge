@@ -429,6 +429,28 @@ public final class HorizonBridge {
         entity.setChanged();
     }
 
+    /**
+     * The block was placed from that stack, by the player of that UUID and name when there is one (`player`): its block is
+     * told, once its block entity has the stack's components, as BlockItem.place tells it (Block.setPlacedBy; observed:
+     * essais' explore CounterGoings). Mekanism's keeps its owner there, looks at its redstone and sets its bounding blocks.
+     */
+    public static void placedBy(BlockEntity entity, CompoundTag tag, boolean player, long most, long least, String name) {
+        BlockPos pos = entity.getBlockPos();
+        BlockState state = LEVEL.getBlockState(pos);
+        if (state.getBlock() != entity.getBlockState().getBlock()) return;
+        state.getBlock().setPlacedBy(LEVEL, pos, state, player ? net.minecraft.server.level.HorizonPlayer.of(new java.util.UUID(most, least), name) : null,
+                net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag));
+    }
+
+    /**
+     * The block at another position, beside a block entity's, changed, and tells its neighbours: the block of the state there
+     * now is told, as a level tells it (BlockState.handleNeighborChanged).
+     */
+    public static void besideChanged(int x, int y, int z, String block, int fromX, int fromY, int fromZ, boolean moved) {
+        BlockPos pos = new BlockPos(x, y, z);
+        LEVEL.getBlockState(pos).handleNeighborChanged(LEVEL, pos, HorizonRegistries.block(block), new BlockPos(fromX, fromY, fromZ), moved);
+    }
+
     /** The block's ticker for its block entity on the server (EntityBlock.getTicker), asked once; null when none. */
     public static BlockEntityTicker<?> ticker(BlockEntity entity) {
         BlockState state = entity.getBlockState();

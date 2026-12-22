@@ -888,6 +888,18 @@ it observed on 25 blocks, each of their states and their writes, in a server (Ga
 from a small world of the probe's, probe/natives/HorizonAsk.java, which says what Horizon says of these blocks), and by the
 made-up mod's pump, whose words in the tests are those it says in a NeoForge server (essais' explore CounterPump).
 
+A block placed, and the blocks beside it (2026-12-22): a machine of the mod's is told what a server tells it (essais' explore
+CounterGoings, whose words the made-up mod's counter gives in the tests): placed by a player, once its block entity has the
+stack's components, its block's setPlacedBy, with the stack and who placed it (HorizonPlayer: their UUID and name; where they
+are, what they hold isn't modelled): Mekanism's keep their owner there, look at their redstone and set the blocks bounding
+them (which make no block entity yet). Then each block beside it that changes and says so to its neighbours
+(Block.neighborChanged, BlockPart::neighbor_changed): which block it was, where it is (Horizon names the block that
+changed, not its place: the last one beside this one that told its neighbours, Hooks::neighbor_notify), whether a piston
+moved it; the Java hears it at its next turn, in the order it happened among the blocks removed and the chunks unloaded, with
+the world as it is then. The redstone that reaches a block (SignalGetter.hasNeighborSignal, getBestNeighborSignal) is
+Horizon's own answer ("powered", "signal"). So a machine set to run with a redstone signal does, and a multiblock looks at its
+shape again when a block inside it changes. A block of Horizon's game that 1.21.1 hasn't is in the blocks' registry once met.
+
 What an item is as food (ItemStack.getFoodProperties, HorizonFoods, 2026-12-22) is Horizon's answer too ("food id"): of
 1.21.1's 41 foods, Minecraft 26.3, which keeps it in three components, says the same of all but the honey bottle (it can
 always be drunk, and leaves its bottle) and the ominous bottle (no food any more), as the player's own game does. Its

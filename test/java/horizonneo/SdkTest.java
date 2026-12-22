@@ -78,6 +78,11 @@ final class SdkTest {
                 && lib.contains(".destroy_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], *drop == \"true\", None, false)"));
         c.yes("the blocks around told of a change, all or but one, by the block that changed",
                 lib.contains("[\"neighbours\", x, y, z, block, except @ ..] => {") && lib.contains("[] => NeighbourUpdate::Neighbours,") && lib.contains("[face] => NeighbourUpdate::NeighboursExcept(direction(face)?),"));
+        c.yes("the redstone that reaches a block, as Horizon's level answers it", lib.contains("[\"powered\", x, y, z] => level.has_neighbor_signal(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),")
+                && lib.contains("[\"signal\", x, y, z] => level.best_neighbor_signal(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),"));
+        c.yes("who placed a block, with its stack", lib.contains("let player = event.placer.map(|p| (p.uuid(), p.name(&*host).unwrap_or_default()));") && lib.contains("bridge::placed(event.pos, stack, player);"));
+        c.yes("a block beside a machine that changed, and where it is", lib.contains("notified.push_back((event.dimension, [event.pos.x, event.pos.y, event.pos.z]));")
+                && lib.contains("Some(from) => bridge::beside(pos, block, from, event.moved),"));
         c.yes("a game event of no entity's, and a game rule", lib.contains("let context = GameEventContext { source_entity: None, affected_state };") && lib.contains("level.game_event(&mut *host, id, ")
                 && lib.contains("[\"gamerule\", name] => match level.game_rule(&*host, name).ok()?? {"));
         c.yes("a game's block's states and what one is", lib.contains("host.block_states().definition(key)?.iter().map(|p| format!(\"{}={}\", p.name, p.values.join(\"|\"))).collect();")
@@ -134,7 +139,7 @@ final class SdkTest {
         c.yes("the mod's component types registered", lib.contains("fn component_types(&self, _: &RegistrationContext, event: &mut ComponentTypesEvent<'_>) {")
                 && lib.contains("event.types.push(id.to_string());"));
         c.yes("its tabs' stacks pushed in order, each read as saved", lib.contains("match host.item_from_snbt(snbt) {") && lib.contains("Some(stack) => event.items.push(stack),"));
-        c.yes("a placed stack handed to the bridge", lib.contains("impl ItemPart for Stacks {") && lib.contains("Some(stack) => bridge::placed(event.pos, stack),")
+        c.yes("a placed stack handed to the bridge", lib.contains("impl ItemPart for Stacks {") && lib.contains("bridge::placed(event.pos, stack, player);")
                 && lib.contains("registrar.item_part(key, part);") && lib.contains("placed: types::PLACED_ITEMS.contains(&item),"));
         c.yes("one part for each item the package answers for", lib.contains("types::PLACED_ITEMS.iter().chain(types::BAR_ITEMS).chain(types::TOOLTIP_ITEMS).copied().collect();")
                 && lib.contains("items.dedup();"));

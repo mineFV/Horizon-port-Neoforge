@@ -50,6 +50,8 @@ static OUTPUT_SIGNALS: std::sync::atomic::AtomicUsize = std::sync::atomic::Atomi
 /// The counter that comes and goes, at x = 1000 where it notes what it is told, and the block there now.
 const GOING: [i32; 3] = [1000, 100, 1000];
 static THERE: std::sync::Mutex<&str> = std::sync::Mutex::new("counter:counter[lit=false]");
+/// The redstone that reaches it from the blocks around.
+static POWER: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 /// Whether the world calls the bridge back while the Java waits for its answer, as Horizon may.
 static CALLS_BACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Below the pump: the block there now; and what the world was told of it (its writes, its neighbours, game events).
@@ -64,6 +66,8 @@ fn states(id: &str) -> Option<&'static str> {
     Some(match id {
         "minecraft:air" => ";minecraft:air",
         "minecraft:stone" => ";minecraft:stone",
+        "minecraft:redstone_block" => ";minecraft:redstone_block",
+        "minecraft:lever" => "face=floor|wall|ceiling,facing=north|south|west|east,powered=true|false;minecraft:lever[face=wall,facing=north,powered=false]",
         "minecraft:water" => "level=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15;minecraft:water[level=0]",
         "minecraft:lava" => "level=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15;minecraft:lava[level=0]",
         "minecraft:bubble_column" => "drag=true|false;minecraft:bubble_column[drag=true]",
@@ -119,6 +123,8 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
         // Water can be replaced and is as hard as 100; the stairs can't, and are as hard as 2.
         ["stateinfo", state] => if state.starts_with("minecraft:oak_stairs") { format!("false {} 0", 2f32.to_bits() as i32) } else { format!("true {} 0", 100f32.to_bits() as i32) },
         ["gamerule", "water_source_conversion"] => "true".to_string(),
+        ["powered", x, y, z] if place(x, y, z)? == (GOING[0], GOING[1], GOING[2]) => (POWER.load(std::sync::atomic::Ordering::Relaxed) > 0).to_string(),
+        ["signal", x, y, z] if place(x, y, z)? == (GOING[0], GOING[1], GOING[2]) => POWER.load(std::sync::atomic::Ordering::Relaxed).to_string(),
         ["gameevent", ..] => {
             TOLD.lock().unwrap().push(q.clone());
             "true".to_string()
@@ -342,11 +348,12 @@ fn main() {
         let mut components = Compound::new();
         components.insert(JavaString::from("counter:start"), Tag::Compound(start));
         let mut stack = stone(1);
+        stack.insert(JavaString::from("id"), Tag::String(JavaString::from("counter:counter")));
         stack.insert(JavaString::from("components"), Tag::Compound(components));
         stack
     };
     for (at, seconds) in [([10, 11, 12], 100), ([13, 14, 15], -5)] {
-        bridge::placed(at, placed(seconds));
+        bridge::placed(at, placed(seconds), None);
         let mut nbt = Compound::new();
         ticks(at, 1, &mut nbt);
         println!("placed {}: {}", seconds, shown(&nbt));
@@ -433,6 +440,7 @@ fn main() {
     // the first slot's diamonds are in the item and the second's spill. Then replaced by stone, broken before its first
     // tick, and its chunk unloaded, then back: read from its save. Last, by a pusher, itself a block with a block entity.
     let nothing = "minecraft:air";
+    let player = Some((0x41c82c87_7afb_4024_ba57_13d2c99cae77_u128, "[Minecraft]".to_string()));
     let there = |block: &'static str| *THERE.lock().unwrap() = block;
     let (mut said, mut beside) = (0, Compound::new());
     let mut goings = |what: &str| {
@@ -448,7 +456,7 @@ fn main() {
     goings("another beside it");
     let mut full = Compound::new();
     let filled = |nbt: &mut Compound| {
-        bridge::placed(GOING, placed(100));
+        bridge::placed(GOING, placed(100), player.clone());
         *nbt = Compound::new();
         let items = vec![Some(stone(3)), Some(stone(1))];
         if let Some(next) = bridge::tick_slots("counter:counter", "counter:counter", GOING, nbt, items, false, &mut world).nbt {
@@ -474,7 +482,7 @@ fn main() {
     bridge::removed(GOING, false);
     goings("replaced by stone, its slots spilt");
     there("counter:counter[lit=false]");
-    bridge::placed(GOING, placed(100));
+    bridge::placed(GOING, placed(100), player.clone());
     broken(&Compound::new(), Some(vec![None, None]));
     there(nothing);
     bridge::removed(GOING, false);
@@ -482,6 +490,19 @@ fn main() {
     there("counter:counter[lit=false]");
     filled(&mut full);
     goings("placed once more");
+    // The blocks beside it change, as the level tells it: a stone set there, a redstone block above, taken away, a lever's.
+    bridge::beside(GOING, nothing.to_string(), [1001, 100, 1000], false);
+    goings("a stone beside it");
+    POWER.store(15, std::sync::atomic::Ordering::Relaxed);
+    bridge::beside(GOING, nothing.to_string(), [1000, 101, 1000], false);
+    goings("a redstone block above it");
+    POWER.store(0, std::sync::atomic::Ordering::Relaxed);
+    bridge::beside(GOING, "minecraft:redstone_block".to_string(), [1000, 101, 1000], false);
+    goings("that taken away");
+    bridge::beside(GOING, "minecraft:lever".to_string(), [1000, 100, 999], false);
+    // One whose block entity isn't made (a block that doesn't tick, or hasn't yet): nothing to tell.
+    bridge::beside([1000, 100, 2000], nothing.to_string(), [1000, 100, 2001], false);
+    goings("the north told it too, as a lever");
     bridge::unloaded(GOING);
     goings("its chunk unloaded");
     bridge::tick_slots("counter:counter", "counter:counter", GOING, &full, vec![None, None], false, &mut world);

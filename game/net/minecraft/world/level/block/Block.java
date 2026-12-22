@@ -46,6 +46,9 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
         return item instanceof net.minecraft.world.item.BlockItem blockItem ? blockItem.getBlock() : net.neoforged.neoforge.registries.HorizonRegistries.block("minecraft:air");
     }
 
+    /** Observed (essais' explore CounterGoings, probe/RemovalProbe.java): once its block entity has the stack's components; the game's own does nothing one can see. */
+    public void setPlacedBy(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, BlockState state, net.minecraft.world.entity.LivingEntity placer, net.minecraft.world.item.ItemStack stack) {}
+
     protected final void registerDefaultState(BlockState state) {
         this.defaultState = state;
     }

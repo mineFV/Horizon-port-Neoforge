@@ -119,6 +119,18 @@ public final class HorizonWorld {
         did("neighbours " + at(pos) + " " + block.horizonId() + (except == null ? "" : " " + except.getSerializedName()));
     }
 
+    /** Whether any of the blocks around powers the one there (SignalGetter.hasNeighborSignal, Horizon's own). */
+    public static boolean powered(BlockPos pos) {
+        return did("powered " + at(pos));
+    }
+
+    /** The strongest power that reaches the block there from those around (SignalGetter.getBestNeighborSignal, Horizon's own). */
+    public static int signal(BlockPos pos) {
+        String answer = ask("signal " + at(pos));
+        if (answer == null) throw new IllegalStateException("no world answers for the redstone at " + pos);
+        return Integer.parseInt(answer);
+    }
+
     /**
      * A game event at a position's middle, of no entity's, with the state it is about (null for none): Horizon's own, which
      * sculk sensors and the like hear. One its game hasn't (a mod's) isn't heard.

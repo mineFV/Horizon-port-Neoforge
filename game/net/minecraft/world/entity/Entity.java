@@ -32,6 +32,12 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
         throw new UnsupportedOperationException("entities aren't modelled");
     }
 
+    /** Its UUID: a player's as Horizon tells it (HorizonPlayer), another entity's not modelled. */
+    @Override
+    public java.util.UUID getUUID() {
+        throw new UnsupportedOperationException("an entity's UUID isn't modelled (horizon-port-neoforge)");
+    }
+
     /** Not modelled: an entity's name (its type's, or the one it was given). */
     @Override
     public net.minecraft.network.chat.Component getName() {

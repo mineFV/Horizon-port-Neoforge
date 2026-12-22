@@ -205,12 +205,13 @@ final class SdkRust {
                 BlockEntityUpdateTagEvent, BlockEntityViewDistanceEvent, BlockPart, BlockState, BlockUpdateFlags,
                 BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, Direction, DrawContext, Flow,
                 GameEventContext, GameRuleValue, Hooks, Host, HostBlockStates, HostSide, HostTransaction, Identifier,
-                InteractionResult, ItemBarEvent, ItemKey, ItemPart, ItemStack, LevelHost, LevelRef, LevelTickPostEvent,
-                LevelTickPreEvent, MenuContainer, MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent,
-                ModelPart, ModelRef, NeighbourUpdate, OnBlockExplodedEvent, OnBlockPlacedByEvent, OnChunkUnloadedEvent,
-                OnDestroyedByPlayerEvent, Registrar, RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent,
-                ScreenTooltipEvent, ServerHost, ServerTickEvent, ServerTickPhase, StandaloneModelsEvent, Tag, TagsUpdateCause,
-                TagsUpdatedEvent, TerrainMaterial, TerrainModelOptions, TerrainShade, TooltipEvent, UseWithoutItemEvent,
+                InteractionResult, ItemBarEvent, ItemKey, ItemPart, ItemStack, LevelDimension, LevelHost, LevelRef,
+                LevelTickPostEvent, LevelTickPreEvent, LevelTicksHost, MenuContainer, MenuPart, MenuSlotRulesEvent, ModContainer,
+                ModelBakingCompletedEvent, ModelPart, ModelRef, NeighborChangedEvent, NeighborNotifyEvent, NeighbourUpdate,
+                OnBlockExplodedEvent, OnBlockPlacedByEvent, OnChunkUnloadedEvent, OnDestroyedByPlayerEvent, Registrar,
+                RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ScreenTooltipEvent, ServerHost, ServerTickEvent,
+                ServerTickPhase, StandaloneModelsEvent, Tag, TagsUpdateCause, TagsUpdatedEvent, TerrainMaterial,
+                TerrainModelOptions, TerrainShade, TooltipEvent, UseWithoutItemEvent,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -380,6 +381,17 @@ final class SdkRust {
                     }
                 }
 
+                /// A block is about to tell its neighbours that it changed: where it is, kept for those of the mod's beside it
+                /// (Machine's neighbor_changed).
+                fn neighbor_notify(&self, _: &dyn LevelHost, event: &mut NeighborNotifyEvent) -> Flow {
+                    let mut notified = NOTIFIED.lock().unwrap_or_else(|e| e.into_inner());
+                    if notified.len() == 64 {
+                        notified.pop_front();
+                    }
+                    notified.push_back((event.dimension, [event.pos.x, event.pos.y, event.pos.z]));
+                    Flow::Continue
+                }
+
                 /// A block's drops, before they are in the world: the item its loot table gives takes what the table copies of
                 /// its block entity (types.rs, DROPS), as its Java gave it when a player or an explosion broke the block
                 /// (`broken`), or gives it now for a break of the level's own (water, `/setblock ... destroy`), whose slots
@@ -413,6 +425,10 @@ final class SdkRust {
 
             /// The items that take something of their broken block's block entity (types.rs, DROPS), as Horizon knows them.
             static DROPPED: std::sync::Mutex<Vec<(ItemKey, &'static str)>> = std::sync::Mutex::new(Vec::new());
+
+            /// The places of the last blocks that told their neighbours they changed, the latest at the end: a neighbour hears
+            /// which block changed, not where it is.
+            static NOTIFIED: std::sync::Mutex<std::collections::VecDeque<(LevelDimension, [i32; 3])>> = std::sync::Mutex::new(std::collections::VecDeque::new());
 
             /// A block entity's saved data without Horizon's own copy of its slots, which isn't the mod's.
             fn own_data(data: Option<Compound>) -> Compound {
@@ -509,7 +525,9 @@ final class SdkRust {
             /// block there gone, its fluid left (Level.removeBlock), and "destroyblock x y z drop", it broken, with its drops
             /// or without (Level.destroyBlock), each "true" when the world changed; "neighbours x y z block", the blocks
             /// around told that this block changed there (Level.updateNeighborsAt), but for the one beside a face when one
-            /// is named after it (updateNeighborsAtExceptFromFacing); "gameevent id x y z", what sculk hears, of no entity's,
+            /// is named after it (updateNeighborsAtExceptFromFacing); "powered x y z", whether a block around powers the one
+            /// there (SignalGetter.hasNeighborSignal), and "signal x y z", the strongest power that reaches it
+            /// (getBestNeighborSignal); "gameevent id x y z", what sculk hears, of no entity's,
             /// with the state it is about when one is named after it (Level.gameEvent; "false" for one the game hasn't, a
             /// mod's); "gamerule name", a rule's value; "loaded x z",
             /// whether the chunk at those chunk coordinates is loaded; "isloaded x y z", whether a block's position is
@@ -572,6 +590,8 @@ final class SdkRust {
                                 };
                                 level.update_neighbors(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], source, told).ok()?.to_string()
                             }
+                            ["powered", x, y, z] => level.has_neighbor_signal(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
+                            ["signal", x, y, z] => level.best_neighbor_signal(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
                             ["gameevent", id, x, y, z, about @ ..] => {
                                 let affected_state = match about {
                                     [] => None,
@@ -839,14 +859,18 @@ final class SdkRust {
             #[mod_api::horizon_part]
             impl ItemPart for Stacks {
                 /// The block was placed from this stack: the mod's block entity there takes the stack's components (an energy
-                /// cube's energy) before its first tick, as the game's BlockItem.place gives them to it once the block is set
-                /// (applyComponentsFromItemStack, then setChanged; the bridge, at its next tick).
+                /// cube's energy) before its first tick, then its block is told who placed it, as the game's BlockItem.place
+                /// does once the block is set (applyComponentsFromItemStack, setChanged, Block.setPlacedBy; the bridge, at its
+                /// next tick).
                 fn on_block_placed_by(&self, host: &mut dyn ServerHost, event: &mut OnBlockPlacedByEvent<'_>) {
                     if !self.placed {
                         return;
                     }
                     match event.stack.to_nbt(&*host) {
-                        Some(stack) => bridge::placed(event.pos, stack),
+                        Some(stack) => {
+                            let player = event.placer.map(|p| (p.uuid(), p.name(&*host).unwrap_or_default()));
+                            bridge::placed(event.pos, stack, player);
+                        }
                         None => bridge::said(format!("the stack placed at {:?} has no saved form", event.pos)),
                     }
                 }
@@ -979,6 +1003,25 @@ final class SdkRust {
                 /// block entity there at the Java's next turn, as the game tells them (bridge.rs, removed).
                 fn affect_neighbors_after_removal(&self, _: &dyn LevelHost, event: &mut AffectNeighborsAfterRemovalEvent<'_>) {
                     bridge::removed([event.pos.x, event.pos.y, event.pos.z], event.moved);
+                }
+
+                /// A block beside it changed, and says so to its neighbours (Block.neighborChanged: its redstone, a cable's
+                /// connections, a multiblock's shape): its Java is told at its next turn (bridge.rs, beside). Horizon names the
+                /// block that changed, not where it is: it is the last one beside this one that told its neighbours (NOTIFIED).
+                fn neighbor_changed(&self, host: &mut dyn LevelTicksHost, event: &mut NeighborChangedEvent) {
+                    let pos = [event.pos.x, event.pos.y, event.pos.z];
+                    let Some(block) = host.block_state_default(event.changed).and_then(|s| host.state_block(s).map(str::to_string)) else {
+                        return;
+                    };
+                    let from = {
+                        let notified = NOTIFIED.lock().unwrap_or_else(|e| e.into_inner());
+                        let near = |p: &[i32; 3]| p.iter().zip(pos).map(|(a, b)| (a - b).abs()).sum::<i32>() == 1;
+                        notified.iter().rev().find(|(dimension, p)| *dimension == event.dimension && near(p)).map(|n| n.1)
+                    };
+                    match from {
+                        Some(from) => bridge::beside(pos, block, from, event.moved),
+                        None => bridge::said(format!("a {block} changed beside a block of the mod's, which isn't told: where it is isn't known")),
+                    }
                 }
             }
 
