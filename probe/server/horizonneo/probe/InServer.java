@@ -41,6 +41,8 @@ public final class InServer {
         RegisterProbe.BY_ID.register(bus);
         RegisterProbe.RECORDING.register(bus);
         EventProbe.ITEMS.register(bus);
+        RecipeProbe.TYPES.register(bus);
+        RecipeProbe.SERIALIZERS.register(bus);
         bus.addListener(EventPriority.LOWEST, net.neoforged.neoforge.registries.RegisterEvent.class, EventProbe::registered);
         bus.addListener(net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.class, EventProbe::modify);
         bus.addListener(net.neoforged.neoforge.registries.NewRegistryEvent.class, e -> {

@@ -27,7 +27,7 @@ public class Registries {
     public static final ResourceKey<?> LOOT_FUNCTION_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("loot_function_type"));
     public static final ResourceKey<?> PARTICLE_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("particle_type"));
     public static final ResourceKey<?> PLACEMENT_MODIFIER_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("worldgen/placement_modifier_type"));
-    public static final ResourceKey<?> RECIPE_SERIALIZER = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("recipe_serializer"));
+    public static final ResourceKey<Registry<net.minecraft.world.item.crafting.RecipeSerializer<?>>> RECIPE_SERIALIZER = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("recipe_serializer"));
     public static final ResourceKey<?> TRIGGER_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("trigger_type"));
     public static final ResourceKey<?> DIMENSION = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("dimension"));
     public static final ResourceKey<Registry<net.minecraft.world.level.block.entity.BlockEntityType<?>>> BLOCK_ENTITY_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("block_entity_type"));

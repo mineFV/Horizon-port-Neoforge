@@ -232,6 +232,21 @@ NeoForge's compound, difference, intersection and component ones, SizedIngredien
 each takes, how it is read and written, its errors, equality and texts, observed in a server (IngredientProbe). Not here:
 an ingredient's stacking ids (the recipe book's), sending one over the network.
 
+Recipes (2026-12-22): the mod's own types' and the game's smelting (which Mekanism's smelter takes over), from Horizon's
+data: the package registers the mod's serializers raw, so that Horizon keeps their files as JSON, and the bridge asks for
+a type's ("recipes mekanism:crushing": HorizonWorld.recipes) each time the data is read; the mod's own serializers read
+them (HorizonRecipes, through RegistryOps over JsonOps, as the game does). One that can't be read is left out and logged
+as the game logs it; the files a load condition refuses aren't among them. Their order is the game's: that of a HashMap of
+every recipe file's id put in it sorted, whose size depends on how many files there are, those the conditions leave out
+too (JarData counts the mod's in its jar, the game's are 1.21.1's 1,290): observed on Mekanism's 3,505 files. RecipeManager's
+getRecipeFor (the first that matches; nothing for an empty input), getAllRecipesFor (a new list of the same holders) and
+byKey, Recipe's defaults, SmeltingRecipe and its serializer, a mod's own RecipeType: observed in a server with recipes of
+the probe's (RecipeProbe). Horizon has Minecraft 26.3's data, so its smelting files are read as 1.21.1 writes them (an
+ingredient there is "id", "#tag" or a list of them, a result may be an id alone): all 70 of 1.21.1's compare the same,
+but for what 26.3 added. The items 26.3 has and 1.21.1 hasn't are asked of Horizon's world when its data is read (their
+block, burn time and components: HorizonRegistries.newItem), so that a recipe naming one can be read. The game's other
+types (crafting, blasting, stonecutting...) refuse, and so does a mod's recipe of the game's crafting type.
+
 Items' components and a block entity's (2026-12-05): a stack's changed components are written and read by their types'
 codecs (HorizonComponentCodecs; DataComponentPatch.CODEC since 2026-12-18, a dispatched map of "id" or "!id" keys whose
 errors say "No component with type: '...'" or "'...' is not a persistent component"), through RegistryOps over NbtOps as
@@ -607,9 +622,9 @@ and longer than their grid, stacks changed afterwards, what a mod's own RecipeIn
 its contents as recipes count them (stackedContents) aren't here.
 
 A level's server and its recipe manager (2026-12-22): ServerLevel.getServer is the one there is (HorizonServer, made
-when it is first asked for), and Level.getRecipeManager that server's, the same object from every level (observed). Its
-recipes aren't read yet: it finds none for an input that holds nothing, whatever the kind and the level (observed), and
-the rest refuses.
+when it is first asked for), and Level.getRecipeManager that server's, the same object from every level, another once the
+data is read again (observed), and empty before it is read (above, "Recipes"). A level's players are none, as its server's
+list (Horizon's players aren't modelled), and its registries the server's.
 
 Refused, as world questions are until Horizon answers them: whether a block passes weak redstone power on
 (IBlockExtension.shouldCheckWeakPower; a block's own override runs).

@@ -12,7 +12,8 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
  * whether a block is in the world's bounds; the level's key, heights and game time; telling the comparators beside a
  * block that its output changed; whether a block of the game's has a block entity; a translation key's text; the
  * server's view distance and whether its tick still has time; the biome at a position and a biome's climate; the
- * level's dimension type, day time, weather and sky; what a tag holds and whether a registry holds an id.
+ * level's dimension type, day time, weather and sky; what a tag holds and whether a registry holds an id; a type's
+ * recipes; the items of the game, and one's block, burn time and components.
  */
 public final class HorizonWorld {
     private HorizonWorld() {}
@@ -28,6 +29,25 @@ public final class HorizonWorld {
     /** Whether a registry of Horizon's game ("item", "block", "fluid") holds an id: "true" or "false"; null when no world answers. */
     public static String registered(String registry, String id) {
         return ask("registered " + registry + " " + id);
+    }
+
+    /** The recipes in force of a type, their files as Horizon's data has them (an id, then its JSON, a line each); null when no world answers. */
+    public static String recipes(String type) {
+        return ask("recipes " + type);
+    }
+
+    /** The ids of every item of Horizon's game, commas between; null when no world answers. */
+    public static String items() {
+        return ask("items");
+    }
+
+    /**
+     * An item of Horizon's game: the id of the block it places ("-" for none), how many ticks it burns in a furnace (0
+     * for no fuel), then its components as `dump` gives the game's (HorizonRegistries.given), "other" when it has one of
+     * `types` (component types' ids, commas between) that isn't among those, spaces between; null when no world answers.
+     */
+    public static String item(String id, String types) {
+        return ask("item " + id + " " + types);
     }
 
     /**

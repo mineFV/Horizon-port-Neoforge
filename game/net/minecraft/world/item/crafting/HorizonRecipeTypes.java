@@ -2,7 +2,7 @@ package net.minecraft.world.item.crafting;
 
 import net.minecraft.resources.ResourceLocation;
 
-/** Not the game's: the game's recipe types by their ids in BuiltInRegistries.RECIPE_TYPE, and their ids. */
+/** Not the game's: the game's recipe types and serializers by their ids in BuiltInRegistries, and their ids. */
 public final class HorizonRecipeTypes {
     private HorizonRecipeTypes() {}
 
@@ -19,5 +19,17 @@ public final class HorizonRecipeTypes {
     public static ResourceLocation idOf(Object value) {
         for (RecipeType<?> t : GAME) if (t == value) return ResourceLocation.withDefaultNamespace(t.toString());
         return null;
+    }
+
+    /** The game's serializer of an id: smelting's; null for an id the game hasn't, one of its others refused. */
+    public static RecipeSerializer<?> serializer(String id) {
+        if (id.equals("minecraft:smelting")) return RecipeSerializer.SMELTING_RECIPE;
+        if (!id.startsWith("minecraft:")) return null;
+        throw new UnsupportedOperationException("the game's recipe serializer " + id + " isn't modelled (horizon-port-neoforge)");
+    }
+
+    /** The id of one of the game's serializers; null for any other object. */
+    public static ResourceLocation serializerId(Object value) {
+        return value == RecipeSerializer.SMELTING_RECIPE ? ResourceLocation.withDefaultNamespace("smelting") : null;
     }
 }

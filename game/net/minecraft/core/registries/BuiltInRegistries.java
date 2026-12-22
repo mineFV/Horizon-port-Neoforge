@@ -13,7 +13,8 @@ public class BuiltInRegistries {
     public static final DefaultedRegistry<net.minecraft.world.item.Item> ITEM = new HorizonRegistry<>(Registries.ITEM, ResourceLocation.withDefaultNamespace("air"));
     public static final Registry<net.minecraft.world.level.block.entity.BlockEntityType<?>> BLOCK_ENTITY_TYPE = new HorizonRegistry<>(Registries.BLOCK_ENTITY_TYPE, null);
     public static final Registry<Object> MENU = new HorizonRegistry<>(Registries.MENU, null);
-    public static final Registry<Object> RECIPE_TYPE = new HorizonRegistry<>(Registries.RECIPE_TYPE, null);
+    public static final Registry<net.minecraft.world.item.crafting.RecipeType<?>> RECIPE_TYPE = new HorizonRegistry<>(Registries.RECIPE_TYPE, null);
+    public static final Registry<net.minecraft.world.item.crafting.RecipeSerializer<?>> RECIPE_SERIALIZER = new HorizonRegistry<>(Registries.RECIPE_SERIALIZER, null);
     public static final Registry<net.minecraft.core.component.DataComponentType<?>> DATA_COMPONENT_TYPE = new HorizonRegistry<>(Registries.DATA_COMPONENT_TYPE, null);
 
     private BuiltInRegistries() {}

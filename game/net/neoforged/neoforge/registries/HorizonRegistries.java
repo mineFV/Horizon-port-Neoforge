@@ -225,6 +225,10 @@ public final class HorizonRegistries {
             entityTypes = types;
             return;
         }
+        if (registry.equals("recipe_files")) {
+            net.minecraft.world.item.crafting.HorizonRecipes.files(Integer.parseInt(ids));
+            return;
+        }
         if (registry.equals("furnace_fuels")) {
             furnaceFuels = new HashMap<>();
             for (String entry : ids.split(";")) {
@@ -251,6 +255,48 @@ public final class HorizonRegistries {
         else if (registry.equals("item")) knownItems = set;
         else if (registry.equals("fluid")) knownFluids = set;
         else throw new IllegalArgumentException(registry);
+    }
+
+    /**
+     * The items of Horizon's game (`ids`, commas between) that aren't among those given nor the mod's: a later version's
+     * than the mod's, another content mod's. Not the game's API.
+     */
+    public static synchronized List<String> newItems(String ids) {
+        List<String> found = new java.util.ArrayList<>();
+        if (knownItems == null) return found;
+        for (String id : ids.split(",")) {
+            if (id.isEmpty() || knownItems.contains(id)) continue;
+            if (!SUPPLIERS.containsKey(ResourceKey.create(net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.ResourceLocation.parse(id)))) found.add(id);
+        }
+        return found;
+    }
+
+    /** The component types given ("component"), commas between: what newItem's components are asked by. Not the game's API. */
+    public static synchronized String componentTypes() {
+        return knownComponents == null ? "" : String.join(",", new java.util.TreeSet<>(knownComponents));
+    }
+
+    /**
+     * An item of Horizon's game beyond those given (newItems), known from now on as they are: the block it places (null
+     * for none), how long it burns (0 for no fuel) and its components, in the form of "components". A stack of it goes
+     * through the mod's machines as any other's; what it is besides (its food, its tool) isn't known, and refuses when
+     * asked. Not the game's API.
+     */
+    public static synchronized void newItem(String id, String block, int burns, String components) {
+        if (given == null) given = new HashMap<>();
+        given.put(id, components);
+        if (burns > 0 && furnaceFuels != null) furnaceFuels.put(id, burns);
+        if (block != null) {
+            if (itemBlocks != null) itemBlocks.put(id, block);
+            if (blockItems != null) blockItems.putIfAbsent(block, id);
+            if (knownBlocks != null) knownBlocks.add(block);
+        }
+        knownItems.add(id);
+        net.minecraft.world.item.Item made = ITEMS.get(id);
+        if (made == null) return;
+        made.horizonGiven(given(id));
+        String name = givenName(id);
+        if (name != null) made.horizonGivenName(name);
     }
 
     private static Map<String, String> given;
@@ -331,6 +377,7 @@ public final class HorizonRegistries {
         if (value instanceof net.minecraft.world.level.material.Fluid fluid) return fluid.horizonId();
         if (value instanceof net.minecraft.core.component.DataComponentType<?> type) return net.minecraft.core.component.DataComponentType.horizonId(type);
         if (value instanceof net.minecraft.world.item.crafting.RecipeType<?>) return net.minecraft.world.item.crafting.HorizonRecipeTypes.idOf(value);
+        if (value instanceof net.minecraft.world.item.crafting.RecipeSerializer<?>) return net.minecraft.world.item.crafting.HorizonRecipeTypes.serializerId(value);
         return null;
     }
 
@@ -409,7 +456,8 @@ public final class HorizonRegistries {
         return List.of(net.minecraft.core.registries.BuiltInRegistries.FLUID, net.minecraft.core.registries.BuiltInRegistries.BLOCK,
                 net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE, net.minecraft.core.registries.BuiltInRegistries.ITEM,
                 net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE, net.minecraft.core.registries.BuiltInRegistries.MENU,
-                net.minecraft.core.registries.BuiltInRegistries.RECIPE_TYPE, net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+                net.minecraft.core.registries.BuiltInRegistries.RECIPE_TYPE, net.minecraft.core.registries.BuiltInRegistries.RECIPE_SERIALIZER,
+                net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
                 NeoForgeRegistries.INGREDIENT_TYPES, NeoForgeRegistries.FLUID_INGREDIENT_TYPES);
     }
 
@@ -430,7 +478,8 @@ public final class HorizonRegistries {
                 net.minecraft.core.registries.BuiltInRegistries.FLUID, net.minecraft.core.registries.BuiltInRegistries.BLOCK,
                 net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE, net.minecraft.core.registries.BuiltInRegistries.ITEM,
                 net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE, net.minecraft.core.registries.BuiltInRegistries.MENU,
-                net.minecraft.core.registries.BuiltInRegistries.RECIPE_TYPE, net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE));
+                net.minecraft.core.registries.BuiltInRegistries.RECIPE_TYPE, net.minecraft.core.registries.BuiltInRegistries.RECIPE_SERIALIZER,
+                net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE));
         all.addAll(NEW);
         List<RegisterEvent> events = new java.util.ArrayList<>();
         for (net.minecraft.core.Registry<?> registry : all) {
@@ -482,6 +531,17 @@ public final class HorizonRegistries {
         VALUES.put(key, value);
         KEYS.put(value, key);
         return holder(key, value);
+    }
+
+    /** What the mod registered in a registry, each made if it wasn't, in the order it was registered. Not the game's API. */
+    public static List<Object> registered(ResourceKey<?> registry) {
+        List<ResourceKey<?>> keys = new java.util.ArrayList<>();
+        synchronized (HorizonRegistries.class) {
+            for (ResourceKey<?> key : SUPPLIERS.keySet()) if (key.registry().equals(registry.location())) keys.add(key);
+        }
+        List<Object> values = new java.util.ArrayList<>();
+        for (ResourceKey<?> key : keys) values.add(get(key));
+        return values;
     }
 
     static synchronized void add(ResourceKey<?> key, Supplier<?> supplier) {

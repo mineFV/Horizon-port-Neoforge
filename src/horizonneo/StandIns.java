@@ -42,7 +42,8 @@ final class StandIns {
             "probe/horizonneo/probe/CubeProbe.java", "probe/horizonneo/probe/TooltipProbe.java",
             "probe/horizonneo/probe/EventProbe.java", "probe/horizonneo/probe/TickProbe.java", "probe/horizonneo/probe/OpenersProbe.java",
             "probe/horizonneo/probe/BiomeProbe.java", "probe/horizonneo/probe/SkyProbe.java",
-            "probe/horizonneo/probe/ExtraCodecProbe.java", "probe/horizonneo/probe/RegistryCodecProbe.java", "probe/horizonneo/probe/IngredientProbe.java");
+            "probe/horizonneo/probe/ExtraCodecProbe.java", "probe/horizonneo/probe/RegistryCodecProbe.java", "probe/horizonneo/probe/IngredientProbe.java",
+            "probe/horizonneo/probe/RecipeProbe.java");
 
     /**
      * Classes of the probe deleted once it is compiled (AbsentProbe): what naming a class that isn't there does, and
@@ -129,9 +130,12 @@ final class StandIns {
 
     static final String SERVER_MOD = "probe/server/horizonneo/probe/InServer.java", SERVER_TOML = "probe/server/META-INF/neoforge.mods.toml";
 
-    /** The probe mod's data (its tags, its fuel), at their paths under probe/server/. */
-    static final List<String> SERVER_DATA = List.of("data/horizonprobe/tags/item/probed.json", "data/horizonprobe/tags/item/woods.json", "data/horizonprobe/tags/block/blocks.json",
-            "data/neoforge/data_maps/item/furnace_fuels.json");
+    /** The probe mod's recipes (RecipeProbe), under data/horizonprobe/recipe/. */
+    static final List<String> RECIPES = List.of("grind/coal", "grind/coal_again", "grind/compound", "grind/condition_fails", "grind/condition_holds", "grind/no_count", "grind/no_input", "grind/none", "grind/refused", "grind/unknown_item", "grind/woods", "order/a", "order/bb", "order/ccc", "order/d", "order/ee", "order/fff", "order/g", "order/hh", "other/no_type", "other/unknown_type", "smelt/dirt", "smelt/empty", "smelt/none", "smelt/woods");
+
+    /** The probe mod's data (its tags, its fuel, its recipes), at their paths under probe/server/. */
+    static final List<String> SERVER_DATA = Stream.concat(Stream.of("data/horizonprobe/tags/item/probed.json", "data/horizonprobe/tags/item/woods.json", "data/horizonprobe/tags/block/blocks.json",
+            "data/neoforge/data_maps/item/furnace_fuels.json"), RECIPES.stream().map(r -> "data/horizonprobe/recipe/" + r + ".json")).toList();
 
     /**
      * The probe as a mod (probe/server/), run in the server by `dump`'s path: its answers, from horizon-probe.txt where

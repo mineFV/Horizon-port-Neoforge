@@ -18,7 +18,7 @@ public class ShapedRecipe implements net.minecraft.world.item.crafting.CraftingR
     public int getHeight() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.getHeight");
     }
-    public net.minecraft.core.NonNullList getIngredients() {
+    public net.minecraft.core.NonNullList<net.minecraft.world.item.crafting.Ingredient> getIngredients() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.getIngredients");
     }
     public net.minecraft.world.item.ItemStack getResultItem(net.minecraft.core.HolderLookup.Provider p0) {
@@ -29,6 +29,12 @@ public class ShapedRecipe implements net.minecraft.world.item.crafting.CraftingR
     }
     public boolean isIncomplete() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.isIncomplete");
+    }
+    public net.minecraft.world.item.ItemStack assemble(net.minecraft.world.item.crafting.CraftingInput p0, net.minecraft.core.HolderLookup.Provider p1) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.assemble");
+    }
+    public net.minecraft.world.item.crafting.RecipeSerializer<?> getSerializer() {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.getSerializer");
     }
     public boolean matches(net.minecraft.world.item.crafting.CraftingInput p0, net.minecraft.world.level.Level p1) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.matches");

@@ -1,0 +1,1 @@
+{"neoforge:conditions":[{"type":"neoforge:mod_loaded","modid":"neoforge"}],"type":"horizonprobe:grind","input":{"count":1,"item":"minecraft:diamond"},"output":{"id":"minecraft:coal"},"ticks":47}

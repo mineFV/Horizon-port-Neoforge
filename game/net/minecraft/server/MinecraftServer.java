@@ -8,14 +8,12 @@ package net.minecraft.server;
 public abstract class MinecraftServer extends net.minecraft.util.thread.ReentrantBlockableEventLoop implements net.minecraft.server.ServerInfo, net.minecraft.world.level.chunk.storage.ChunkIOErrorReporter, net.minecraft.commands.CommandSource, java.lang.AutoCloseable {
     private final ServerTickRateManager tickRateManager;
     private final net.minecraft.server.players.PlayerList playerList;
-    private final net.minecraft.world.item.crafting.RecipeManager recipeManager;
 
     /** HorizonServer's: the game's own constructor takes what makes a server, which isn't modelled. */
     protected MinecraftServer() {
         super(null);
         tickRateManager = new ServerTickRateManager(this);
         playerList = new net.minecraft.server.players.HorizonPlayerList(this);
-        recipeManager = net.minecraft.world.item.crafting.RecipeManager.horizonMade();
     }
     public net.minecraft.server.ServerAdvancementManager getAdvancements() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getAdvancements");
@@ -35,9 +33,9 @@ public abstract class MinecraftServer extends net.minecraft.util.thread.Reentran
     public net.minecraft.server.players.GameProfileCache getProfileCache() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getProfileCache");
     }
-    /** Its recipe manager, the same each time (RecipeManager: what it answers so far). */
+    /** Its recipe manager, another each time its data was read (HorizonServer.recipes). */
     public net.minecraft.world.item.crafting.RecipeManager getRecipeManager() {
-        return recipeManager;
+        return HorizonServer.recipes();
     }
     public boolean isHardcore() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.isHardcore");

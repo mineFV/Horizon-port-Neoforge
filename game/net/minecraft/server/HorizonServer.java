@@ -1,5 +1,7 @@
 package net.minecraft.server;
 
+import net.minecraft.world.item.crafting.RecipeManager;
+
 /**
  * Not the game's: Horizon's server as a mod sees it (MinecraftServer), the one there is, made by the bridge at its
  * first server tick (HorizonBridge.serverTick), or when a level is first asked for its server (ServerLevel.getServer: a
@@ -21,6 +23,18 @@ public final class HorizonServer extends MinecraftServer {
     /** The server once started (start), else null. */
     public static synchronized HorizonServer current() {
         return current;
+    }
+
+    /** The recipe manager its data was last read into; one without recipes before any. */
+    private static RecipeManager recipes = RecipeManager.horizonMade();
+
+    static synchronized RecipeManager recipes() {
+        return recipes;
+    }
+
+    /** The bridge's: the data was read into this one, which the server has from now on (HorizonBridge.dataLoaded). */
+    public static synchronized void recipes(RecipeManager now) {
+        recipes = now;
     }
 
     @Override
