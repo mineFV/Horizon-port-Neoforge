@@ -27,6 +27,12 @@ public final class HorizonPlayer extends ServerPlayer {
         return player;
     }
 
+    /** The name of the player of that UUID, when Horizon has told of them; null otherwise (NeoForge's UsernameCache). */
+    public static synchronized String name(UUID uuid) {
+        HorizonPlayer player = PLAYERS.get(uuid);
+        return player == null ? null : player.profile.getName();
+    }
+
     @Override
     public UUID getUUID() {
         return profile.getId();

@@ -21,4 +21,12 @@ public class Util {
         change.accept(object);
         return object;
     }
+
+    /** A stream's ints when they are that many; more give the first ones as a partial value (observed: ExtraCodecProbe). */
+    public static com.mojang.serialization.DataResult<int[]> fixedSize(java.util.stream.IntStream stream, int size) {
+        int[] all = stream.toArray();
+        if (all.length == size) return com.mojang.serialization.DataResult.success(all);
+        java.util.function.Supplier<String> error = () -> "Input is not a list of " + size + " ints";
+        return all.length > size ? com.mojang.serialization.DataResult.error(error, java.util.Arrays.copyOf(all, size)) : com.mojang.serialization.DataResult.error(error);
+    }
 }

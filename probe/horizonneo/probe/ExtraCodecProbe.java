@@ -36,7 +36,29 @@ final class ExtraCodecProbe {
             "{\"x\":[1,\"x\"]}", "{\"y\":[1,\"x\"]}", "{\"x\":[1,\"x\"],\"y\":[2]}", "{\"x\":[1],\"y\":[2,\"y\"]}", "{\"x\":[1,\"x\"],\"y\":[2,\"y\"]}", "{\"x\":[1],\"y\":[2]}", "{\"size\":0,\"other\":5}", "{\"size\":3,\"other\":5}",
             "{\"other\":\"x\"}", "{\"count\":2}", "{\"count\":0}", "{\"count\":\"x\"}", "{\"type\":\"k1\",\"v\":\"q\"}", "{\"type\":\"z\"}", "{\"type\":4,\"size\":3}", "{\"type\":null,\"size\":3}", "{\"type\":\"k1\",\"size\":3}", "[]", "null");
 
+    /** A UUID's codecs: its four ints or its text, each way, and what isn't one. */
+    static void uuids() {
+        java.util.UUID id = new java.util.UUID(0x123456789ABCDEF0L, 0xFEDCBA9876543210L), low = new java.util.UUID(-1L, 5L);
+        GameProbe.p("uuid's ints", () -> java.util.Arrays.toString(net.minecraft.core.UUIDUtil.uuidToIntArray(id)) + java.util.Arrays.toString(net.minecraft.core.UUIDUtil.uuidToIntArray(low)) + " "
+                + net.minecraft.core.UUIDUtil.uuidFromIntArray(new int[] {-1, 2, -3, 4, 5}));
+        Map<String, Codec<java.util.UUID>> codecs = new LinkedHashMap<>();
+        codecs.put("ints", net.minecraft.core.UUIDUtil.CODEC);
+        codecs.put("text", net.minecraft.core.UUIDUtil.STRING_CODEC);
+        codecs.put("either", net.minecraft.core.UUIDUtil.LENIENT_CODEC);
+        for (Map.Entry<String, Codec<java.util.UUID>> c : codecs.entrySet()) {
+            for (java.util.UUID u : List.of(id, low)) {
+                GameProbe.p("uuid " + c.getKey() + " written " + u, () -> shown(c.getValue().encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, u)) + " " + shown(c.getValue().encodeStart(JsonOps.INSTANCE, u)));
+            }
+            for (String text : List.of("[1,2,3,4]", "[-1,-2,-3,-4]", "[1,2,3]", "[1,2,3,4,5]", "[]", "[1,2,3,\"x\"]", "\"12345678-9abc-def0-fedc-ba9876543210\"", "\"1-2-3-4-5\"", "\"nothing\"", "\"\"", "7", "{}")) {
+                GameProbe.p("uuid " + c.getKey() + " read " + text, () -> shown(c.getValue().parse(JsonOps.INSTANCE, JsonParser.parseString(text))));
+            }
+            GameProbe.p("uuid " + c.getKey() + " of an int array", () -> shown(c.getValue().parse(net.minecraft.nbt.NbtOps.INSTANCE, new net.minecraft.nbt.IntArrayTag(new int[] {1, 2, 3, 4}))) + " "
+                    + shown(c.getValue().parse(net.minecraft.nbt.NbtOps.INSTANCE, new net.minecraft.nbt.IntArrayTag(new int[] {1, 2, 3}))) + " " + shown(c.getValue().parse(net.minecraft.nbt.NbtOps.INSTANCE, new net.minecraft.nbt.LongArrayTag(new long[] {1, 2, 3, 4}))));
+        }
+    }
+
     static void run() {
+        uuids();
         Codec<Integer> positive = ExtraCodecs.POSITIVE_INT;
         Codec<List<Integer>> ints = Codec.INT.listOf();
         MapCodec<String> alias = NeoForgeExtraCodecs.aliasedFieldOf(Codec.STRING, "a", "b", "c"), one = NeoForgeExtraCodecs.aliasedFieldOf(Codec.STRING, "a");

@@ -1,11 +1,14 @@
 package net.neoforged.neoforge.common;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/** The stand-in for NeoForge's UsernameCache: the names of the players Horizon has told of since the game began (HorizonPlayer); NeoForge keeps those of the games before too. */
 public final class UsernameCache {
-    public UsernameCache() {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.common.UsernameCache.<init>");
+    private UsernameCache() {}
+
+    public static String getLastKnownUsername(java.util.UUID uuid) {
+        return net.minecraft.server.level.HorizonPlayer.name(uuid);
     }
-    public static java.lang.String getLastKnownUsername(java.util.UUID p0) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.common.UsernameCache.getLastKnownUsername");
+
+    public static boolean containsUUID(java.util.UUID uuid) {
+        return getLastKnownUsername(uuid) != null;
     }
 }

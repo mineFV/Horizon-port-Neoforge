@@ -927,6 +927,10 @@ containers and their numbers) and what a menu's features are (FeatureFlags), obs
 does to the slots, and what a server sends its client of them, is Horizon's own menu's: asked here, they refuse. An
 inventory holds what the mod puts in it: what the player has in Horizon isn't read.
 
+A machine's owner (2026-12-22): a UUID is saved as its four ints, or read as its text where a codec allows both (UUIDUtil,
+observed: ExtraCodecProbe); without it, a machine placed by a player lost all that its broken item keeps, as soon as machines
+were told who placed them. The name of a player whom Horizon has told of is known (UsernameCache), until the game quits.
+
 A broken block's item (2026-12-22): Horizon rolls the block's loot table, where `copy_components` finds nothing on a mod's
 block entity; HorizonBridge.packed gives what the table copies of it, as the game's function takes it (the block entity's
 collectComponents, those the table includes, over the item's own; the name with copy_name), and the package puts it on
