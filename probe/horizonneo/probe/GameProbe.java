@@ -84,6 +84,7 @@ public final class GameProbe {
         NameProbe.run();
         FastutilProbe.run();
         GuavaProbe.run();
+            BiMapProbe.run();
         BoxProbe.run();
         RandomProbe.run();
         ShapeProbe.run();
