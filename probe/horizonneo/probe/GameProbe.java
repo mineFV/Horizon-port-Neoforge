@@ -83,6 +83,7 @@ public final class GameProbe {
         ArithProbe.run();
         NameProbe.run();
         FastutilProbe.run();
+        FastutilMoreProbe.run();
         GuavaProbe.run();
             BiMapProbe.run();
         BoxProbe.run();

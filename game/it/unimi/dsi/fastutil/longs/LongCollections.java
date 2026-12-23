@@ -153,4 +153,98 @@ public final class LongCollections {
             return collection.equals(o);
         }
     }
+
+    /** A collection of nothing, which refuses every change. */
+    public abstract static class EmptyCollection extends AbstractLongCollection {
+        protected EmptyCollection() {}
+
+        @Override
+        public boolean contains(long k) {
+            return false;
+        }
+
+        @Override
+        public LongBidirectionalIterator iterator() {
+            return HorizonLongIterators.None.NONE;
+        }
+
+        @Override
+        public Object[] toArray() {
+            return new Object[0];
+        }
+
+        @Override
+        public <T> T[] toArray(T[] array) {
+            if (array.length > 0) array[0] = null;
+            return array;
+        }
+
+        @Override
+        public long[] toLongArray() {
+            return LongArrays.EMPTY_ARRAY;
+        }
+
+        @Override
+        public long[] toLongArray(long[] a) {
+            return a;
+        }
+
+        @Override
+        public int size() {
+            return 0;
+        }
+
+        @Override
+        public void clear() {}
+
+        @Override
+        public int hashCode() {
+            return 0;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o == this || o instanceof java.util.Collection<?> c && c.isEmpty();
+        }
+
+        @Override
+        public boolean addAll(java.util.Collection<? extends Long> c) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean removeAll(java.util.Collection<?> c) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean retainAll(java.util.Collection<?> c) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean addAll(LongCollection c) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean removeAll(LongCollection c) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean retainAll(LongCollection c) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean containsAll(LongCollection c) {
+            return c.isEmpty();
+        }
+
+        @Override
+        public boolean containsAll(java.util.Collection<?> c) {
+            return c.isEmpty();
+        }
+    }
 }

@@ -30,6 +30,22 @@ public class LongArrayList extends AbstractLongList implements RandomAccess, Clo
         a = LongArrays.DEFAULT_EMPTY_ARRAY;
     }
 
+    public LongArrayList(long[] a) {
+        this(a.length);
+        System.arraycopy(a, 0, this.a, 0, a.length);
+        size = a.length;
+    }
+
+    public LongArrayList(LongCollection c) {
+        this(c.size());
+        for (LongIterator i = c.iterator(); i.hasNext();) a[size++] = i.nextLong();
+    }
+
+    public LongArrayList(LongList l) {
+        this(l.size());
+        for (LongIterator i = l.iterator(); i.hasNext();) a[size++] = i.nextLong();
+    }
+
     public LongArrayList(Collection<? extends Long> c) {
         this(c.size());
         if (c instanceof LongCollection longs) {

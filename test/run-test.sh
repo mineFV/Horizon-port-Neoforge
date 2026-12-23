@@ -1145,7 +1145,7 @@ else
 fi
 says "$OUT" "Nothing was compiled or run"
 # The game's stand-ins (game/), translated with the mod where it reaches them.
-says "$OUT" "Stand-ins for the game: 1470 classes, not checked against the game's (no --server)."
+says "$OUT" "Stand-ins for the game: 1655 classes, not checked against the game's (no --server)."
 says "$TR/out/translation.md" '- `com.example.numbers.Places.keys(I)Ljava/lang/String;` as `places__keys`'
 says "$TR/out/translated.rs" '/// `net.minecraft.core.Vec3i.compareTo(Lnet/minecraft/core/Vec3i;)I`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'pub fn numbers__collatz(mut l0: i64) -> JR<i64> {'
@@ -1221,7 +1221,7 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.sounds()I` as `
 says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Soundish", "net.minecraft.client.Soundish"));'
 # Each stand-in checked against the server's class: one whose interfaces differ, one that would inherit a method the
 # game's declares, are left out.
-says "$OUT" "Stand-ins for the game: 1467 classes, checked against the game's."
+says "$OUT" "Stand-ins for the game: 1652 classes, checked against the game's."
 says "$OUT" "- left out: net.minecraft.core.Vec3i: its superclass or interfaces aren't the game's"
 # The test's own made-up MinecraftServer isn't the refusing stand-in's shape (that one's superclass is the game's loop).
 says "$OUT" "- left out: net.minecraft.server.MinecraftServer: its superclass or interfaces aren't the game's"
@@ -1450,14 +1450,14 @@ for v in same upper; do
   jar --create --file "$SI/$v/libraries/$NF/neoforge-21.1.1-server.jar" -C "$SI/$v-classes" .
 done
 exits 0 tool standins --server "$SI/same"
-says "$OUT" "ok: the 1313 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the 1498 stand-ins have the supertypes and the methods of the server's classes"
 says "$OUT" "not checked: 157 stand-ins of the client's own classes, which a server doesn't have (--client gives them)"
-says "$OUT" "ok: the game and the stand-ins give the same 26257 answers to the probe"
+says "$OUT" "ok: the game and the stand-ins give the same 26352 answers to the probe"
 says "$OUT" "no server, no world, no mod"
 # --client: the client's own classes too. This made-up client can't be drawn on as the game's is (the probe's canvas is made
 # of the game's own letters and buffers), and that is said; the real run is by hand (CLAUDE.md).
 exits 1 tool standins --server "$SI/same" --client "$SI/same-client"
-says "$OUT" "ok: the 1313 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the 1498 stand-ins have the supertypes and the methods of the server's classes"
 says "$OUT" "ok: the 157 stand-ins of the client's own classes have the supertypes and the methods of the client's classes"
 says "$OUT" "problem: the client's probe doesn't run against the client's jars: it doesn't compile"
 says "$OUT" "no window, no game started"

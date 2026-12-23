@@ -7,7 +7,7 @@ import java.util.Map;
  * The stand-in for fastutil's AbstractObject2LongMap: what it answers from its entries (a key by identity, as fastutil's
  * code compares it, a value, emptiness), putAll entry by entry, and its equality, hash and text, as fastutil's code
  * does them (read in its bytecode; fastutil is Apache 2.0; observed, Object2LongProbe). Not here: its keys and values
- * as views of its entries (fastutil's anonymous classes), its BasicEntry and BasicEntrySet.
+ * as views of its entries (fastutil's anonymous classes), its BasicEntrySet.
  */
 public abstract class AbstractObject2LongMap<K> extends AbstractObject2LongFunction<K> implements Object2LongMap<K>, java.io.Serializable {
     protected AbstractObject2LongMap() {}
@@ -91,5 +91,57 @@ public abstract class AbstractObject2LongMap<K> extends AbstractObject2LongFunct
         }
         s.append("}");
         return s.toString();
+    }
+
+    /** An entry apart: a key and a long, which a view's iterator hands out, or goes through with one. */
+    public static class BasicEntry<K> implements Object2LongMap.Entry<K> {
+        protected K key;
+        protected long value;
+
+        public BasicEntry() {}
+
+        public BasicEntry(K key, Long value) {
+            this.key = key;
+            this.value = value.longValue();
+        }
+
+        public BasicEntry(K key, long value) {
+            this.key = key;
+            this.value = value;
+        }
+
+        @Override
+        public K getKey() {
+            return key;
+        }
+
+        @Override
+        public long getLongValue() {
+            return value;
+        }
+
+        @Override
+        public long setValue(long value) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public boolean equals(Object o) {
+            if (!(o instanceof java.util.Map.Entry<?, ?> e)) return false;
+            if (o instanceof Object2LongMap.Entry) return java.util.Objects.equals(key, e.getKey()) && value == ((Object2LongMap.Entry<K>) o).getLongValue();
+            Object v = e.getValue();
+            return v instanceof Long w && java.util.Objects.equals(key, e.getKey()) && value == w.longValue();
+        }
+
+        @Override
+        public int hashCode() {
+            return (key == null ? 0 : key.hashCode()) ^ it.unimi.dsi.fastutil.HashCommon.long2int(value);
+        }
+
+        @Override
+        public String toString() {
+            return key + "->" + value;
+        }
     }
 }

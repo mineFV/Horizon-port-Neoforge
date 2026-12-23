@@ -7,7 +7,7 @@ import java.util.Map;
  * The stand-in for fastutil's AbstractObject2IntMap: what it answers from its entries (a key by identity, as fastutil's
  * code compares it, a value, emptiness), putAll entry by entry, and its equality, hash and text, as fastutil's code
  * does them (read in its bytecode; fastutil is Apache 2.0; observed, Object2IntProbe). Not here: its keys and values
- * as views of its entries (fastutil's anonymous classes), its BasicEntry and BasicEntrySet.
+ * as views of its entries (fastutil's anonymous classes), its BasicEntrySet.
  */
 public abstract class AbstractObject2IntMap<K> extends AbstractObject2IntFunction<K> implements Object2IntMap<K>, java.io.Serializable {
     protected AbstractObject2IntMap() {}
@@ -91,5 +91,57 @@ public abstract class AbstractObject2IntMap<K> extends AbstractObject2IntFunctio
         }
         s.append("}");
         return s.toString();
+    }
+
+    /** An entry apart: a key and an int, which a view's iterator hands out, or goes through with one. */
+    public static class BasicEntry<K> implements Object2IntMap.Entry<K> {
+        protected K key;
+        protected int value;
+
+        public BasicEntry() {}
+
+        public BasicEntry(K key, Integer value) {
+            this.key = key;
+            this.value = value.intValue();
+        }
+
+        public BasicEntry(K key, int value) {
+            this.key = key;
+            this.value = value;
+        }
+
+        @Override
+        public K getKey() {
+            return key;
+        }
+
+        @Override
+        public int getIntValue() {
+            return value;
+        }
+
+        @Override
+        public int setValue(int value) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public boolean equals(Object o) {
+            if (!(o instanceof java.util.Map.Entry<?, ?> e)) return false;
+            if (o instanceof Object2IntMap.Entry) return java.util.Objects.equals(key, e.getKey()) && value == ((Object2IntMap.Entry<K>) o).getIntValue();
+            Object v = e.getValue();
+            return v instanceof Integer w && java.util.Objects.equals(key, e.getKey()) && value == w.intValue();
+        }
+
+        @Override
+        public int hashCode() {
+            return (key == null ? 0 : key.hashCode()) ^ value;
+        }
+
+        @Override
+        public String toString() {
+            return key + "->" + value;
+        }
     }
 }

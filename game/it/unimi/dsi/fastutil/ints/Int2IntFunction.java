@@ -1,9 +1,6 @@
 package it.unimi.dsi.fastutil.ints;
 
-/**
- * The stand-in for fastutil's Int2IntFunction: a function of ints to ints with a default return value (0 unless
- * set), its boxed methods taking and giving boxes (null for a key it doesn't hold), as fastutil's.
- */
+/** The stand-in for fastutil's Int2IntFunction: Int2IntFunction's (see there) of ints to ints. */
 @FunctionalInterface
 public interface Int2IntFunction extends it.unimi.dsi.fastutil.Function<Integer, Integer>, java.util.function.IntUnaryOperator {
     @Override
@@ -63,8 +60,7 @@ public interface Int2IntFunction extends it.unimi.dsi.fastutil.Function<Integer,
 
     @Override
     default boolean containsKey(Object key) {
-        if (key == null) return false;
-        return containsKey(((Integer) key).intValue());
+        return key != null && containsKey(((Integer) key).intValue());
     }
 
     default void defaultReturnValue(int rv) {

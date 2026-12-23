@@ -27,4 +27,20 @@ public interface ByteCollection extends java.util.Collection<Byte>, ByteIterable
         if (key == null) return false;
         return rem(((Byte) key).byteValue());
     }
+
+    byte[] toByteArray();
+
+    default byte[] toByteArray(byte[] a) {
+        return toArray(a);
+    }
+
+    byte[] toArray(byte[] a);
+
+    boolean addAll(ByteCollection c);
+
+    boolean containsAll(ByteCollection c);
+
+    boolean removeAll(ByteCollection c);
+
+    boolean retainAll(ByteCollection c);
 }

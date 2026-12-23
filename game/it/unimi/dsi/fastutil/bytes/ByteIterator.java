@@ -14,4 +14,11 @@ public interface ByteIterator extends java.util.PrimitiveIterator<Byte, ByteCons
         java.util.Objects.requireNonNull(action);
         while (hasNext()) action.accept(nextByte());
     }
+
+    default int skip(int n) {
+        if (n < 0) throw new IllegalArgumentException("Argument must be nonnegative: " + n);
+        int i = n;
+        while (i-- != 0 && hasNext()) nextByte();
+        return n - i - 1;
+    }
 }

@@ -1,9 +1,6 @@
 package it.unimi.dsi.fastutil.longs;
 
-/**
- * The stand-in for fastutil's Long2DoubleFunction: a function of longs to doubles with a default return value (0.0 unless
- * set), its boxed methods taking and giving boxes (null for a key it doesn't hold), as fastutil's.
- */
+/** The stand-in for fastutil's Long2DoubleFunction: Int2IntFunction's (see there) of longs to doubles. */
 @FunctionalInterface
 public interface Long2DoubleFunction extends it.unimi.dsi.fastutil.Function<Long, Double>, java.util.function.LongToDoubleFunction {
     @Override
@@ -63,8 +60,7 @@ public interface Long2DoubleFunction extends it.unimi.dsi.fastutil.Function<Long
 
     @Override
     default boolean containsKey(Object key) {
-        if (key == null) return false;
-        return containsKey(((Long) key).longValue());
+        return key != null && containsKey(((Long) key).longValue());
     }
 
     default void defaultReturnValue(double rv) {

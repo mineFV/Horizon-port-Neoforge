@@ -2,13 +2,13 @@ package it.unimi.dsi.fastutil.ints;
 
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import it.unimi.dsi.fastutil.objects.ObjectSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 
-/**
- * The stand-in for fastutil's Int2IntMap: a map of ints to ints with a default return value, its boxed methods as
- * Int2IntFunction's, getOrDefault and putIfAbsent as fastutil's, its entries (Entry, and FastEntrySet, whose fast
- * iterator may give one entry again and again). Not here: its computes, merges, replaces and pair removal.
- */
-public interface Int2IntMap extends Int2IntFunction, java.util.Map<Integer, Integer> {
+/** The stand-in for fastutil's Int2IntMap: Object2LongMap's (see there) of ints to ints, what its defaults compute from get, containsKey and put. */
+public interface Int2IntMap extends Int2IntFunction, Map<Integer, Integer> {
     @Override
     int size();
 
@@ -23,11 +23,11 @@ public interface Int2IntMap extends Int2IntFunction, java.util.Map<Integer, Inte
     @Override
     int defaultReturnValue();
 
-    ObjectSet<Int2IntMap.Entry> int2IntEntrySet();
+    ObjectSet<Entry> int2IntEntrySet();
 
     @Override
     @SuppressWarnings({"unchecked", "rawtypes"})
-    default ObjectSet<java.util.Map.Entry<Integer, Integer>> entrySet() {
+    default ObjectSet<Map.Entry<Integer, Integer>> entrySet() {
         return (ObjectSet) int2IntEntrySet();
     }
 
@@ -75,7 +75,7 @@ public interface Int2IntMap extends Int2IntFunction, java.util.Map<Integer, Inte
 
     @Override
     default Integer getOrDefault(Object key, Integer defaultValue) {
-        return Int2IntFunction.super.getOrDefault(key, defaultValue);
+        return Map.super.getOrDefault(key, defaultValue);
     }
 
     default int putIfAbsent(int key, int value) {
@@ -85,8 +85,29 @@ public interface Int2IntMap extends Int2IntFunction, java.util.Map<Integer, Inte
         return drv;
     }
 
+    default int replace(int key, int value) {
+        return containsKey(key) ? put(key, value) : defaultReturnValue();
+    }
+
+    default int merge(int key, int value, BiFunction<? super Integer, ? super Integer, ? extends Integer> remappingFunction) {
+        Objects.requireNonNull(remappingFunction);
+        int oldValue = get(key), drv = defaultReturnValue(), newValue;
+        if (oldValue != drv || containsKey(key)) {
+            Integer merged = remappingFunction.apply(Integer.valueOf(oldValue), Integer.valueOf(value));
+            if (merged == null) {
+                remove(key);
+                return drv;
+            }
+            newValue = merged.intValue();
+        } else {
+            newValue = value;
+        }
+        put(key, newValue);
+        return newValue;
+    }
+
     /** The stand-in for fastutil's Int2IntMap.Entry. */
-    interface Entry extends java.util.Map.Entry<Integer, Integer> {
+    interface Entry extends Map.Entry<Integer, Integer> {
         int getIntKey();
 
         @Override
@@ -110,10 +131,10 @@ public interface Int2IntMap extends Int2IntFunction, java.util.Map<Integer, Inte
     }
 
     /** The stand-in for fastutil's Int2IntMap.FastEntrySet: entries with a fast iterator, which may reuse its entry. */
-    interface FastEntrySet extends ObjectSet<Int2IntMap.Entry> {
-        ObjectIterator<Int2IntMap.Entry> fastIterator();
+    interface FastEntrySet extends ObjectSet<Entry> {
+        ObjectIterator<Entry> fastIterator();
 
-        default void fastForEach(java.util.function.Consumer<? super Int2IntMap.Entry> consumer) {
+        default void fastForEach(Consumer<? super Entry> consumer) {
             forEach(consumer);
         }
     }

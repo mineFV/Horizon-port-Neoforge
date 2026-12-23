@@ -95,10 +95,10 @@ class StandardTable<R, C, V> extends AbstractTable<R, C, V> implements java.io.S
         return value;
     }
 
-    /** Refused: a row's live view isn't modelled. */
+    /** A row's view, live both ways. */
     @Override
     public java.util.Map<C, V> row(R rowKey) {
-        throw new UnsupportedOperationException("a Guava table's row view isn't modelled (horizon-port-neoforge)");
+        return new HorizonTableRow<>(this, rowKey);
     }
 
     @Override

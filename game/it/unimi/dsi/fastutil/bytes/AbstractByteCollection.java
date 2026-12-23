@@ -78,4 +78,61 @@ public abstract class AbstractByteCollection extends java.util.AbstractCollectio
         }
         return s.append('}').toString();
     }
+
+    @Override
+    public byte[] toByteArray() {
+        int size = size();
+        if (size == 0) return ByteArrays.EMPTY_ARRAY;
+        byte[] a = new byte[size];
+        ByteIterator i = iterator();
+        for (int k = 0; k < size; k++) a[k] = i.nextByte();
+        return a;
+    }
+
+    @Override
+    public byte[] toArray(byte[] a) {
+        int size = size();
+        if (a == null) a = new byte[size];
+        else if (a.length < size) a = java.util.Arrays.copyOf(a, size);
+        ByteIterator i = iterator();
+        for (int k = 0; k < a.length && i.hasNext(); k++) a[k] = i.nextByte();
+        return a;
+    }
+
+    @Override
+    public byte[] toByteArray(byte[] a) {
+        return toArray(a);
+    }
+
+    @Override
+    public boolean addAll(ByteCollection c) {
+        boolean retVal = false;
+        for (ByteIterator i = c.iterator(); i.hasNext();) if (add(i.nextByte())) retVal = true;
+        return retVal;
+    }
+
+    @Override
+    public boolean containsAll(ByteCollection c) {
+        for (ByteIterator i = c.iterator(); i.hasNext();) if (!contains(i.nextByte())) return false;
+        return true;
+    }
+
+    @Override
+    public boolean removeAll(ByteCollection c) {
+        boolean retVal = false;
+        for (ByteIterator i = c.iterator(); i.hasNext();) if (rem(i.nextByte())) retVal = true;
+        return retVal;
+    }
+
+    @Override
+    public boolean retainAll(ByteCollection c) {
+        boolean retVal = false;
+        for (ByteIterator i = iterator(); i.hasNext();) {
+            if (!c.contains(i.nextByte())) {
+                i.remove();
+                retVal = true;
+            }
+        }
+        return retVal;
+    }
 }

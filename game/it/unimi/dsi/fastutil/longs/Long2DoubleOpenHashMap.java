@@ -80,17 +80,23 @@ public class Long2DoubleOpenHashMap extends AbstractLong2DoubleMap implements ja
     }
 
     @Override
-    public java.util.Set<java.util.Map.Entry<Long, Double>> entrySet() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap.entrySet");
+    public boolean containsValue(double v) {
+        for (Double held : this.held.values()) if (Double.doubleToLongBits(held.doubleValue()) == Double.doubleToLongBits(v)) return true;
+        return false;
     }
 
     @Override
-    public java.util.Set<Long> keySet() {
+    public it.unimi.dsi.fastutil.objects.ObjectSet<Long2DoubleMap.Entry> long2DoubleEntrySet() {
+        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap.long2DoubleEntrySet");
+    }
+
+    @Override
+    public LongSet keySet() {
         throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap.keySet");
     }
 
     @Override
-    public java.util.Collection<Double> values() {
+    public it.unimi.dsi.fastutil.doubles.DoubleCollection values() {
         throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap.values");
     }
 

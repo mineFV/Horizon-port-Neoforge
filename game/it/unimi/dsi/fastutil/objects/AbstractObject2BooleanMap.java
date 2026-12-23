@@ -55,4 +55,56 @@ public abstract class AbstractObject2BooleanMap<K> extends AbstractObject2Boolea
         }
         return s.append('}').toString();
     }
+
+    /** An entry apart: a key and a boolean, which a view's iterator hands out, or goes through with one. */
+    public static class BasicEntry<K> implements Object2BooleanMap.Entry<K> {
+        protected K key;
+        protected boolean value;
+
+        public BasicEntry() {}
+
+        public BasicEntry(K key, Boolean value) {
+            this.key = key;
+            this.value = value.booleanValue();
+        }
+
+        public BasicEntry(K key, boolean value) {
+            this.key = key;
+            this.value = value;
+        }
+
+        @Override
+        public K getKey() {
+            return key;
+        }
+
+        @Override
+        public boolean getBooleanValue() {
+            return value;
+        }
+
+        @Override
+        public boolean setValue(boolean value) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public boolean equals(Object o) {
+            if (!(o instanceof java.util.Map.Entry<?, ?> e)) return false;
+            if (o instanceof Object2BooleanMap.Entry) return java.util.Objects.equals(key, e.getKey()) && value == ((Object2BooleanMap.Entry<K>) o).getBooleanValue();
+            Object v = e.getValue();
+            return v instanceof Boolean w && java.util.Objects.equals(key, e.getKey()) && value == w.booleanValue();
+        }
+
+        @Override
+        public int hashCode() {
+            return (key == null ? 0 : key.hashCode()) ^ (value ? 1231 : 1237);
+        }
+
+        @Override
+        public String toString() {
+            return key + "->" + value;
+        }
+    }
 }
