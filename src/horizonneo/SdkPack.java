@@ -146,7 +146,7 @@ final class SdkPack {
         sources.put(ScreensRust.FILE, ScreensRust.module(id).getBytes(StandardCharsets.UTF_8));
         copied.put(SdkRust.BRIDGE, bridge);
         copied.put(SdkRust.JAVA, translation);
-        Filtered content2 = filter(resources(content, why), owned, recipeTypes(code.resolve(RECIPES)));
+        Filtered content2 = filter(resources(content, why), owned, recipeTypes(code.resolve(RECIPES)), Worldgen.configs(code.resolve(Worldgen.CONFIGS)));
         Map<String, Path> resources = content2.kept();
         List<Tab> tabs = creativeTabs(code.resolve(TABS), owned, knownItems(resources));
         Map<String, byte[]> made = new TreeMap<>();
@@ -629,10 +629,10 @@ final class SdkPack {
 
     /**
      * The content the package carries, what it leaves out (files by reason), the serializers it registers, and the files it
-     * writes in another form than the mod's (each its text), with those files by what their form lacks.
+     * writes in another form than the mod's (each its text), with those files by what their form lacks, and what to say of its features.
      */
     record Filtered(Map<String, Path> kept, Map<String, List<String>> leftOut, List<SdkRust.Serializer> serializers, Map<String, String> rewritten,
-            Map<String, List<String>> lacking) {}
+            Map<String, List<String>> lacking, List<String> worldgen) {}
 
     /**
      * What of the content the game takes from a mod, as far as it is known: the game refuses a recipe whose serializer
@@ -640,12 +640,19 @@ final class SdkPack {
      * (horizon/), tags, damage types, loot tables naming the game's types only, and recipes of the game's serializers
      * or of the mod's whose recipe type is the mod's (registered raw). A loot table that names nothing of the mod's but loot
      * functions is written without them (Mekanism's personal chest's: the chest drops, its contents apart), a block left
-     * without one dropping nothing. Left out, with why: recipes of the mod's
+     * without one dropping nothing. Its features and NeoForge's biome modifiers, those whose types are the game's or known (Worldgen).
+     * Left out, with why: recipes of the mod's
      * serializers whose type is the game's (a crafting kind of the mod's own, not ported), the data maps of the mod's types,
-     * which its Java is given (HorizonDataMaps), and every other kind of data (worldgen, advancements, NeoForge's biome
-     * modifiers and own data maps, other mods' data...), whose types only NeoForge or the mod registers.
+     * which its Java is given (HorizonDataMaps), and every other kind of data (the rest of worldgen, advancements, NeoForge's own
+     * data maps, other mods' data...), whose types only NeoForge or the mod registers.
      */
     static Filtered filter(Map<String, Path> resources, Set<String> owned, Map<String, String> recipeTypes) throws IOException {
+        return filter(resources, owned, recipeTypes, Map.of());
+    }
+
+    /** With the mod's config files, by their path under config/ (Worldgen.configs). */
+    static Filtered filter(Map<String, Path> resources, Set<String> owned, Map<String, String> recipeTypes, Map<String, String> configs) throws IOException {
+        Worldgen.Carried worldgen = Worldgen.of(resources, owned, configs);
         Map<String, Path> kept = new TreeMap<>();
         Map<String, List<String>> leftOut = new TreeMap<>();
         Map<String, String> used = new TreeMap<>(), rewritten = new TreeMap<>();
@@ -657,8 +664,12 @@ final class SdkPack {
                 kept.put(n, e.getValue());
                 continue;
             }
+            if (worldgen.files().containsKey(n)) {
+                rewritten.put(n, worldgen.files().get(n));
+                continue;
+            }
             String kind = parts[2];
-            String why = switch (kind) {
+            String why = worldgen.leftOut().containsKey(n) ? worldgen.leftOut().get(n) : switch (kind) {
                 case "horizon", "tags", "damage_type" -> null;
                 case "loot_table" -> {
                     Object json = read(e.getValue());
@@ -691,7 +702,7 @@ final class SdkPack {
         }
         List<SdkRust.Serializer> serializers = new ArrayList<>();
         used.forEach((k, v) -> serializers.add(new SdkRust.Serializer(k, v)));
-        return new Filtered(kept, leftOut, serializers, rewritten, lacking);
+        return new Filtered(kept, leftOut, serializers, rewritten, lacking, worldgen.notes());
     }
 
     private static String unregistered(String kind) {
@@ -763,6 +774,7 @@ final class SdkPack {
         b.append("The mod's own Java, translated, runs its block entities (src/). Its recipe serializers are registered raw: the game keeps\n");
         b.append("their recipes as JSON for the mod to read.\n");
         for (String n : models) b.append("\nModels: ").append(n).append(".\n");
+        for (String n : f.worldgen()) b.append("\nWorld generation: ").append(n).append(".\n");
         if (!menus.menus().isEmpty() || !menus.leftOut().isEmpty()) {
             b.append("\n## Menus\n\n");
             b.append("A machine whose use opens a menu in NeoForge keeps its item slots in Horizon, in step with its Java's each tick, and\n");

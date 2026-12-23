@@ -119,6 +119,8 @@ final class Port {
             if (o.server() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) ServerTags.write(bundle.resolve(Machines.SDK_FOLDER), jar.path(), o.server());
             // Its machines' menus, as NeoForge made them for a player using each (the machines file).
             if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) Menus.write(bundle.resolve(Machines.SDK_FOLDER), machines);
+            // The mod's config files with their defaults: what its features' numbers are read in (Worldgen).
+            if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) Worldgen.write(bundle.resolve(Machines.SDK_FOLDER), machines);
             deliver(bundle, target);
 
             out.println(info.name() + " " + info.version() + ", a NeoForge mod: bundle written to " + target);

@@ -99,7 +99,7 @@ final class ServerTagsTest {
             c.yes("without the game's jar: none of its tags, and why", without.dropped().isEmpty() && without.loader() == 4 && without.missing().contains("nowhere.jar"));
             ServerTags.Carried nothing = ServerTags.carried(dir.resolve("content"), content, game);
             c.yes("without port's file: nothing, and why", nothing.files().isEmpty() && nothing.missing().contains("--server"));
-            String readme = SdkPack.readme("m", new SdkPack.Filtered(content, Map.of(), List.of(), Map.of(), Map.of()), List.of(), List.of(), new SdkPack.Kept(List.of(), Map.of(), Map.of()), carried);
+            String readme = SdkPack.readme("m", new SdkPack.Filtered(content, Map.of(), List.of(), Map.of(), Map.of(), List.of()), List.of(), List.of(), new SdkPack.Kept(List.of(), Map.of(), Map.of()), carried);
             c.yes("said in the package's README", readme.contains("has no more, with what they held: minecraft:tall_flowers (item).") && readme.contains("  - `data/minecraft/tags/item/armor.json`"));
         } finally {
             Checks.delete(dir);
