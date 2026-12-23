@@ -1102,7 +1102,7 @@ final class SdkRust {
 
             /// A player uses a machine's block: what the mod's Java does with it (bridge.rs, used): whether it took the use, whether
             /// it opened a menu, whether it has a screen of its own for it.
-            fn used(host: &mut dyn ServerHost, level: LevelRef, player: PlayerRef, click: &BlockClick<'_>) -> Option<(bool, bool, bool)> {
+            fn used(host: &mut dyn ServerHost, level: LevelRef, player: PlayerRef, click: &BlockClick<'_>) -> Option<(bool, bool, Option<[i32; 2]>)> {
                 let name = player.name(&*host)?;
                 let crouches = player.is_secondary_use_active(&*host) == Some(true);
                 let creative = player.is_creative(&*host) == Some(true);
@@ -1157,7 +1157,7 @@ final class SdkRust {
                         None if player.is_secondary_use_active(&*host) == Some(true) => return Some(InteractionResult::Pass),
                         _ => {}
                     }
-                    screens::opens(&block, answered.is_some_and(|a| a.2));
+                    screens::opens(&block, answered.and_then(|a| a.2));
                     let entity = host.block_entity(level, pos)?;
                     OPENING.store(true, std::sync::atomic::Ordering::Relaxed);
                     let opened = player.open_menu(&mut *host, entity);
@@ -1350,6 +1350,8 @@ final class SdkRust {
                 /// Its screen over its menu, laid out as NeoForge's menu lays it out (types.rs).
                 fn screen(&self, _: &dyn Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
                     let &(_, size, slots, inventory) = types::SCREENS.iter().find(|s| s.0 == event.block)?;
+                    let own = screens::own(event.block);
+                    let size = own.filter(|size| size[0] > 0).map_or(size, |size| size.map(|n| n as f32));
                     Some(Screen {
                         width: size[0],
                         height: size[1],
@@ -1357,8 +1359,8 @@ final class SdkRust {
                         inventory_x: inventory[0],
                         inventory_y: inventory[1],
                         // The mod's own screen draws its panel, its slots' frames and its labels (screens.rs).
-                        own_background: screens::own(event.block),
-                        own_labels: screens::own(event.block),
+                        own_background: own.is_some(),
+                        own_labels: own.is_some(),
                         ..Default::default()
                     })
                 }
@@ -1377,7 +1379,7 @@ final class SdkRust {
                 /// The text over the mod's energy gauge while the cursor is on the 66 by 50 pixels it is drawn on (left and
                 /// top edges in): the energy and the most, as the mod's GUI writes them (gauge_text).
                 fn screen_tooltip(&self, host: &dyn ClientHost, event: &mut ScreenTooltipEvent<'_>) {
-                    if screens::own(event.block) {
+                    if screens::own(event.block).is_some() {
                         return;
                     }
                     let Some(&(_, at)) = types::GAUGES.iter().find(|g| g.0 == event.block) else {

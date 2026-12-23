@@ -1,5 +1,5 @@
 dial, made: {name:"",number:Int(3),told:""}
-dial used crouching: Some((false, false, false)); used: Some((true, true, true))
+dial used crouching: Some((false, false, None)); used: Some((true, true, Some([176, 160])))
 dial, opened: corner [72, 40] closes false
 dial   under: fill [71.0, 39.0, 249.0, 201.0] ff000000 ff000000
 dial   under: texture counter:gui/dial.png [72.0, 40.0, 248.0, 200.0] of [0.0, 0.0, 0.6875, 0.625] ffffffff

@@ -27,7 +27,8 @@ final class Menus {
 
     /**
      * A block's menu: its block, the mod menu type the package declares for it, how many slots its container has (its
-     * item handler's with no side), where its screen shows each one (null: the menu doesn't show it), the player
+     * block entity's own, or its item handler's with no side; one more hidden, where it has none: Horizon's menu types have one at
+     * least), where its screen shows each one (null: the menu doesn't show it), the player
      * inventory's first row and column, the screen's size, the energy gauge the tool knows it draws (null: none), and
      * what of NeoForge's menu isn't there.
      */
@@ -124,10 +125,15 @@ final class Menus {
             int[] inventory = inventory(m);
             List<String> notes = new ArrayList<>();
             long unmapped = Json.array(m.get("slots")).stream().filter(s -> !(Json.object(s).get("handler") instanceof Number)).count();
-            if (unmapped > 0) notes.add(unmapped + " of its menu's slots show none of its item handler's slots (Mekanism's virtual slots): they aren't there");
+            if (unmapped > 0) notes.add(unmapped + " of its menu's slots show none of its item handler's slots (Mekanism's virtual slots, a window's): the mod's own screen has them alone");
             if (playerSlots(m).keySet().stream().anyMatch(i -> i >= 36)) notes.add("its armour and off hand slots (a side bar) aren't there: Horizon's menus hold the player's 36");
             String declared = counts.get(type).size() == 1 ? type : type + "_" + n;
-            out.add(new Menu(block, declared, n, places, inventory, new int[] {WIDTH, inventory[1] + BELOW}, GAUGES.get(type), notes));
+            // The game's screens are 176 wide; one with slots further is as wide as they need, with the game's margin.
+            int width = WIDTH;
+            for (int[] p : places) if (p != null) width = Math.max(width, p[0] + 16 + 7);
+            width = Math.max(width, inventory[0] + 9 * 18 + 6);
+            if (n == 0) places.add(null);
+            out.add(new Menu(block, declared, Math.max(1, n), places, inventory, new int[] {width, inventory[1] + BELOW}, GAUGES.get(type), notes));
         });
         Map<String, Integer> bare = new TreeMap<>();
         if (machines.get("blocks") instanceof Map<?, ?> blocks) {
@@ -143,19 +149,20 @@ final class Menus {
     static String problem(Map<String, Object> block, Map<String, Object> menu) {
         String type = Json.text(menu, "type");
         if (type == null) return "its menu has no type";
-        if (!(block.get("items") instanceof Map<?, ?> items) || !(items.get("slots") instanceof Number n) || n.intValue() < 1) {
-            return "its block entity has no item handler slots with no side";
-        }
-        if (n.intValue() > 256) return "its container would have " + n + " slots: Horizon's menus have 256 at most";
+        int n = slots(block);
+        // Without its block entity's own slots (a machines file made before 2026-12-23), a menu with none may be one whose slots weren't found.
+        boolean own = menu.get("own_slots") instanceof Number;
+        if (n < 1 && !own) return "its block entity has no item handler slots with no side";
+        if (n > 256) return "its container would have " + n + " slots: Horizon's menus have 256 at most";
         boolean shown = false;
         for (Object s : Json.array(menu.get("slots"))) {
             Map<String, Object> slot = Json.object(s);
             if (!(slot.get("handler") instanceof Number)) continue;
             shown = true;
             int x = number(slot, "x"), y = number(slot, "y");
-            if (x < 0 || x > WIDTH - 16 || y < 0) return "its slot at " + x + " " + y + " is outside a screen " + WIDTH + " wide";
+            if (x < 0 || y < 0) return "its slot at " + x + " " + y + " is outside its screen";
         }
-        if (!shown) return "none of its menu's slots shows one of its item handler's";
+        if (!shown && !own) return "none of its menu's slots shows one of its item handler's";
         Map<Integer, int[]> player = playerSlots(menu);
         int[] first = player.get(9);
         if (first == null) return "its menu has no player inventory";
@@ -183,10 +190,15 @@ final class Menus {
         return new int[] {at[0], at[1]};
     }
 
-    /** How many slots the block's item handler with no side has (`dump`). */
+    /** How many slots the block's block entity has (`dump`). */
     static int handlerSlots(Map<String, Object> machines, String block) {
-        Map<String, Object> b = Json.object(Json.object(machines.get("blocks")).get(block));
-        return Json.object(b.get("items")).get("slots") instanceof Number n ? n.intValue() : 0;
+        return slots(Json.object(Json.object(machines.get("blocks")).get(block)));
+    }
+
+    /** Its own where it is an item handler itself (what the bridge asks, its menu read since 2026-12-23), else its item handler's with no side. */
+    private static int slots(Map<String, Object> block) {
+        if (block.get("menu") instanceof Map<?, ?> menu && menu.get("own_slots") instanceof Number own) return own.intValue();
+        return block.get("items") instanceof Map<?, ?> items && items.get("slots") instanceof Number n ? n.intValue() : 0;
     }
 
     private static int number(Map<String, Object> m, String key) {

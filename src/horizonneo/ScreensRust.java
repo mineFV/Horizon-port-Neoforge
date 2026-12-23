@@ -21,7 +21,7 @@ final class ScreensRust {
             //! them once Horizon has drawn the slots' items. The mouse and the keys are the screen's first, and Horizon's when it
             //! hands them back: the slots are Horizon's menu's. A screen the Java can't draw is a plain panel. In single player
             //! alone: another client has no machine of the mod's to draw. Written by horizon-port-neoforge.
-            use std::collections::{BTreeSet, HashMap};
+            use std::collections::{BTreeMap, HashMap};
             use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
             use std::sync::{Mutex, MutexGuard};
 
@@ -41,8 +41,8 @@ final class ScreensRust {
             }
 
             static OPEN: Mutex<Open> = Mutex::new(Open { shift: [0.0; 2], over: Vec::new() });
-            /// The blocks whose menu the mod's Java opened with a screen of its own (`opens`).
-            static OWN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+            /// The blocks whose menu the mod's Java opened with a screen of its own (`opens`), each as large as it was last.
+            static OWN: Mutex<BTreeMap<String, [i32; 2]>> = Mutex::new(BTreeMap::new());
             /// The client's ticks since the last frame and since the game began, the part of a tick gone (its bits).
             static TICKS: AtomicI32 = AtomicI32::new(0);
             static ALL_TICKS: AtomicU32 = AtomicU32::new(0);
@@ -56,19 +56,18 @@ final class ScreensRust {
                 m.lock().unwrap_or_else(|e| e.into_inner())
             }
 
-            /// The mod's Java opened the menu of a `block`: with a screen of its own (`own`), or without.
-            pub fn opens(block: &str, own: bool) {
+            /// The mod's Java opened the menu of a `block`: with a screen of its own, that large (0 by 0: not known), or without.
+            pub fn opens(block: &str, own: Option<[i32; 2]>) {
                 let mut blocks = lock(&OWN);
-                if own {
-                    blocks.insert(block.to_string());
-                } else {
-                    blocks.remove(block);
-                }
+                match own {
+                    Some(size) => blocks.insert(block.to_string(), size),
+                    None => blocks.remove(block),
+                };
             }
 
-            /// Whether the menu of a `block` is drawn by the mod's own screen: its background and labels are its own.
-            pub fn own(block: &str) -> bool {
-                lock(&OWN).contains(block)
+            /// Whether the menu of a `block` is drawn by the mod's own screen, its background and labels its own: how large then.
+            pub fn own(block: &str) -> Option<[i32; 2]> {
+                lock(&OWN).get(block).copied()
             }
 
             /// Whether the screen is one of the menus the package declares.
@@ -98,7 +97,7 @@ final class ScreensRust {
 
             /// The mod's own screen over the menu of the block, as Horizon draws the menu's panel: false when it isn't one.
             pub fn draw(host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) -> bool {
-                if !own(event.block) {
+                if own(event.block).is_none() {
                     return false;
                 }
                 let Some(player) = host.local_player() else {

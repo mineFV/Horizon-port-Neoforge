@@ -8,7 +8,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.HorizonDrawing;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.HorizonPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
@@ -99,7 +98,6 @@ public final class HorizonScreens {
     }
 
     /** The screen of the menu that player has open, made when it isn't open yet; null when the mod has none for it. */
-    @SuppressWarnings({"unchecked", "rawtypes"})
     private static Screen screen(HorizonPlayer player, int width, int height) {
         Minecraft minecraft = Minecraft.getInstance();
         AbstractContainerMenu open = player.containerMenu;
@@ -112,17 +110,41 @@ public final class HorizonScreens {
             return minecraft.screen;
         }
         closing();
-        MenuScreens.ScreenConstructor constructor = SCREENS.get(open.getType());
-        if (constructor == null) return null;
+        Screen made = make(player);
+        next = null;
+        if (made == null) return null;
         Font.again();
-        minecraft.player = new LocalPlayer(player);
         menu = open;
-        Component title = player.horizonProvider.getDisplayName();
-        Screen made = constructor.create(open, player.getInventory(), title);
         minecraft.screen = made;
         made.added();
         made.init(minecraft, width, height);
         return made;
+    }
+
+    /** The screen made for the menu a player just opened, not shown yet. */
+    private static Screen next;
+    private static AbstractContainerMenu nextMenu;
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Screen make(HorizonPlayer player) {
+        AbstractContainerMenu open = player.containerMenu;
+        if (next != null && nextMenu == open) return next;
+        MenuScreens.ScreenConstructor constructor = SCREENS.get(open.getType());
+        if (constructor == null) return null;
+        Minecraft.getInstance().player = new LocalPlayer(player);
+        next = constructor.create(open, player.getInventory(), player.horizonProvider.getDisplayName());
+        nextMenu = open;
+        return next;
+    }
+
+    /**
+     * How large the screen of the menu that player just opened is, its width then its height in 16 bits each: the screen is made then
+     * (Mekanism's say it in their constructors), shown at its first frame; 0 when the mod has none, or it can't be made yet.
+     */
+    public static int size(HorizonPlayer player) {
+        if (player.containerMenu == null || !has(player.containerMenu)) return 0;
+        closing();
+        return make(player) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen ? screen.getXSize() << 16 | screen.getYSize() : 0;
     }
 
     /** A frame of the screen over the menu that player has open: `ticks` ticks of the client's went by since the last; false when the mod has no screen there. */

@@ -470,6 +470,12 @@ public final class HorizonBridge {
         return (result.consumesAction() ? 1 : 0) + (opened ? 2 : 0) + (opened && screens() && net.minecraft.client.gui.screens.HorizonScreens.has(player.containerMenu) ? 4 : 0);
     }
 
+    /** How large the mod's own screen over the menu that player just opened is (HorizonScreens.size): its width then its height, 16 bits each; 0: it isn't known. */
+    public static int screenSize(long most, long least) {
+        net.minecraft.server.level.HorizonPlayer player = net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least));
+        return player == null || !screens() ? 0 : net.minecraft.client.gui.screens.HorizonScreens.size(player);
+    }
+
     /** That player closed the menu they had open, or Horizon couldn't open it. */
     public static void menuClosed(long most, long least) {
         net.minecraft.server.level.HorizonPlayer player = net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least));

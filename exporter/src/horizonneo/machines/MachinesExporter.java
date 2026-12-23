@@ -144,7 +144,28 @@ public final class MachinesExporter {
         o.addProperty("level_text", String.valueOf(level));
         o.add("game_ids", gameIds());
         o.add("creative_tabs", creativeTabs(server, namespaces));
+        o.add("configs", configs(namespaces));
         return o;
+    }
+
+    /**
+     * The config files the namespaces' mods registered (ModContainer.registerConfig), as NeoForge wrote them with their defaults or
+     * reads them now: each file's path under config/, its kind and its text; a kind this side doesn't load is named under "unread".
+     */
+    static JsonObject configs(Set<String> namespaces) {
+        JsonObject out = new JsonObject();
+        for (var e : new java.util.TreeMap<>(net.neoforged.fml.config.ModConfigs.getFileMap()).entrySet()) {
+            if (!namespaces.contains(e.getValue().getModId())) continue;
+            JsonObject f = new JsonObject();
+            f.addProperty("type", e.getValue().getType().extension());
+            try {
+                f.addProperty("text", Files.readString(e.getValue().getFullPath(), StandardCharsets.UTF_8));
+            } catch (Throwable x) {
+                f.addProperty("unread", String.valueOf(x));
+            }
+            out.add(e.getKey(), f);
+        }
+        return out;
     }
 
     /**
@@ -619,7 +640,10 @@ public final class MachinesExporter {
             o.addProperty("type_unread", "the menu has no type");
         }
         o.addProperty("class", menu.getClass().getName());
-        IItemHandler all = level.getCapability(Capabilities.ItemHandler.BLOCK, AT, (Direction) null);
+        // The block entity's own slots where it is an item handler itself (Mekanism's are: what the bridge asks), some of which no
+        // side shows (its digital miner's); else those of the handler with no side.
+        IItemHandler all = be instanceof IItemHandler own ? own : level.getCapability(Capabilities.ItemHandler.BLOCK, AT, (Direction) null);
+        if (be instanceof IItemHandler own) o.addProperty("own_slots", own.getSlots());
         JsonArray slots = new JsonArray(), players = new JsonArray();
         JsonArray inventory = null;
         for (Slot s : menu.slots) {
@@ -669,10 +693,12 @@ public final class MachinesExporter {
 
     /**
      * Which slot of the block's item handler (with no side) a menu slot shows: an item set in the menu slot, as a
-     * click puts one there, and looked for in the handler; the slot is emptied again. None when the menu slot holds
-     * something already, or the item shows in no handler slot or in more than one.
+     * click puts one there, and looked for in the handler; the slot is emptied first and again. None when the menu slot can't be
+     * emptied, or the item shows in no handler slot or in more than one.
      */
     static Integer shown(Slot s, IItemHandler all) {
+        // What reading its faces left there, in a slot that gives nothing back.
+        if (s.hasItem()) s.set(ItemStack.EMPTY);
         if (s.hasItem()) return null;
         ItemStack marker = new ItemStack(net.minecraft.world.item.Items.BEDROCK);
         s.set(marker.copy());

@@ -161,7 +161,7 @@ final class SdkTest {
         c.yes("using the block opens its menu, as the mod's own code does (Horizon's world opens only the game's containers')",
                 lib.contains("let opened = player.open_menu(&mut *host, entity);") && lib.contains("Ok(true) => Some(InteractionResult::Consume),"));
         c.yes("asked of the mod's Java first, which may open its own", lib.contains("let answered = used(&mut *host, level, player, event.click);") && lib.contains("Some((true, false, _)) => return Some(InteractionResult::Consume),")
-                && lib.contains("screens::opens(&block, answered.is_some_and(|a| a.2));"));
+                && lib.contains("screens::opens(&block, answered.and_then(|a| a.2));"));
         c.yes("when it can't say, not while the player sneaks", lib.contains("None if player.is_secondary_use_active(&*host) == Some(true) => return Some(InteractionResult::Pass),"));
         c.yes("a click on a slot Horizon's menu has none of, done by the mod's menu", lib.contains("fn menu_button(&self, host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {")
                 && lib.contains("bridge::menu_clicked(uuid, number, carried, ") && lib.contains("*event.carried = if on_cursor.is_empty() { None } else { ItemStack::from_nbt(&*host, &on_cursor) };")
@@ -258,6 +258,10 @@ final class SdkTest {
         mblocks.put("m:battery", Map.of("items", Map.of("slots", 1), "menu", Map.of("type", "mekanism:energy_cube", "slots", List.of(Map.of("x", 17, "y", 35, "handler", 0)), "player", player)));
         mblocks.put("m:wide", Map.of("items", Map.of("slots", 1), "menu", Map.of("type", "m:wide", "slots", List.of(Map.of("x", 179, "y", 13, "handler", 0)), "player", player)));
         mblocks.put("m:tank", Map.of("menu", Map.of("type", "m:tank", "slots", List.of(), "player", player)));
+        // Its block entity's own slots (own_slots): one no side shows any of, and one that has none.
+        mblocks.put("m:miner", Map.of("menu", Map.of("type", "m:miner", "own_slots", 2, "slots", List.of(Map.of("x", 0, "y", 0), Map.of("x", 8, "y", 92, "handler", 1)), "player", player)));
+        mblocks.put("m:desk", Map.of("menu", Map.of("type", "m:desk", "own_slots", 0, "slots", List.of(Map.of("x", 0, "y", 0)), "player", player)));
+        mblocks.put("m:bin", Map.of("items", Map.of("slots", 1)));
         mblocks.put("m:odd", Map.of("items", Map.of("slots", 1), "menu", Map.of("type", "m:odd", "slots", List.of(Map.of("x", 10, "y", 10, "handler", 0)), "player", List.of(List.of(9, 8, 84)))));
         Menus.Read read = Menus.fromMachines(Map.of("blocks", mblocks));
         Map<String, Menus.Menu> byBlock = new TreeMap<>();
@@ -270,11 +274,13 @@ final class SdkTest {
         c.same("a slot its menu doesn't show: none", null, byBlock.get("m:press").places().get(0));
         c.same("the gauge the tool knows of Mekanism's energy cube", "55 18", byBlock.get("m:battery").gauge().x() + " " + byBlock.get("m:battery").gauge().y());
         c.same("no gauge where it knows none", null, cube.gauge());
-        c.yes("a slot outside a screen 176 wide: left out", String.valueOf(read.leftOut().get("m:wide")).contains("outside a screen 176 wide"));
+        c.same("a screen with a slot past the game's 176: as wide as it needs", "202 166", byBlock.get("m:wide").size()[0] + " " + byBlock.get("m:wide").size()[1]);
+        c.same("a block entity's own slots, though no side shows any", "2 null 8", byBlock.get("m:miner").slots() + " " + byBlock.get("m:miner").places().get(0) + " " + byBlock.get("m:miner").places().get(1)[0]);
+        c.same("a menu whose block entity has none: one, hidden, as Horizon's menu types have one at least", "1 [null]", byBlock.get("m:desk").slots() + " " + byBlock.get("m:desk").places());
         c.yes("no item handler slots: left out", String.valueOf(read.leftOut().get("m:tank")).contains("no item handler slots"));
         c.yes("a player's inventory Horizon's screens can't lay out: left out", String.valueOf(read.leftOut().get("m:odd")).contains("player's inventory where Horizon's screens can't"));
-        c.same("the item slots of those without such a menu", Map.of("m:odd", 1, "m:wide", 1), read.bare());
-        c.same("kept where the block entity ticks here", Map.of("m:wide", 1), SdkPack.menus(read, List.of(new SdkRust.Type("m:wide_type", List.of("m:wide"), "m:wide"), new SdkRust.Type("m:odd_type", List.of("m:odd"), null)), Set.of("m")).bare());
+        c.same("the item slots of those without such a menu", Map.of("m:odd", 1, "m:bin", 1), read.bare());
+        c.same("kept where the block entity ticks here", Map.of("m:bin", 1), SdkPack.menus(read, List.of(new SdkRust.Type("m:bin_type", List.of("m:bin"), "m:bin"), new SdkRust.Type("m:odd_type", List.of("m:odd"), null)), Set.of("m")).bare());
         String withMenus = SdkRust.types(types, List.of(), List.of(), read.menus());
         c.yes("each container: its block, slot count and menu type", withMenus.contains("    (\"m:cube\", 2, \"m:cube_menu\"),\n"));
         c.yes("item slots without a menu: how many", SdkRust.types(types, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), SdkPack.ItemLooks.NONE, List.of(), List.of(), List.of(), Map.of("m:bin", 1))
@@ -282,7 +288,7 @@ final class SdkTest {
         c.yes("each screen: its size, its slots' places, its inventory", withMenus.contains("    (\"m:cube\", [176.0, 166.0], &[Some([17.0, 35.0]), Some([143.0, 35.0])], [8.0, 84.0]),\n"));
         c.yes("a slot not shown: None", withMenus.contains("&[None, None, Some([10.0, 10.0])]"));
         c.yes("the gauges", withMenus.contains("pub const GAUGES: &[(&str, [f32; 2])] = &[\n    (\"m:battery\", [55.0, 18.0]),\n];"));
-        c.yes("each menu type once", withMenus.contains("pub const MENU_TYPES: &[&str] = &[\n    \"m:cube_menu\",\n    \"m:factory_3\",\n    \"m:factory_5\",\n    \"mekanism:energy_cube\",\n];"));
+        c.yes("each menu type once", withMenus.contains("pub const MENU_TYPES: &[&str] = &[\n    \"m:cube_menu\",\n    \"m:desk\",\n    \"m:factory_3\",\n    \"m:factory_5\",\n    \"m:miner\",\n    \"m:wide\",\n    \"mekanism:energy_cube\",\n];"));
         SdkPack.Kept menusKept = SdkPack.menus(read, List.of(new SdkRust.Type("m:cube_type", List.of("m:cube"), "m:cube"), new SdkRust.Type("m:press_type", List.of("m:big_press", "m:press"), null)), Set.of("m"));
         c.same("the menus of the blocks that tick here", List.of("m:cube"), menusKept.menus().stream().map(Menus.Menu::block).toList());
         c.yes("one that doesn't tick here: left out", String.valueOf(menusKept.leftOut().get("m:press")).contains("doesn't tick here"));
@@ -342,7 +348,7 @@ final class SdkTest {
                     {"data/m/recipe/odd.json", "{\"type\": \"m:unknown\"}"},
                     {"data/m/loot_table/blocks/a.json", "{\"pools\": [{\"entries\": [{\"type\": \"minecraft:item\", \"functions\": [{\"function\": \"minecraft:copy_components\"}]}]}]}"},
                     {"data/m/loot_table/blocks/b.json", "{\"pools\": [{\"entries\": [{\"type\": \"m:contents\"}]}]}"},
-                    {"data/m/worldgen/placed_feature/ore.json", "{}"},
+                    {"data/m/worldgen/structure/ore.json", "{}"},
                     {"data/m/advancement/x.json", "{}"},
                     {"data/c/tags/item/ingots.json", "{}"},
                     {"data/m/horizon/block/cube.json", "{}"},
@@ -361,7 +367,7 @@ final class SdkTest {
                     "recipes of m:mek_data, whose type is minecraft:crafting: a crafting kind of the mod's own, not ported", List.of("data/m/recipe/kit.json"),
                     "recipes of m:unknown, whose recipe type the facts don't give", List.of("data/m/recipe/odd.json"),
                     "loot tables naming m:contents, which only the mod registers", List.of("data/m/loot_table/blocks/b.json"),
-                    "data/<namespace>/worldgen/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet", List.of("data/m/worldgen/placed_feature/ore.json"),
+                    "data/<namespace>/worldgen/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet", List.of("data/m/worldgen/structure/ore.json"),
                     "data/<namespace>/advancement/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet", List.of("data/m/advancement/x.json")),
                     kept.leftOut());
             String readme = SdkPack.readme("m", kept, List.of(), List.of());

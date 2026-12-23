@@ -117,6 +117,7 @@ final class BridgeRust {
             new String[] {"used", "(Lnet/minecraft/world/level/block/entity/BlockEntity;JJLjava/lang/String;ILnet/minecraft/nbt/CompoundTag;Lnet/minecraft/nbt/CompoundTag;DDDI)I"},
             new String[] {"menuClosed", "(JJ)V"},
             new String[] {"menuClicked", "(JJILnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/nbt/CompoundTag;"},
+            new String[] {"screenSize", "(JJ)I"},
             new String[] {"screenFrame", "(JJIIIIFIILnet/minecraft/nbt/CompoundTag;)Z"},
             new String[] {"screenInput", "(IDDIIDDI)Z"},
             new String[] {"screenWantsClosing", "()Z"},
@@ -222,6 +223,12 @@ final class BridgeRust {
                     {menuClicked}(most, least, number, carried)
                 }
 
+                fn size_of(player: u128) -> j::JR<[i32; 2]> {
+                    let (most, least) = halves(player);
+                    let size = {screenSize}(most, least)?;
+                    Ok([size >> 16, size & 0xFFFF])
+                }
+
                 fn frame_of(player: u128, size: [i32; 2], mouse: [i32; 2], partial: f32, ticks: i32, held: i32, carried: j::Ref) -> j::JR<Option<bool>> {
                     let (most, least) = halves(player);{FLUIDS}
                     if !{screenFrame}(most, least, size[0], size[1], mouse[0], mouse[1], partial, ticks, held, carried)? {
@@ -248,6 +255,10 @@ final class BridgeRust {
 
                 fn menu_clicked_of(_: u128, _: i32, _: j::Ref) -> j::JR<j::Ref> {
                     Ok(None)
+                }
+
+                fn size_of(_: u128) -> j::JR<[i32; 2]> {
+                    Ok([0, 0])
                 }
 
                 fn frame_of(_: u128, _: [i32; 2], _: [i32; 2], _: f32, _: i32, _: i32, _: j::Ref) -> j::JR<Option<bool>> {
@@ -821,15 +832,15 @@ final class BridgeRust {
             /// own code does with it (HorizonBridge.used), `flags` 1 they crouch, 2 their game mode is creative, 4 spectator;
             /// what is in their hands (each Horizon's own form of a saved stack, empty: nothing), where on it and on which face
             /// (Direction's number). Whether it took the use, whether a menu of the mod's is open now, for Horizon to open, and
-            /// whether the mod has a screen of its own for it.
+            /// whether the mod has a screen of its own for it, how large (0 by 0: not known).
             /// None when no block entity is kept there or its Java couldn't say (said once): Horizon then does as it knows.
             #[allow(clippy::too_many_arguments)]
             pub fn used(pos: [i32; 3], player: Player, flags: i32, main: Compound, off: Compound, hit: [f64; 3], face: i32,
-                world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<(bool, bool, bool)> {
+                world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<(bool, bool, Option<[i32; 2]>)> {
                 run(move || used_here(pos, &player, flags, main, off, hit, face), world).flatten()
             }
 
-            fn used_here(pos: [i32; 3], player: &Player, flags: i32, main: Compound, off: Compound, hit: [f64; 3], face: i32) -> Option<(bool, bool, bool)> {
+            fn used_here(pos: [i32; 3], player: &Player, flags: i32, main: Compound, off: Compound, hit: [f64; 3], face: i32) -> Option<(bool, bool, Option<[i32; 2]>)> {
                 if LOADED.is_err() {
                     return None;
                 }
@@ -838,7 +849,10 @@ final class BridgeRust {
                 let k = kept.get(&pos)?;
                 let (main, off) = (to_java(&Tag::Compound(main)).ok()?, to_java(&Tag::Compound(off)).ok()?);
                 match used_of(k.object.clone(), player, flags, main, off, hit, face) {
-                    Ok(answer) => answer.map(|a| (a & 1 != 0, a & 2 != 0, a & 4 != 0)),
+                    Ok(answer) => answer.map(|a| {
+                        let size = if a & 4 != 0 { Some(size_of(player.0).unwrap_or_default()) } else { None };
+                        (a & 1 != 0, a & 2 != 0, size)
+                    }),
                     Err(e) => {
                         said(format!("{} at {:?}: its use stopped in the mod's Java, Horizon opens its menu: {}", k.id, pos, j::jdescribe(&e)));
                         None
