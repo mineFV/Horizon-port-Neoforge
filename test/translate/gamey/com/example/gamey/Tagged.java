@@ -149,6 +149,12 @@ public final class Tagged {
         return make != null ? "made" : "none";
     }
 
+    /** A reference to a method of the game's that isn't modelled, there on a server: the lambda is made, and refuses when run. */
+    public static String lightMaker() {
+        java.util.function.IntSupplier level = Light::level;
+        return level != null ? "made" : "none";
+    }
+
     /** A virtual call on a Supplier: it may reach every Supplier there is. */
     public static String supplied(java.util.function.Supplier<String> s) {
         return s.get();

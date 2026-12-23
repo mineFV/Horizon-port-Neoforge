@@ -1243,6 +1243,11 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged$Spot.<init>()V`
 # A constructor's reference whose constructor isn't translated makes no object: the class's methods aren't asked for.
 says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.stuckMaker()Ljava/lang/String;` as `tagged__stuck_maker`'
 says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.supplied(Ljava/util/function/Supplier;)Ljava/lang/String;` as `tagged__supplied`'
+# A reference to a method of a class the server has but that isn't modelled: the lambda is made, refusing when run (Mekanism
+# makes a map of fastutil's so in a packet's class initializer, which stopped its loading). Without --server, no one knows.
+says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.lightMaker()Ljava/lang/String;` as `tagged__light_maker`'
+says "$TR/gamey-out/translated.rs" "a lambda's method isn't translated: net.minecraft.world.Light.level()I (horizon-port-neoforge)"
+says "$TR/gamey-blockers/translation.md" '`com.example.gamey.Tagged.lightMaker()Ljava/lang/String;`: it makes a lambda that runs the game: net.minecraft.world.Light.level'
 exits 2 tool translate "$B/jars/gamey.jar" --server "$TR/game"
 says "$ERR" "isn't a NeoForge server: it has no libraries/ folder"
 exits 2 tool translate "$B/jars/fabric.jar"

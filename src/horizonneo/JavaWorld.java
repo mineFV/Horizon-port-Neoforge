@@ -522,6 +522,11 @@ final class JavaWorld {
         return !classes.containsKey(c) && !outside.containsKey(c) && !carried.contains(c) && jdkClass(c) == null;
     }
 
+    /** Whether class c, of neither the jar nor the model, is there when the mod runs: one of the server's libraries, known only with --server; not one a dedicated server won't load. */
+    boolean there(String c) {
+        return outside.containsKey("net/minecraft/server/MinecraftServer") && outside.containsKey(c) && !clientMarked(c) && absentSupertype(c) == null;
+    }
+
     private final Map<String, String> absentSupertypes = new HashMap<>();
 
     /**

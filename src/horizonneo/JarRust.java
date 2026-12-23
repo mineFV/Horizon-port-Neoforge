@@ -1922,6 +1922,7 @@ final class JarRust {
          * too (the lambda initializes the class first). A method another one dispatches to has its own need.
          */
         private boolean runs(ClassData.LambdaSite site, int kind, Id impl) {
+            if (MethodRust.where(site.owner(), world) != null) return false;
             if (kind == 5 || kind == 9) return true;
             if (Library.nativeOf(impl) == null && !functions.containsKey(impl)) return false;
             if (kind == 8) {

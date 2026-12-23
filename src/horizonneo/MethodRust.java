@@ -454,6 +454,8 @@ final class MethodRust {
                 world.lambdas.put(key, site);
                 JarRust.Id impl = new JarRust.Id(site.owner(), site.name(), site.descriptor());
                 needs.add(new Need("lambda", impl, key, null, null));
+                // One that runs a method of a class that is there (the server's) but isn't modelled: made, it refuses when run.
+                if (where(site.owner(), world) != null) return null;
                 // A reference handed on as a narrower type is cast in the lambda's class.
                 List<String> given = new ArrayList<>(ClassData.parameters(site.site()));
                 given.addAll(ClassData.parameters(site.erased()));
@@ -715,7 +717,10 @@ final class MethodRust {
         String iface = JavaWorld.type(ClassData.returns(site.site()));
         String hidden = world.unknownSupertype(iface);
         if (hidden != null) return unknownWhy("a lambda of " + iface, hidden);
-        if (where(site.owner(), world) != null) return "it makes a lambda that runs " + where(site.owner(), world) + ": " + site.owner().replace('/', '.') + "." + site.name();
+        if (where(site.owner(), world) != null) {
+            if (world.there(site.owner())) return null;
+            return "it makes a lambda that runs " + where(site.owner(), world) + ": " + site.owner().replace('/', '.') + "." + site.name();
+        }
         List<String> captured = ClassData.parameters(site.site());
         List<String> sam = ClassData.parameters(site.erased());
         List<String> given = new ArrayList<>(captured);
