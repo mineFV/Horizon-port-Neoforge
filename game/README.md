@@ -104,8 +104,10 @@ essais/mekanism/trace-v116; modelled since 2026-12-18, HorizonEventBus): FML reg
 classes once its constructor has run, in the order of its scan data (for Mekanism's nine, the reverse of their order in
 its jar); the bridge does it there too (HorizonSubscribers, HorizonBridge.capabilities), from tables the translator
 writes (JarRust.subscriberTables): each class's sides (`value`; a client's alone isn't registered on a server), its mod
-(`modid`; another mod's isn't registered, and one naming none is refused: which mod FML gives it isn't observed) and its
-bus (`bus`), FML 4.0.45's defaults where a member is absent (read with javap). Mekanism's common setup
+(`modid`; another mod's isn't registered, and one naming none is refused: which mod FML gives it isn't observed), FML
+4.0.45's defaults where a member is absent (read with javap). Whatever `bus` names, FML gives each method to the bus its
+event is of: the mod's for an IModBusEvent, the game's for any other, one class to both when it listens to both (observed
+2026-12-22: essais' explore SubscriberBuses; Mekanism's client classes name none and listen to the mod's). Mekanism's common setup
 (FMLCommonSetupEvent, which the bridge doesn't fire) registers four objects of its own. A class's static
 @SubscribeEvent methods, private ones too, are called in the order getDeclaredMethods gives, not the class file's: two
 of one class on one event at one priority have no order to know, and are refused (posting passes both by). register(Class)

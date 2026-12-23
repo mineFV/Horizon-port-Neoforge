@@ -1460,7 +1460,6 @@ final class JarRust {
                     if (e.name().equals("CLIENT")) f |= 1;
                     if (e.name().equals("DEDICATED_SERVER")) f |= 2;
                 }
-                if (a.values().get("bus") instanceof ClassData.EnumConstant b && b.name().equals("MOD")) f |= 4;
                 String modid = a.text("modid");
                 if (modid != null && !modid.isEmpty()) {
                     f |= 8;
@@ -1492,7 +1491,7 @@ final class JarRust {
                     + "\n/// The method called with the event: on target, unless it is static.\n#[allow(dead_code, unused_variables)]\nfn jsubscriber_call(id: i32, target: Ref, event: Ref) -> JR<()> {\n    match id {\n"
                     + calls + "        _ => Ok(()),\n    }\n}\n"
                     + "\n/// The jar's @EventBusSubscriber classes, in the order of FML's scan.\n#[allow(dead_code)]\nconst JBUS_SUBSCRIBERS: &[u32] = &[" + types + "];\n"
-                    + "\n/// 1: its sides hold the client; 2: the dedicated server; 4: it names the mod's bus; 8: it names a mod.\n#[allow(dead_code)]\nfn jbus_subscriber_flags(i: i32) -> i32 {\n    match i {\n"
+                    + "\n/// 1: its sides hold the client; 2: the dedicated server; 8: it names a mod.\n#[allow(dead_code)]\nfn jbus_subscriber_flags(i: i32) -> i32 {\n    match i {\n"
                     + busFlags + "        _ => 0,\n    }\n}\n"
                     + "\n/// The mod it names.\n#[allow(dead_code)]\nfn jbus_subscriber_modid(i: i32) -> Option<&'static str> {\n    match i {\n"
                     + modids + "        _ => None,\n    }\n}\n"

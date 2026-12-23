@@ -59,7 +59,29 @@ public final class HorizonEventBus implements IEventBus {
      */
     @Override
     public void register(Object target) {
-        if (targets.containsKey(target)) return;
+        if (!targets.containsKey(target)) add(target, methods(target));
+    }
+
+    /**
+     * Not the bus's: what FML does with an @EventBusSubscriber class (HorizonSubscribers): each of its methods listens on the bus of
+     * its event, the mod's for a mod's event (IModBusEvent), the game's for any other, whichever bus the annotation names
+     * (observed: essais' explore SubscriberBuses, classes naming none, the game's and the mod's, with an event of each).
+     */
+    public static void subscribe(Class<?> c, IEventBus mod, IEventBus game) {
+        List<Listener> mods = new ArrayList<>(), games = new ArrayList<>();
+        for (Listener l : methods(c)) (net.neoforged.fml.event.IModBusEvent.class.isAssignableFrom(l.type()) ? mods : games).add(l);
+        if (!mods.isEmpty()) ((HorizonEventBus) mod).add(c, mods);
+        if (!games.isEmpty()) ((HorizonEventBus) game).add(c, games);
+    }
+
+    private void add(Object target, List<Listener> found) {
+        int group = ++groups;
+        targets.put(target, group);
+        for (Listener l : found) entries.add(new Entry(l, target, group));
+    }
+
+    /** The listeners a registration of that target gives (register). */
+    private static List<Listener> methods(Object target) {
         boolean isClass = target instanceof Class<?>;
         Class<?> c = isClass ? (Class<?>) target : target.getClass();
         List<Listener> found = new ArrayList<>();
@@ -88,9 +110,19 @@ public final class HorizonEventBus implements IEventBus {
                     : "NeoForge refuses it (an IllegalArgumentException), its superclass " + up.getName() + " having @SubscribeEvent methods");
         }
         if (found.isEmpty()) throw refused(c, "NeoForge refuses it (an IllegalArgumentException), as it has no @SubscribeEvent methods");
-        int group = ++groups;
-        targets.put(target, group);
-        for (Listener l : found) entries.add(new Entry(l, target, group));
+        return found;
+    }
+
+    /**
+     * Not the bus's: the static @SubscribeEvent methods of that class for that very event, called with it (HorizonSubscribers.client:
+     * a class for the client alone, which the bus doesn't have).
+     */
+    public static void call(Class<?> c, Event event) {
+        for (int i = 0;; i++) {
+            int id = subscriber(c, i);
+            if (id < 0) return;
+            if ((subscriberFlags(id) & 1) != 0 && subscriberEvent(id) == event.getClass()) subscriberCall(id, null, event);
+        }
     }
 
     private static UnsupportedOperationException refused(Class<?> c, String why) {

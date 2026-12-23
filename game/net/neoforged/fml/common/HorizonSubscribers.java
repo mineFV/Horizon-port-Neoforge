@@ -7,7 +7,7 @@ import net.neoforged.bus.api.IEventBus;
  * Not FML's: what FML does with a mod's @EventBusSubscriber classes once its constructor has run (observed with a trace
  * mod in the maintainer's NeoForge server, essais/mekanism/trace-v116: game/README.md, "The game's events"): each class
  * of its jar whose annotation names this mod and this side, in the order of FML's scan, initialized (Class.forName with
- * initialize true) and registered on the bus it names, the game's (NeoForge.EVENT_BUS) unless the mod's. The side is the
+ * initialize true) and its methods registered, each on the bus of its event (HorizonEventBus.subscribe). The side is the
  * dedicated server's (FMLEnvironment.dist): a class for the client alone isn't. Its classes are the translation's table
  * of the jar's (the natives below, JarRust.subscriberTables): in the order observed for Mekanism's nine, the reverse of
  * their order in its jar.
@@ -30,15 +30,28 @@ public final class HorizonSubscribers {
                 continue;
             }
             if (!modId.equals(modid(i))) continue;
-            IEventBus bus = (flags & 4) != 0 ? modBus : net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
             try {
                 initialize(i);
-                bus.register(c);
+                net.neoforged.bus.api.HorizonEventBus.subscribe(c, modBus, net.neoforged.neoforge.common.NeoForge.EVENT_BUS);
             } catch (UnsupportedOperationException e) {
                 refused.accept(e);
             } catch (ExceptionInInitializerError | NoClassDefFoundError e) {
                 refused.accept(new UnsupportedOperationException(c.getName() + ": its class couldn't be initialized: " + e, e));
             }
+        }
+    }
+
+    /**
+     * An event of the client's sent to the mod's @EventBusSubscriber classes for the client alone: this side
+     * registers none of them (the side is the dedicated server's), and what the mod's own screens need of them is asked so
+     * (HorizonScreens: which screen each menu type has).
+     */
+    public static void client(String modId, net.neoforged.bus.api.Event event) {
+        for (int i = 0, n = count(); i < n; i++) {
+            int flags = flags(i);
+            if ((flags & 11) != 9 || !modId.equals(modid(i))) continue;
+            initialize(i);
+            net.neoforged.bus.api.HorizonEventBus.call(type(i), event);
         }
     }
 
@@ -48,7 +61,7 @@ public final class HorizonSubscribers {
     /** The i-th, in the order of FML's scan. */
     static native Class<?> type(int i);
 
-    /** 1: its annotation's sides hold the client; 2: the dedicated server; 4: it names the mod's bus; 8: it names a mod. */
+    /** 1: its annotation's sides hold the client; 2: the dedicated server; 8: it names a mod. */
     static native int flags(int i);
 
     /** The mod it names; null when none. */
