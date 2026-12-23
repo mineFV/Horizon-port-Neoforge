@@ -161,6 +161,42 @@ final class GuavaProbe {
             for (Object v : m.get(0)) walk.append(v).append(',');
             return b.append(' ').append(walk);
         });
+        p("guava sets", () -> {
+            StringBuilder b = new StringBuilder();
+            for (int n = 0; n < 40; n++) {
+                Integer[] of = new Integer[n];
+                for (int i = 0; i < n; i++) of[i] = (i * 37 % 11) * 16 + i;
+                java.util.HashSet<Integer> set = com.google.common.collect.Sets.newHashSet(of);
+                b.append(set).append(' ');
+            }
+            return b;
+        });
+        p("guava cache", () -> {
+            int[] loads = {0};
+            com.google.common.cache.LoadingCache<String, String> c = com.google.common.cache.CacheBuilder.newBuilder().build(new com.google.common.cache.CacheLoader<String, String>() {
+                @Override
+                public String load(String key) {
+                    return key + ++loads[0];
+                }
+            });
+            String s = c.getUnchecked("a") + c.getUnchecked("a") + c.getUnchecked("b") + c.apply("a") + c.size();
+            c.invalidateAll();
+            return s + " " + c.size() + c.getUnchecked("a") + c.size() + loads[0];
+        });
+        p("guava linked multimap", () -> {
+            com.google.common.collect.Multimap<Object, Object> m = com.google.common.collect.LinkedHashMultimap.create();
+            StringBuilder b = new StringBuilder().append(m.isEmpty()).append(' ').append(m.size()).append(' ').append(m).append(' ').append(m.get("none")).append(' ');
+            for (int i = 0; i < 40; i++) b.append(m.put(i % 7 * 13, "v" + (i * 5 % 11)) ? '+' : '-');
+            b.append(m.put(null, null) ? '+' : '-').append(m.put(null, null) ? '+' : '-').append(m).append(' ').append(m.size());
+            b.append(m.remove(13, "v5")).append(m.remove(13, "v5")).append(m.remove("none", 1));
+            for (int i = 0; i < 11; i++) m.remove(26, "v" + i);
+            b.append(' ').append(m.containsKey(26)).append(m.containsKey(13)).append(m.containsValue("v5")).append(m.containsEntry(0, "v0")).append(m.containsEntry(0, "v99"));
+            m.put(26, "again");
+            b.append(m).append(' ').append(m.get(13)).append(m.get(26).size()).append(m.get(0).contains("v0"));
+            for (Object v : m.get(39)) b.append(' ').append(v);
+            m.clear();
+            return b.append(m).append(m.size()).append(m.get(39));
+        });
         // Keys 17, 1, 33, 65 share a bin in a table of 16 or 32 and not in one of 64; values 3 and 1, 4 0 8 likewise for 2, 4, 8.
         p("guava multimap orders", () -> {
             com.google.common.collect.HashMultimap<Object, Object> m = com.google.common.collect.HashMultimap.create();

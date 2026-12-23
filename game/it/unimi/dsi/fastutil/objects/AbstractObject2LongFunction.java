@@ -1,7 +1,18 @@
 package it.unimi.dsi.fastutil.objects;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run, but made (its subclasses here are). */
-public abstract class AbstractObject2LongFunction implements it.unimi.dsi.fastutil.objects.Object2LongFunction, java.io.Serializable {
-    protected AbstractObject2LongFunction() {
+/** The stand-in for fastutil's AbstractObject2LongFunction: its default return value, 0 until set. */
+public abstract class AbstractObject2LongFunction<K> implements Object2LongFunction<K>, java.io.Serializable {
+    protected long defRetValue;
+
+    protected AbstractObject2LongFunction() {}
+
+    @Override
+    public void defaultReturnValue(long rv) {
+        defRetValue = rv;
+    }
+
+    @Override
+    public long defaultReturnValue() {
+        return defRetValue;
     }
 }

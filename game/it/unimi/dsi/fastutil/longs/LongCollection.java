@@ -2,7 +2,8 @@ package it.unimi.dsi.fastutil.longs;
 
 /**
  * The stand-in for fastutil's LongCollection: a collection of longs, its boxed methods unboxing them, its removal by a
- * predicate through its iterator. Not here: its streams and spliterators.
+ * predicate through its iterator; its stream, of its longs as they are when it is asked for (fastutil's looks at them when it
+ * runs). Not here: its spliterators, its parallel stream.
  */
 public interface LongCollection extends java.util.Collection<Long>, LongIterable {
     @Override
@@ -70,4 +71,8 @@ public interface LongCollection extends java.util.Collection<Long>, LongIterable
     }
 
     boolean retainAll(LongCollection c);
+
+    default java.util.stream.LongStream longStream() {
+        return java.util.Arrays.stream(toLongArray());
+    }
 }

@@ -848,6 +848,31 @@ final class FastutilProbe {
                 return b.append(' ').append(m.equals(h)).append(' ').append(h.equals(m)).append(' ').append(m.hashCode() == h.hashCode());
             });
         }
+        for (byte[] in : new byte[][] {{}, {3}, {3, 0, -7, 3, 127, -128, 5}, {1, 2, 3, 4, 5, 6, 7, 8, 9, 2}}) {
+            p("byte map " + in.length, () -> {
+                it.unimi.dsi.fastutil.bytes.Byte2ObjectArrayMap<String> m = new it.unimi.dsi.fastutil.bytes.Byte2ObjectArrayMap<>(1);
+                for (int i = 0; i < in.length; i++) m.put(in[i], "v" + i);
+                byte three = 3, none = 77, two = 2;
+                StringBuilder b = new StringBuilder().append(m).append(' ').append(m.size()).append(' ').append(m.hashCode()).append(' ').append(m.get(three)).append(' ').append(m.get(none)).append(' ')
+                        .append(m.containsKey(two)).append(' ').append(m.keySet()).append(' ').append(m.values()).append(' ').append(m.keySet().contains((byte) 0)).append(' ').append(m.keySet().hashCode())
+                        .append(' ').append(m.get((Object) three)).append(' ').append(m.get((Object) null)).append(' ').append(m.getOrDefault(none, "d")).append(' ').append(m.put((Byte) three, "x")).append(' ')
+                        .append(m.put((Byte) none, "y")).append(' ').append(m.remove(two)).append(' ').append(m.remove((byte) 99)).append(' ').append(m).append(' ').append(m.containsValue("x")).append(' ').append(m.byte2ObjectEntrySet());
+                b.append(' ').append(m.computeIfAbsent(two, k -> "made" + k)).append(m.computeIfAbsent(two, k -> "again" + k)).append(' ').append(m.apply(77));
+                m.defaultReturnValue("none");
+                b.append(' ').append(m.get((byte) 99)).append(' ').append(m.get((Object) (byte) 99));
+                java.util.Map<Byte, String> h = new java.util.HashMap<>(m);
+                StringBuilder walk = new StringBuilder();
+                for (var e : m.byte2ObjectEntrySet()) walk.append(e.getByteKey()).append('=').append(e.getValue()).append(',');
+                return b.append(' ').append(m.equals(h)).append(' ').append(h.equals(m)).append(' ').append(m.hashCode() == h.hashCode()).append(' ').append(m.clone()).append(' ').append(walk);
+            });
+        }
+        p("byte map apply", () -> {
+            try {
+                return new it.unimi.dsi.fastutil.bytes.Byte2ObjectArrayMap<String>().apply(300);
+            } catch (IllegalArgumentException e) {
+                return e.getMessage();
+            }
+        });
         p("char map apply", () -> {
             try {
                 return new it.unimi.dsi.fastutil.chars.Char2ObjectArrayMap<String>().apply(70000);

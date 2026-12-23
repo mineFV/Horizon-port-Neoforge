@@ -100,6 +100,7 @@ public final class GameProbe {
         TicketProbe.run();
         LinkedSetProbe.run();
         Object2IntProbe.run();
+        Object2LongProbe.run();
         ValueProbe.run();
         AbilityProbe.run();
         RefusedProbe.run();

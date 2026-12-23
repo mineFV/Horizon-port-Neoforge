@@ -765,8 +765,9 @@ does a static field's initializer, so the class's initializer; an enum's constan
 here has a protected one, refusing, for its subclasses made here. None stands for a class what the bridge runs names
 (AttributeModifier, MenuType and CreativeModeTab run at registration: they need stand-ins that work): what names one is
 left out; but for a value only a registry's supplier makes (LiquidBlock), which Horizon makes when it is first asked
-for, and the machines don't ask. Left to stand-ins that work as well: fastutil's primitive families (doubles, Object2Long), whose
-interfaces mix with the JDK's generic ones.
+for, and the machines don't ask. Left to stand-ins that work as well: fastutil's primitive families (doubles), whose
+interfaces mix with the JDK's generic ones. Object2Long's works since 2026-12-23 (an open map, a linked one, their views,
+unmodifiable or empty: Object2LongProbe), as Object2Int's does: fastutil writes both from one template.
 
 What the energy cube's chain ran next (2026-11-25), observed in a server: Netty's codec exceptions (their messages and
 causes as given); the registries' keys a mod names and the game's three levels' keys; an item's default stack (a new
