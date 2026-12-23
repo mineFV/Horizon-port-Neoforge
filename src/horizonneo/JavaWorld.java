@@ -553,6 +553,29 @@ final class JavaWorld {
         return found;
     }
 
+    private final Map<String, String> unlinkables = new HashMap<>();
+
+    /**
+     * The class that isn't there (absent) on which linking class c of the jar fails: one that a method of it catches, or of its superclass, linked
+     * before it; null when it links. The JVM's verifier loads what a class's exception tables name, so such a class is there (a test for it, an array of
+     * it, its class object), but making one, calling a static method of it or using a static field throws, each time (observed on Java 21 and 25): none
+     * of its methods ever runs. Mekanism's CCComputerHelper, which catches ComputerCraft's LuaException, is one.
+     */
+    String unlinkable(String c) {
+        if (unlinkables.containsKey(c)) return unlinkables.get(c);
+        unlinkables.put(c, null);
+        ClassData data = jar.contains(c) ? classes.get(c) : null;
+        String found = data == null || data.superName == null ? null : unlinkable(data.superName);
+        if (data != null && found == null) {
+            for (ClassData.Method m : data.methods) {
+                if (m.body() == null) continue;
+                for (ClassData.Handler h : m.body().handlers()) if (found == null && h.type() != null && absent(h.type())) found = h.type();
+            }
+        }
+        unlinkables.put(c, found);
+        return found;
+    }
+
     /**
      * Whether c is a class of the game or NeoForge that a dedicated server doesn't have (the client's), known only
      * with --server: a server's classes were read (MinecraftServer among them) and c isn't one of them.

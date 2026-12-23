@@ -2,6 +2,12 @@ package java.lang;
 
 /** The model of java.lang.Double: boxes (no cache, as the JDK's), the bits of a value, comparisons with NaN and -0.0 ordered. */
 public final class Double extends Number implements Comparable<Double> {
+    public static final double POSITIVE_INFINITY = 1.0 / 0.0;
+    public static final double NEGATIVE_INFINITY = -1.0 / 0.0;
+    public static final double NaN = 0.0d / 0.0;
+    public static final double MAX_VALUE = 0x1.fffffffffffffP+1023;
+    public static final double MIN_VALUE = 0x0.0000000000001P-1022;
+    public static final double MIN_NORMAL = 0x1.0p-1022;
     @SuppressWarnings("unchecked")
     public static final Class<Double> TYPE = (Class<Double>) Class.jPrimitive('D');
 

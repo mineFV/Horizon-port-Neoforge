@@ -264,4 +264,24 @@ public final class Long extends Number implements Comparable<Long> {
     public static long parseUnsignedLong(String s) {
         return parseUnsignedLong(s, 10);
     }
+
+    /** The characters from beginIndex to endIndex: what isn't a digit named by its index in that part, a minus sign and a value too large by the whole text (observed, 21 and 25). */
+    public static long parseUnsignedLong(CharSequence s, int beginIndex, int endIndex, int radix) {
+        java.util.Objects.requireNonNull(s);
+        if (beginIndex < 0 || beginIndex > endIndex || endIndex > s.length()) {
+            throw new IndexOutOfBoundsException("Range [".concat(Integer.toString(beginIndex)).concat(", ").concat(Integer.toString(endIndex)).concat(") out of bounds for length ")
+                    .concat(Integer.toString(s.length())));
+        }
+        NumberFormatException.checkRadix(radix);
+        if (beginIndex == endIndex) throw NumberFormatException.forInputString("", radix);
+        if (s.charAt(beginIndex) == '-') throw new NumberFormatException("Illegal leading minus sign on unsigned string ".concat(s.toString()).concat("."));
+        int start = s.charAt(beginIndex) == '+' ? beginIndex + 1 : beginIndex;
+        if (start == endIndex) throw forCharSequence(s, beginIndex, endIndex, start);
+        for (int i = start; i < endIndex; i++) if (Character.digit(s.charAt(i), radix) < 0) throw forCharSequence(s, beginIndex, endIndex, i);
+        try {
+            return parseUnsignedLong(s.subSequence(start, endIndex).toString(), radix);
+        } catch (NumberFormatException e) {
+            throw new NumberFormatException("String value ".concat(s.toString()).concat(" exceeds range of unsigned long."));
+        }
+    }
 }

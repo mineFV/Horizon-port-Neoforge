@@ -3,7 +3,7 @@ package java.lang;
 /**
  * The model of java.lang.Object. hashCode is the object's identity, as the JVM's is (its value differs from a JVM's,
  * which differs from run to run anyway). clone is declared, so that javac clones the enums' values() as it does
- * against the JDK (without it, it copies them with System.arraycopy), but only an array's is translated.
+ * against the JDK (without it, it copies them with System.arraycopy).
  */
 public class Object {
     public Object() {}
@@ -13,7 +13,13 @@ public class Object {
     /** The object's class: one object for each type, the same as its class constant. */
     public final native Class<?> getClass();
 
-    protected native Object clone() throws CloneNotSupportedException;
+    protected Object clone() throws CloneNotSupportedException {
+        if (!(this instanceof Cloneable)) throw new CloneNotSupportedException(getClass().getName());
+        return jClone();
+    }
+
+    /** Another object of its class, its fields' values the same. */
+    private native Object jClone();
 
     public final void wait() throws InterruptedException {
         jWait(0L);

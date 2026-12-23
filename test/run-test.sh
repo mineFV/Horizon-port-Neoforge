@@ -1119,7 +1119,7 @@ cp "$TR/jar/META-INF/services/com.example.numbers.Services\$Greeter" "$TR/classe
 printf 'modLoader = "javafml"\nloaderVersion = "[4,)"\nlicense = "MIT"\n[[mods]]\nmodId = "numbers"\nversion = "1.0"\ndisplayName = "Numbers"\n' > "$TR/jar/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/numbers.jar" -C "$TR/jar" . -C "$TR/classes" com
 exits 0 tool translate "$B/jars/numbers.jar" --out "$TR/out"
-says "$OUT" "numbers.jar: 675 of 677 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 693 of 695 methods translated from their bytecode"
 # A lambda whose method isn't translated is made all the same (its class initializer is translated), and refuses when run.
 says "$TR/out/translation.md" '- `com.example.numbers.Lazy.<clinit>()V` as `lazy__clinit`'
 says "$TR/out/translation.md" '## Lambdas made whose method isn'"'"'t translated'
@@ -1271,14 +1271,16 @@ javac --release 21 -cp "$TR/absent" -d "$TR/absent-check-classes" test/translate
 sed 's/numbers/absent/g; s/Numbers/Absent/' "$TR/jar/META-INF/neoforge.mods.toml" > "$TR/absent/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/absent.jar" -C "$TR/absent" .
 exits 0 tool translate "$B/jars/absent.jar" --server "$TR/server" --out "$TR/absent-out"
-says "$OUT" "absent.jar: 41 of 41 methods translated from their bytecode"
+says "$OUT" "absent.jar: 58 of 58 methods translated from their bytecode"
 says "$TR/absent-out/translated.rs" 'return Err(jno_class("com/othermod/Gadget", "com.othermod.Gadget"));'
 says "$TR/absent-out/translated.rs" 'return Err(jno_class("[[Lcom/othermod/Gadget;", "com.othermod.Gadget"));'
 # A class of the mod whose interface is another mod's can't be loaded: naming it throws as naming the interface does.
 says "$TR/absent-out/translated.rs" 'return Err(jno_class("com/othermod/Face", "com.othermod.Face"));'
+# One whose methods catch an exception of another mod's can't be linked: its first use throws what loading that exception does.
+says "$TR/absent-out/translated.rs" 'return Err(jno_class("com/othermod/Trouble", "com.othermod.Trouble"));'
 # Without --server, what the mod runs with isn't known: another mod's class isn't taken for absent.
 exits 0 tool translate "$B/jars/absent.jar" --out "$TR/absent-plain"
-says "$OUT" "absent.jar: 26 of 41 methods translated from their bytecode"
+says "$OUT" "absent.jar: 40 of 58 methods translated from their bytecode"
 says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;`: it calls another library or mod: com.othermod.Gadget.value()I'
 # An array of arrays of a class that isn't read isn't made: a store into an array would never be certain (an Adapter[]).
 says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.arrays()Ljava/lang/Object;`: it makes an array of arrays of a class that isn'"'"'t read: com.othermod.Gadget (another mod'"'"'s, or the game'"'"'s without --server)'
@@ -1286,11 +1288,12 @@ says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.array()Lja
 says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.adapterMake()Ljava/lang/Object;`: it makes an object whose supertypes aren'"'"'t all known: com.example.absent.Adapter is a com.othermod.Face, which isn'"'"'t read (another mod'"'"'s, or the game'"'"'s without --server)'
 # --refuse-when-run: what can't be translated refuses when it runs, and only then; the rest is translated as ever.
 exits 0 tool translate "$B/jars/absent.jar" --refuse-when-run --out "$TR/absent-refusing"
-says "$OUT" "absent.jar: 41 of 41 methods translated from their bytecode"
-says "$OUT" "  refusing when run: 0 methods written all the same, refusing when called; 14 instructions in 13 translated methods (translation.md lists them)"
+says "$OUT" "absent.jar: 57 of 58 methods translated from their bytecode"
+says "$OUT" "  refusing when run: 1 methods written all the same, refusing when called; 14 instructions in 13 translated methods (translation.md lists them)"
+says "$TR/absent-refusing/translation.md" '- `com.example.absent.Catcher.caught()I`: it catches an exception of another library or mod: com.othermod.Trouble'
 says "$TR/absent-refusing/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;` at 0: it calls another library or mod: com.othermod.Gadget.value()I'
 exits 0 tool translate "$B/jars/numbers.jar" --refuse-when-run --out "$TR/out-refusing"
-says "$OUT" "numbers.jar: 675 of 677 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 693 of 695 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 2 methods written all the same, refusing when called; 0 instructions in 0 translated methods (translation.md lists them)"
 says "$TR/out-refusing/translation.md" '## Methods written all the same, refusing when called'
 # A virtual call that selects no translated method on the class of its object refuses there when it runs, though no

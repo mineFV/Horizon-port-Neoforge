@@ -102,7 +102,8 @@ final class MethodRust {
         List<Need> needs = new ArrayList<>();
         if (m.body() == null) return new Check("it has no body", needs);
         for (ClassData.Handler h : m.body().handlers()) {
-            if (h.type() == null) continue;
+            // One that isn't there can't be thrown, and the class that catches it never links: none of its methods runs (JavaWorld.unlinkable).
+            if (h.type() == null || world.absent(h.type())) continue;
             if (where(h.type(), world) != null) return new Check("it catches an exception of " + where(h.type(), world) + ": " + h.type().replace('/', '.'), needs);
             needs.add(new Need("test", null, h.type(), null, null));
         }
@@ -224,7 +225,8 @@ final class MethodRust {
     /**
      * The instructions that always throw because they name a class that isn't there when the mod runs (JavaWorld.absent:
      * another mod's, the client's), one that can't be loaded because one of its supertypes isn't there
-     * (JavaWorld.absentSupertype), or one that a dedicated server won't load (@OnlyIn(Dist.CLIENT), JavaWorld.clientMarked),
+     * (JavaWorld.absentSupertype), one of the mod's that can't be linked (JavaWorld.unlinkable: only what would initialize it
+     * throws), or one that a dedicated server won't load (@OnlyIn(Dist.CLIENT), JavaWorld.clientMarked),
      * by pc. The JVM resolves a class the first time an instruction naming it runs, so each throws there, and only there
      * (observed in a server, the probe's AbsentProbe): a mod names another mod's classes behind a test that it is
      * loaded, and its common code the client's behind tests of its side. A cast or an instanceof resolves its class
@@ -257,7 +259,10 @@ final class MethodRust {
         while (c.startsWith("[")) c = c.substring(1);
         if (c.length() == 1) return null;
         if (c.startsWith("L") && c.endsWith(";")) c = c.substring(1, c.length() - 1);
-        return world.absent(c) || world.clientMarked(c) || world.absentSupertype(c) != null ? c : null;
+        if (world.absent(c) || world.clientMarked(c) || world.absentSupertype(c) != null) return c;
+        // One that is there but can't be linked: only what initializes it throws.
+        int op = i.op();
+        return (op == NEW || op == INVOKESTATIC || op == GETSTATIC || op == PUTSTATIC) && world.unlinkable(c) != null ? c : null;
     }
 
     /**
@@ -269,7 +274,7 @@ final class MethodRust {
      */
     static String absentError(Insn i, ClassData.Pool pool, String c, JavaWorld world) {
         if (world.clientMarked(c)) return "Err(jexception(JID_RUNTIME, Some(" + rustText("Attempted to load class " + c + " for invalid dist DEDICATED_SERVER") + ")))";
-        String missing = world.absentSupertype(c);
+        String missing = world.absentSupertype(c) != null ? world.absentSupertype(c) : world.unlinkable(c);
         if (missing != null) return "Err(jno_class(" + rustText(missing) + ", " + rustText(missing.replace('/', '.')) + "))";
         return "Err(jno_class(" + rustText(resolved(i, pool)) + ", " + rustText(c.replace('/', '.')) + "))";
     }
@@ -445,6 +450,7 @@ final class MethodRust {
                     if (b.owner().equals("java/lang/invoke/StringConcatFactory")) return concatNeeds(i, pool, world, needs);
                     if (b.owner().equals("java/lang/runtime/ObjectMethods")) return objectMethodsNeeds(owner, i, pool, world, needs);
                     if (b.owner().equals(SWITCH_BOOTSTRAPS) && b.name().equals("typeSwitch")) return typeSwitchNeeds(b, needs);
+                    if (b.owner().equals(SWITCH_BOOTSTRAPS) && b.name().equals("enumSwitch")) return enumSwitchNeeds(b, needs);
                     String[] d = pool.dynamic(i.index());
                     return "it uses an invokedynamic that isn't a plain lambda nor a text joined: " + b.owner().replace('/', '.') + "." + b.name() + " (" + d[0] + ")";
                 }
@@ -585,14 +591,30 @@ final class MethodRust {
 
     /**
      * A pattern switch's typeSwitch: of a null, -1; else the first label from the restart index on that the object is
-     * an instance of; else the number of labels. Its labels are type tests; a constant label (a text, a number, an enum
-     * constant) isn't translated yet.
+     * an instance of, or that it is (a text, an enum's constant); else the number of labels. A number's label isn't
+     * translated yet.
      */
     private static String typeSwitchNeeds(ClassData.Bootstrap b, List<Need> needs) {
         for (Object a : b.arguments()) {
-            if (!(a instanceof ClassData.TypeName t)) return "it switches on a pattern with a constant label (a text, a number, an enum constant): not translated yet";
-            needs.add(new Need("test", null, t.descriptor(), null, null));
+            if (a instanceof ClassData.EnumLabel) needs.add(new Need("call", ENUM_NAME, null, null, null));
+            String type = switchedOn(a);
+            if (type == null) return "it switches on a pattern with a number among its cases: not translated yet";
+            needs.add(new Need("test", null, type, null, null));
         }
+        return null;
+    }
+
+    /** The type what a label takes is of; null for one that isn't translated. */
+    private static String switchedOn(Object label) {
+        return label instanceof ClassData.TypeName t ? t.descriptor() : label instanceof String ? STRING : label instanceof ClassData.EnumLabel e ? e.type() : null;
+    }
+
+    static final JarRust.Id ENUM_NAME = new JarRust.Id("java/lang/Enum", "name", "()Ljava/lang/String;");
+
+    /** An enum's enumSwitch (a switch with a case for null): of a null, -1; else the first label from the restart index on that names the constant; else their number. */
+    private static String enumSwitchNeeds(ClassData.Bootstrap b, List<Need> needs) {
+        for (Object a : b.arguments()) if (!(a instanceof String)) return "it switches on an enum with a pattern among its cases: not translated yet";
+        needs.add(new Need("call", ENUM_NAME, null, null, null));
         return null;
     }
 
@@ -1311,6 +1333,7 @@ final class MethodRust {
                     String sep = "        ";
                     guardedBlocks.add(b);
                     for (ClassData.Handler h : covering.get(b)) {
+                        if (h.type() != null && world.absent(h.type())) continue;
                         int target = blockOf.get(at.get(h.handler()));
                         if (!succs.get(b).contains(target)) succs.get(b).add(target);
                         List<Character> had = entry.putIfAbsent(target, List.of('A'));
@@ -1325,7 +1348,7 @@ final class MethodRust {
                         guarded.add(sep + "if jinstanceof(&e, " + names.typeTest(h.type()) + ") == 1 " + take);
                         sep = "        else ";
                     }
-                    if (!all) guarded.add("        else { return Err(e); }");
+                    if (!all) guarded.add(sep.endsWith("else ") ? "        else { return Err(e); }" : "        return Err(e);");
                     guarded.add("    }");
                     guarded.add("}");
                     lines = guarded;
@@ -1609,12 +1632,22 @@ final class MethodRust {
                     String r = temp("i32", restart.e());
                     StringBuilder e = new StringBuilder("if " + target.e() + ".is_none() { -1 }");
                     List<Object> labels = pool.bootstrap(i.index()).arguments();
+                    boolean named = pool.bootstrap(i.index()).name().equals("enumSwitch");
+                    if (named) e.append(" else { let name = jstring_text(&").append(names.function(ENUM_NAME)).append("(").append(target.e()).append(".clone())?);");
                     for (int k = 0; k < labels.size(); k++) {
-                        String type = ((ClassData.TypeName) labels.get(k)).descriptor();
-                        e.append(" else if ").append(r).append(" <= ").append(k).append(" && jinstanceof(&").append(target.e()).append(", ").append(names.typeTest(type))
-                                .append(") == 1 { ").append(k).append(" }");
+                        if (named) {
+                            e.append(" if ").append(r).append(" <= ").append(k).append(" && name == ").append(rustText((String) labels.get(k))).append(" { ").append(k).append(" } else");
+                            continue;
+                        }
+                        e.append(" else if ").append(r).append(" <= ").append(k).append(" && jinstanceof(&").append(target.e()).append(", ").append(names.typeTest(switchedOn(labels.get(k))))
+                                .append(") == 1");
+                        if (labels.get(k) instanceof String text) e.append(" && jstring_text(&").append(target.e()).append(") == ").append(rustText(text));
+                        if (labels.get(k) instanceof ClassData.EnumLabel one) {
+                            e.append(" && jstring_text(&").append(names.function(ENUM_NAME)).append("(").append(target.e()).append(".clone())?) == ").append(rustText(one.name()));
+                        }
+                        e.append(" { ").append(k).append(" }");
                     }
-                    e.append(" else { ").append(labels.size()).append(" }");
+                    e.append(named ? " { " + labels.size() + " } }" : " else { " + labels.size() + " }");
                     pushTemp('I', e.toString());
                 } else if (op == INVOKEDYNAMIC && pool.lambdaSite(i.index()) == null) {
                     concat(i);

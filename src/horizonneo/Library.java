@@ -330,6 +330,15 @@ final class Library {
                         Ok(jobject(o.class, slots))
                     }
                     """)),
+            Map.entry("java/lang/Object.jClone()Ljava/lang/Object;", new Native("jnative_object_clone", """
+                    /// Object.clone, of one that may be: a new object of its class with its fields' values.
+                    #[allow(dead_code)]
+                    fn jnative_object_clone(this: Ref) -> JR<Ref> {
+                        let o = jobj(&this)?;
+                        let slots = jlock(&o.slots).clone();
+                        Ok(jobject(o.class, slots))
+                    }
+                    """)),
             Map.entry("java/lang/Object.getClass()Ljava/lang/Class;", new Native("jnative_object_get_class", """
                     /// getClass: the one class object of the object's type.
                     #[allow(dead_code)]

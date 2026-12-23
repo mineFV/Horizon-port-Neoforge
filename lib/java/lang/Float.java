@@ -2,6 +2,12 @@ package java.lang;
 
 /** The model of java.lang.Float: boxes (no cache, as the JDK's), the bits of a value, comparisons with NaN and -0.0 ordered. */
 public final class Float extends Number implements Comparable<Float> {
+    public static final float POSITIVE_INFINITY = 1.0f / 0.0f;
+    public static final float NEGATIVE_INFINITY = -1.0f / 0.0f;
+    public static final float NaN = 0.0f / 0.0f;
+    public static final float MAX_VALUE = 0x1.fffffeP+127f;
+    public static final float MIN_VALUE = 0x0.000002P-126f;
+    public static final float MIN_NORMAL = 0x1.0p-126f;
     @SuppressWarnings("unchecked")
     public static final Class<Float> TYPE = (Class<Float>) Class.jPrimitive('F');
 

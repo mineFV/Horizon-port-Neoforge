@@ -204,6 +204,16 @@ public final class NumbersCheck {
             p("extras", n, () -> Gathered.extras(n));
             p("splits", n, () -> Gathered.splits(n));
         }
+        for (int n = 0; n <= 8; n++) {
+            int which = n;
+            p("odds", n, () -> {
+                try {
+                    return com.example.numbers.Odds.odds(which);
+                } catch (CloneNotSupportedException e) {
+                    return e.toString();
+                }
+            });
+        }
         for (double d : DOUBLES) p("doubleText", d(d), () -> Texts.doubleText(d));
         for (float f : FLOATS) p("floatText", f(f), () -> Texts.floatText(f));
         double[] edges = {1e-3, 9.999999999999998e-4, 1e7, 9999999.999999998, 1e-323, 4.9e-324, Double.MAX_VALUE, Double.MIN_NORMAL, 0.1, 0.3, 2e22, 1.0E23, 5e-324};

@@ -111,6 +111,9 @@ final class ClassData {
     /** An invokedynamic's bootstrap: the method's class and name, and its static arguments (null for those `constant` doesn't read). */
     record Bootstrap(String owner, String name, List<Object> arguments) {}
 
+    /** An enum's constant among a switch's cases (EnumDesc): its enum, by its internal name, and its own. */
+    record EnumLabel(String type, String name) {}
+
     /** A method handle among a bootstrap's arguments: its kind (1 getField ... 9 invokeInterface) and what it names. */
     record Handle(int kind, String owner, String name, String descriptor) {}
 
@@ -657,11 +660,31 @@ final class ClassData {
                 if (t == 15) {
                     String[] target = member(second[bootstrap[k]]);
                     arguments.add(new Handle(first[bootstrap[k]], target[0], target[1], target[2]));
+                } else if (t == 17) {
+                    arguments.add(enumLabel(bootstrap[k]));
                 } else {
                     arguments.add(t == 3 || t == 4 || t == 5 || t == 6 || t == 7 || t == 8 ? constant(bootstrap[k]) : null);
                 }
             }
             return new Bootstrap(method[0], method[1], arguments);
+        }
+
+        /** A dynamic constant that is EnumDesc.of(ClassDesc.of(TYPE), NAME), as javac writes an enum's constant among a switch's cases; null for another. */
+        private EnumLabel enumLabel(int index) {
+            int[] of = invoked(index, "java/lang/Enum$EnumDesc", 4);
+            if (of == null || tag[of[2]] != 17 || tag[of[3]] != 8) return null;
+            int[] type = invoked(of[2], "java/lang/constant/ClassDesc", 3);
+            if (type == null || tag[type[2]] != 8) return null;
+            return new EnumLabel(utf(first[type[2]]).replace('.', '/'), utf(first[of[3]]));
+        }
+
+        /** What ConstantBootstraps.invoke is given for a dynamic constant, when it runs that class's `of`; null when it isn't that. */
+        private int[] invoked(int index, String owner, int length) {
+            if (first[index] >= bootstraps.size()) throw new Malformed("a dynamic constant names a bootstrap method the class doesn't have");
+            int[] b = bootstraps.get(first[index]);
+            if (b.length != length || tag[b[0]] != 15 || tag[b[1]] != 15) return null;
+            String[] how = member(second[b[0]]), what = member(second[b[1]]);
+            return how[0].equals("java/lang/invoke/ConstantBootstraps") && how[1].equals("invoke") && what[0].equals(owner) && what[1].equals("of") ? b : null;
         }
 
         @Override

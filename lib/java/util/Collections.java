@@ -26,6 +26,122 @@ public class Collections {
         return (Set<T>) EMPTY_SET;
     }
 
+    /** The one sorted set of nothing: every change refused, null not one it can be asked about (observed). */
+    @SuppressWarnings("unchecked")
+    public static <E> SortedSet<E> emptySortedSet() {
+        return (SortedSet<E>) EmptyNavigableSet.EMPTY;
+    }
+
+    @SuppressWarnings("unchecked")
+    public static <E> NavigableSet<E> emptyNavigableSet() {
+        return (NavigableSet<E>) EmptyNavigableSet.EMPTY;
+    }
+
+    private static final class EmptyNavigableSet<E> extends AbstractSet<E> implements NavigableSet<E> {
+        static final EmptyNavigableSet<Object> EMPTY = new EmptyNavigableSet<>();
+
+        @Override
+        public Iterator<E> iterator() {
+            return new Iterator<E>() {
+                @Override
+                public boolean hasNext() {
+                    return false;
+                }
+
+                @Override
+                public E next() {
+                    throw new NoSuchElementException();
+                }
+
+                @Override
+                public void remove() {
+                    throw new UnsupportedOperationException();
+                }
+            };
+        }
+
+        @Override
+        public int size() {
+            return 0;
+        }
+
+        @Override
+        public boolean contains(Object o) {
+            Objects.requireNonNull(o);
+            return false;
+        }
+
+        @Override
+        public boolean add(E e) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean remove(Object o) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean removeAll(Collection<?> c) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean addAll(Collection<? extends E> c) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void clear() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Comparator<? super E> comparator() {
+            return null;
+        }
+
+        @Override
+        public E first() {
+            throw new NoSuchElementException();
+        }
+
+        @Override
+        public E last() {
+            throw new NoSuchElementException();
+        }
+
+        @Override
+        public E lower(E e) {
+            return null;
+        }
+
+        @Override
+        public E floor(E e) {
+            return null;
+        }
+
+        @Override
+        public E ceiling(E e) {
+            return null;
+        }
+
+        @Override
+        public E higher(E e) {
+            return null;
+        }
+
+        @Override
+        public E pollFirst() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public E pollLast() {
+            throw new UnsupportedOperationException();
+        }
+    }
+
     @SuppressWarnings("unchecked")
     public static final <K, V> Map<K, V> emptyMap() {
         return (Map<K, V>) EMPTY_MAP;

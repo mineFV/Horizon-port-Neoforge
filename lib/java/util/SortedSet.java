@@ -1,7 +1,7 @@
 package java.util;
 
 /** The model of java.util.SortedSet: headSet, tailSet and subSet aren't modelled. */
-public interface SortedSet<E> extends Set<E>, SequencedCollection<E> {
+public interface SortedSet<E> extends Set<E>, SequencedSet<E> {
     Comparator<? super E> comparator();
 
     E first();

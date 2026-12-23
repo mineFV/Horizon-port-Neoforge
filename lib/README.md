@@ -176,3 +176,9 @@ bytes, with the JDK's exceptions (an index outside the limit an IndexOutOfBounds
 25's); `test/translate/` (Buffers) compares it with the JDK. Not modelled: direct and read-only buffers, byte order,
 and the getters and views of other types. NbtOps needs it: without it every class that makes one, ItemStack's saving
 among them, was refused whole.
+
+Also since 2026-12-23, compared in `test/translate/` (Odds): Object.clone (another object of the class, its fields the same; one whose
+class isn't Cloneable throws), InternalError, Long.parseUnsignedLong of a part of a text, Collections.emptySortedSet and
+emptyNavigableSet, DoubleConsumer.andThen, File's separators (a Linux system's), the constants of Double and Float; and a switch on an
+enum or a text with a case for null, as javac 21 and 25 write it (SwitchBootstraps.enumSwitch and typeSwitch, their labels types, texts
+and an enum's constants; a number's isn't translated).
