@@ -22,6 +22,66 @@ public abstract class Player extends net.minecraft.world.entity.LivingEntity imp
         this.containerMenu = inventoryMenu;
     }
 
+    @Override
+    public net.minecraft.world.entity.EntityType<?> getType() {
+        return net.minecraft.world.entity.EntityType.PLAYER;
+    }
+
+    /** Observed: their name. */
+    @Override
+    public String getScoreboardName() {
+        return getGameProfile().getName();
+    }
+
+    private net.minecraft.world.food.FoodData foodData;
+    private net.minecraft.world.item.ItemCooldowns cooldowns;
+
+    /** How fed they are: Horizon's, for one of its players. */
+    public net.minecraft.world.food.FoodData getFoodData() {
+        if (foodData == null) foodData = horizonThere() ? new net.minecraft.world.food.FoodData(horizonKey()) : new net.minecraft.world.food.FoodData();
+        return foodData;
+    }
+
+    public net.minecraft.world.item.ItemCooldowns getCooldowns() {
+        if (cooldowns == null) cooldowns = horizonThere() ? new net.minecraft.world.item.ItemCooldowns(horizonKey()) : new net.minecraft.world.item.ItemCooldowns();
+        return cooldowns;
+    }
+
+    /** Observed: when they are hungry, or needn't be, or nothing they use is used up. */
+    public boolean canEat(boolean canAlwaysEat) {
+        return getAbilities().invulnerable || canAlwaysEat || getFoodData().needsFood();
+    }
+
+    /** Observed: players', as the game's. */
+    @Override
+    public net.minecraft.sounds.SoundSource getSoundSource() {
+        return net.minecraft.sounds.SoundSource.PLAYERS;
+    }
+
+    /** What they wear and hold is in their inventory. */
+    private Iterable<ItemStack> theirs(int first, int count) {
+        java.util.List<ItemStack> all = new java.util.ArrayList<>();
+        for (int i = 0; i < count; i++) all.add(getInventory().getItem(first + i));
+        return all;
+    }
+
+    @Override
+    public Iterable<ItemStack> getArmorSlots() {
+        return theirs(Inventory.INVENTORY_SIZE, 4);
+    }
+
+    /** Whether they may harm that one: Horizon's own answer (its rules, their teams). */
+    public boolean canHarmPlayer(Player other) {
+        return net.minecraft.world.entity.HorizonEntities.did("canharm " + horizonKey() + " " + other.horizonKey());
+    }
+
+    public boolean hasContainerOpen() {
+        return containerMenu != inventoryMenu;
+    }
+
+    /** What their game mode gives them told to their client: Horizon's own does. */
+    public void onUpdateAbilities() {}
+
     /** Not the game's: the menu they have open besides their inventory's; null for none. */
     public final AbstractContainerMenu horizonMenu() {
         return containerMenu == inventoryMenu ? null : containerMenu;
@@ -69,7 +129,7 @@ public abstract class Player extends net.minecraft.world.entity.LivingEntity imp
 
     /** Where their inventory has what they wear or hold (observed: probe/InventoryProbe.java); -1: nowhere (a body's). */
     private int place(net.minecraft.world.entity.EquipmentSlot slot) {
-        if (slot == net.minecraft.world.entity.EquipmentSlot.MAINHAND) return inventory.selected;
+        if (slot == net.minecraft.world.entity.EquipmentSlot.MAINHAND) return getInventory().selected;
         if (slot == net.minecraft.world.entity.EquipmentSlot.OFFHAND) return Inventory.SLOT_OFFHAND;
         return slot.getType() == net.minecraft.world.entity.EquipmentSlot.Type.HUMANOID_ARMOR ? Inventory.INVENTORY_SIZE + slot.getIndex() : -1;
     }
@@ -77,23 +137,23 @@ public abstract class Player extends net.minecraft.world.entity.LivingEntity imp
     @Override
     public ItemStack getItemBySlot(net.minecraft.world.entity.EquipmentSlot slot) {
         int place = place(slot);
-        return place < 0 ? ItemStack.EMPTY : inventory.getItem(place);
+        return place < 0 ? ItemStack.EMPTY : getInventory().getItem(place);
     }
 
     @Override
     public void setItemSlot(net.minecraft.world.entity.EquipmentSlot slot, ItemStack stack) {
         int place = place(slot);
-        if (place >= 0) inventory.setItem(place, stack);
+        if (place >= 0) getInventory().setItem(place, stack);
     }
 
     public boolean addItem(ItemStack stack) {
-        return inventory.add(stack);
+        return getInventory().add(stack);
     }
 
     /** What their creative mode lets them do: nothing they use is used up. */
     @Override
     public boolean hasInfiniteMaterials() {
-        return abilities.instabuild;
+        return getAbilities().instabuild;
     }
 
     public boolean isSecondaryUseActive() {
@@ -127,4 +187,67 @@ public abstract class Player extends net.minecraft.world.entity.LivingEntity imp
     }
 
     public void awardStat(net.minecraft.stats.Stat<?> stat, int increment) {}
+
+    // ---- what the game's own says again of itself: here, as its supertype does (Horizon's own answer, for one of its world's)
+
+    @Override
+    public void playSound(net.minecraft.sounds.SoundEvent sound, float volume, float pitch) {
+        super.playSound(sound, volume, pitch);
+    }
+
+    @Override
+    public boolean isInvulnerableTo(net.minecraft.world.damagesource.DamageSource source) {
+        return super.isInvulnerableTo(source);
+    }
+
+    @Override
+    public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
+        return super.hurt(source, amount);
+    }
+
+    @Override
+    protected void hurtCurrentlyUsedShield(float damage) {
+        super.hurtCurrentlyUsedShield(damage);
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        super.remove(reason);
+    }
+
+    @Override
+    public Iterable<net.minecraft.world.item.ItemStack> getHandSlots() {
+        return super.getHandSlots();
+    }
+
+    @Override
+    public boolean isSwimming() {
+        return super.isSwimming();
+    }
+
+    @Override
+    public net.minecraft.network.chat.Component getDisplayName() {
+        return super.getDisplayName();
+    }
+
+    @Override
+    public float getAbsorptionAmount() {
+        return super.getAbsorptionAmount();
+    }
+
+    @Override
+    public void setRemainingFireTicks(int ticks) {
+        super.setRemainingFireTicks(ticks);
+    }
+
+    // ---- where it wears things: observed on each of the game's kinds (essais' explore Bodies)
+    @Override
+    public boolean canUseSlot(net.minecraft.world.entity.EquipmentSlot slot) {
+        return super.canUseSlot(slot);
+    }
+
+    /** Whether they may change the world: an adventurer and one who only watches may not. */
+    public boolean mayBuild() {
+        return getAbilities().mayBuild;
+    }
 }

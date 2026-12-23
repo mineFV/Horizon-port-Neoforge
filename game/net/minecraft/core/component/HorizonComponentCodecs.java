@@ -66,8 +66,10 @@ public final class HorizonComponentCodecs {
         if (type == DataComponents.LORE) return text().sizeLimitedListOf(256).xmap(net.minecraft.world.item.component.ItemLore::new, net.minecraft.world.item.component.ItemLore::lines);
         if (type == DataComponents.RARITY) return net.minecraft.util.StringRepresentable.fromEnum(net.minecraft.world.item.Rarity::values);
         if (type == DataComponents.FIRE_RESISTANT) return com.mojang.serialization.Codec.unit(net.minecraft.util.Unit.INSTANCE);
-        if (type == DataComponents.ENCHANTMENTS) {
-            return HorizonCarried.CODEC.xmap(c -> net.minecraft.world.item.enchantment.ItemEnchantments.horizonCarried(c.data()), net.minecraft.world.item.enchantment.ItemEnchantments::horizonData);
+        if (type == DataComponents.POTION_CONTENTS) return net.minecraft.world.item.alchemy.PotionContents.CODEC;
+        if (type == DataComponents.ENCHANTMENTS || type == DataComponents.STORED_ENCHANTMENTS) {
+            if (!later) return net.minecraft.world.item.enchantment.ItemEnchantments.CODEC;
+            return HorizonCarried.CODEC.xmap(c -> net.minecraft.world.item.enchantment.ItemEnchantments.horizonCarried(c.data()), e -> new HorizonCarried(e.horizonData(true)));
         }
         if (type == DataComponents.ATTRIBUTE_MODIFIERS) {
             return HorizonCarried.CODEC.xmap(c -> new net.minecraft.world.item.component.ItemAttributeModifiers(new HorizonCarried.Unread<>(c.data(), "an item's attribute modifiers"), true), m -> unread(m.modifiers(), "attribute modifiers"));
@@ -241,7 +243,8 @@ public final class HorizonComponentCodecs {
 
     private static DataComponentType<?> byId(net.minecraft.resources.ResourceLocation id) {
         DataComponentType<?>[] game = {DataComponents.MAX_STACK_SIZE, DataComponents.MAX_DAMAGE, DataComponents.DAMAGE, DataComponents.LORE, DataComponents.CUSTOM_NAME, DataComponents.ITEM_NAME,
-            DataComponents.ENCHANTMENTS, DataComponents.REPAIR_COST, DataComponents.ATTRIBUTE_MODIFIERS, DataComponents.RARITY, DataComponents.TOOL, DataComponents.FIRE_RESISTANT};
+            DataComponents.ENCHANTMENTS, DataComponents.REPAIR_COST, DataComponents.ATTRIBUTE_MODIFIERS, DataComponents.RARITY, DataComponents.TOOL, DataComponents.FIRE_RESISTANT,
+            DataComponents.STORED_ENCHANTMENTS, DataComponents.POTION_CONTENTS};
         for (DataComponentType<?> t : game) if (id.equals(DataComponentType.horizonId(t))) return t;
         Object own = net.neoforged.neoforge.registries.HorizonRegistries.get(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DATA_COMPONENT_TYPE, id));
         if (own instanceof DataComponentType<?> t) return t;

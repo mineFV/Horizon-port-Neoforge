@@ -35,4 +35,8 @@ public final class FluidState extends net.minecraft.world.level.block.state.Stat
     public java.util.stream.Stream<net.minecraft.tags.TagKey<Fluid>> getTags() {
         return owner.builtInRegistryHolder().tags();
     }
+
+    public float getExplosionResistance() {
+        return getType().horizonResistance();
+    }
 }

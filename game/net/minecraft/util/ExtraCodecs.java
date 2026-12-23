@@ -74,4 +74,8 @@ public class ExtraCodecs {
             return "StrictUnboundedMapCodec[" + keyCodec + " -> " + elementCodec + "]";
         }
     }
+
+    /** From 0 to 255, written as a byte (observed: probe/EffectProbe). */
+    public static final Codec<Integer> UNSIGNED_BYTE = Codec.BYTE.flatComapMap(b -> b & 255, i -> i > 255 ? com.mojang.serialization.DataResult.error(() -> "Unsigned byte was too large: " + i + " > 255")
+            : com.mojang.serialization.DataResult.success(i.byteValue()));
 }

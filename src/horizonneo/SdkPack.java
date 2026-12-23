@@ -144,6 +144,7 @@ final class SdkPack {
         sources.put(SdkRust.LIB, SdkRust.lib(id, oneLine(name == null ? id : name), oneLine(version)).getBytes(StandardCharsets.UTF_8));
         Map<String, Path> copied = new TreeMap<>();
         sources.put(ScreensRust.FILE, ScreensRust.module(id).getBytes(StandardCharsets.UTF_8));
+        sources.put(EntitiesRust.FILE, EntitiesRust.text().getBytes(StandardCharsets.UTF_8));
         copied.put(SdkRust.BRIDGE, bridge);
         copied.put(SdkRust.JAVA, translation);
         Filtered content2 = filter(resources(content, why), owned, recipeTypes(code.resolve(RECIPES)), Worldgen.configs(code.resolve(Worldgen.CONFIGS)));

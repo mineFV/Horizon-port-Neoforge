@@ -43,6 +43,14 @@ public enum Direction implements StringRepresentable {
         this.normal = new Vec3i(stepX, stepY, stepZ);
     }
 
+    /** That of a name, in whatever case; null for none (observed). */
+    public static Direction byName(String name) {
+        if (name == null) return null;
+        String small = name.toLowerCase(java.util.Locale.ROOT);
+        for (Direction d : BY_3D) if (d.serializedName.equals(small)) return d;
+        return null;
+    }
+
     /** geometry/mod.rs, `opposite`. */
     public Direction getOpposite() {
         return switch (this) {
@@ -137,6 +145,10 @@ public enum Direction implements StringRepresentable {
     public static Direction fromAxisAndDirection(Axis axis, AxisDirection axisDirection) {
         for (Direction d : BY_3D) if (d.getAxis() == axis && d.getAxisDirection() == axisDirection) return d;
         throw new IllegalArgumentException("No such direction: " + axisDirection + " " + axis);
+    }
+
+    public static Direction getNearest(double x, double y, double z) {
+        return getNearest((float) x, (float) y, (float) z);
     }
 
     public static Direction getNearest(float x, float y, float z) {
@@ -263,5 +275,23 @@ public enum Direction implements StringRepresentable {
         public String toString() {
             return name;
         }
+    }
+
+    /** The six, from the one an entity looks at most to the one behind it (observed: probe/PlacingProbe): by how far along each axis its look goes. */
+    public static Direction[] orderedByNearest(net.minecraft.world.entity.Entity entity) {
+        float pitch = entity.getViewXRot(1.0F) * (float) (Math.PI / 180), yaw = -entity.getViewYRot(1.0F) * (float) (Math.PI / 180);
+        float down = net.minecraft.util.Mth.sin(pitch), level = net.minecraft.util.Mth.cos(pitch), east = net.minecraft.util.Mth.sin(yaw), south = net.minecraft.util.Mth.cos(yaw);
+        Direction x = east > 0.0F ? EAST : WEST, y = down < 0.0F ? UP : DOWN, z = south > 0.0F ? SOUTH : NORTH;
+        float byX = Math.abs(east), byY = Math.abs(down), byZ = Math.abs(south), alongX = byX * level, alongZ = byZ * level;
+        if (byX > byZ) {
+            if (byY > alongX) return ordered(y, x, z);
+            return alongZ > byY ? ordered(x, z, y) : ordered(x, y, z);
+        }
+        if (byY > alongZ) return ordered(y, z, x);
+        return alongX > byY ? ordered(z, x, y) : ordered(z, y, x);
+    }
+
+    private static Direction[] ordered(Direction first, Direction second, Direction third) {
+        return new Direction[] {first, second, third, third.getOpposite(), second.getOpposite(), first.getOpposite()};
     }
 }

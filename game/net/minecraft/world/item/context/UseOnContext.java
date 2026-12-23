@@ -29,6 +29,11 @@ public class UseOnContext {
         this.itemStack = itemStack;
     }
 
+    /** Not the game's: where the hand is (getHitResult), for BlockPlaceContext. */
+    final BlockHitResult horizonHit() {
+        return hitResult;
+    }
+
     protected final BlockHitResult getHitResult() {
         return hitResult;
     }

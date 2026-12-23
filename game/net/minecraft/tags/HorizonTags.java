@@ -81,6 +81,7 @@ public final class HorizonTags {
         unbound = false;
         reading = false;
         LIVE.clear();
+        ASKED.clear();
         version++;
     }
 
@@ -137,6 +138,9 @@ public final class HorizonTags {
         return members == null ? List.of() : List.copyOf(members);
     }
 
+    /** What was asked of the tags of the other registries of the game's ("registry id tag"), until the data is read again. */
+    private static final Map<String, Boolean> ASKED = new HashMap<>();
+
     /** Whether the value of a key is in a tag. */
     public static synchronized boolean is(ResourceKey<?> key, TagKey<?> tag) {
         if (unbound) return false;
@@ -144,6 +148,16 @@ public final class HorizonTags {
         String member = key.location().toString();
         Set<String> live = live(registry, tag.location().toString());
         if (live != null) return live.contains(member);
+        if (!TAGS.containsKey(registry) && registry.indexOf(':') < 0) {
+            // Damage types', entity types': one by one, as Horizon gives them.
+            String asked = registry + " " + member + " " + tag.location();
+            Boolean known = ASKED.get(asked);
+            if (known == null) {
+                String answer = net.minecraft.world.level.HorizonWorld.inTag(registry, member, tag.location().toString());
+                if (answer != null) ASKED.put(asked, known = answer.equals("true"));
+            }
+            if (known != null) return known;
+        }
         Set<String> members = given(registry).get(tag.location().toString());
         if (members != null && members.contains(member)) return true;
         if (WHOLE.contains(registry) || OURS.contains(key.location().getNamespace()) || tag.location().getNamespace().equals("c")

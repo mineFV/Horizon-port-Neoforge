@@ -69,6 +69,65 @@ public abstract class BlockBehaviour implements FeatureElement {
         return net.minecraft.world.level.material.Fluids.EMPTY.defaultFluidState();
     }
 
+    /** What it becomes as one beside it changed: the same, when it says nothing of its own (observed: probe/PlacingProbe). */
+    protected BlockState updateShape(BlockState state, net.minecraft.core.Direction direction, BlockState neighborState, net.minecraft.world.level.LevelAccessor level, net.minecraft.core.BlockPos pos, net.minecraft.core.BlockPos neighborPos) {
+        return state;
+    }
+
+    /** A tick it asked for: nothing. */
+    protected void tick(BlockState state, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, net.minecraft.util.RandomSource random) {}
+
+    /** Once broken, besides its drops: nothing; the game's own blocks', Horizon's (BlockStateBase). */
+    protected void spawnAfterBreak(BlockState state, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, net.minecraft.world.item.ItemStack stack, boolean dropExperience) {}
+
+    /** Whether it may stay there: yes. */
+    protected boolean canSurvive(BlockState state, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos) {
+        return true;
+    }
+
+    /** Whether what is placed there takes its place: when it is replaceable, and it isn't its own item that is placed (observed). */
+    protected boolean canBeReplaced(BlockState state, net.minecraft.world.item.context.BlockPlaceContext useContext) {
+        return state.canBeReplaced() && (useContext.getItemInHand().isEmpty() || !useContext.getItemInHand().is(((net.minecraft.world.level.block.Block) this).asItem()));
+    }
+
+    /** Blown up: what it drops, and what it becomes, as Horizon's explosions have it, which drops it there itself. */
+    protected void onExplosionHit(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.Explosion explosion, java.util.function.BiConsumer<net.minecraft.world.item.ItemStack, net.minecraft.core.BlockPos> dropConsumer) {
+        if (!state.isAir() && explosion.getBlockInteraction() != net.minecraft.world.level.Explosion.BlockInteraction.TRIGGER_BLOCK) net.minecraft.world.level.HorizonWorld.explodeBlock(pos, explosion);
+    }
+
+    // ---- shapes, when it says nothing of its own (observed: probe/PlacingProbe)
+
+    /** A whole block. */
+    protected net.minecraft.world.phys.shapes.VoxelShape getShape(BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
+        return net.minecraft.world.phys.shapes.Shapes.block();
+    }
+
+    /** What it looks like, unless nothing meets it (Properties.noCollission). */
+    protected net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
+        return properties.noCollission ? net.minecraft.world.phys.shapes.Shapes.empty() : state.getShape(level, pos);
+    }
+
+    protected net.minecraft.world.phys.shapes.VoxelShape getOcclusionShape(BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+        return state.getShape(level, pos);
+    }
+
+    protected net.minecraft.world.phys.shapes.VoxelShape getBlockSupportShape(BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+        return getCollisionShape(state, level, pos, net.minecraft.world.phys.shapes.CollisionContext.empty());
+    }
+
+    protected net.minecraft.world.phys.shapes.VoxelShape getInteractionShape(BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+        return net.minecraft.world.phys.shapes.Shapes.empty();
+    }
+
+    protected net.minecraft.world.phys.shapes.VoxelShape getVisualShape(BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
+        return getCollisionShape(state, level, pos, context);
+    }
+
+    /** Not the game's: its properties' resistance to explosions. */
+    protected final float horizonResistance() {
+        return properties.explosionResistance;
+    }
+
     /**
      * The stand-in for BlockBehaviour.Properties: a builder; each setter gives it back (observed). What they set is kept,
      * not read: what a block does in the world is Horizon's, from `dump`'s facts.
@@ -433,8 +492,11 @@ public abstract class BlockBehaviour implements FeatureElement {
             throw world("whether a block state that isn't there conducts redstone");
         }
 
+        /** As Horizon has it, of the block that is there. */
         public boolean isFaceSturdy(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction face) {
-            throw world("whether a block state's face is sturdy");
+            if (isAir()) return false;
+            if (level instanceof net.minecraft.world.level.Level && level.getBlockState(pos) == (Object) this) return net.minecraft.world.level.HorizonWorld.sturdy(pos, face);
+            throw world("whether a block state's face is sturdy, where it isn't,");
         }
 
         /**
@@ -454,49 +516,97 @@ public abstract class BlockBehaviour implements FeatureElement {
             throw world("whether a block gives a signal");
         }
 
+        /** Its block's say; one of the game's, Horizon's isn't asked. */
         public boolean canSurvive(net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos) {
+            if (!owner.horizonOther()) return owner.canSurvive((BlockState) this, level, pos);
+            if (!others()) return true;
             throw world("whether a block state survives");
         }
 
-        /** Shapes are a block's in the world, Horizon's (from `dump`'s facts): asking the stand-in says so. */
-        private static UnsupportedOperationException shapes() {
-            return new UnsupportedOperationException("a block state's shapes aren't modelled (horizon-port-neoforge)");
+        /** Its block's updateShape, given this state and the rest as they come; the game's own are Horizon's. */
+        public BlockState updateShape(net.minecraft.core.Direction direction, BlockState neighborState, net.minecraft.world.level.LevelAccessor level, net.minecraft.core.BlockPos pos, net.minecraft.core.BlockPos neighborPos) {
+            if (others()) throw world("what a block state becomes beside another");
+            return owner.updateShape((BlockState) this, direction, neighborState, level, pos, neighborPos);
         }
 
-        public net.minecraft.world.phys.shapes.VoxelShape getBlockSupportShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
-            throw shapes();
+        /** Its block's tick. */
+        public void tick(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, net.minecraft.util.RandomSource random) {
+            if (others()) throw world("the tick of a block of the game's");
+            owner.tick((BlockState) this, level, pos, random);
+        }
+
+        /** Its block's; one of the game's: Horizon's own (observed: what hides a silverfish lets it out). */
+        public void spawnAfterBreak(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, net.minecraft.world.item.ItemStack stack, boolean dropExperience) {
+            if (others()) net.minecraft.world.level.HorizonWorld.afterBreak((BlockState) this, pos, stack);
+            else owner.spawnAfterBreak((BlockState) this, level, pos, stack, dropExperience);
+        }
+
+        /** Whether what is placed there takes its place: its block's say. */
+        public boolean canBeReplaced(net.minecraft.world.item.context.BlockPlaceContext useContext) {
+            return others() ? net.minecraft.world.level.block.HorizonGameBlocks.replaced((BlockState) this, useContext.getItemInHand()) : owner.canBeReplaced((BlockState) this, useContext);
+        }
+
+        /** What a piston does to it: its block's say, else its properties'; one of the game's isn't known. */
+        public net.minecraft.world.level.material.PushReaction getPistonPushReaction() {
+            net.minecraft.world.level.material.PushReaction says = getBlock().getPistonPushReaction((BlockState) this);
+            if (says != null) return says;
+            net.minecraft.world.level.material.PushReaction set = own("what a piston does to it").pushReaction;
+            return set == null ? net.minecraft.world.level.material.PushReaction.NORMAL : set;
+        }
+
+        /** Its block's onExplosionHit. */
+        public void onExplosionHit(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.Explosion explosion, java.util.function.BiConsumer<net.minecraft.world.item.ItemStack, net.minecraft.core.BlockPos> dropConsumer) {
+            owner.onExplosionHit((BlockState) this, level, pos, explosion, dropConsumer);
+        }
+
+        /**
+         * Its block's own (observed: probe/PlacingProbe): the mod's says; one of the game's is as Horizon has it there. Where Horizon can't
+         * tell (a client's side, a mod's block's shape asked by another), it says so.
+         */
+        public net.minecraft.world.phys.shapes.VoxelShape getShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
+            return others() ? there(level, pos, false) : owner.getShape((BlockState) this, level, pos, context);
         }
 
         public net.minecraft.world.phys.shapes.VoxelShape getShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
-            throw shapes();
+            return getShape(level, pos, net.minecraft.world.phys.shapes.CollisionContext.empty());
         }
 
-        public net.minecraft.world.phys.shapes.VoxelShape getOcclusionShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
-            throw shapes();
-        }
-
-        public net.minecraft.world.phys.shapes.VoxelShape getInteractionShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
-            throw shapes();
+        public net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
+            return others() ? there(level, pos, true) : owner.getCollisionShape((BlockState) this, level, pos, context);
         }
 
         public net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
-            throw shapes();
+            return getCollisionShape(level, pos, net.minecraft.world.phys.shapes.CollisionContext.empty());
         }
 
-        public net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos,
-                net.minecraft.world.phys.shapes.CollisionContext context) {
-            throw shapes();
+        public net.minecraft.world.phys.shapes.VoxelShape getOcclusionShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+            if (others()) throw shapes();
+            return owner.getOcclusionShape((BlockState) this, level, pos);
         }
 
-        public net.minecraft.world.phys.shapes.VoxelShape getShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos,
-                net.minecraft.world.phys.shapes.CollisionContext context) {
-            throw shapes();
+        public net.minecraft.world.phys.shapes.VoxelShape getBlockSupportShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+            if (others()) throw shapes();
+            return owner.getBlockSupportShape((BlockState) this, level, pos);
         }
 
-        public net.minecraft.world.phys.shapes.VoxelShape getVisualShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos,
-                net.minecraft.world.phys.shapes.CollisionContext context) {
-            throw shapes();
+        public net.minecraft.world.phys.shapes.VoxelShape getInteractionShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+            if (others()) throw shapes();
+            return owner.getInteractionShape((BlockState) this, level, pos);
         }
 
+        public net.minecraft.world.phys.shapes.VoxelShape getVisualShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
+            if (others()) throw shapes();
+            return owner.getVisualShape((BlockState) this, level, pos, context);
+        }
+
+        private net.minecraft.world.phys.shapes.VoxelShape there(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, boolean collision) {
+            net.minecraft.world.phys.shapes.VoxelShape said = net.minecraft.world.level.HorizonWorld.shape((BlockState) this, pos, collision);
+            if (said == null) throw shapes();
+            return said;
+        }
+
+        private static UnsupportedOperationException shapes() {
+            return new UnsupportedOperationException("that shape of a block of the game's isn't modelled (horizon-port-neoforge)");
+        }
     }
 }

@@ -54,6 +54,26 @@ public final class HorizonCapabilities {
         return bucket ? (T) new net.neoforged.neoforge.fluids.capability.wrappers.FluidBucketWrapper(stack) : null;
     }
 
+    /**
+     * What NeoForge itself gives for an entity no mod's provider gave anything for (observed on each type: essais' explore Entities):
+     * all a player has; what a living entity holds and wears; not modelled, what a horse carries, a boat or a minecart holds.
+     */
+    @SuppressWarnings("unchecked")
+    static <T> T neoForges(EntityCapability<T, ?> capability, net.minecraft.world.entity.Entity entity) {
+        boolean items = capability == Capabilities.ItemHandler.ENTITY;
+        if (!items && capability != Capabilities.ItemHandler.ENTITY_AUTOMATION) return null;
+        if (entity instanceof net.minecraft.world.Container) throw new UnsupportedOperationException("what " + entity.getType() + " holds isn't modelled (horizon-port-neoforge)");
+        if (!items) return null;
+        if (entity instanceof net.minecraft.world.entity.player.Player player) return (T) new net.neoforged.neoforge.items.wrapper.PlayerInvWrapper(player.getInventory());
+        if (!(entity instanceof net.minecraft.world.entity.LivingEntity living)) return null;
+        if (HORSES.contains(net.minecraft.world.entity.EntityType.getKey(entity.getType()).toString())) throw new UnsupportedOperationException("what " + entity.getType() + " carries isn't modelled (horizon-port-neoforge)");
+        return (T) new net.neoforged.neoforge.items.wrapper.CombinedInvWrapper(new net.neoforged.neoforge.items.wrapper.EntityHandsInvWrapper(living), new net.neoforged.neoforge.items.wrapper.EntityArmorInvWrapper(living));
+    }
+
+    /** The game's horses: their own inventory is what they give. */
+    private static final java.util.Set<String> HORSES = java.util.Set.of("minecraft:camel", "minecraft:donkey", "minecraft:horse", "minecraft:llama", "minecraft:mule", "minecraft:skeleton_horse", "minecraft:trader_llama",
+            "minecraft:zombie_horse");
+
     /** A new event of registration, for the bridge to fire. */
     public static RegisterCapabilitiesEvent event() {
         return new RegisterCapabilitiesEvent();

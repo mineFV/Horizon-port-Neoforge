@@ -111,6 +111,37 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
         return HorizonWorld.destroyBlock(pos, dropBlock);
     }
 
+    // ---- its entities, Horizon's (HorizonEntities) ----
+
+    @Override
+    public java.util.List<net.minecraft.world.entity.Entity> getEntities(net.minecraft.world.entity.Entity entity, net.minecraft.world.phys.AABB area, java.util.function.Predicate<? super net.minecraft.world.entity.Entity> predicate) {
+        java.util.List<net.minecraft.world.entity.Entity> found = new java.util.ArrayList<>();
+        for (net.minecraft.world.entity.Entity there : net.minecraft.world.entity.HorizonEntities.in(area)) if (there != entity && predicate.test(there)) found.add(there);
+        return found;
+    }
+
+    @Override
+    public <T extends net.minecraft.world.entity.Entity> java.util.List<T> getEntities(net.minecraft.world.level.entity.EntityTypeTest<net.minecraft.world.entity.Entity, T> entityTypeTest, net.minecraft.world.phys.AABB bounds,
+            java.util.function.Predicate<? super T> predicate) {
+        java.util.List<T> found = new java.util.ArrayList<>();
+        for (net.minecraft.world.entity.Entity there : net.minecraft.world.entity.HorizonEntities.in(bounds)) {
+            T one = entityTypeTest.tryCast(there);
+            if (one != null && predicate.test(one)) found.add(one);
+        }
+        return found;
+    }
+
+    /** By its number; null for none. */
+    public net.minecraft.world.entity.Entity getEntity(int id) {
+        return net.minecraft.world.entity.HorizonEntities.byNumber(id);
+    }
+
+    /** What a ray meets first: Horizon's own (HorizonWorld.clip). */
+    @Override
+    public net.minecraft.world.phys.BlockHitResult clip(ClipContext context) {
+        return HorizonWorld.clip(context);
+    }
+
     /** The server's level's own (ServerLevel), the only one there is. */
     public void updateNeighborsAt(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block) {}
 

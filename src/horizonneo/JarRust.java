@@ -1561,6 +1561,10 @@ final class JarRust {
                     #[allow(dead_code)]
                     pub static JWORLD: std::sync::OnceLock<fn(&[u16]) -> Option<Vec<u16>>> = std::sync::OnceLock::new();
 
+                    /// Who answers HorizonAsk.tag, set there too: with a tag of the mod's.
+                    #[allow(dead_code)]
+                    pub static JTAGS: std::sync::OnceLock<fn(&[u16]) -> JR<Ref>> = std::sync::OnceLock::new();
+
                     /// A piece of what a screen of the mod's draws (HorizonPieces.draw, HorizonDrawing's kinds): its text's
                     /// UTF-16 units, a stack, the matrix it is drawn under, its places and its numbers.
                     #[allow(dead_code)]

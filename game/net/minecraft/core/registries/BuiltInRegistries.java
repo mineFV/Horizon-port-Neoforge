@@ -16,6 +16,8 @@ public class BuiltInRegistries {
     public static final Registry<net.minecraft.world.item.crafting.RecipeType<?>> RECIPE_TYPE = new HorizonRegistry<>(Registries.RECIPE_TYPE, null);
     public static final Registry<net.minecraft.world.item.crafting.RecipeSerializer<?>> RECIPE_SERIALIZER = new HorizonRegistry<>(Registries.RECIPE_SERIALIZER, null);
     public static final Registry<net.minecraft.core.component.DataComponentType<?>> DATA_COMPONENT_TYPE = new HorizonRegistry<>(Registries.DATA_COMPONENT_TYPE, null);
+    public static final Registry<net.minecraft.world.effect.MobEffect> MOB_EFFECT = new HorizonRegistry<>(Registries.MOB_EFFECT, null);
+    public static final Registry<net.minecraft.world.item.alchemy.Potion> POTION = new HorizonRegistry<>(Registries.POTION, null);
 
     private BuiltInRegistries() {}
 }

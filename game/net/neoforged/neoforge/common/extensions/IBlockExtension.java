@@ -32,4 +32,43 @@ public interface IBlockExtension {
     default int getLightEmission(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
         return state.getLightEmission();
     }
+
+    /** Observed (probe/PlacingProbe): its block's own. */
+    default float getExplosionResistance(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.Explosion explosion) {
+        return state.getBlock().getExplosionResistance();
+    }
+
+    /** Blown up (observed): air in its place. That its block hears of it first is the game's own. */
+    default void onBlockExploded(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.Explosion explosion) {
+        level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+    }
+
+    /** Observed: its properties' say. */
+    default net.minecraft.world.level.material.PushReaction getPistonPushReaction(net.minecraft.world.level.block.state.BlockState state) {
+        return null;
+    }
+
+    /**
+     * A player breaks it: Horizon's own (PlayerRef::destroy_block: what is seen and heard, the drops their tool gives, their statistics and
+     * their hunger): whether it broke. NeoForge's own has its block told first (playerWillDestroy), then sets what fluid was there.
+     */
+    default boolean onDestroyedByPlayer(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player, boolean willHarvest, net.minecraft.world.level.material.FluidState fluid) {
+        return net.minecraft.world.level.HorizonWorld.playerBreaks(pos, player, willHarvest);
+    }
+
+    /** The experience it gives broken: none; the game's own isn't modelled. */
+    default int getExpDrop(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.LevelAccessor level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.entity.BlockEntity blockEntity, net.minecraft.world.entity.Entity breaker, net.minecraft.world.item.ItemStack tool) {
+        if (state.getBlock().horizonOther()) throw new UnsupportedOperationException("the experience of " + state + " isn't modelled (horizon-port-neoforge)");
+        return 0;
+    }
+
+    /** Something set it alight (observed: only TNT does anything: it is lit): Horizon's own TNT; another of the game's, nothing. */
+    default void onCaughtFire(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction direction, net.minecraft.world.entity.LivingEntity igniter) {
+        if (state.getBlock().horizonOther() && String.valueOf(state.getBlock().horizonId()).equals("minecraft:tnt")) net.minecraft.world.level.HorizonWorld.lightTnt(pos, igniter);
+    }
+
+    /** Observed on each state of the game's (HorizonFire); a mod's own burns when it says so. */
+    default boolean isFlammable(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction direction) {
+        return net.minecraft.world.level.block.HorizonFire.burns(state);
+    }
 }

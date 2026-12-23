@@ -7,6 +7,7 @@ package net.minecraft.world.level.chunk;
  */
 public class LevelChunk extends net.minecraft.world.level.chunk.ChunkAccess implements net.neoforged.neoforge.attachment.IAttachmentHolder {
     private final net.minecraft.world.level.Level level;
+    private HorizonSections sections;
 
     public LevelChunk(net.minecraft.world.level.Level p0, net.minecraft.world.level.ChunkPos p1) {
         super(p1);
@@ -25,6 +26,8 @@ public class LevelChunk extends net.minecraft.world.level.chunk.ChunkAccess impl
      */
     public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(net.minecraft.core.BlockPos pos) {
         if (pos == null) return null;
+        // Another of the mod's threads: one the Java has already.
+        if (net.minecraft.world.level.HorizonWorld.aside()) return net.minecraft.world.level.block.entity.HorizonBridge.keptAt(pos);
         net.minecraft.world.level.ChunkPos here = getPos();
         if (net.minecraft.core.SectionPos.blockToSectionCoord(pos.getX()) != here.x || net.minecraft.core.SectionPos.blockToSectionCoord(pos.getZ()) != here.z) return null;
         net.minecraft.world.level.block.entity.BlockEntity found = level.getBlockEntity(pos);
@@ -41,9 +44,28 @@ public class LevelChunk extends net.minecraft.world.level.chunk.ChunkAccess impl
     public net.minecraft.world.level.block.state.BlockState getBlockState(net.minecraft.core.BlockPos pos) {
         if (level.isOutsideBuildHeight(pos.getY())) return net.neoforged.neoforge.registries.HorizonRegistries.block("minecraft:air").defaultBlockState();
         net.minecraft.world.level.ChunkPos here = getPos();
+        if (net.minecraft.world.level.HorizonWorld.aside()) {
+            synchronized (this) {
+                if (sections == null) sections = new HorizonSections(here);
+            }
+            return sections.at(pos.getX(), pos.getY(), pos.getZ());
+        }
         return level.getBlockState(new net.minecraft.core.BlockPos(here.x * 16 + (pos.getX() & 15), pos.getY(), here.z * 16 + (pos.getZ() & 15)));
     }
     public net.minecraft.world.level.material.FluidState getFluidState(net.minecraft.core.BlockPos p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.chunk.LevelChunk.getFluidState");
+        return getBlockState(p0).getFluidState();
+    }
+
+    /** Whether there is only air from one height to the other, section by section (observed: essais' explore Potions). */
+    @Override
+    public boolean isYSpaceEmpty(int startY, int endY) {
+        int least = level.getMinBuildHeight(), most = level.getMaxBuildHeight() - 1;
+        for (int y = Math.max(startY, least) >> 4; y <= Math.min(endY, most) >> 4; y++) if (!net.minecraft.world.level.HorizonWorld.sectionEmpty(getPos().x, y, getPos().z)) return false;
+        return true;
+    }
+
+    /** One that is there, with nothing in it: not this. */
+    public boolean isEmpty() {
+        return false;
     }
 }

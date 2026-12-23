@@ -1,10 +1,15 @@
 package net.minecraft.world.phys.shapes;
 
-/**
- * The stand-in for the game's CollisionContext: a type, what a shape is asked for (an entity's collisions are Horizon's:
- * a state's shapes refuse). Not here: empty, of and the entity's context.
- */
+/** The stand-in for the game's CollisionContext: whom a shape is asked for: no one (empty, observed) or an entity (EntityCollisionContext). */
 public interface CollisionContext {
+    static CollisionContext empty() {
+        return EntityCollisionContext.EMPTY;
+    }
+
+    static CollisionContext of(net.minecraft.world.entity.Entity entity) {
+        return new EntityCollisionContext(entity);
+    }
+
     boolean isDescending();
 
     boolean isAbove(VoxelShape shape, net.minecraft.core.BlockPos pos, boolean canAscend);

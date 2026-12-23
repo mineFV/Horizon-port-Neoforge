@@ -25,6 +25,12 @@ public interface LevelAccessor extends net.minecraft.world.level.CommonLevelAcce
         playSound(player, pos, sound, source, 1.0F, 1.0F);
     }
 
+    void levelEvent(net.minecraft.world.entity.player.Player player, int type, net.minecraft.core.BlockPos pos, int data);
+
+    default void levelEvent(int type, net.minecraft.core.BlockPos pos, int data) {
+        levelEvent(null, type, pos, data);
+    }
+
     void gameEvent(net.minecraft.core.Holder<net.minecraft.world.level.gameevent.GameEvent> gameEvent, net.minecraft.world.phys.Vec3 pos, net.minecraft.world.level.gameevent.GameEvent.Context context);
 
     /** Observed (essais' explore BlockFluids, NeoForge's VanillaGameEvent): of the entity and no state, at the block's middle. */

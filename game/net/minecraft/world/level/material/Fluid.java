@@ -82,4 +82,18 @@ public abstract class Fluid implements IFluidExtension {
     public String toString() {
         return String.valueOf(horizonId);
     }
+
+    /** How it resists a blast (observed: probe/PlacingProbe): water and lava as much, nothing not at all; a mod's own says so (BaseFlowingFluid). */
+    protected float getExplosionResistance() {
+        return switch (String.valueOf(horizonId)) {
+            case "minecraft:water", "minecraft:flowing_water", "minecraft:lava", "minecraft:flowing_lava" -> 100.0F;
+            case "minecraft:empty" -> 0.0F;
+            default -> throw new UnsupportedOperationException("how " + horizonId + " resists a blast isn't known (horizon-port-neoforge)");
+        };
+    }
+
+    /** Not the game's: the same, for its states (FluidState). */
+    final float horizonResistance() {
+        return getExplosionResistance();
+    }
 }

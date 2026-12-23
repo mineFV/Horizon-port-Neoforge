@@ -29,6 +29,7 @@ final class BridgeRust {
             new String[] {"capabilities", "(Lnet/neoforged/bus/api/IEventBus;Z)V"},
             new String[] {"serverTick", "(ZZ)V"},
             new String[] {"levelTick", "(Z)V"},
+            new String[] {"turnEnded", "()V"},
             new String[] {"serverStarted", "(Lnet/minecraft/nbt/CompoundTag;)V"},
             new String[] {"serverStopping", "()V"},
             new String[] {"serverStopped", "()V"},
@@ -393,7 +394,7 @@ final class BridgeRust {
             if (given.length() > 0) given.append("\n    ");
             given.append("{known}(text(").append(Machines.rust(e.getKey())).append("), text(").append(Machines.rust(e.getValue())).append(")).map_err(|e| j::jdescribe(&e))?;");
         }
-        String t = TEMPLATE.replace("{SAVES}", SAVES).replace("{CRAFTS}", CRAFTS).replace("{FOUND}", FOUND).replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{SCREENS}", screens(f) + "\n\n" + uses(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
+        String t = TEMPLATE.replace("{SAVES}", SAVES).replace("{CRAFTS}", CRAFTS).replace("{FOUND}", FOUND).replace("{THREADS}", THREADS).replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{SCREENS}", screens(f) + "\n\n" + uses(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
                 .replace("{MOD_ID_TEXT}", Machines.rust(info.id())).replace("{MOD_VERSION_TEXT}", Machines.rust(info.version()))
                 .replace("{MOD_NAME_TEXT}", Machines.rust(info.name()));
         for (Map.Entry<String, String> e : f.entrySet()) t = t.replace("{" + e.getKey() + "}", "j::" + e.getValue());
@@ -562,6 +563,8 @@ final class BridgeRust {
             /// Horizon's server has opened its world, `kept` what that keeps of the mod's (Ended.world, None: nothing yet): the
             /// mod's saved data given back, and the mod told of a server that starts (HorizonBridge.serverStarted).
             pub fn server_started(kept: Option<Compound>, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                // The threads the mod's Java starts have who answers them from now on (asides).
+                *lock(&ASIDE) = Some(Vec::new());
                 let started = move || {
                     if let Err(e) = &*LOADED {
                         said(format!("the mod couldn't be loaded: {}", e));
@@ -638,6 +641,8 @@ final class BridgeRust {
                     *lock(&DATA) = (Compound::new(), false);
                 };
                 run(stopped, world);
+                // Those still asking are answered none, and those that ask from now on.
+                *lock(&ASIDE) = None;
             }""";
 
     /** The block entities the Java asks the world for or takes from it itself, and what happens to players. Apart from TEMPLATE, for a constant's size. */
@@ -720,6 +725,193 @@ final class BridgeRust {
             }
             """;
 
+    /** The thread the mod's Java runs on, and how it asks. Apart from TEMPLATE, for a constant's size. */
+    private static final String THREADS = """
+            // The mod's Java runs on a thread of its own. What it asks of the world (HorizonAsk.ask) goes to the thread
+            // that ticks, which holds Horizon's world and answers, until the tick is done: no world is shared.
+
+            /// What the Java thread tells the ticking thread: a question to the world, or the tick's end.
+            enum Told {
+                Ask(Vec<u16>),
+                Done(Box<dyn std::any::Any + Send>),
+            }
+
+            type Job = Box<dyn FnOnce() -> Box<dyn std::any::Any + Send> + Send>;
+
+            /// What the ticking thread tells the Java thread while that waits for an answer: the answer, or first a job of its own
+            /// (run_within): what Horizon calls back in the middle of it (the harm the Java does is about to be done), run there and
+            /// then, as Java runs a listener within the call that brings it about.
+            enum Reply {
+                Answer(Option<Vec<u16>>),
+                Run(Job),
+            }
+
+            struct Thread {
+                jobs: Sender<Job>,
+                told: Mutex<Receiver<Told>>,
+                answers: Sender<Reply>,
+            }
+
+            static THREAD: LazyLock<Mutex<Option<Arc<Thread>>>> = LazyLock::new(|| Mutex::new(None));
+
+            /// One of Horizon's threads at a time has the mod's Java run.
+            static TURN: Mutex<()> = Mutex::new(());
+
+            thread_local! {
+                /// On the Java thread: where its questions go, and where their answers come from.
+                static ASKING: RefCell<Option<(Sender<Told>, Receiver<Reply>)>> = const { RefCell::new(None) };
+                /// On the Java thread, while a block entity ticks: the questions whose answers came with it.
+                static KNOWN: RefCell<Vec<(Vec<u16>, Vec<u16>)>> = const { RefCell::new(Vec::new()) };
+            }
+
+            /// The position a question of that kind is about.
+            fn place(question: &[u16], kind: &str) -> Option<[i32; 3]> {
+                let text = String::from_utf16(question.get(..64.min(question.len()))?).ok()?;
+                let mut words = text.strip_prefix(kind)?.split(' ').map(|w| w.parse().ok());
+                let pos = [words.next()??, words.next()??, words.next()??];
+                words.next().is_none().then_some(pos)
+            }
+
+            /// HorizonAsk.ask's answer (j::JWORLD): asked of the ticking thread; None on any other thread. Two are answered here, with
+            /// it: a block entity not kept yet, made now ("find x y z"), and whether what was just asked removed a block ("gone x y z").
+            fn ask(question: &[u16]) -> Option<Vec<u16>> {
+                let said = |yes: bool| Some(yes.to_string().encode_utf16().collect());
+                if let Some(pos) = place(question, "find ") {
+                    return said(find(pos));
+                }
+                if let Some(pos) = place(question, "gone ") {
+                    return said(gone(pos));
+                }
+                let known = KNOWN.with(|k| {
+                    let mut k = k.borrow_mut();
+                    // What writes blocks may change the one known.
+                    let starts = |text: &str| question.len() > text.len() && text.bytes().zip(question).all(|(a, b)| a as u16 == *b);
+                    if ["set", "remove", "destroy"].iter().any(|w| starts(w)) {
+                        k.retain(|(q, _)| q.first() == Some(&(b't' as u16)));
+                    }
+                    k.iter().find(|(q, _)| q == question).map(|(_, answer)| answer.clone())
+                });
+                if known.is_some() {
+                    return known;
+                }
+                if ASKING.with(|asking| asking.borrow().is_none()) {
+                    return aside(question);
+                }
+                ASKING.with(|asking| {
+                    let asking = asking.borrow();
+                    let (told, answers) = asking.as_ref()?;
+                    told.send(Told::Ask(question.to_vec())).ok()?;
+                    loop {
+                        match next(answers, 100)? {
+                            Reply::Answer(answer) => return answer,
+                            Reply::Run(job) => told.send(Told::Done(job())).ok()?,
+                        }
+                    }
+                })
+            }
+
+            type Aside = (Vec<u16>, Sender<Option<Vec<u16>>>);
+
+            /// What a thread the mod's Java started asks of the world (Mekanism's digital miner looks for its ores on one): answered as the server ticks
+            /// (asides), which holds the world; None once no server ticks.
+            static ASIDE: Mutex<Option<Vec<Aside>>> = Mutex::new(None);
+
+            fn aside(question: &[u16]) -> Option<Vec<u16>> {
+                let (answer, answered) = channel();
+                lock(&ASIDE).as_mut()?.push((question.to_vec(), answer));
+                answered.recv().ok()?
+            }
+
+            /// Answers what the Java's other threads ask, on the thread that ticks: the next question of a thread that got its answer is waited for a
+            /// little, and all of it takes three thousandths of a second at most: a tick is fifty.
+            pub fn asides(world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                let began = std::time::Instant::now();
+                let mut heard = None;
+                loop {
+                    let asked = std::mem::take(lock(&ASIDE).get_or_insert_with(Vec::new));
+                    if !asked.is_empty() {
+                        for (question, answer) in asked {
+                            let _ = answer.send(world(&question));
+                        }
+                        heard = Some(std::time::Instant::now());
+                    }
+                    if heard.is_none_or(|at| at.elapsed().as_micros() > 200) || began.elapsed().as_micros() > 3000 {
+                        return;
+                    }
+                    std::hint::spin_loop();
+                }
+            }
+
+            /// A tag the ticking thread answers a question with (hand): what HorizonAsk.tag asks.
+            static HANDED: Mutex<Option<Tag>> = Mutex::new(None);
+
+            pub fn hand(tag: Tag) {
+                *lock(&HANDED) = Some(tag);
+            }
+
+            /// HorizonAsk.tag's answer (j::JTAGS): as ask, the tag handed with it as the mod's.
+            fn ask_tag(question: &[u16]) -> j::JR<j::Ref> {
+                if ask(question).is_none() {
+                    return Ok(None);
+                }
+                let handed = lock(&HANDED).take();
+                handed.map_or(Ok(None), |tag| to_java(&tag))
+            }
+
+            /// What the other thread gives next, None once it is gone: looked for during some microseconds before sleeping. Each
+            /// tick of a block entity goes there and back, and being woken by the system costs as much as the tick itself.
+            fn next<T>(from: &Receiver<T>, micros: u64) -> Option<T> {
+                let mut until = None;
+                loop {
+                    for _ in 0..50 {
+                        match from.try_recv() {
+                            Ok(t) => return Some(t),
+                            Err(TryRecvError::Disconnected) => return None,
+                            Err(TryRecvError::Empty) => std::hint::spin_loop(),
+                        }
+                    }
+                    let now = std::time::Instant::now();
+                    if now >= *until.get_or_insert(now + std::time::Duration::from_micros(micros)) {
+                        return from.recv().ok();
+                    }
+                }
+            }
+
+            /// The Java thread's stack: memory it only takes as it goes that deep. Where Java throws a StackOverflowError, the
+            /// whole game would stop.
+            const STACK: usize = 256 << 20;
+
+            fn spawn() -> Option<Thread> {
+                let (jobs, waiting) = channel::<Job>();
+                let (telling, told) = channel::<Told>();
+                let (answers, answered) = channel::<Reply>();
+                let _ = j::JWORLD.set(ask);
+                let _ = j::JTAGS.set(ask_tag);
+                std::thread::Builder::new()
+                    .name("{MOD} java".to_string())
+                    .stack_size(STACK)
+                    .spawn(move || {
+                        ASKING.with(|asking| *asking.borrow_mut() = Some((telling.clone(), answered)));
+                        j::jcollector();
+                        while let Some(job) = next(&waiting, 50) {
+                            let done = job();
+                            // What it changed of the stacks Horizon lent it goes back while it still answers.
+                            if let Err(e) = {turnEnded}() {
+                                said(format!("what the mod's Java changed of what players and entities have couldn't go back: {}", j::jdescribe(&e)));
+                            }
+                            adopt(&mut lock(&KEPT));
+                            if telling.send(Told::Done(done)).is_err() {
+                                break;
+                            }
+                            // Once the game goes on: what the mod's Java left that only holds itself.
+                            j::jcollect(false);
+                        }
+                    })
+                    .ok()?;
+                Some(Thread { jobs, told: Mutex::new(told), answers })
+            }
+            """;
+
     /** The crafting recipes of the mod's own kinds, asked by Horizon's grids. Apart from TEMPLATE: a Java constant is at most 65535 bytes. */
     private static final String CRAFTS = """
             /// The crafting recipes of the mod's own kinds, as Horizon read them: each its serializer and its file.
@@ -795,7 +987,7 @@ final class BridgeRust {
             use std::collections::{BTreeMap, BTreeSet, HashMap};
             use std::sync::atomic::{AtomicU64, Ordering};
             use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
-            use std::sync::{LazyLock, Mutex, MutexGuard};
+            use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
             {NBT}
 
@@ -891,117 +1083,7 @@ final class BridgeRust {
                 }
             }
 
-            // The mod's Java runs on a thread of its own. What it asks of the world (HorizonAsk.ask) goes to the thread
-            // that ticks, which holds Horizon's world and answers, until the tick is done: no world is shared.
-
-            /// What the Java thread tells the ticking thread: a question to the world, or the tick's end.
-            enum Told {
-                Ask(Vec<u16>),
-                Done(Box<dyn std::any::Any + Send>),
-            }
-
-            type Job = Box<dyn FnOnce() -> Box<dyn std::any::Any + Send> + Send>;
-
-            struct Thread {
-                jobs: Sender<Job>,
-                told: Receiver<Told>,
-                answers: Sender<Option<Vec<u16>>>,
-            }
-
-            static THREAD: LazyLock<Mutex<Option<Thread>>> = LazyLock::new(|| Mutex::new(None));
-
-            thread_local! {
-                /// On the Java thread: where its questions go, and where their answers come from.
-                static ASKING: RefCell<Option<(Sender<Told>, Receiver<Option<Vec<u16>>>)>> = const { RefCell::new(None) };
-                /// On the Java thread, while a block entity ticks: the questions whose answers came with it.
-                static KNOWN: RefCell<Vec<(Vec<u16>, Vec<u16>)>> = const { RefCell::new(Vec::new()) };
-            }
-
-            /// The position a question of that kind is about.
-            fn place(question: &[u16], kind: &str) -> Option<[i32; 3]> {
-                let text = String::from_utf16(question.get(..64.min(question.len()))?).ok()?;
-                let mut words = text.strip_prefix(kind)?.split(' ').map(|w| w.parse().ok());
-                let pos = [words.next()??, words.next()??, words.next()??];
-                words.next().is_none().then_some(pos)
-            }
-
-            /// HorizonAsk.ask's answer (j::JWORLD): asked of the ticking thread; None on any other thread. Two are answered here, with
-            /// it: a block entity not kept yet, made now ("find x y z"), and whether what was just asked removed a block ("gone x y z").
-            fn ask(question: &[u16]) -> Option<Vec<u16>> {
-                let said = |yes: bool| Some(yes.to_string().encode_utf16().collect());
-                if let Some(pos) = place(question, "find ") {
-                    return said(find(pos));
-                }
-                if let Some(pos) = place(question, "gone ") {
-                    return said(gone(pos));
-                }
-                let known = KNOWN.with(|k| {
-                    let mut k = k.borrow_mut();
-                    // What writes blocks may change the one known.
-                    let starts = |text: &str| question.len() > text.len() && text.bytes().zip(question).all(|(a, b)| a as u16 == *b);
-                    if ["set", "remove", "destroy"].iter().any(|w| starts(w)) {
-                        k.retain(|(q, _)| q.first() == Some(&(b't' as u16)));
-                    }
-                    k.iter().find(|(q, _)| q == question).map(|(_, answer)| answer.clone())
-                });
-                if known.is_some() {
-                    return known;
-                }
-                ASKING.with(|asking| {
-                    let asking = asking.borrow();
-                    let (told, answers) = asking.as_ref()?;
-                    told.send(Told::Ask(question.to_vec())).ok()?;
-                    next(answers, 100).flatten()
-                })
-            }
-
-            /// What the other thread gives next, None once it is gone: looked for during some microseconds before sleeping. Each
-            /// tick of a block entity goes there and back, and being woken by the system costs as much as the tick itself.
-            fn next<T>(from: &Receiver<T>, micros: u64) -> Option<T> {
-                let mut until = None;
-                loop {
-                    for _ in 0..50 {
-                        match from.try_recv() {
-                            Ok(t) => return Some(t),
-                            Err(TryRecvError::Disconnected) => return None,
-                            Err(TryRecvError::Empty) => std::hint::spin_loop(),
-                        }
-                    }
-                    let now = std::time::Instant::now();
-                    if now >= *until.get_or_insert(now + std::time::Duration::from_micros(micros)) {
-                        return from.recv().ok();
-                    }
-                }
-            }
-
-            /// The Java thread's stack: memory it only takes as it goes that deep. Where Java throws a StackOverflowError, the
-            /// whole game would stop.
-            const STACK: usize = 256 << 20;
-
-            fn spawn() -> Option<Thread> {
-                let (jobs, waiting) = channel::<Job>();
-                let (telling, told) = channel::<Told>();
-                let (answers, answered) = channel::<Option<Vec<u16>>>();
-                let _ = j::JWORLD.set(ask);
-                std::thread::Builder::new()
-                    .name("{MOD} java".to_string())
-                    .stack_size(STACK)
-                    .spawn(move || {
-                        ASKING.with(|asking| *asking.borrow_mut() = Some((telling.clone(), answered)));
-                        j::jcollector();
-                        while let Some(job) = next(&waiting, 50) {
-                            let done = job();
-                            adopt(&mut lock(&KEPT));
-                            if telling.send(Told::Done(done)).is_err() {
-                                break;
-                            }
-                            // Once the game goes on: what the mod's Java left that only holds itself.
-                            j::jcollect(false);
-                        }
-                    })
-                    .ok()?;
-                Some(Thread { jobs, told, answers })
-            }
+            {THREADS}
 
             /// One server tick of the block entity `id` at `pos`, which block `block` makes, saved as `nbt`: the compound
             /// to save in its place when the mod changed it. `world` answers what the mod's Java asks of the world.
@@ -1885,49 +1967,54 @@ final class BridgeRust {
             }
 
             /// `job` on the mod's Java thread, `world` answering what it asks: its result, or None when the thread stopped, or
-            /// when this thread already waits for it (Horizon calling back in the middle of an answer: it would wait forever).
+            /// when this thread already waits for it (Horizon calling back in the middle of an answer), what it runs keeping block entities.
             fn run<R: Send + 'static>(job: impl FnOnce() -> R + Send + 'static, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<R> {
-                struct Waiting;
-                impl Drop for Waiting {
-                    fn drop(&mut self) {
-                        WAITING.with(|w| w.set(false));
-                    }
-                }
-                if WAITING.with(|w| w.replace(true)) {
+                if WAITING.with(|w| w.get()) {
                     said("Horizon called the mod's Java while it was answering it: that call isn't run".to_string());
                     return None;
                 }
-                let _waiting = Waiting;
-                let mut thread = lock(&THREAD);
-                if thread.is_none() {
-                    *thread = spawn();
+                run_within(job, world)
+            }
+
+            /// As run, in the middle of an answer too: the Java thread runs it there and then (Reply::Run). It may ask of the world, not
+            /// take the block entities kept (KEPT), which what it is in the middle of may hold.
+            fn run_within<R: Send + 'static>(job: impl FnOnce() -> R + Send + 'static, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<R> {
+                struct Waiting(bool);
+                impl Drop for Waiting {
+                    fn drop(&mut self) {
+                        WAITING.with(|w| w.set(self.0));
+                    }
                 }
+                let within = Waiting(WAITING.with(|w| w.replace(true)));
+                let _turn = if within.0 { None } else { Some(lock(&TURN)) };
+                let thread = {
+                    let mut thread = lock(&THREAD);
+                    if thread.is_none() {
+                        *thread = spawn().map(Arc::new);
+                    }
+                    thread.clone()
+                };
                 let job: Job = Box::new(move || Box::new(job()) as Box<dyn std::any::Any + Send>);
-                let result = match thread.as_ref() {
-                    None => Err(()),
-                    Some(t) => {
-                        if t.jobs.send(job).is_err() {
-                            Err(())
-                        } else {
-                            loop {
-                                match next(&t.told, 200) {
-                                    Some(Told::Ask(question)) => {
-                                        if t.answers.send(world(&question)).is_err() {
-                                            break Err(());
-                                        }
-                                    }
-                                    Some(Told::Done(done)) => break Ok(done),
-                                    None => break Err(()),
-                                }
-                            }
+                let result = thread.ok_or(()).and_then(|t| {
+                    let sent = if within.0 { t.answers.send(Reply::Run(job)).is_ok() } else { t.jobs.send(job).is_ok() };
+                    if !sent {
+                        return Err(());
+                    }
+                    loop {
+                        // Not held while it is answered: what it is answered with may run another within.
+                        let said = next(&lock(&t.told), 200);
+                        match said {
+                            Some(Told::Ask(question)) => t.answers.send(Reply::Answer(world(&question))).map_err(|_| ())?,
+                            Some(Told::Done(done)) => return Ok(done),
+                            None => return Err(()),
                         }
                     }
-                };
+                });
                 match result {
                     Ok(done) => done.downcast::<R>().ok().map(|r| *r),
                     Err(()) => {
                         said("the mod's Java thread stopped: it is started again at the next call".to_string());
-                        *thread = None;
+                        *lock(&THREAD) = None;
                         None
                     }
                 }

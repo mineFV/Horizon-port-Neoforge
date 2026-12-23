@@ -15,4 +15,10 @@ public class BowItem extends ProjectileWeaponItem {
     public net.minecraft.world.InteractionResultHolder<net.minecraft.world.item.ItemStack> use(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand usedHand) {
         return net.minecraft.world.InteractionResultHolder.pass(player.getItemInHand(usedHand));
     }
+
+    /** Let go: the game's own way of it is Horizon's to do (HorizonItems.own). */
+    @Override
+    public void releaseUsing(ItemStack stack, net.minecraft.world.level.Level level, net.minecraft.world.entity.LivingEntity entityLiving, int timeLeft) {
+        HorizonItems.own("letting " + stack + " go");
+    }
 }

@@ -75,4 +75,10 @@ public class ArmorItem extends Item implements Equipable {
     public net.minecraft.world.InteractionResultHolder<net.minecraft.world.item.ItemStack> use(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand usedHand) {
         return net.minecraft.world.InteractionResultHolder.pass(player.getItemInHand(usedHand));
     }
+
+    /** How well it takes enchantments (observed: probe/EnchantProbe). */
+    @Override
+    public int getEnchantmentValue() {
+        return material.value().enchantmentValue();
+    }
 }

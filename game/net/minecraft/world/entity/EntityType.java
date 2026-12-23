@@ -9,9 +9,9 @@ import net.minecraft.resources.ResourceLocation;
  * here with their own; making an entity isn't modelled: it throws.
  */
 public class EntityType<T extends Entity> implements net.minecraft.world.flag.FeatureElement, net.minecraft.world.level.entity.EntityTypeTest<Entity, T> {
-    public static final EntityType<Entity> ARMOR_STAND = game("armor_stand", Builder.of(null, MobCategory.MISC).sized(0.5F, 1.975F).clientTrackingRange(10));
-    public static final EntityType<Entity> ITEM = game("item", Builder.of(null, MobCategory.MISC).sized(0.25F, 0.25F).clientTrackingRange(6).updateInterval(20));
-    public static final EntityType<Entity> LIGHTNING_BOLT = game("lightning_bolt", Builder.of(null, MobCategory.MISC).noSave().sized(0.0F, 0.0F).clientTrackingRange(16)
+    public static final EntityType<net.minecraft.world.entity.decoration.ArmorStand> ARMOR_STAND = game("armor_stand", Builder.<net.minecraft.world.entity.decoration.ArmorStand>of(net.minecraft.world.entity.decoration.ArmorStand::new, MobCategory.MISC).sized(0.5F, 1.975F).clientTrackingRange(10));
+    public static final EntityType<net.minecraft.world.entity.item.ItemEntity> ITEM = game("item", Builder.<net.minecraft.world.entity.item.ItemEntity>of(net.minecraft.world.entity.item.ItemEntity::new, MobCategory.MISC).sized(0.25F, 0.25F).clientTrackingRange(6).updateInterval(20));
+    public static final EntityType<LightningBolt> LIGHTNING_BOLT = game("lightning_bolt", Builder.<LightningBolt>of(LightningBolt::new, MobCategory.MISC).noSave().sized(0.0F, 0.0F).clientTrackingRange(16)
             .updateInterval(Integer.MAX_VALUE));
     public static final EntityType<net.minecraft.world.entity.player.Player> PLAYER = game("player", Builder.<net.minecraft.world.entity.player.Player>of(null, MobCategory.MISC).noSave()
             .noSummon().sized(0.6F, 1.8F).clientTrackingRange(32).updateInterval(2));
@@ -80,16 +80,45 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
         return type;
     }
 
+    /** The types of a later version's than the mod's, by id (HorizonEntities). */
+    private static final java.util.Map<ResourceLocation, EntityType<?>> OTHERS = new java.util.HashMap<>();
+    /** What isn't known of one of those: what isn't in what Horizon says of a type. */
+    private ResourceLocation other;
+
+    /** Not the game's: a type of Horizon's game that the mod's hasn't, of which Horizon says its category, whether it doesn't burn and its size ("entitytype"). */
+    static synchronized EntityType<?> horizonOther(ResourceLocation id, String says) {
+        EntityType<?> known = OTHERS.get(id);
+        if (known != null) return known;
+        String[] f = says.split(" ");
+        MobCategory category = MobCategory.MISC;
+        for (MobCategory c : MobCategory.values()) if (c.getName().equals(f[0])) category = c;
+        Builder<Entity> b = Builder.of(null, category);
+        b.fireImmune = f[1].equals("true");
+        b.width = Float.intBitsToFloat(Integer.parseInt(f[2]));
+        b.height = Float.intBitsToFloat(Integer.parseInt(f[3]));
+        EntityType<Entity> type = new EntityType<>(b);
+        type.other = id;
+        OTHERS.put(id, type);
+        return type;
+    }
+
+    private void known(String what) {
+        if (other != null) throw new UnsupportedOperationException(what + " of the entity type " + other + ", a later version's, isn't known (horizon-port-neoforge)");
+    }
+
     /** Its registered id; the registry's default, pig, when it isn't registered (observed). */
     public static ResourceLocation getKey(EntityType<?> type) {
+        if (type.other != null) return type.other;
         return net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(type);
     }
 
     public boolean canSerialize() {
+        known("whether it is saved,");
         return serialize;
     }
 
     public boolean canSummon() {
+        known("whether it is summoned,");
         return summon;
     }
 
@@ -98,6 +127,7 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
     }
 
     public boolean canSpawnFarFromPlayer() {
+        known("whether it spawns far from players,");
         return canSpawnFarFromPlayer;
     }
 
@@ -133,20 +163,26 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
     }
 
     public int clientTrackingRange() {
+        known("the tracking range");
         return clientTrackingRange;
     }
 
     public int updateInterval() {
+        known("the update interval");
         return updateInterval;
     }
 
+    /** What its factory makes, for a mod's own and those of the game's the stand-ins make. */
     public T create(net.minecraft.world.level.Level level) {
-        throw new UnsupportedOperationException("making an entity isn't modelled");
+        if (factory == null) throw new UnsupportedOperationException("making an entity of the type " + this + " isn't modelled (horizon-port-neoforge)");
+        return factory.create(this, level);
     }
 
+    /** Observed: the entity when it is of this very type, null otherwise. */
     @Override
+    @SuppressWarnings("unchecked")
     public T tryCast(Entity entity) {
-        throw new UnsupportedOperationException("entities aren't modelled");
+        return entity.getType() == this ? (T) entity : null;
     }
 
     @Override

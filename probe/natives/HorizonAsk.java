@@ -38,7 +38,47 @@ public final class HorizonAsk {
         BLOCKS.clear();
     }
 
-    static String ask(String question) {
+    /** The damage types the probe names, as the game's data has them, and what of its tags it asks (EntityProbe). */
+    private static final Map<String, String> HARMS = Map.of("generic", "{\"message_id\":\"generic\",\"scaling\":\"when_caused_by_living_non_player\",\"exhaustion\":0.0}",
+            "arrow", "{\"message_id\":\"arrow\",\"scaling\":\"when_caused_by_living_non_player\",\"exhaustion\":0.1}",
+            "in_fire", "{\"message_id\":\"inFire\",\"scaling\":\"when_caused_by_living_non_player\",\"exhaustion\":0.1,\"effects\":\"burning\"}",
+            "fall", "{\"message_id\":\"fall\",\"scaling\":\"when_caused_by_living_non_player\",\"exhaustion\":0.0,\"death_message_type\":\"fall_variants\"}",
+            "bad_respawn_point", "{\"message_id\":\"badRespawnPoint\",\"scaling\":\"always\",\"exhaustion\":0.1,\"death_message_type\":\"intentional_game_design\"}");
+    private static final java.util.Set<String> TAGGED = java.util.Set.of("in_fire is_fire", "arrow is_projectile", "generic bypasses_shield", "fall bypasses_shield");
+
+    /** The enchantments EnchantProbe asks, what the game's data say of them by the items it asks of. */
+    private static final Map<String, String> ENCHANTS = Map.of(
+            "sharpness", enchant("sharpness", "\"minecraft:diamond_sword\",\"minecraft:diamond_axe\"", "\"minecraft:diamond_sword\"", 10, 5, 1, 11, 21, 11, 1, "mainhand", "", "{}"),
+            "looting", enchant("looting", "\"minecraft:diamond_sword\"", null, 2, 3, 15, 9, 65, 9, 4, "mainhand", "", "{}"),
+            "mending", enchant("mending", "\"minecraft:diamond_sword\"", null, 2, 1, 25, 25, 75, 25, 4, "any", "", "{}"),
+            "silk_touch", enchant("silk_touch", "\"minecraft:diamond_axe\",\"minecraft:diamond_pickaxe\"", null, 1, 1, 15, 0, 65, 0, 8, "mainhand", "\"minecraft:fortune\",\"minecraft:silk_touch\"", "{}"),
+            "fortune", enchant("fortune", "\"minecraft:diamond_axe\",\"minecraft:diamond_pickaxe\"", null, 2, 3, 15, 9, 65, 9, 4, "mainhand", "\"minecraft:fortune\",\"minecraft:silk_touch\"", "{}"),
+            "binding_curse", enchant("binding_curse", "\"minecraft:iron_helmet\"", null, 1, 1, 25, 0, 50, 0, 8, "armor", "", "{\"minecraft:prevent_armor_change\":{}}"),
+            "flame", enchant("flame", "\"minecraft:bow\"", null, 2, 1, 20, 0, 50, 0, 4, "mainhand", "", "{}"));
+
+    private static String enchant(String name, String on, String first, int weight, int most, int min, int minPer, int max, int maxPer, int anvil, String slot, String without, String effects) {
+        return "{\"description\":{\"translate\":\"enchantment.minecraft." + name + "\"},\"supported_items\":[" + on + "]" + (first == null ? "" : ",\"primary_items\":[" + first + "]") + ",\"weight\":" + weight + ",\"max_level\":" + most
+                + ",\"min_cost\":{\"base\":" + min + ",\"per_level_above_first\":" + minPer + "},\"max_cost\":{\"base\":" + max + ",\"per_level_above_first\":" + maxPer + "},\"anvil_cost\":" + anvil + ",\"slots\":[\"" + slot + "\"]"
+                + (without.isEmpty() ? "" : ",\"exclusive_set\":[" + without + "]") + ",\"effects\":" + effects + "}";
+    }
+
+    public static net.minecraft.nbt.Tag tag(String question) {
+        return null;
+    }
+
+    public static String ask(String question) {
+        if (question.startsWith("resource minecraft:damage_type/")) return "=" + HARMS.get(question.substring(31, question.length() - 5));
+        if (question.startsWith("resource minecraft:enchantment/")) return ENCHANTS.containsKey(question.substring(31, question.length() - 5)) ? "=" + ENCHANTS.get(question.substring(31, question.length() - 5)) : "-";
+        if (question.startsWith("resource ")) return "-";
+        if (question.startsWith("intag damage_type ")) return String.valueOf(TAGGED.contains(question.substring(18).replace("minecraft:", "")));
+        // A player the probe made, at the world's corner, and those of a level with no one in it (InventoryProbe, AttachmentProbe): with no world open too.
+        if (question.equals("players")) return "";
+        if (question.startsWith("entity ")) {
+            if (!question.startsWith("entity p")) return "-";
+            java.util.UUID who = java.util.UUID.fromString(question.substring(8));
+            return "7 minecraft:player " + who.getMostSignificantBits() + " " + who.getLeastSignificantBits() + " _PLA" + " 0".repeat(9);
+        }
+        if (question.startsWith("entitymore ")) return "0 ".repeat(8) + "-1 300 300 0 " + Float.floatToRawIntBits(20) + " " + Float.floatToRawIntBits(20) + " 0 player";
         if (known == null) return null;
         String[] w = question.split(" ");
         String at = w.length > 3 ? w[1] + " " + w[2] + " " + w[3] : "";
@@ -50,8 +90,10 @@ public final class HorizonAsk {
             case "stateinfo":
                 String info = known.get(id(w[1]))[1];
                 // A light's is its level, a furnace's 13 when lit: the others' one for all their states.
-                if (id(w[1]).equals("minecraft:light")) info = info.substring(0, info.lastIndexOf(' ') + 1) + value(w[1], "level");
-                if (id(w[1]).equals("minecraft:furnace")) info = info.substring(0, info.lastIndexOf(' ') + 1) + (value(w[1], "lit").equals("true") ? "13" : "0");
+                String[] of = info.split(" ");
+                if (id(w[1]).equals("minecraft:light")) of[2] = value(w[1], "level");
+                if (id(w[1]).equals("minecraft:furnace")) of[2] = value(w[1], "lit").equals("true") ? "13" : "0";
+                info = String.join(" ", of);
                 return info;
             case "setblock":
                 String was = BLOCKS.getOrDefault(at, "minecraft:air");
@@ -75,6 +117,8 @@ public final class HorizonAsk {
             case "gameevent":
                 HEARD.append(question.substring(10)).append('\n');
                 return "true";
+            case "dimension":
+                return "minecraft:overworld";
             case "food":
                 return FOODS.getOrDefault(w[1], "-");
             case "gamerule":

@@ -218,4 +218,8 @@ public class Vec3 implements Position {
     public final double z() {
         return z;
     }
+
+    public Vec3(org.joml.Vector3f vector) {
+        this(vector.x(), vector.y(), vector.z());
+    }
 }

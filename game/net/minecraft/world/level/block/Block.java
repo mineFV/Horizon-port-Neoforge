@@ -141,4 +141,115 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
     private net.minecraft.resources.ResourceKey<Block> horizonKey() {
         return horizonId == null ? null : net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BLOCK, horizonId);
     }
+
+    // ---- its states' numbers, and what it drops ----
+
+    /** The states given numbers here, in the order they were asked: the game's own number them all, by the registry's order, which only the game sees. */
+    private static final java.util.List<net.minecraft.world.level.block.state.BlockState> NUMBERED = new java.util.ArrayList<>();
+    private static final java.util.Map<net.minecraft.world.level.block.state.BlockState, Integer> NUMBERS = new java.util.HashMap<>();
+
+    /** A state's number, for a level's event about it and back (stateById): 0 is air's, and no state's (observed); another's isn't the game's own. */
+    public static int getId(net.minecraft.world.level.block.state.BlockState state) {
+        if (state == null || net.minecraft.world.level.block.HorizonGameBlocks.text(state).equals("minecraft:air")) return 0;
+        synchronized (NUMBERED) {
+            Integer number = NUMBERS.get(state);
+            if (number == null) {
+                NUMBERED.add(state);
+                NUMBERS.put(state, number = NUMBERED.size());
+            }
+            return number;
+        }
+    }
+
+    /** Observed: air for a number no state has. */
+    public static net.minecraft.world.level.block.state.BlockState stateById(int id) {
+        synchronized (NUMBERED) {
+            return id > 0 && id <= NUMBERED.size() ? NUMBERED.get(id - 1) : net.neoforged.neoforge.registries.HorizonRegistries.block("minecraft:air").defaultBlockState();
+        }
+    }
+
+    public static java.util.List<net.minecraft.world.item.ItemStack> getDrops(net.minecraft.world.level.block.state.BlockState state, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos,
+            net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
+        return getDrops(state, level, pos, blockEntity, null, net.minecraft.world.item.ItemStack.EMPTY);
+    }
+
+    /**
+     * What that block there drops, broken with `tool` by `entity`: Horizon's roll of its loot table (HorizonWorld.drops), for the state that
+     * is there: another's isn't modelled. One of the mod's with a block entity takes of it what its table copies.
+     */
+    public static java.util.List<net.minecraft.world.item.ItemStack> getDrops(net.minecraft.world.level.block.state.BlockState state, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos,
+            net.minecraft.world.level.block.entity.BlockEntity blockEntity, net.minecraft.world.entity.Entity entity, net.minecraft.world.item.ItemStack tool) {
+        if (level.getBlockState(pos) != state) throw new UnsupportedOperationException("the drops of " + state + ", which isn't at " + pos + ", aren't modelled (horizon-port-neoforge)");
+        if (blockEntity != null && !state.getBlock().horizonOther()) throw new UnsupportedOperationException("the drops of " + state + ", broken by the mod itself, aren't modelled (horizon-port-neoforge)");
+        return net.minecraft.world.level.HorizonWorld.drops(pos, tool, entity);
+    }
+
+    /** Observed (essais' explore Pops): a stack out of a block's middle, or out of a face, where the rule lets blocks drop. */
+    public static void popResource(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.item.ItemStack stack) {
+        double half = net.minecraft.world.entity.EntityType.ITEM.getHeight() / 2.0;
+        double x = pos.getX() + 0.5 + aside(level, 0.25), y = pos.getY() + 0.5 + aside(level, 0.25) - half, z = pos.getZ() + 0.5 + aside(level, 0.25);
+        popped(level, stack, () -> new net.minecraft.world.entity.item.ItemEntity(level, x, y, z, stack));
+    }
+
+    public static void popResourceFromFace(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction direction, net.minecraft.world.item.ItemStack stack) {
+        int i = direction.getStepX(), j = direction.getStepY(), k = direction.getStepZ();
+        double wide = net.minecraft.world.entity.EntityType.ITEM.getWidth() / 2.0, high = net.minecraft.world.entity.EntityType.ITEM.getHeight() / 2.0;
+        double x = pos.getX() + 0.5 + (i == 0 ? aside(level, 0.25) : i * (0.5 + wide)), y = pos.getY() + 0.5 + (j == 0 ? aside(level, 0.25) : j * (0.5 + high)) - high,
+                z = pos.getZ() + 0.5 + (k == 0 ? aside(level, 0.25) : k * (0.5 + wide));
+        double dx = i == 0 ? aside(level, 0.1) : i * 0.1, dy = j == 0 ? level.random.nextDouble() * 0.1 : j * 0.1 + 0.1, dz = k == 0 ? aside(level, 0.1) : k * 0.1;
+        popped(level, stack, () -> new net.minecraft.world.entity.item.ItemEntity(level, x, y, z, stack, dx, dy, dz));
+    }
+
+    private static double aside(net.minecraft.world.level.Level level, double most) {
+        return level.random.nextDouble() * 2 * most - most;
+    }
+
+    private static void popped(net.minecraft.world.level.Level level, net.minecraft.world.item.ItemStack stack, java.util.function.Supplier<net.minecraft.world.entity.item.ItemEntity> item) {
+        if (stack.isEmpty() || !level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOBLOCKDROPS)) return;
+        net.minecraft.world.entity.item.ItemEntity popped = item.get();
+        popped.setDefaultPickUpDelay();
+        level.addFreshEntity(popped);
+    }
+
+    // ---- placed, broken, blown up: what a block does when it says nothing of its own (observed: probe/PlacingProbe) ----
+
+    /** Its default state. */
+    public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext context) {
+        return defaultBlockState();
+    }
+
+    /** What a client draws beside it: nothing. */
+    public void animateTick(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.util.RandomSource random) {}
+
+    /** Its properties'. */
+    public float getExplosionResistance() {
+        if (horizonOther()) {
+            String[] said = HorizonGameBlocks.said(defaultBlockState());
+            if (said == null) throw new UnsupportedOperationException("the explosion resistance of " + this + " isn't known where no world answers (horizon-port-neoforge)");
+            return Float.intBitsToFloat(Integer.parseInt(said[3]));
+        }
+        return horizonResistance();
+    }
+
+    /** A player is about to break it: what that shows and tells is Horizon's, as it breaks (IBlockExtension.onDestroyedByPlayer). */
+    public net.minecraft.world.level.block.state.BlockState playerWillDestroy(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.entity.player.Player player) {
+        return state;
+    }
+
+    /** A player broke it: its drops, their statistics and their hunger were Horizon's, as it broke. */
+    public void playerDestroy(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.block.entity.BlockEntity blockEntity, net.minecraft.world.item.ItemStack tool) {}
+
+    /** It is gone, whoever broke it: nothing more. */
+    public void destroy(net.minecraft.world.level.LevelAccessor level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {}
+
+    /** The state once each of the six beside it was looked at, in their order west, east, north, south, down, up (observed). */
+    public static net.minecraft.world.level.block.state.BlockState updateFromNeighbourShapes(net.minecraft.world.level.block.state.BlockState currentState, net.minecraft.world.level.LevelAccessor level, net.minecraft.core.BlockPos pos) {
+        net.minecraft.world.level.block.state.BlockState state = currentState;
+        net.minecraft.core.BlockPos.MutableBlockPos at = new net.minecraft.core.BlockPos.MutableBlockPos();
+        for (net.minecraft.core.Direction side : new net.minecraft.core.Direction[] {net.minecraft.core.Direction.WEST, net.minecraft.core.Direction.EAST, net.minecraft.core.Direction.NORTH, net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.DOWN, net.minecraft.core.Direction.UP}) {
+            at.setWithOffset(pos, side);
+            state = state.updateShape(side, level.getBlockState(at), level, pos, at);
+        }
+        return state;
+    }
 }

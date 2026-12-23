@@ -1,6 +1,6 @@
 package net.minecraft.core;
 
-/** The stand-in for the game's SectionPos: its coordinates' arithmetic (its instances aren't here), observed. */
+/** The stand-in for the game's SectionPos: its coordinates' arithmetic, observed. */
 public class SectionPos extends Vec3i {
     public static final int SECTION_BITS = 4;
     public static final int SECTION_SIZE = 16;
@@ -46,5 +46,34 @@ public class SectionPos extends Vec3i {
 
     public static int z(long packed) {
         return (int) (packed << 22 >> 42);
+    }
+
+    public static SectionPos of(int chunkX, int chunkY, int chunkZ) {
+        return new SectionPos(chunkX, chunkY, chunkZ);
+    }
+
+    public static SectionPos of(net.minecraft.core.BlockPos pos) {
+        return new SectionPos(blockToSectionCoord(pos.getX()), blockToSectionCoord(pos.getY()), blockToSectionCoord(pos.getZ()));
+    }
+
+    public int x() {
+        return getX();
+    }
+
+    public int y() {
+        return getY();
+    }
+
+    public int z() {
+        return getZ();
+    }
+
+    /** Its least corner. */
+    public net.minecraft.core.BlockPos origin() {
+        return new net.minecraft.core.BlockPos(sectionToBlockCoord(getX()), sectionToBlockCoord(getY()), sectionToBlockCoord(getZ()));
+    }
+
+    public static SectionPos of(net.minecraft.world.level.ChunkPos chunkPos, int y) {
+        return of(chunkPos.x, y, chunkPos.z);
     }
 }

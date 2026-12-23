@@ -101,7 +101,7 @@ public final class HorizonGameBlocks {
         making = said == null ? List.of() : properties(said);
         try {
             boolean logged = said == null ? waterlogged.contains(id) : making.contains(WATERLOGGED);
-            Block made = logged ? new Logged() : GIVES.contains(id) ? new Giving() : TAKES.contains(id) ? new Taking() : new Theirs();
+            Block made = id.equals("minecraft:tnt") ? new Tnt() : logged ? new Logged() : GIVES.contains(id) ? new Giving() : TAKES.contains(id) ? new Taking() : new Theirs();
             if (said != null) settle(made, said);
             made.horizonUnstated = said == null;
             if (said != null) HorizonRegistries.metBlock(id);
@@ -383,6 +383,36 @@ public final class HorizonGameBlocks {
             return (String.valueOf(horizonId()).equals("minecraft:lava") ? Fluids.LAVA : Fluids.WATER).getPickupSound();
         }
     }
+
+    static final class Tnt extends TntBlock {
+        Tnt() {
+            super(BlockBehaviour.Properties.of());
+        }
+
+        @Override
+        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+            add(builder);
+        }
+    }
+
+    /**
+     * Whether what is placed there takes the place of a block of the game's (observed on every state of 1.21.1's, clicked on each face, with
+     * its own item, another's and none: essais' explore Replace): when it is replaceable, and not by its own item. A vein of sculk always
+     * is, snow only a layer deep. Those that pile up on themselves (slabs, candles, petals...) are the game's own to place: refused.
+     */
+    public static boolean replaced(BlockState state, ItemStack placed) {
+        String id = String.valueOf(state.getBlock().horizonId());
+        if (!placed.isEmpty() && placed.is(state.getBlock().asItem())) {
+            if (id.endsWith("_slab") || id.endsWith("candle") || PILES.contains(id)) throw new UnsupportedOperationException("whether another " + id + " goes there with it isn't modelled (horizon-port-neoforge)");
+            return false;
+        }
+        if (id.equals("minecraft:sculk_vein")) return true;
+        if (id.equals("minecraft:snow")) return text(state).equals("minecraft:snow[layers=1]");
+        return state.canBeReplaced();
+    }
+
+    private static final Set<String> PILES = Set.of("minecraft:glow_lichen", "minecraft:pink_petals", "minecraft:scaffolding", "minecraft:sculk_vein", "minecraft:sea_pickle", "minecraft:snow", "minecraft:turtle_egg",
+            "minecraft:vine");
 
     /** One that grows in water: it takes no fluid (observed). */
     static final class Taking extends Theirs implements LiquidBlockContainer {

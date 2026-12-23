@@ -56,4 +56,34 @@ public interface IItemStackExtension {
         net.minecraft.world.item.ItemStack stack = (net.minecraft.world.item.ItemStack) this;
         return stack.getItem().getFoodProperties(stack, entity);
     }
+
+    // ---- what enchants it: its item's say
+
+    private net.minecraft.world.item.ItemStack horizonStack() {
+        return (net.minecraft.world.item.ItemStack) this;
+    }
+
+    default boolean isPrimaryItemFor(net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment) {
+        return horizonStack().getItem().isPrimaryItemFor(horizonStack(), enchantment);
+    }
+
+    default boolean supportsEnchantment(net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment) {
+        return horizonStack().getItem().supportsEnchantment(horizonStack(), enchantment);
+    }
+
+    default int getEnchantmentLevel(net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment) {
+        return horizonStack().getItem().getEnchantmentLevel(horizonStack(), enchantment);
+    }
+
+    default net.minecraft.world.item.enchantment.ItemEnchantments getAllEnchantments(net.minecraft.core.HolderLookup.RegistryLookup<net.minecraft.world.item.enchantment.Enchantment> lookup) {
+        return horizonStack().getItem().getAllEnchantments(horizonStack(), lookup);
+    }
+
+    default int getEnchantmentValue() {
+        return horizonStack().getItem().getEnchantmentValue(horizonStack());
+    }
+
+    default boolean isBookEnchantable(net.minecraft.world.item.ItemStack book) {
+        return horizonStack().getItem().isBookEnchantable(horizonStack(), book);
+    }
 }

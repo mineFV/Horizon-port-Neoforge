@@ -21,7 +21,8 @@ public interface IBlockStateExtension {
     }
 
     default boolean isFlammable(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction face) {
-        throw new UnsupportedOperationException("whether a block state burns in the world isn't modelled (horizon-port-neoforge)");
+        net.minecraft.world.level.block.state.BlockState state = (net.minecraft.world.level.block.state.BlockState) this;
+        return state.getBlock().isFlammable(state, level, pos, face);
     }
 
     /**
@@ -37,5 +38,29 @@ public interface IBlockStateExtension {
     default boolean hasDynamicLightEmission() {
         net.minecraft.world.level.block.state.BlockState state = (net.minecraft.world.level.block.state.BlockState) this;
         return state.getBlock().hasDynamicLightEmission(state);
+    }
+
+    private net.minecraft.world.level.block.state.BlockState horizonSelf() {
+        return (net.minecraft.world.level.block.state.BlockState) this;
+    }
+
+    default float getExplosionResistance(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.Explosion explosion) {
+        return horizonSelf().getBlock().getExplosionResistance(horizonSelf(), level, pos, explosion);
+    }
+
+    default void onBlockExploded(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.Explosion explosion) {
+        horizonSelf().getBlock().onBlockExploded(horizonSelf(), level, pos, explosion);
+    }
+
+    default boolean onDestroyedByPlayer(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player, boolean willHarvest, net.minecraft.world.level.material.FluidState fluid) {
+        return horizonSelf().getBlock().onDestroyedByPlayer(horizonSelf(), level, pos, player, willHarvest, fluid);
+    }
+
+    default int getExpDrop(net.minecraft.world.level.LevelAccessor level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.entity.BlockEntity blockEntity, net.minecraft.world.entity.Entity breaker, net.minecraft.world.item.ItemStack tool) {
+        return horizonSelf().getBlock().getExpDrop(horizonSelf(), level, pos, blockEntity, breaker, tool);
+    }
+
+    default void onCaughtFire(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction face, net.minecraft.world.entity.LivingEntity igniter) {
+        horizonSelf().getBlock().onCaughtFire(horizonSelf(), level, pos, face, igniter);
     }
 }

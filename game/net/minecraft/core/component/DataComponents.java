@@ -18,6 +18,8 @@ public class DataComponents {
     public static final DataComponentType<Integer> DAMAGE = register("damage");
     public static final DataComponentType<ItemLore> LORE = register("lore");
     public static final DataComponentType<ItemEnchantments> ENCHANTMENTS = register("enchantments");
+    public static final DataComponentType<ItemEnchantments> STORED_ENCHANTMENTS = register("stored_enchantments");
+    public static final DataComponentType<net.minecraft.world.item.alchemy.PotionContents> POTION_CONTENTS = register("potion_contents");
     public static final DataComponentType<Integer> REPAIR_COST = register("repair_cost");
     public static final DataComponentType<ItemAttributeModifiers> ATTRIBUTE_MODIFIERS = register("attribute_modifiers");
     public static final DataComponentType<Rarity> RARITY = register("rarity");

@@ -1,5 +1,8 @@
 package net.minecraft.server.network;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/** The stand-in for the game's ServerPlayerConnection: a player's, and what is sent there. */
 public interface ServerPlayerConnection {
+    net.minecraft.server.level.ServerPlayer getPlayer();
+
+    void send(net.minecraft.network.protocol.Packet packet);
 }

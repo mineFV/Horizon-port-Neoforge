@@ -5,11 +5,12 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Not the game's: a player of Horizon's world as its hooks tell of one: who they are (their UUID and name), one object for each;
- * as they use a block, whether they crouch, their game mode and what is in their hands (now). Where they are and what else they have
- * isn't modelled, and refuses.
+ * Not the game's: a player of Horizon's world: who they are (their UUID and name), one object for each. As they use something, whether
+ * they crouch, their game mode, where they are and what they have, as its hooks tell it with the use (now, at, having); at any other
+ * time, what Horizon says of them then (HorizonEntities), as of its other entities, and what they have, which the mod may change:
+ * it goes back as its turn ends.
  */
-public final class HorizonPlayer extends ServerPlayer {
+public final class HorizonPlayer extends ServerPlayer implements net.minecraft.world.entity.HorizonEntities.Touched {
     private static final Map<UUID, HorizonPlayer> PLAYERS = new HashMap<>();
 
     private final com.mojang.authlib.GameProfile profile;
@@ -92,6 +93,7 @@ public final class HorizonPlayer extends ServerPlayer {
 
     /** None is there any more: the world they were in is gone. */
     public static synchronized void forgetAll() {
+        for (HorizonPlayer player : PLAYERS.values()) player.horizonEnds();
         PLAYERS.clear();
         ATTACHED.clear();
     }
@@ -106,8 +108,42 @@ public final class HorizonPlayer extends ServerPlayer {
         return NAMES.get(uuid);
     }
 
+    // ---- one of Horizon's entities ----
+
+    @Override
+    public String horizonKey() {
+        return "p" + getUUID();
+    }
+
+    @Override
+    public boolean horizonThere() {
+        return true;
+    }
+
+    /** What Horizon says of them; said when it has them no more, or no world answers. */
+    @Override
+    protected net.minecraft.world.entity.HorizonFacts horizonFacts() {
+        net.minecraft.world.entity.HorizonFacts now = super.horizonFacts();
+        if (now == null) throw new UnsupportedOperationException("Horizon doesn't say where or how " + profile.getName() + " is (horizon-port-neoforge)");
+        return now;
+    }
+
+    /** The turn (HorizonEntities.era) the use told these in; its answers are those of the whole of it. */
+    private int toldIn = -1;
+    private int placedIn = -1;
+
+    private boolean told() {
+        return toldIn == net.minecraft.world.entity.HorizonEntities.era();
+    }
+
+    private boolean placed() {
+        return position != null && placedIn == net.minecraft.world.entity.HorizonEntities.era();
+    }
+
     /** As they use a block now: crouching or not, their game mode, what is in their hands (null: not told). */
     public void now(boolean shift, boolean creative, boolean spectator, net.minecraft.world.item.ItemStack mainHand, net.minecraft.world.item.ItemStack offHand) {
+        this.toldIn = net.minecraft.world.entity.HorizonEntities.era();
+        this.abilitiesIn = toldIn;
         this.shift = shift;
         this.creative = creative;
         this.spectator = spectator;
@@ -118,11 +154,6 @@ public final class HorizonPlayer extends ServerPlayer {
         getAbilities().invulnerable = creative || spectator;
     }
 
-    @Override
-    public net.minecraft.world.level.Level level() {
-        return net.minecraft.world.level.block.entity.HorizonBridge.level();
-    }
-
     /** Where they are and look (null: not told). */
     private net.minecraft.world.phys.Vec3 position;
     private float yaw;
@@ -130,6 +161,7 @@ public final class HorizonPlayer extends ServerPlayer {
     private float eyes;
 
     public void at(net.minecraft.world.phys.Vec3 position, float yaw, float pitch, float eyes) {
+        this.placedIn = net.minecraft.world.entity.HorizonEntities.era();
         this.position = position;
         this.yaw = yaw;
         this.pitch = pitch;
@@ -138,74 +170,146 @@ public final class HorizonPlayer extends ServerPlayer {
 
     @Override
     protected float horizonEyes() {
-        return position == null ? super.horizonEyes() : eyes;
-    }
-
-    /** As Horizon has it ("attribute"), by the name Minecraft 26.3 gives it: 1.21.1's without its first part (generic., player., zombie.). */
-    @Override
-    public double getAttributeValue(net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute) {
-        net.minecraft.resources.ResourceLocation id = attribute.unwrapKey().orElseThrow().location();
-        String path = id.getNamespace().equals("minecraft") ? id.getPath().substring(id.getPath().indexOf('.') + 1) : id.getPath();
-        String value = net.minecraft.world.level.HorizonAsk.ask("attribute " + getUUID() + " " + id.getNamespace() + ":" + path);
-        if (value == null || value.isEmpty()) throw new UnsupportedOperationException("Horizon doesn't say the attribute " + id + " of " + getName().getString() + " (horizon-port-neoforge)");
-        return Double.longBitsToDouble(Long.parseLong(value));
+        return placed() ? eyes : super.horizonEyes();
     }
 
     @Override
     public net.minecraft.world.phys.Vec3 position() {
-        return position == null ? super.position() : position;
+        return placed() ? position : super.position();
     }
 
     @Override
     public float getYRot() {
-        return position == null ? super.getYRot() : yaw;
+        return placed() ? yaw : super.getYRot();
     }
 
     @Override
     public float getXRot() {
-        return position == null ? super.getXRot() : pitch;
+        return placed() ? pitch : super.getXRot();
     }
 
     @Override
     public boolean isShiftKeyDown() {
-        return shift;
+        return told() ? shift : super.isShiftKeyDown();
     }
 
     @Override
     public boolean isCreative() {
-        return creative;
+        return told() ? creative : getAbilities().instabuild;
     }
 
     @Override
     public boolean isSpectator() {
-        return spectator;
+        return told() ? spectator : horizonFacts().is('S');
+    }
+
+    /** The turn their abilities are of. */
+    private int abilitiesIn = -1;
+
+    /** What their game mode lets them do: Horizon's own ("abilities": may fly, flies, takes no harm, uses nothing up, may build). */
+    @Override
+    public net.minecraft.world.entity.player.Abilities getAbilities() {
+        net.minecraft.world.entity.player.Abilities theirs = super.getAbilities();
+        if (abilitiesIn != net.minecraft.world.entity.HorizonEntities.era()) {
+            String says = net.minecraft.world.level.HorizonAsk.ask("abilities " + horizonKey());
+            if (says == null) return theirs;
+            abilitiesIn = net.minecraft.world.entity.HorizonEntities.era();
+            String[] w = says.split(" ");
+            theirs.mayfly = w[0].equals("true");
+            theirs.flying = w[1].equals("true");
+            theirs.invulnerable = w[2].equals("true");
+            theirs.instabuild = w[3].equals("true");
+            theirs.mayBuild = w[4].equals("true");
+        }
+        return theirs;
+    }
+
+    /** What the mod changed of it is Horizon's from now on. */
+    @Override
+    public void onUpdateAbilities() {
+        net.minecraft.world.entity.player.Abilities theirs = getAbilities();
+        if (!net.minecraft.world.entity.HorizonEntities.did("setabilities " + horizonKey() + " " + theirs.mayfly + " " + theirs.flying + " " + theirs.invulnerable + " " + theirs.instabuild + " " + theirs.mayBuild)) {
+            throw new UnsupportedOperationException("Horizon doesn't change what " + profile.getName() + " may do (horizon-port-neoforge)");
+        }
     }
 
     /** Whether their inventory here is the one they have (having), for as long as what they use runs. */
     private boolean having;
+    /** Whether it is to be left as it is, empty (HorizonBridge.menuClicked). */
+    private boolean bare;
+    /** What Horizon said they have, when the mod asked for it this turn; null when it didn't. */
+    private net.minecraft.world.item.ItemStack[] had;
+
+    public void bare(boolean bare) {
+        this.bare = bare;
+    }
+
+    /** Theirs, as Horizon has it ("inventory"), when it wasn't told with a use: what the mod changes of it goes back as its turn ends. */
+    @Override
+    public net.minecraft.world.entity.player.Inventory getInventory() {
+        net.minecraft.world.entity.player.Inventory theirs = super.getInventory();
+        if (having || bare || had != null) return theirs;
+        net.minecraft.nbt.Tag tag = net.minecraft.world.level.HorizonAsk.tag("inventory " + horizonKey());
+        if (!(tag instanceof net.minecraft.nbt.CompoundTag all)) return theirs;
+        had = new net.minecraft.world.item.ItemStack[theirs.getContainerSize()];
+        for (int i = 0; i < had.length; i++) {
+            net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.parseOptional(net.minecraft.core.HorizonAccess.INSTANCE, all.getCompound(String.valueOf(i)));
+            theirs.setItem(i, stack);
+            had[i] = stack.copy();
+        }
+        theirs.selected = all.getInt("selected");
+        net.minecraft.world.entity.HorizonEntities.touched(this);
+        return theirs;
+    }
+
+    @Override
+    public void horizonGivesBack() {
+        if (had == null) return;
+        net.minecraft.world.entity.player.Inventory theirs = super.getInventory();
+        for (int i = 0; i < had.length; i++) {
+            net.minecraft.world.item.ItemStack now = theirs.getItem(i);
+            if (net.minecraft.world.item.ItemStack.matches(now, had[i])) continue;
+            net.minecraft.world.entity.HorizonStack.give("setslot " + horizonKey() + " " + i, now);
+            had[i] = now.copy();
+        }
+    }
+
+    /** Horizon's again: nothing of it stays here. */
+    @Override
+    public void horizonEnds() {
+        if (had == null) return;
+        had = null;
+        net.minecraft.world.entity.player.Inventory theirs = super.getInventory();
+        for (int i = 0; i < theirs.getContainerSize(); i++) theirs.setItem(i, net.minecraft.world.item.ItemStack.EMPTY);
+        theirs.selected = 0;
+    }
 
     /**
      * As they use something: what they have, each of their inventory's slots (null: nothing), and the one they hold; and once that has run
      * (`stacks` null), nothing any more: their inventory is Horizon's.
      */
     public void having(net.minecraft.world.item.ItemStack[] stacks, int selected) {
-        having = stacks != null;
+        having = true;
         for (int i = 0; i < getInventory().getContainerSize(); i++) getInventory().setItem(i, stacks == null || stacks[i] == null ? net.minecraft.world.item.ItemStack.EMPTY : stacks[i]);
         getInventory().selected = stacks == null ? 0 : selected;
+        having = stacks != null;
     }
 
     @Override
     public net.minecraft.world.item.ItemStack getItemBySlot(net.minecraft.world.entity.EquipmentSlot slot) {
-        if (having) return super.getItemBySlot(slot);
-        if (slot == net.minecraft.world.entity.EquipmentSlot.MAINHAND && mainHand != null) return mainHand;
-        if (slot == net.minecraft.world.entity.EquipmentSlot.OFFHAND && offHand != null) return offHand;
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.entity.player.Player.getItemBySlot");
+        if (!having && told()) {
+            if (slot == net.minecraft.world.entity.EquipmentSlot.MAINHAND && mainHand != null) return mainHand;
+            if (slot == net.minecraft.world.entity.EquipmentSlot.OFFHAND && offHand != null) return offHand;
+        }
+        net.minecraft.world.item.ItemStack there = super.getItemBySlot(slot);
+        if (!having && had == null) throw new UnsupportedOperationException("Horizon doesn't say what " + profile.getName() + " has for " + slot + " (horizon-port-neoforge)");
+        return there;
     }
 
     @Override
     public void setItemSlot(net.minecraft.world.entity.EquipmentSlot slot, net.minecraft.world.item.ItemStack stack) {
-        if (!having) throw net.minecraft.HorizonRefused.of("net.minecraft.world.entity.player.Player.setItemSlot");
         super.setItemSlot(slot, stack);
+        if (!having && had == null) throw new UnsupportedOperationException("Horizon doesn't take what " + profile.getName() + " is given for " + slot + " (horizon-port-neoforge)");
     }
 
     /** Thrown before them, Horizon's own ("drop"); the entity it makes isn't given back. */

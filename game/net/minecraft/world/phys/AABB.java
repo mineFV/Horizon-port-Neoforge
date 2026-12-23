@@ -271,4 +271,10 @@ public class AABB {
         }
         return face;
     }
+
+    /** The face of a box a line enters, when that is before minDistance (how far along it), which it then is; else the one given. The mod's access transformer opens it. */
+    public static net.minecraft.core.Direction getDirection(AABB aabb, Vec3 start, double[] minDistance, net.minecraft.core.Direction facing, double deltaX, double deltaY, double deltaZ) {
+        net.minecraft.core.Direction entered = aabb.horizonFace(start, minDistance, deltaX, deltaY, deltaZ);
+        return entered == null ? facing : entered;
+    }
 }

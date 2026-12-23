@@ -51,4 +51,10 @@ public final class HorizonServer extends MinecraftServer {
     public void close() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.close");
     }
+
+    /** What it is told goes to its log. */
+    @Override
+    public void sendSystemMessage(net.minecraft.network.chat.Component component) {
+        com.mojang.logging.LogUtils.getLogger().info(component.getString());
+    }
 }

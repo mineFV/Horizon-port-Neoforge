@@ -1,0 +1,47 @@
+package net.minecraft.world.item.enchantment;
+
+import java.util.function.Consumer;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.ItemStack;
+
+/** The stand-in for the game's EnchantmentHelper: what a stack's enchantments are and hold (observed: probe/EnchantProbe). */
+public class EnchantmentHelper {
+    /** Where a stack keeps them: a book, those it would give. */
+    private static DataComponentType<ItemEnchantments> component(ItemStack stack) {
+        return stack.is(net.neoforged.neoforge.registries.HorizonRegistries.item("minecraft:enchanted_book")) ? DataComponents.STORED_ENCHANTMENTS : DataComponents.ENCHANTMENTS;
+    }
+
+    /** The stack's own, as its item has it (NeoForge). */
+    public static int getItemEnchantmentLevel(Holder<Enchantment> enchantment, ItemStack stack) {
+        return stack.getEnchantmentLevel(enchantment);
+    }
+
+    /** What its data say, whatever its item. */
+    public static int getTagEnchantmentLevel(Holder<Enchantment> enchantment, ItemStack stack) {
+        return stack.getTagEnchantments().getLevel(enchantment);
+    }
+
+    /** Changes those it has; what they are then. None at all (a stack without the component) stays none. */
+    public static ItemEnchantments updateEnchantments(ItemStack stack, Consumer<ItemEnchantments.Mutable> updater) {
+        DataComponentType<ItemEnchantments> type = component(stack);
+        ItemEnchantments now = stack.get(type);
+        if (now == null) return ItemEnchantments.EMPTY;
+        ItemEnchantments.Mutable changed = new ItemEnchantments.Mutable(now);
+        updater.accept(changed);
+        ItemEnchantments then = changed.toImmutable();
+        stack.set(type, then);
+        return then;
+    }
+
+    public static void setEnchantments(ItemStack stack, ItemEnchantments enchantments) {
+        stack.set(component(stack), enchantments);
+    }
+
+    /** Whether one of those it has does something of that kind: as its item has it. */
+    public static boolean has(ItemStack stack, DataComponentType<?> componentType) {
+        for (Holder<Enchantment> one : stack.getAllEnchantments(HorizonEnchantments.REGISTRY.asLookup()).keySet()) if (one.value().effects().has(componentType)) return true;
+        return false;
+    }
+}

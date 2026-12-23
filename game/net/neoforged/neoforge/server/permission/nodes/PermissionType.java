@@ -1,17 +1,35 @@
 package net.neoforged.neoforge.server.permission.nodes;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public final class PermissionType {
-    public PermissionType(java.lang.Class p0, java.lang.String p1) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.server.permission.nodes.PermissionType.<init>");
+/** The stand-in for NeoForge's PermissionType: what a node's answer is (observed: probe/PermissionProbe). */
+public final class PermissionType<T> {
+    private final Class<T> typeToken;
+    private final String typeName;
+
+    PermissionType(Class<T> typeToken, String typeName) {
+        this.typeToken = typeToken;
+        this.typeName = typeName;
     }
-    public boolean equals(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.server.permission.nodes.PermissionType.equals");
+
+    public Class<T> typeToken() {
+        return typeToken;
     }
+
+    public String typeName() {
+        return typeName;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return this == o || o instanceof PermissionType<?> other && typeToken.equals(other.typeToken) && typeName.equals(other.typeName);
+    }
+
+    @Override
     public int hashCode() {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.server.permission.nodes.PermissionType.hashCode");
+        return java.util.Objects.hash(typeToken, typeName);
     }
-    public java.lang.String toString() {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.server.permission.nodes.PermissionType.toString");
+
+    @Override
+    public String toString() {
+        return "PermissionType[typeToken=" + typeToken + ", typeName=" + typeName + "]";
     }
 }

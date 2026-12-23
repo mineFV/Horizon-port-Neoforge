@@ -20,4 +20,15 @@ public class BarrelBlock extends net.minecraft.world.level.block.BaseEntityBlock
     public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(net.minecraft.core.BlockPos p0, net.minecraft.world.level.block.state.BlockState p1) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BarrelBlock.newBlockEntity");
     }
+
+    @Override
+    protected void tick(net.minecraft.world.level.block.state.BlockState state, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, net.minecraft.util.RandomSource random) {
+        throw new UnsupportedOperationException("the tick of a block of the game is the game's own, Horizon's to do (horizon-port-neoforge)");
+    }
+
+    /** How one of the game's is placed is the game's own, and Horizon's to do. */
+    @Override
+    public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext context) {
+        throw new UnsupportedOperationException("how a block of the game is placed is the game's own, Horizon's to do (horizon-port-neoforge)");
+    }
 }

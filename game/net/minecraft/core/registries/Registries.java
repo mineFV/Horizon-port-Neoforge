@@ -18,7 +18,7 @@ public class Registries {
     public static final ResourceKey<?> MENU = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("menu"));
     public static final ResourceKey<Registry<net.minecraft.world.item.crafting.RecipeType<?>>> RECIPE_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("recipe_type"));
     public static final ResourceKey<?> CREATIVE_MODE_TAB = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("creative_mode_tab"));
-    public static final ResourceKey<?> DAMAGE_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("damage_type"));
+    public static final ResourceKey<net.minecraft.core.Registry<net.minecraft.world.damagesource.DamageType>> DAMAGE_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("damage_type"));
     public static final ResourceKey<?> FEATURE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("worldgen/feature"));
     public static final ResourceKey<?> GAME_EVENT = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("game_event"));
     public static final ResourceKey<?> HEIGHT_PROVIDER_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("height_provider_type"));
@@ -31,8 +31,11 @@ public class Registries {
     public static final ResourceKey<?> TRIGGER_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("trigger_type"));
     public static final ResourceKey<?> DIMENSION = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("dimension"));
     public static final ResourceKey<Registry<net.minecraft.world.level.block.entity.BlockEntityType<?>>> BLOCK_ENTITY_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("block_entity_type"));
-    public static final ResourceKey<?> ENCHANTMENT = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("enchantment"));
+    public static final ResourceKey<Registry<net.minecraft.world.item.enchantment.Enchantment>> ENCHANTMENT = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("enchantment"));
     public static final ResourceKey<?> BIOME = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("worldgen/biome"));
 
     private Registries() {}
+    public static final ResourceKey<Registry<net.minecraft.world.effect.MobEffect>> MOB_EFFECT = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("mob_effect"));
+    public static final ResourceKey<Registry<net.minecraft.world.item.alchemy.Potion>> POTION = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("potion"));
+    public static final ResourceKey<?> PLACED_FEATURE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("worldgen/placed_feature"));
 }

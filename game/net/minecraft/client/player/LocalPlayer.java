@@ -30,6 +30,16 @@ public class LocalPlayer extends AbstractClientPlayer {
     }
 
     @Override
+    public String horizonKey() {
+        return of.horizonKey();
+    }
+
+    @Override
+    public boolean horizonThere() {
+        return true;
+    }
+
+    @Override
     public UUID getUUID() {
         return of.getUUID();
     }
@@ -70,6 +80,51 @@ public class LocalPlayer extends AbstractClientPlayer {
     }
 
     @Override
+    public boolean isUsingItem() {
+        return of.isUsingItem();
+    }
+
+    @Override
+    public net.minecraft.world.InteractionHand getUsedItemHand() {
+        return of.getUsedItemHand();
+    }
+
+    @Override
+    public void startUsingItem(net.minecraft.world.InteractionHand hand) {
+        of.startUsingItem(hand);
+    }
+
+    @Override
+    public boolean isCrouching() {
+        return of.isCrouching();
+    }
+
+    @Override
+    public void swing(net.minecraft.world.InteractionHand hand) {
+        of.swing(hand);
+    }
+
+    @Override
+    public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
+        return of.hurt(source, amount);
+    }
+
+    @Override
+    public void heal(float healAmount) {
+        of.heal(healAmount);
+    }
+
+    @Override
+    public void onUpdateAbilities() {
+        of.onUpdateAbilities();
+    }
+
+    @Override
+    public void playSound(net.minecraft.sounds.SoundEvent sound, float volume, float pitch) {
+        of.playSound(sound, volume, pitch);
+    }
+
+    @Override
     public boolean isLocalPlayer() {
         return true;
     }
@@ -102,5 +157,16 @@ public class LocalPlayer extends AbstractClientPlayer {
     @Override
     public String toString() {
         return "LocalPlayer[" + getGameProfile().getName() + "]";
+    }
+
+    /** Where its own player looks: as it turns, its head with it. */
+    @Override
+    public float getViewXRot(float partialTicks) {
+        return getXRot();
+    }
+
+    @Override
+    public float getViewYRot(float partialTick) {
+        return getYRot();
     }
 }

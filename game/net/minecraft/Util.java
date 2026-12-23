@@ -45,4 +45,33 @@ public class Util {
     public static long getNanos() {
         return timeSource.getAsLong();
     }
+
+    // ---- at random (observed: probe/PlacingProbe) ----
+
+    public static <T> T getRandom(T[] selections, net.minecraft.util.RandomSource random) {
+        return selections[random.nextInt(selections.length)];
+    }
+
+    public static int getRandom(int[] selections, net.minecraft.util.RandomSource random) {
+        return selections[random.nextInt(selections.length)];
+    }
+
+    public static <T> T getRandom(java.util.List<T> selections, net.minecraft.util.RandomSource random) {
+        return selections.get(random.nextInt(selections.size()));
+    }
+
+    public static <T> java.util.Optional<T> getRandomSafe(java.util.List<T> selections, net.minecraft.util.RandomSource random) {
+        return selections.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(getRandom(selections, random));
+    }
+
+    /** From the last back, each put for one before it or itself. */
+    public static <T> void shuffle(java.util.List<T> list, net.minecraft.util.RandomSource random) {
+        for (int left = list.size(); left > 1; left--) list.set(left - 1, list.set(random.nextInt(left), list.get(left - 1)));
+    }
+
+    /** A value of a property by its name; a value it hasn't says so. */
+    @SuppressWarnings("unchecked")
+    public static <T extends Comparable<T>> String getPropertyName(net.minecraft.world.level.block.state.properties.Property<T> property, Object value) {
+        return property.getName((T) value);
+    }
 }

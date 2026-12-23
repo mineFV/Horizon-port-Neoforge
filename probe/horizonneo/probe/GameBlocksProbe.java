@@ -28,34 +28,34 @@ final class GameBlocksProbe {
 
     /**
      * What Horizon says of each (HorizonWorld.states, stateInfo): its properties, then its default state; whether it can be
-     * replaced, how hard it is (its bits) and its light. Written here from 1.21.1's own blocks (`dump`'s facts).
+     * replaced, how hard it is (its bits), its light and how it resists a blast (bits; only of those PlacingProbe asks). Written here from 1.21.1's own blocks (`dump`'s facts).
      */
     static final String[] BLOCKS = {
-        "minecraft:air ;minecraft:air true 0 0",
-        "minecraft:cave_air ;minecraft:cave_air true 0 0",
-        "minecraft:void_air ;minecraft:void_air true 0 0",
-        "minecraft:water level=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15;minecraft:water[level=0] true 1120403456 0",
-        "minecraft:lava level=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15;minecraft:lava[level=0] true 1120403456 15",
-        "minecraft:bubble_column drag=true|false;minecraft:bubble_column[drag=true] true 0 0",
-        "minecraft:kelp age=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25;minecraft:kelp[age=0] false 0 0",
-        "minecraft:kelp_plant ;minecraft:kelp_plant false 0 0",
-        "minecraft:seagrass ;minecraft:seagrass true 0 0",
-        "minecraft:tall_seagrass half=upper|lower;minecraft:tall_seagrass[half=lower] true 0 0",
-        "minecraft:powder_snow ;minecraft:powder_snow false 1048576000 0",
-        "minecraft:oak_stairs facing=north|south|west|east,half=top|bottom,shape=straight|inner_left|inner_right|outer_left|outer_right,waterlogged=true|false;minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] false 1073741824 0",
-        "minecraft:barrier waterlogged=true|false;minecraft:barrier[waterlogged=false] false -1082130432 0",
-        "minecraft:stone ;minecraft:stone false 1069547520 0",
-        "minecraft:short_grass ;minecraft:short_grass true 0 0",
-        "minecraft:chest facing=north|south|west|east,type=single|left|right,waterlogged=true|false;minecraft:chest[facing=north,type=single,waterlogged=false] false 1075838976 0",
-        "minecraft:snow layers=1|2|3|4|5|6|7|8;minecraft:snow[layers=1] true 1036831949 0",
-        "minecraft:glowstone ;minecraft:glowstone false 1050253722 15",
-        "minecraft:furnace facing=north|south|west|east,lit=true|false;minecraft:furnace[facing=north,lit=false] false 1080033280 13",
-        "minecraft:bedrock ;minecraft:bedrock false -1082130432 0",
-        "minecraft:oak_log axis=x|y|z;minecraft:oak_log[axis=y] false 1073741824 0",
-        "minecraft:light level=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15,waterlogged=true|false;minecraft:light[level=15,waterlogged=false] true -1082130432 0",
-        "minecraft:repeater delay=1|2|3|4,facing=north|south|west|east,locked=true|false,powered=true|false;minecraft:repeater[delay=1,facing=north,locked=false,powered=false] false 0 0",
-        "minecraft:tall_grass half=upper|lower;minecraft:tall_grass[half=lower] true 0 0",
-        "minecraft:fire age=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15,east=true|false,north=true|false,south=true|false,up=true|false,west=true|false;minecraft:fire[age=0,east=false,north=false,south=false,up=false,west=false] true 0 15",
+        "minecraft:air ;minecraft:air true 0 0 0",
+        "minecraft:cave_air ;minecraft:cave_air true 0 0 0",
+        "minecraft:void_air ;minecraft:void_air true 0 0 0",
+        "minecraft:water level=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15;minecraft:water[level=0] true 1120403456 0 1120403456",
+        "minecraft:lava level=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15;minecraft:lava[level=0] true 1120403456 15 1120403456",
+        "minecraft:bubble_column drag=true|false;minecraft:bubble_column[drag=true] true 0 0 0",
+        "minecraft:kelp age=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25;minecraft:kelp[age=0] false 0 0 0",
+        "minecraft:kelp_plant ;minecraft:kelp_plant false 0 0 0",
+        "minecraft:seagrass ;minecraft:seagrass true 0 0 0",
+        "minecraft:tall_seagrass half=upper|lower;minecraft:tall_seagrass[half=lower] true 0 0 0",
+        "minecraft:powder_snow ;minecraft:powder_snow false 1048576000 0 0",
+        "minecraft:oak_stairs facing=north|south|west|east,half=top|bottom,shape=straight|inner_left|inner_right|outer_left|outer_right,waterlogged=true|false;minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] false 1073741824 0 0",
+        "minecraft:barrier waterlogged=true|false;minecraft:barrier[waterlogged=false] false -1082130432 0 0",
+        "minecraft:stone ;minecraft:stone false 1069547520 0 1086324736",
+        "minecraft:short_grass ;minecraft:short_grass true 0 0 0",
+        "minecraft:chest facing=north|south|west|east,type=single|left|right,waterlogged=true|false;minecraft:chest[facing=north,type=single,waterlogged=false] false 1075838976 0 0",
+        "minecraft:snow layers=1|2|3|4|5|6|7|8;minecraft:snow[layers=1] true 1036831949 0 0",
+        "minecraft:glowstone ;minecraft:glowstone false 1050253722 15 1050253722",
+        "minecraft:furnace facing=north|south|west|east,lit=true|false;minecraft:furnace[facing=north,lit=false] false 1080033280 13 0",
+        "minecraft:bedrock ;minecraft:bedrock false -1082130432 0 1247525376",
+        "minecraft:oak_log axis=x|y|z;minecraft:oak_log[axis=y] false 1073741824 0 0",
+        "minecraft:light level=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15,waterlogged=true|false;minecraft:light[level=15,waterlogged=false] true -1082130432 0 0",
+        "minecraft:repeater delay=1|2|3|4,facing=north|south|west|east,locked=true|false,powered=true|false;minecraft:repeater[delay=1,facing=north,locked=false,powered=false] false 0 0 0",
+        "minecraft:tall_grass half=upper|lower;minecraft:tall_grass[half=lower] true 0 0 0",
+        "minecraft:fire age=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15,east=true|false,north=true|false,south=true|false,up=true|false,west=true|false;minecraft:fire[age=0,east=false,north=false,south=false,up=false,west=false] true 0 15 0",
     };
 
     /** Minecraft 26.3's names of the rules, and 1.21.1's defaults. */
@@ -89,6 +89,7 @@ final class GameBlocksProbe {
             foods();
             StringBuilder heard = world == null ? HEARD : (StringBuilder) world.getField("HEARD").get(null);
             p("game events heard", () -> heard.toString().replace('\n', ';'));
+            PlacingProbe.run(GameProbe.level());
             if (world != null) world.getMethod("close").invoke(null);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);

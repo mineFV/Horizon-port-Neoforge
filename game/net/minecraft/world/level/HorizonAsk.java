@@ -6,4 +6,7 @@ public final class HorizonAsk {
 
     /** Horizon's answer to a question ("block x y z": the state there); null when no world answers. */
     public static native String ask(String question);
+
+    /** As `ask`, for an answer that is a tag (an entity's stack); null when no world answers, or with none. */
+    public static native net.minecraft.nbt.Tag tag(String question);
 }

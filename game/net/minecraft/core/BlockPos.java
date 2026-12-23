@@ -218,4 +218,25 @@ public class BlockPos extends Vec3i {
             return this;
         }
     }
+
+    // ---- all those between two (observed: essais' explore Slots, probe/PlacingProbe): x first, then y, then z ----
+
+    /** The same mutable position each time, moved on. */
+    public static Iterable<BlockPos> betweenClosed(BlockPos first, BlockPos second) {
+        return betweenClosed(Math.min(first.getX(), second.getX()), Math.min(first.getY(), second.getY()), Math.min(first.getZ(), second.getZ()), Math.max(first.getX(), second.getX()),
+                Math.max(first.getY(), second.getY()), Math.max(first.getZ(), second.getZ()));
+    }
+
+    /** None when a bound is past the other. */
+    public static Iterable<BlockPos> betweenClosed(int x1, int y1, int z1, int x2, int y2, int z2) {
+        return () -> new HorizonBetween(x1, y1, z1, x2, y2, z2);
+    }
+
+    public static java.util.stream.Stream<BlockPos> betweenClosedStream(BlockPos first, BlockPos second) {
+        return java.util.stream.StreamSupport.stream(betweenClosed(first, second).spliterator(), false);
+    }
+
+    public static java.util.stream.Stream<BlockPos> betweenClosedStream(int x1, int y1, int z1, int x2, int y2, int z2) {
+        return java.util.stream.StreamSupport.stream(betweenClosed(x1, y1, z1, x2, y2, z2).spliterator(), false);
+    }
 }

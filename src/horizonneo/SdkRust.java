@@ -259,6 +259,7 @@ final class SdkRust {
             mod java;
             #[allow(dead_code)]
             mod bridge;
+            mod entities;
             mod screens;
             mod types;
 
@@ -404,7 +405,11 @@ final class SdkRust {
                     let level = dimension.and_then(|d| host.level(d));
                     let ended = {
                         let mut world = |question: &[u16]| answer(&mut *host, level, dimension, question, false);
-                        bridge::server_tick(post, running, &mut world)
+                        let ended = bridge::server_tick(post, running, &mut world);
+                        if post {
+                            bridge::asides(&mut world);
+                        }
+                        ended
                     };
                     written(host, level, ended);
                 }
@@ -796,6 +801,10 @@ final class SdkRust {
             /// data (`data`).
             fn answer(host: &mut dyn ServerHost, level: Option<LevelRef>, dimension: Option<&str>, question: &[u16], ticking: bool) -> Option<Vec<u16>> {
                 let question = String::from_utf16_lossy(question);
+                // Of its entities, its players, rays and drops (entities.rs).
+                if let Ok(told) = entities::answer(&mut *host, level, &question) {
+                    return Some(told?.encode_utf16().collect());
+                }
                 if let Some(about) = question.strip_prefix("tell ") {
                     return Some(tell(host, about)?.to_string().encode_utf16().collect());
                 }
@@ -822,10 +831,6 @@ final class SdkRust {
                         };
                         let player = host.player(u128::from_str_radix(&uuid.replace('-', ""), 16).ok()?)?;
                         player.award_stat(&mut *host, kind, id, amount.parse().ok()?).to_string()
-                    }
-                    ["attribute", uuid, id] => {
-                        let player = host.player(u128::from_str_radix(&uuid.replace('-', ""), 16).ok()?)?;
-                        (host.living(player.entity())?.attribute_value(&*host, id)?.to_bits() as i64).to_string()
                     }
                     ["tag" | "registered" | "recipes" | "items" | "item" | "states" | "stateinfo" | "food", ..] => data(&*host, &words)?,
                     _ => {
@@ -1061,7 +1066,8 @@ final class SdkRust {
                     ["food", id] => return food(host, id),
                     ["stateinfo", state] => {
                         let (states, state) = (host.block_states(), host.block_state_id(state)?);
-                        return Some(format!("{} {} {}", states.replaceable(state)?, states.destroy_speed(state)?.to_bits() as i32, states.light_emission(state)?));
+                        let resists = states.explosion_resistance(state)?.to_bits() as i32;
+                        return Some(format!("{} {} {} {resists}", states.replaceable(state)?, states.destroy_speed(state)?.to_bits() as i32, states.light_emission(state)?));
                     }
                     _ => return None,
                 };
@@ -1091,7 +1097,7 @@ final class SdkRust {
                         ("max_stack_size" | "max_damage" | "damage" | "repair_cost", Tag::Int(n)) => parts.push(format!("{short}:{n}")),
                         ("rarity", Tag::String(rarity)) => parts.push(format!("rarity:{}", String::from_utf16_lossy(&rarity.0))),
                         ("lore" | "attribute_modifiers", Tag::List(none)) if none.is_empty() => parts.push(format!("{short}:empty")),
-                        ("enchantments", Tag::Compound(none)) if none.is_empty() => parts.push(format!("{short}:empty")),
+                        ("enchantments" | "stored_enchantments" | "potion_contents", Tag::Compound(none)) if none.is_empty() => parts.push(format!("{short}:empty")),
                         ("item_name", Tag::Compound(text)) if text.len() == 1 => match value.get("translate") {
                             Some(Tag::String(translate)) => {
                                 let translate = String::from_utf16_lossy(&translate.0);

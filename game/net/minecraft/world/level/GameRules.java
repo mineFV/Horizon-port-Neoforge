@@ -8,6 +8,7 @@ package net.minecraft.world.level;
 public class GameRules {
     public static final Key<BooleanValue> RULE_BLOCK_EXPLOSION_DROP_DECAY = new Key<>("blockExplosionDropDecay", Category.DROPS);
     public static final Key<BooleanValue> RULE_DAYLIGHT = new Key<>("doDaylightCycle", Category.UPDATES);
+    public static final Key<BooleanValue> RULE_DOBLOCKDROPS = new Key<>("doTileDrops", Category.DROPS);
     public static final Key<BooleanValue> RULE_DOMOBSPAWNING = new Key<>("doMobSpawning", Category.SPAWNING);
     public static final Key<BooleanValue> RULE_KEEPINVENTORY = new Key<>("keepInventory", Category.PLAYER);
     public static final Key<BooleanValue> RULE_LAVA_SOURCE_CONVERSION = new Key<>("lavaSourceConversion", Category.UPDATES);
@@ -40,6 +41,7 @@ public class GameRules {
     private static String later(Key<?> key) {
         return switch (key.getId()) {
             case "blockExplosionDropDecay" -> "block_explosion_drop_decay";
+            case "doTileDrops" -> "block_drops";
             case "doDaylightCycle" -> "advance_time";
             case "doMobSpawning" -> "spawn_mobs";
             case "keepInventory" -> "keep_inventory";

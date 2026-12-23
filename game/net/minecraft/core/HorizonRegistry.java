@@ -136,6 +136,10 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
             case "block" -> HorizonRegistries.knownBlock(text);
             case "fluid" -> HorizonRegistries.knownFluid(text);
             case "data_component_type" -> net.minecraft.core.component.HorizonComponentCodecs.type(id);
+            case "damage_type" -> net.minecraft.world.damagesource.HorizonDamageTypes.type(id);
+            case "enchantment" -> net.minecraft.world.item.enchantment.HorizonEnchantments.enchantment(id);
+            case "mob_effect" -> net.minecraft.world.effect.HorizonEffects.effect(id);
+            case "potion" -> net.minecraft.world.item.alchemy.HorizonPotions.potion(id);
             case "recipe_type" -> net.minecraft.world.item.crafting.HorizonRecipeTypes.byId(text);
             case "recipe_serializer" -> net.minecraft.world.item.crafting.HorizonRecipeTypes.serializer(text);
             case "entity_type" -> HorizonRegistries.knownEntityType(text);

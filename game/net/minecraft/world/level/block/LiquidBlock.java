@@ -23,4 +23,22 @@ public class LiquidBlock extends net.minecraft.world.level.block.Block implement
     public java.util.Optional<net.minecraft.sounds.SoundEvent> getPickupSound() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LiquidBlock.getPickupSound");
     }
+
+    /** Nothing to be seen of it as a shape (observed: probe/PlacingProbe). */
+    @Override
+    protected net.minecraft.world.phys.shapes.VoxelShape getShape(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
+        return net.minecraft.world.phys.shapes.Shapes.empty();
+    }
+
+    /** Only what walks on it meets it, and none here says it does. */
+    @Override
+    protected net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
+        return net.minecraft.world.phys.shapes.Shapes.empty();
+    }
+
+    /** It flows on, there, as Horizon has it. */
+    @Override
+    protected net.minecraft.world.level.block.state.BlockState updateShape(net.minecraft.world.level.block.state.BlockState state, net.minecraft.core.Direction direction, net.minecraft.world.level.block.state.BlockState neighborState, net.minecraft.world.level.LevelAccessor level, net.minecraft.core.BlockPos pos, net.minecraft.core.BlockPos neighborPos) {
+        return super.updateShape(state, direction, neighborState, level, pos, neighborPos);
+    }
 }

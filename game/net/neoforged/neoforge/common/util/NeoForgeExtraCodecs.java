@@ -48,4 +48,9 @@ public class NeoForgeExtraCodecs {
     public static <F, S> MapCodec<Either<F, S>> xor(MapCodec<F> first, MapCodec<S> second) {
         return new HorizonCodecs.XorMap<>(first, second);
     }
+
+    /** Observed (EffectProbe): a list's, each once, in no order that lasts. */
+    public static <A> Codec<java.util.Set<A>> setOf(Codec<A> codec) {
+        return codec.listOf().xmap(java.util.HashSet::new, java.util.ArrayList::new);
+    }
 }

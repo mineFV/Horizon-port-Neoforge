@@ -75,6 +75,11 @@ public interface IItemExtension {
     }
 
     /** Observed: whether the entity puts the stack in that slot (which entities decide, refusing here). */
+    /** Where a stack of it is worn, when that isn't what its class or its armour says; null: they do. */
+    default net.minecraft.world.entity.EquipmentSlot getEquipmentSlot(ItemStack stack) {
+        return null;
+    }
+
     default boolean canEquip(ItemStack stack, net.minecraft.world.entity.EquipmentSlot armorType, net.minecraft.world.entity.LivingEntity entity) {
         return entity.getEquipmentSlotForItem(stack) == armorType;
     }
@@ -82,5 +87,61 @@ public interface IItemExtension {
     /** Observed (FoodProbe): what the stack is as food, null when it is none; the game's items', Horizon's say (HorizonFoods). */
     default net.minecraft.world.food.FoodProperties getFoodProperties(ItemStack stack, net.minecraft.world.entity.LivingEntity entity) {
         return net.minecraft.world.food.HorizonFoods.of(stack);
+    }
+
+    // ---- what enchants it (observed: probe/EnchantProbe) ----
+
+    /** Whether a book of that enchants it: yes. */
+    default boolean isBookEnchantable(ItemStack stack, ItemStack book) {
+        return true;
+    }
+
+    /** Whether an enchantment is one an enchanting table gives it: any for a book; else one it takes, of its first ones where it has some. */
+    default boolean isPrimaryItemFor(ItemStack stack, net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment) {
+        if (String.valueOf(stack.getItem().horizonId()).equals("minecraft:book")) return true;
+        java.util.Optional<net.minecraft.core.HolderSet<net.minecraft.world.item.Item>> first = enchantment.value().definition().primaryItems();
+        return supportsEnchantment(stack, enchantment) && (first.isEmpty() || first.get().contains(stack.getItemHolder()));
+    }
+
+    /** Any for an enchanted book. */
+    default boolean supportsEnchantment(ItemStack stack, net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment) {
+        return String.valueOf(stack.getItem().horizonId()).equals("minecraft:enchanted_book") || enchantment.value().isSupportedItem(stack);
+    }
+
+    /** The stack's own. */
+    default int getEnchantmentLevel(ItemStack stack, net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment) {
+        return stack.getTagEnchantments().getLevel(enchantment);
+    }
+
+    default net.minecraft.world.item.enchantment.ItemEnchantments getAllEnchantments(ItemStack stack, net.minecraft.core.HolderLookup.RegistryLookup<net.minecraft.world.item.enchantment.Enchantment> lookup) {
+        return stack.getTagEnchantments();
+    }
+
+    /** Whether the hand moves as the stack in it changes: when it is another. */
+    default boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
+        return !oldStack.equals(newStack);
+    }
+
+    /** Whether digging begins again as the stack changes: when it is another item, or one that doesn't wear with other data (observed). */
+    default boolean shouldCauseBlockBreakReset(ItemStack oldStack, ItemStack newStack) {
+        if (!newStack.is(oldStack.getItem())) return true;
+        if (!newStack.isDamageableItem() || !oldStack.isDamageableItem()) return !ItemStack.isSameItemSameComponents(newStack, oldStack);
+        net.minecraft.core.component.DataComponentMap now = newStack.getComponents(), then = oldStack.getComponents();
+        if (now.isEmpty() || then.isEmpty()) return !(now.isEmpty() && then.isEmpty());
+        java.util.Set<net.minecraft.core.component.DataComponentType<?>> keys = new java.util.HashSet<>(now.keySet()), before = new java.util.HashSet<>(then.keySet());
+        keys.remove(net.minecraft.core.component.DataComponents.DAMAGE);
+        before.remove(net.minecraft.core.component.DataComponents.DAMAGE);
+        if (!keys.equals(before)) return true;
+        for (net.minecraft.core.component.DataComponentType<?> key : keys) if (!java.util.Objects.equals(now.get(key), then.get(key))) return true;
+        return false;
+    }
+
+    /** Whether picking a block leaves it in its slot: an enchanted one. */
+    default boolean isNotReplaceableByPickAction(ItemStack stack, net.minecraft.world.entity.player.Player player, int inventorySlot) {
+        return stack.isEnchanted();
+    }
+
+    default int getEnchantmentValue(ItemStack stack) {
+        return ((net.minecraft.world.item.Item) this).getEnchantmentValue();
     }
 }

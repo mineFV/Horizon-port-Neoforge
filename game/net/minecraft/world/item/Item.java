@@ -266,4 +266,29 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
 
         float tickRate();
     }
+
+    // ---- what it does by itself (observed: probe/EnchantProbe, probe/PlacingProbe)
+
+    /** Whether an enchanting table takes a stack of it: one alone that wears; one book. */
+    public boolean isEnchantable(ItemStack stack) {
+        if (String.valueOf(horizonId()).equals("minecraft:book")) return stack.getCount() == 1;
+        return stack.getMaxStackSize() == 1 && stack.has(net.minecraft.core.component.DataComponents.MAX_DAMAGE);
+    }
+
+    /** How well it takes them. */
+    public int getEnchantmentValue() {
+        return 0;
+    }
+
+    /** Each tick one carries it: nothing. */
+    public void inventoryTick(ItemStack stack, net.minecraft.world.level.Level level, net.minecraft.world.entity.Entity entity, int slotId, boolean isSelected) {}
+
+    /** Used to its end: eaten, when it is food; else as it was. */
+    public ItemStack finishUsingItem(ItemStack stack, net.minecraft.world.level.Level level, net.minecraft.world.entity.LivingEntity livingEntity) {
+        if (stack.getFoodProperties(livingEntity) == null) return stack;
+        throw new UnsupportedOperationException("eating " + stack + " isn't modelled (horizon-port-neoforge)");
+    }
+
+    /** Let go before its end: nothing. */
+    public void releaseUsing(ItemStack stack, net.minecraft.world.level.Level level, net.minecraft.world.entity.LivingEntity livingEntity, int timeCharged) {}
 }

@@ -7,4 +7,9 @@ public interface BlockGetter extends net.minecraft.world.level.LevelHeightAccess
     net.minecraft.world.level.block.state.BlockState getBlockState(net.minecraft.core.BlockPos pos);
 
     net.minecraft.world.level.material.FluidState getFluidState(net.minecraft.core.BlockPos pos);
+
+    /** What a ray meets first: a level's (Level). */
+    default net.minecraft.world.phys.BlockHitResult clip(ClipContext context) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.BlockGetter.clip");
+    }
 }

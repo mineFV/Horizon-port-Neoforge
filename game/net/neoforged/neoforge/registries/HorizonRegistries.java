@@ -56,7 +56,8 @@ public final class HorizonRegistries {
                 String blockId = itemBlocks.get(id);
                 net.minecraft.world.level.material.Fluid content = bucket(id);
                 other = content != null ? new net.minecraft.world.item.BucketItem(content, new net.minecraft.world.item.Item.Properties())
-                        : FISHES.contains(id) ? new net.minecraft.world.item.HorizonFishBucket(fluid("minecraft:water")) : blockId == null ? new net.minecraft.world.item.Item(new net.minecraft.world.item.Item.Properties())
+                        : FISHES.contains(id) ? new net.minecraft.world.item.HorizonFishBucket(fluid("minecraft:water"))
+                        : net.minecraft.world.item.SpawnEggItem.horizonEgg(id) ? net.minecraft.world.item.SpawnEggItem.horizonOf(new net.minecraft.world.item.Item.Properties()) : blockId == null ? new net.minecraft.world.item.Item(new net.minecraft.world.item.Item.Properties())
                         : new net.minecraft.world.item.BlockItem(block(blockId), new net.minecraft.world.item.Item.Properties());
                 other.horizonRegistered(location);
                 other.horizonGiven(given(id));
@@ -409,6 +410,8 @@ public final class HorizonRegistries {
                 }
                 case "lore" -> values.put(net.minecraft.core.component.DataComponents.LORE, net.minecraft.world.item.component.ItemLore.EMPTY);
                 case "enchantments" -> values.put(net.minecraft.core.component.DataComponents.ENCHANTMENTS, net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+                case "stored_enchantments" -> values.put(net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS, net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+                case "potion_contents" -> values.put(net.minecraft.core.component.DataComponents.POTION_CONTENTS, net.minecraft.world.item.alchemy.PotionContents.EMPTY);
                 case "attribute_modifiers" -> values.put(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS, net.minecraft.world.item.component.ItemAttributeModifiers.EMPTY);
                 default -> complete = false;
             }
@@ -445,6 +448,8 @@ public final class HorizonRegistries {
         if (value instanceof net.minecraft.world.level.block.Block block) return block.horizonId();
         if (value instanceof net.minecraft.world.level.material.Fluid fluid) return fluid.horizonId();
         if (value instanceof net.minecraft.core.component.DataComponentType<?> type) return net.minecraft.core.component.DataComponentType.horizonId(type);
+        if (value instanceof net.minecraft.world.effect.MobEffect effect && net.minecraft.world.effect.HorizonEffects.id(effect) != null) return net.minecraft.world.effect.HorizonEffects.id(effect);
+        if (value instanceof net.minecraft.world.item.alchemy.Potion potion && net.minecraft.world.item.alchemy.HorizonPotions.id(potion) != null) return net.minecraft.world.item.alchemy.HorizonPotions.id(potion);
         if (value instanceof net.minecraft.world.item.crafting.RecipeType<?>) return net.minecraft.world.item.crafting.HorizonRecipeTypes.idOf(value);
         if (value instanceof net.minecraft.world.item.crafting.RecipeSerializer<?>) return net.minecraft.world.item.crafting.HorizonRecipeTypes.serializerId(value);
         return null;
@@ -533,12 +538,13 @@ public final class HorizonRegistries {
 
     /**
      * The registry of a key, for a level's and a server's (HorizonAccess): one of the game's start or NeoForge's that is
-     * modelled, or one the mod gave NewRegistryEvent; null for any other (a data pack's among them). Not the game's API.
+     * modelled, one the mod gave NewRegistryEvent, or of the data packs' the damage types and the enchantments (HorizonDamageTypes, HorizonEnchantments); null for any other. Not the game's API.
      */
     public static synchronized net.minecraft.core.Registry<?> registry(ResourceKey<?> key) {
         for (net.minecraft.core.Registry<?> registry : modelled()) if (registry.key() == key) return registry;
         for (net.minecraft.core.Registry<?> registry : NEW) if (registry.key() == key) return registry;
-        return null;
+        if (key == (Object) net.minecraft.core.registries.Registries.ENCHANTMENT) return net.minecraft.world.item.enchantment.HorizonEnchantments.REGISTRY;
+        return key == (Object) net.minecraft.core.registries.Registries.DAMAGE_TYPE ? net.minecraft.world.damagesource.HorizonDamageTypes.REGISTRY : null;
     }
 
     private static List<net.minecraft.core.Registry<?>> modelled() {

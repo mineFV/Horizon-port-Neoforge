@@ -275,6 +275,9 @@ public final class HorizonBridge {
         }
         LEVEL.horizonDataStorage(storage);
         LEVEL.horizonAttached(attached);
+        net.neoforged.neoforge.server.permission.events.PermissionGatherEvent.Nodes nodes = new net.neoforged.neoforge.server.permission.events.PermissionGatherEvent.Nodes();
+        ticked(nodes, "PermissionGatherEvent.Nodes");
+        net.neoforged.neoforge.server.permission.PermissionAPI.horizonRegister(nodes.getNodes());
         ticked(new net.neoforged.neoforge.event.server.ServerAboutToStartEvent(server), "ServerAboutToStartEvent");
         ticked(new net.neoforged.neoforge.event.level.LevelEvent.Load(LEVEL), "LevelEvent.Load");
         ticked(new net.neoforged.neoforge.event.server.ServerStartingEvent(server), "ServerStartingEvent");
@@ -296,6 +299,7 @@ public final class HorizonBridge {
         ticked(new net.neoforged.neoforge.event.server.ServerStoppedEvent(server), "ServerStoppedEvent");
         net.minecraft.server.HorizonServer.stopped();
         KEPT.clear();
+        net.minecraft.world.entity.HorizonEntities.forgetAll();
         net.minecraft.server.level.HorizonPlayer.forgetAll();
         LEVEL.horizonGone();
         told = false;
@@ -383,7 +387,10 @@ public final class HorizonBridge {
         net.neoforged.neoforge.event.tick.ServerTickEvent event = post ? new net.neoforged.neoforge.event.tick.ServerTickEvent.Post(hasTime, server)
                 : new net.neoforged.neoforge.event.tick.ServerTickEvent.Pre(hasTime, server);
         ticked(event, post ? "ServerTickEvent.Post" : "ServerTickEvent.Pre");
+        if (post && ++ticks % 1200 == 0) net.minecraft.world.entity.HorizonEntities.purge();
     }
+
+    private static int ticks;
 
     /**
      * A level of Horizon's ticks: before it does (LevelTickEvent.Pre) or after (Post), on NeoForge.EVENT_BUS, as NeoForge
@@ -395,6 +402,19 @@ public final class HorizonBridge {
         ticked(post ? new net.neoforged.neoforge.event.tick.LevelTickEvent.Post(hasTime, LEVEL) : new net.neoforged.neoforge.event.tick.LevelTickEvent.Pre(hasTime, LEVEL),
                 post ? "LevelTickEvent.Post" : "LevelTickEvent.Pre");
         if (!post) LEVEL.horizonBlockEvents();
+    }
+
+    /** The mod's Java goes back to Horizon: what it changed of the stacks it was given goes there, and what it knew of entities is asked again. */
+    public static void turnEnded() {
+        net.minecraft.world.level.HorizonWorld.here();
+        net.minecraft.world.entity.HorizonEntities.turnEnded();
+    }
+
+    /** An entity about to be in the level (NeoForge's EntityJoinLevelEvent; `loaded`: it was saved there): whether a listener keeps it out. */
+    public static boolean keptOut(net.minecraft.world.entity.Entity entity, Level level, boolean loaded) {
+        net.neoforged.neoforge.event.entity.EntityJoinLevelEvent event = new net.neoforged.neoforge.event.entity.EntityJoinLevelEvent(entity, level, loaded);
+        ticked(event, "EntityJoinLevelEvent");
+        return event.isCanceled();
     }
 
     /** A tick's event posted, a listener that refuses passed by, each reason said once: this runs each tick. */
@@ -449,7 +469,12 @@ public final class HorizonBridge {
      * The block entities Horizon's side keeps, by position: each one made by its block and loaded from its compound
      * there (keep), until that side lets it go (removed, unloaded, forget). Only the Java's own thread reads or changes it.
      */
-    private static final java.util.Map<BlockPos, BlockEntity> KEPT = new java.util.HashMap<>();
+    /** For another of the mod's threads (LevelChunk.getBlockEntity): one kept there, if any. */
+    public static BlockEntity keptAt(BlockPos pos) {
+        return KEPT.get(pos.immutable());
+    }
+
+    private static final java.util.Map<BlockPos, BlockEntity> KEPT = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * Kept for its position once made (make): the level finds it there from now on, before the stack its block was placed
@@ -640,6 +665,7 @@ public final class HorizonBridge {
         net.minecraft.server.level.HorizonPlayer player = player(who.getLong("most"), who.getLong("least"), who.getString("name"));
         int flags = who.getInt("flags");
         player.now((flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, null, null);
+        player.bare(true);
         player.at(new net.minecraft.world.phys.Vec3(who.getDouble("x"), who.getDouble("y"), who.getDouble("z")), who.getFloat("yaw"), who.getFloat("pitch"), who.getFloat("eyes"));
         net.minecraft.world.entity.player.Inventory inventory = player.getInventory();
         net.minecraft.world.item.ItemStack[] has = new net.minecraft.world.item.ItemStack[inventory.getContainerSize()], had = new net.minecraft.world.item.ItemStack[has.length];
@@ -681,6 +707,7 @@ public final class HorizonBridge {
             out.put("changed", changed);
         } finally {
             player.having(null, 0);
+            player.bare(false);
         }
         return out;
     }
@@ -710,18 +737,23 @@ public final class HorizonBridge {
         net.minecraft.world.inventory.AbstractContainerMenu menu = player.containerMenu;
         net.minecraft.world.inventory.ClickType[] types = net.minecraft.world.inventory.ClickType.values();
         if (slot >= menu.slots.size() || type >= types.length) return null;
-        menu.setCarried(net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, carried));
-        menu.clicked(slot, number & 255, types[type], player);
-        CompoundTag out = new CompoundTag();
-        out.put("carried", menu.getCarried().saveOptional(REGISTRIES));
-        ListTag given = new ListTag();
-        net.minecraft.world.entity.player.Inventory inventory = player.getInventory();
-        for (int i = 0; i < inventory.getContainerSize(); i++) {
-            net.minecraft.world.item.ItemStack stack = inventory.removeItemNoUpdate(i);
-            if (!stack.isEmpty()) given.add(stack.save(REGISTRIES));
+        player.bare(true);
+        try {
+            menu.setCarried(net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, carried));
+            menu.clicked(slot, number & 255, types[type], player);
+            CompoundTag out = new CompoundTag();
+            out.put("carried", menu.getCarried().saveOptional(REGISTRIES));
+            ListTag given = new ListTag();
+            net.minecraft.world.entity.player.Inventory inventory = player.getInventory();
+            for (int i = 0; i < inventory.getContainerSize(); i++) {
+                net.minecraft.world.item.ItemStack stack = inventory.removeItemNoUpdate(i);
+                if (!stack.isEmpty()) given.add(stack.save(REGISTRIES));
+            }
+            out.put("given", given);
+            return out;
+        } finally {
+            player.bare(false);
         }
-        out.put("given", given);
-        return out;
     }
 
     /** Whether the mod has a screen of its own for the menu that player has open. */

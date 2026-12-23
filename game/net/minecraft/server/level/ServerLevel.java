@@ -10,7 +10,7 @@ public class ServerLevel extends Level implements WorldGenLevel {
         super();
     }
 
-    private final ServerChunkCache chunkSource = new ServerChunkCache();
+    private final ServerChunkCache chunkSource = new ServerChunkCache(this);
 
     /** The level's chunk cache, one for the level, with its chunk map (whose players are none: PlayerMap). */
     public ServerChunkCache getChunkSource() {
@@ -63,9 +63,44 @@ public class ServerLevel extends Level implements WorldGenLevel {
         return getServer().getRecipeManager();
     }
 
-    /** None: players aren't modelled (as the server's list, PlayerList). */
+    /** The players in it, as Horizon has them (HorizonEntities). */
+    @Override
     public java.util.List<ServerPlayer> players() {
-        return java.util.List.of();
+        java.util.List<ServerPlayer> all = new java.util.ArrayList<>();
+        for (net.minecraft.world.entity.Entity player : net.minecraft.world.entity.HorizonEntities.players()) all.add((ServerPlayer) player);
+        return all;
+    }
+
+    /** By its UUID; null for none loaded. */
+    public net.minecraft.world.entity.Entity getEntity(java.util.UUID uniqueId) {
+        return net.minecraft.world.entity.HorizonEntities.byUuid(uniqueId);
+    }
+
+    /**
+     * An entity the mod made put in the world, unless a listener keeps it out (EntityJoinLevelEvent): an item on the ground, a bolt of
+     * lightning, which Horizon's makes. Observed: not one that is gone, nor one that is there already; an item of nothing goes at once.
+     */
+    @Override
+    public boolean addFreshEntity(net.minecraft.world.entity.Entity entity) {
+        if (entity.isRemoved() || entity.horizonThere()) return false;
+        if (net.minecraft.world.level.block.entity.HorizonBridge.keptOut(entity, this, false)) return false;
+        if (entity instanceof net.minecraft.world.entity.item.ItemEntity item) return item.getItem().isEmpty() || item.horizonAdd();
+        if (entity instanceof net.minecraft.world.entity.LightningBolt bolt) return bolt.horizonAdd();
+        throw new UnsupportedOperationException("an entity of the type " + entity.getType() + " made by the mod isn't Horizon's yet (horizon-port-neoforge)");
+    }
+
+    /** A sound or particles the game has a number for, there, for the players near: Horizon's own (HorizonWorld.levelEvent). */
+    @Override
+    public void levelEvent(net.minecraft.world.entity.player.Player player, int type, net.minecraft.core.BlockPos pos, int data) {
+        net.minecraft.world.level.HorizonWorld.levelEvent(type, pos, data);
+    }
+
+    /** Particles for one player: the mod's own, which Horizon's clients can't draw, go nowhere (as what else it sends them). */
+    public <T extends net.minecraft.core.particles.ParticleOptions> boolean sendParticles(ServerPlayer player, T type, boolean longDistance, double posX, double posY, double posZ, int particleCount, double xOffset, double yOffset,
+            double zOffset, double speed) {
+        net.minecraft.resources.ResourceLocation id = net.neoforged.neoforge.registries.HorizonRegistries.idOf(type.getType());
+        if (id == null || id.getNamespace().equals("minecraft")) throw new UnsupportedOperationException("the particles " + id + " aren't sent yet (horizon-port-neoforge)");
+        return false;
     }
 
     /** The blocks' events waiting for the level's next turn: one asked twice comes once. */
@@ -164,5 +199,12 @@ public class ServerLevel extends Level implements WorldGenLevel {
             for (net.minecraft.core.BlockPos p : capabilityListeners.keySet()) if (p.getX() >> 4 == chunk.x && p.getZ() >> 4 == chunk.z) at.add(p);
         }
         for (net.minecraft.core.BlockPos p : at) invalidateCapabilities(p);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does (by Horizon's number, or the mod's own)
+
+    @Override
+    public net.minecraft.world.entity.Entity getEntity(int id) {
+        return super.getEntity(id);
     }
 }

@@ -33,6 +33,24 @@ public final class HorizonWorld {
         return ask("registered " + registry + " " + id);
     }
 
+    /** Where an item of the game's is worn ("worn id": its equippable component's slot, by its name); null for one that isn't, and when no world answers. */
+    public static net.minecraft.world.entity.EquipmentSlot worn(String id) {
+        String answer = ask("worn " + id);
+        for (net.minecraft.world.entity.EquipmentSlot slot : net.minecraft.world.entity.EquipmentSlot.values()) if (slot.getName().equals(answer)) return slot;
+        return null;
+    }
+
+    /** The text of a data file as the world's data has it ("resource id": its winning file, "=" before it, "-" for none); null for none, and when no world answers. */
+    public static String file(String id) {
+        String answer = ask("resource " + id);
+        return answer == null || !answer.startsWith("=") ? null : answer.substring(1);
+    }
+
+    /** Whether an entry of a registry of the game's is in a tag of it ("intag registry id tag"); null when no world answers or it isn't an entry. */
+    public static String inTag(String registry, String id, String tag) {
+        return ask("intag " + registry + " " + id + " " + tag);
+    }
+
     /** The recipes in force of a type, their files as Horizon's data has them (an id, then its JSON, a line each); null when no world answers. */
     public static String recipes(String type) {
         return ask("recipes " + type);
@@ -122,6 +140,121 @@ public final class HorizonWorld {
     /** The game's block at a position told that `block` beside it changed ("neighbour x y z block": Horizon's own, Level.neighborChanged's). */
     public static void neighbour(BlockPos pos, Block block) {
         did("neighbour " + at(pos) + " " + block.horizonId());
+    }
+
+    /**
+     * What a ray meets first (Level.clip): Horizon's own ("clip", from, to, which shapes, which fluids): its answer "-" when nothing, the
+     * miss the game gives then (observed: where it ends, facing back); else the block, the face, where, whether from inside. The shapes are
+     * those for no one: one that depends on who looks (what they hold) isn't told apart.
+     */
+    public static net.minecraft.world.phys.BlockHitResult clip(ClipContext ray) {
+        net.minecraft.world.phys.Vec3 from = ray.getFrom(), to = ray.getTo();
+        if (ray.horizonBlock() != ClipContext.Block.OUTLINE && ray.horizonBlock() != ClipContext.Block.COLLIDER) throw new UnsupportedOperationException("a ray stopped by " + ray.horizonBlock() + " shapes isn't modelled (horizon-port-neoforge)");
+        String answer = ask("clip " + from.x + " " + from.y + " " + from.z + " " + to.x + " " + to.y + " " + to.z + " " + ray.horizonBlock().name().toLowerCase(java.util.Locale.ROOT) + " "
+                + ray.horizonFluid().name().toLowerCase(java.util.Locale.ROOT));
+        if (answer == null) throw new IllegalStateException("no world answers for a ray from " + from + " to " + to);
+        if (answer.equals("-")) {
+            net.minecraft.world.phys.Vec3 back = from.subtract(to);
+            return net.minecraft.world.phys.BlockHitResult.miss(to, net.minecraft.core.Direction.getNearest(back.x, back.y, back.z), BlockPos.containing(to));
+        }
+        String[] w = answer.split(" ");
+        return new net.minecraft.world.phys.BlockHitResult(new net.minecraft.world.phys.Vec3(real(w[4]), real(w[5]), real(w[6])), net.minecraft.core.Direction.byName(w[3]),
+                new BlockPos(Integer.parseInt(w[0]), Integer.parseInt(w[1]), Integer.parseInt(w[2])), w[7].equals("true"));
+    }
+
+    private static double real(String bits) {
+        return Double.longBitsToDouble(Long.parseLong(bits));
+    }
+
+    /** A sound or particles the game has a number for ("levelevent"): the state it is about goes by its text, for those that are about one (Block.getId's number). */
+    public static void levelEvent(int type, BlockPos pos, int data) {
+        boolean ofState = type == 2001 || type == 2014 || type == 3008;
+        did("levelevent " + type + " " + at(pos) + " " + (ofState ? net.minecraft.world.level.block.HorizonGameBlocks.text(Block.stateById(data)) : Integer.toString(data)));
+    }
+
+    /**
+     * What the block there drops, broken with that (an empty stack: a hand) by that entity (null: none), nothing broken ("drops":
+     * Horizon's own roll of its loot table, LevelRef::block_drops).
+     */
+    public static java.util.List<net.minecraft.world.item.ItemStack> drops(BlockPos pos, net.minecraft.world.item.ItemStack tool, net.minecraft.world.entity.Entity breaker) {
+        String saved = tool.isEmpty() ? "-" : tool.save(net.minecraft.core.HorizonAccess.INSTANCE).toString();
+        net.minecraft.nbt.Tag answer = HorizonAsk.tag("drops " + at(pos) + " " + (breaker == null || !breaker.horizonThere() ? "-" : breaker.horizonKey()) + " " + saved);
+        if (!(answer instanceof net.minecraft.nbt.ListTag all)) throw new IllegalStateException("no world answers for the drops at " + pos);
+        java.util.List<net.minecraft.world.item.ItemStack> out = new java.util.ArrayList<>();
+        for (int i = 0; i < all.size(); i++) out.add(net.minecraft.world.item.ItemStack.parseOptional(net.minecraft.core.HorizonAccess.INSTANCE, all.getCompound(i)));
+        return out;
+    }
+
+    /** The thread Horizon calls the mod's Java on. */
+    private static Thread called;
+
+    /** HorizonBridge's: this is the thread Horizon calls. */
+    public static void here() {
+        called = Thread.currentThread();
+    }
+
+    /** Whether this is another of the mod's threads, one it started: what it asks waits for a server's tick. */
+    public static boolean aside() {
+        return called != null && Thread.currentThread() != called;
+    }
+
+    /** A section of a chunk whole ("section": HorizonSections). */
+    public static String section(int x, int y, int z) {
+        return ask("section " + (x << 4) + " " + (y << 4) + " " + (z << 4));
+    }
+
+    public static boolean sectionEmpty(int x, int y, int z) {
+        return did("sectionempty " + (x << 4) + " " + (y << 4) + " " + (z << 4));
+    }
+
+    /** What a state of the game's looks like there, or is met as ("shape": its boxes, a block's own measures); null when Horizon can't tell. */
+    public static net.minecraft.world.phys.shapes.VoxelShape shape(BlockState state, BlockPos pos, boolean collision) {
+        String said = ask("shape " + at(pos) + " " + (collision ? "collision" : "outline") + " " + net.minecraft.world.level.block.HorizonGameBlocks.text(state));
+        if (said == null) return null;
+        net.minecraft.world.phys.shapes.VoxelShape all = net.minecraft.world.phys.shapes.Shapes.empty();
+        for (String box : said.split(";")) {
+            if (box.isEmpty()) continue;
+            String[] w = box.split(" ");
+            all = net.minecraft.world.phys.shapes.Shapes.or(all, net.minecraft.world.phys.shapes.Shapes.box(Double.parseDouble(w[0]), Double.parseDouble(w[1]), Double.parseDouble(w[2]), Double.parseDouble(w[3]),
+                    Double.parseDouble(w[4]), Double.parseDouble(w[5])));
+        }
+        return all;
+    }
+
+    /** Whether the block there holds what is put on that face of it ("sturdy"). */
+    public static boolean sturdy(BlockPos pos, net.minecraft.core.Direction face) {
+        return did("sturdy " + at(pos) + " " + face.getSerializedName());
+    }
+
+    /** A player breaks the block there, as they do with what they hold ("playerbreaks"): whether it broke. A fake one, whom Horizon doesn't have: it is broken by no one. */
+    public static boolean playerBreaks(BlockPos pos, net.minecraft.world.entity.player.Player player, boolean drops) {
+        if (!player.horizonThere()) return destroyBlock(pos, drops);
+        return gone(pos, net.minecraft.world.entity.HorizonEntities.did("playerbreaks " + player.horizonKey() + " " + at(pos) + " " + drops), false);
+    }
+
+    /** What comes out of a block of the game's once the mod broke it, besides its drops: a silverfish of an infested one, which isn't modelled. */
+    public static void afterBreak(BlockState state, BlockPos pos, net.minecraft.world.item.ItemStack tool) {
+        if (state.getBlock().horizonId().getPath().startsWith("infested_")) throw new UnsupportedOperationException("what " + state + " lets out isn't modelled (horizon-port-neoforge)");
+    }
+
+    /** TNT lit where its block is ("tnt": Horizon's own, primed there), by an entity of its world or none. */
+    public static void lightTnt(BlockPos pos, net.minecraft.world.entity.Entity by) {
+        did("tnt " + at(pos) + " " + new java.util.Random().nextDouble() * Math.PI * 2);
+    }
+
+    /** An explosion of the mod's, set off ("explode"). */
+    public static void explode(Explosion explosion) {
+        did("explode " + explosion.horizonSaid());
+    }
+
+    /** A block an explosion of the mod's hit, which breaks and drops as Horizon's would ("explodeblock"). */
+    public static void explodeBlock(BlockPos pos, Explosion explosion) {
+        did("explodeblock " + at(pos) + " " + explosion.horizonSaid());
+    }
+
+    /** Whether a place is within the world's border ("inborder"). */
+    public static boolean inBorder(double x, double z) {
+        return did("inborder " + x + " " + z);
     }
 
     /** Whether any of the blocks around powers the one there (SignalGetter.hasNeighborSignal, Horizon's own). */
@@ -356,11 +489,18 @@ public final class HorizonWorld {
         return heights()[1];
     }
 
+    /** The last heights told: another of the mod's threads looks at a chunk between them block by block, and would wait a tick for each. */
+    private static volatile int[] told;
+
     private static int[] heights() {
+        int[] last = told;
+        if (last != null && aside()) return last;
         String answer = ask("height");
         if (answer == null) throw new IllegalStateException("no world answers for its height");
         int space = answer.indexOf(' ');
-        return new int[] {Integer.parseInt(answer.substring(0, space)), Integer.parseInt(answer.substring(space + 1))};
+        last = new int[] {Integer.parseInt(answer.substring(0, space)), Integer.parseInt(answer.substring(space + 1))};
+        told = last;
+        return last;
     }
 
     /**

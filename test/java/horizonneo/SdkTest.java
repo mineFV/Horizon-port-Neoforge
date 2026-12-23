@@ -108,9 +108,11 @@ final class SdkTest {
                 && lib.contains("if as_left { bridge::tick_again(&id, event.pos, &event.entity.nbt, slots, energy, self.transmitter, &mut world) } else { None };")
                 && lib.contains("slots_kept().entry(event.pos).or_insert_with(|| event.entity.items.to_vec());"));
         c.yes("the slots the Java changed written, then told to the bridge", lib.contains("ItemStack::from_nbt(&*host, &saved)") && lib.contains("bridge::wrote(event.pos, &now);"));
-        c.yes("what the bridge saves at a server's tick's end written, what of it Horizon has kept", lib.contains("bridge::server_tick(post, running, &mut world)\n        };\n        written(host, level, ended);")
+        c.yes("what the bridge saves at a server's tick's end written, what of it Horizon has kept", lib.contains("let ended = bridge::server_tick(post, running, &mut world);") && lib.contains("            ended\n        };\n        written(host, level, ended);")
                 && lib.contains("for key in write.before.keys() {\n            data.remove(key);\n        }\n        data.extend(write.after);") && lib.contains("entity.replace_data(&mut *host, data)")
                 && lib.contains("bridge::late(write);"));
+        c.yes("what another of the Java's threads asks answered as the server's tick ends", lib.contains("if post {\n                bridge::asides(&mut world);\n            }"));
+        c.yes("what the Java asks of entities, players, rays and blasts answered by entities.rs", lib.contains("mod entities;") && lib.contains("if let Ok(told) = entities::answer(&mut *host, level, &question) {"));
         c.yes("a server that starts, stops and has stopped told to the bridge, what its world keeps of the mod's attached to its level",
                 lib.contains("fn server_started(&self, host: &mut dyn ServerHost, _: &mut ServerStartedEvent) {") && lib.contains("WORLD_KEEPS.get_existing(host.attachments(), Holder::Level)")
                 && lib.contains("bridge::server_started(kept, &mut world);") && lib.contains("bridge::server_stopping(&mut world)") && lib.contains("bridge::server_stopped(&mut |question: &[u16]|")

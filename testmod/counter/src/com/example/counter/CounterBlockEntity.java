@@ -90,6 +90,8 @@ public class CounterBlockEntity extends BlockEntity implements IItemHandlerModif
             }
         }
         counter.ticks++;
+        if (pos.getX() == 1013 && level instanceof net.minecraft.server.level.ServerLevel there) GOINGS.append(Searcher.look(there));
+        if (pos.getX() == 1012) GOINGS.append("herd: ").append(Herd.tend(level, pos));
         if (counter.ticks % Counter.TICKS_PER_SECOND.getAsInt() == 0) {
             counter.seconds++;
             counter.below = level.getBlockState(pos.below()).getBlock().toString();

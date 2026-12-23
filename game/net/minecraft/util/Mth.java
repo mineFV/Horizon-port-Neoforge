@@ -75,6 +75,12 @@ public class Mth {
         return Math.abs(b - a) < 1.0E-5F;
     }
 
+    /** A UUID made at random, as RFC 4122 has them (version 4), of a generator's numbers (observed: probe/EntityProbe). */
+    public static java.util.UUID createInsecureUUID(RandomSource random) {
+        long most = random.nextLong() & ~0xF000L | 0x4000L, least = random.nextLong() & 0x3FFFFFFFFFFFFFFFL | Long.MIN_VALUE;
+        return new java.util.UUID(most, least);
+    }
+
     public static float sqrt(float f) {
         return (float) Math.sqrt(f);
     }
@@ -124,5 +130,55 @@ public class Mth {
     public static int lerpDiscrete(float t, int a, int b) {
         int span = b - a;
         return a + floor(t * (float) (span - 1)) + (t > 0.0F ? 1 : 0);
+    }
+
+    // ---- random numbers between two (observed: essais' explore Slots) ----
+
+    /** Both in it; the first when the second isn't past it. */
+    public static int nextInt(RandomSource random, int minimum, int maximum) {
+        return minimum >= maximum ? minimum : random.nextInt(maximum - minimum + 1) + minimum;
+    }
+
+    public static float nextFloat(RandomSource random, float minimum, float maximum) {
+        return minimum >= maximum ? minimum : random.nextFloat() * (maximum - minimum) + minimum;
+    }
+
+    public static double nextDouble(RandomSource random, double minimum, double maximum) {
+        return minimum >= maximum ? minimum : random.nextDouble() * (maximum - minimum) + minimum;
+    }
+
+    /** Both in it; the first past the second is refused by the generator. */
+    public static int randomBetweenInclusive(RandomSource random, int minInclusive, int maxInclusive) {
+        return random.nextInt(maxInclusive - minInclusive + 1) + minInclusive;
+    }
+
+    public static float randomBetween(RandomSource random, float minInclusive, float maxExclusive) {
+        return random.nextFloat() * (maxExclusive - minInclusive) + minInclusive;
+    }
+
+    /** The angle to a point, by a table (Horizon's horizon-core/src/geometry/trig.rs, `atan2`, MIT; observed: probe/PlacingProbe). */
+    public static double atan2(double y, double x) {
+        double far = x * x + y * y;
+        if (Double.isNaN(far)) return Double.NaN;
+        boolean below = y < 0.0, left = x < 0.0;
+        if (below) y = -y;
+        if (left) x = -x;
+        boolean steep = y > x;
+        if (steep) {
+            double t = x;
+            x = y;
+            y = t;
+        }
+        double half = 0.5 * far, r = Double.longBitsToDouble(6910469410427058090L - (Double.doubleToRawLongBits(far) >> 1));
+        r *= 1.5 - half * r * r;
+        x *= r;
+        y *= r;
+        double bias = Double.longBitsToDouble(4805340802404319232L), near = bias + y;
+        int index = (int) Double.doubleToRawLongBits(near);
+        double sine = HorizonAngles.SINES[index], cosine = HorizonAngles.COSINES[index], rest = y * cosine - x * (near - bias);
+        double angle = sine + (6.0 + rest * rest) * rest * 0.16666666666666666;
+        if (steep) angle = Math.PI / 2 - angle;
+        if (left) angle = Math.PI - angle;
+        return below ? -angle : angle;
     }
 }

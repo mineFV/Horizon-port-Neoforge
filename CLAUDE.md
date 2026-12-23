@@ -158,6 +158,7 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `Models` | `pack --sdk`: a block model drawn through a model loader of the mod's that the tool knows (Mekanism's energy cube), written with the elements the loader draws without the block entity's data, and the item the mod draws from that block given its model; Mekanism's data-based models as the one drawn without data; its transmitters' OBJ through NeoForge's loader, in pieces their block entity draws from its connections (`SdkRust`'s lib.rs); the blocks a renderer of the mod's draws as an entity model layer (`LAYERED`: the personal chest) |
 | `Menus` | `port` writes `sdk/menus.json` from the machines file, `pack --sdk` declares them: each machine's container, its menu type (`data/<ns>/horizon/menu/`), its screen laid out as NeoForge's menu lays it out, and the energy gauge the tool knows (Mekanism's cubes'), drawn as the mod draws it |
 | `apis/` (not in `src/`), `game/.../HorizonMekanism.java` | The glue for Mekanism's own API: what its menu slot takes, its energy; compiled against `apis/` (the API's signatures alone, left out of the model by `build.sh`), in Mekanism's translation alone (`Library.glue`) |
+| `EntitiesRust`, `game/.../HorizonEntities.java` | `src/entities.rs` of a package (2026-12-23): what the mod's Java asks of Horizon's entities, players, rays, drops, blasts and chunks, answered through Horizon's API; the tags among the answers handed as they are (`bridge::hand`). Type-check it after each change (`essais/tools/counter_api.sh`) |
 | `ScreensRust`, `ScreenTextures`, `game/.../HorizonScreens.java`, `HorizonDrawing` | The mod's own screens (2026-12-23): its Java draws a frame on a GuiGraphics that writes down the pieces, `bridge.rs` gives them to the package's `screens.rs`, which paints them through Horizon's API under and over the slots, hands the mouse and the keys to the screen first, and sends its server the clicks on slots Horizon's menu has none of (a menu button's number); the textures they draw, where Horizon's screens find a mod's |
 | `Worldgen` | `pack --sdk`: the mod's features and NeoForge's biome modifiers, which Horizon reads where their types are the game's; Mekanism's own types (its ores, its salt), the game's with their numbers in its config, written with that config's defaults (`dump` keeps the mods' config files since 2026-12-23, `port` writes `sdk/configs.json`) |
 | `Drops` | What the item of a broken block takes of its block entity, read in the mod's loot tables (`copy_components`, `copy_name`), in 1.21.1's form and in 26.3's, which the carry writes; the tables naming loot functions of the mod's written without them. `SdkRust`'s lib.rs asks the Java for it (`bridge::broken`, `packed`) and puts it on the drop |
@@ -186,6 +187,20 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 
 ## Found the hard way
 
+- **A stand-in that lacks one of its class's overrides is left out whole, with all that uses it** (2026-12-23): the translator drops a
+  stand-in that would inherit a method the game's own class declares again (rightly: it would run another's), so declaring one more
+  method in Entity, Item or Block takes out every subclass that doesn't declare it too. The count then falls for no visible reason: a
+  wave of a hundred new classes took Mekanism from 705 methods left to 920. `essais/tools/left_out.sh` lists them in twenty seconds;
+  run it after each change to a class others extend.
+- **Write the probe before believing a draft** (2026-12-23): of the first draft of the enchantments, effects and placed blocks, 186
+  answers of the 1000 asked were the server's otherwise, half of them for what no one would have thought of (a book takes any
+  enchantment from a table; an effect written without its cures has none, not the usual ones). The loop (write, `standins_bg.sh`,
+  `standin_diff.py`) takes a minute; a rule fitted on many random cases (RecipeMatcher's order, the table of angles) needs no reading of
+  anyone's code.
+- **A thread the mod starts has no one to answer it** (2026-12-23): the bridge answers the one thread it calls. Mekanism's digital
+  miner searches on another: it got no answer at all, so it never found an ore. Such questions are queued and answered as the server's tick ends.
+- **Horizon's API isn't all in its prelude, and its enums are open** (2026-12-23): name each type from the crate's root, and end each
+  `match` on one with `_`.
 - **A mod's own screens can be tried in seconds out of the game** (2026-12-23): `essais/harness/jvm` runs the mod's own
   bytecode over the stand-ins on the JVM, refusing where the translation refuses, where the translation itself takes twelve
   minutes to build; both benches read the same scripts and print the same lines, so comparing them checks the translator on

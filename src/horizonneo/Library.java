@@ -123,6 +123,14 @@ final class Library {
                         Ok(JWORLD.get().and_then(|ask| ask(&units)).map(|answer| jstring_of(&answer)).unwrap_or(None))
                     }
                     """)),
+            Map.entry("net/minecraft/world/level/HorizonAsk.tag(Ljava/lang/String;)Lnet/minecraft/nbt/Tag;", new Native("jnative_horizon_tag", """
+                    /// HorizonAsk.tag: as HorizonAsk.ask, answered with a tag of the mod's (bridge.rs, JTAGS); null when nothing answers.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_tag(question: Ref) -> JR<Ref> {
+                        let units = jstring_units(&question)?;
+                        JTAGS.get().map_or(Ok(None), |ask| ask(&units))
+                    }
+                    """)),
             Map.entry("net/minecraft/client/gui/HorizonPieces.draw(ILjava/lang/String;Ljava/lang/Object;[F[F[I)V", new Native("jnative_horizon_draw", """
                     /// HorizonPieces.draw: a piece of what a screen of the mod's draws, kept for the bridge (jdrawn).
                     #[allow(dead_code)]

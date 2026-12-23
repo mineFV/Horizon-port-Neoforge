@@ -23,5 +23,9 @@ public class BlockStateProperties {
     /** Observed (texts.horizontal_facing): the horizontal directions in Direction's order, north, south, west, east. */
     public static final DirectionProperty HORIZONTAL_FACING = DirectionProperty.create("facing", d -> d.getAxis().isHorizontal());
 
+    public static final BooleanProperty WATERLOGGED = BooleanProperty.create("waterlogged");
+    /** Observed (probe/PlacingProbe): how full a cauldron is. */
+    public static final IntegerProperty LEVEL_CAULDRON = IntegerProperty.create("level", 1, 3);
+
     private BlockStateProperties() {}
 }

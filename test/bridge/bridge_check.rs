@@ -41,7 +41,7 @@ fn text(c: &Compound) -> String {
 static ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static LIT: std::sync::Mutex<Option<std::collections::HashMap<(i32, i32, i32), bool>>> = std::sync::Mutex::new(None);
 static LIT_ON: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-const COUNTERS: [(i32, i32, i32); 8] = [(1, 2, 3), (4, 5, 6), (7, 8, 9), (27, 8, 9), (1001, 100, 1000), (5, 64, 5), (6, 64, 5), (37, 64, 5)];
+const COUNTERS: [(i32, i32, i32); 9] = [(1012, 100, 1000), (1, 2, 3), (4, 5, 6), (7, 8, 9), (27, 8, 9), (1001, 100, 1000), (5, 64, 5), (6, 64, 5), (37, 64, 5)];
 const ABOVE: (i32, i32, i32) = (20, 21, 22);
 const PUSHER: (i32, i32, i32) = (20, 20, 22);
 static NEIGHBOUR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -119,6 +119,9 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
     // What a tick is told beforehand is asked before the Java runs.
     if !matches!(words[0], "time" | "block") && CALLS_BACK.swap(false, std::sync::atomic::Ordering::Relaxed) {
         println!("called back while it waits: {:?}", bridge::item_bar(&Compound::new(), &mut |_| None));
+    }
+    if let Some(answer) = herd(&words, &q) {
+        return Some(answer.encode_utf16().collect());
     }
     let answer = match words.as_slice() {
         [what, "1008", y, z, rest @ ..] => piles(what, place("1008", y, z)?, rest)?,
@@ -199,10 +202,88 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
         ["hastime"] => "true".to_string(),
         ["viewdistance"] => "10".to_string(),
         ["dimension"] => "minecraft:the_nether".to_string(),
+        ["section" | "sectionempty", ..] => section(&words, &q)?,
         ["tag" | "registered" | "recipes" | "items" | "item", ..] => data(&words)?,
         _ => return None,
     };
     Some(answer.encode_utf16().collect())
+}
+
+/// The sections of a chunk asked whole, and whether one is only air: stone up to a height, a lever in it, air above.
+static SECTIONS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn section(words: &[&str], question: &str) -> Option<String> {
+    let y: i32 = words.get(2)?.parse().ok()?;
+    SECTIONS.lock().unwrap().push(question.to_string());
+    Some(match (words[0], y) {
+        ("sectionempty", _) => (y >= 48).to_string(),
+        (_, 16) => "minecraft:stone;minecraft:lever[face=floor,facing=east,powered=true]|4000:0,1:1,95:0".to_string(),
+        (_, 32) => "minecraft:stone;minecraft:air|256:0,3840:1".to_string(),
+        _ => "-".to_string(),
+    })
+}
+
+/// What is around the counter at x = 1012: an item on the ground, a zombie, a player, an arrow, as entities.rs says them; and what is
+/// done to them, written down.
+static HERD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn herd(words: &[&str], question: &str) -> Option<String> {
+    let bits = |v: f64| (v.to_bits() as i64).to_string();
+    let line = |id: i32, kind: &str, uuid: (i64, i64), is: &str| {
+        let at: Vec<String> = [1012.5, 100.0, 1000.5, 1012.0, 100.0, 1000.0, 1013.0, 101.0, 1001.0].iter().map(|v| bits(*v)).collect();
+        format!("{id} minecraft:{kind} {} {} {is} {}", uuid.0, uuid.1, at.join(" "))
+    };
+    let stack = |id: &str, count: i32| {
+        let mut c = Compound::new();
+        c.insert(JavaString::from("id"), Tag::String(JavaString::from(id)));
+        c.insert(JavaString::from("count"), Tag::Int(count));
+        Tag::Compound(c)
+    };
+    let one = |key: &str| match key {
+        "7" => line(7, "item", (0, 7), "_IA"),
+        "11" => line(11, "item", (0, 11), "_IA"),
+        "8" => line(8, "zombie", (0, 8), "_LMAG"),
+        "9" => line(9, "arrow", (0, 9), "_JA"),
+        "p00000000-0000-0001-0000-000000000002" | "10" => line(10, "player", (1, 2), "_PLAK"),
+        _ => "-".to_string(),
+    };
+    let handed = |tag: Tag| {
+        bridge::hand(tag);
+        "tag".to_string()
+    };
+    let did = || {
+        HERD.lock().unwrap().push(question.to_string());
+        "true".to_string()
+    };
+    Some(match words {
+        ["entitiesin", ..] => ["7", "8", "9", "10"].map(one).join("\n"),
+        ["entity", key] => one(key),
+        ["entityname", "10"] => "1 Drover".to_string(),
+        // Its motion, its angles, its eyes (as bits), its fire, its air, its age, its health.
+        ["entitymore", _] => format!("0 0 0 0 0 0 0 0 -1 300 300 5 {} {} 0 neutral", 17.5f32.to_bits() as i32, 20f32.to_bits() as i32),
+        ["itementity", "7"] => "3 40".to_string(),
+        ["itemstack", "7"] => handed(stack("counter:counter", 3)),
+        ["itemstack", "11"] => handed(stack("counter:counter", 2)),
+        ["equipment", "8", "mainhand"] => {
+            let given = HERD.lock().unwrap().iter().any(|done| done.starts_with("equip 8 mainhand"));
+            handed(stack("counter:counter", if given { 5 } else { 2 }))
+        }
+        ["inventory", _] => {
+            let mut all = Compound::new();
+            all.insert(JavaString::from("selected"), Tag::Int(0));
+            all.insert(JavaString::from("0"), stack("counter:counter", 7));
+            handed(Tag::Compound(all))
+        }
+        ["attribute", "8", "minecraft:burning_time"] => bits(1.0),
+        ["resource", "minecraft:damage_type/magic.json"] => "={\"message_id\":\"magic\",\"scaling\":\"when_caused_by_living_non_player\",\"exhaustion\":0.0}".to_string(),
+        ["immune", ..] => "false".to_string(),
+        ["additem", ..] => {
+            did();
+            "11".to_string()
+        }
+        ["setitem" | "equip" | "setslot" | "hurt" | "fire" | "discard", ..] => did(),
+        _ => return None,
+    })
 }
 
 /// Where a pile builds, x = 1008: the blocks there, and what the world saves of their block entities. As Horizon does, a block of the
@@ -672,6 +753,44 @@ fn main() {
         other => format!("{:?}", other),
     };
     println!("server ticks: {}", server);
+    // A counter among an item, a zombie, an arrow and a player (Herd): what it was given of theirs is changed in place, and goes back as its
+    // turn ends, or before it harms them.
+    let mut beside = Compound::new();
+    ticks([1012, 100, 1000], 1, &mut beside);
+    let goings = match beside.get(&JavaString::from("goings")) {
+        Some(Tag::String(text)) => String::from_utf16_lossy(&text.0),
+        other => format!("{:?}", other),
+    };
+    println!("herd: {}", goings.split("herd: ").nth(1).unwrap_or("none"));
+    for done in HERD.lock().unwrap().iter() {
+        println!("herd   {done}");
+    }
+    // A counter whose thread looks through a chunk (Searcher) while the server ticks on: what that asks is answered as each tick ends,
+    // a chunk's blocks sixteen high at a time.
+    bridge::asides(&mut world);
+    let mut seen = Compound::new();
+    ticks([1013, 100, 1000], 1, &mut seen);
+    // Until it asks for a chunk it has no use for, the last thing it does.
+    let mut done = false;
+    for _ in 0..20000 {
+        bridge::asides(&mut |question: &[u16]| {
+            done |= String::from_utf16_lossy(question) == "loaded 2 1";
+            world(question)
+        });
+        if done {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    // Another beside it says what was found.
+    let mut told = Compound::new();
+    ticks([1013, 101, 1000], 1, &mut told);
+    let looked = match told.get(&JavaString::from("goings")) {
+        Some(Tag::String(text)) => String::from_utf16_lossy(&text.0).split("searched: ").nth(1).unwrap_or("none").to_string(),
+        other => format!("{other:?}"),
+    };
+    println!("searched: {looked}");
+    println!("sections asked: {}", SECTIONS.lock().unwrap().join(", "));
     // A block with a menu and a screen of its own, opened by its own code (DialBlock): used crouching, nothing; used, its
     // menu open and its screen drawn, its frame split where the slots go, each part from the furthest to the nearest. The mouse over its
     // button, then its gauge: a tooltip; pressed, the button sends its server a message, handled at the server's next

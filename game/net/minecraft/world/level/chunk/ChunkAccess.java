@@ -55,6 +55,11 @@ public abstract class ChunkAccess implements net.minecraft.world.level.BlockGett
      * Marked to be saved (Mekanism's WorldUtils.markChunkDirty): saving a chunk is Horizon's world's, which saves its
      * block entities' data as the bridge writes it back, so there is nothing more to do here.
      */
+    /** Whether there is only air from one height to the other: a loaded chunk's own say (LevelChunk). */
+    public boolean isYSpaceEmpty(int startY, int endY) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.chunk.ChunkAccess.isYSpaceEmpty");
+    }
+
     public void setUnsaved(boolean unsaved) {}
 
     /** Refused: whether the game would save it depends on its past (a new chunk is, observed), which isn't known here. */

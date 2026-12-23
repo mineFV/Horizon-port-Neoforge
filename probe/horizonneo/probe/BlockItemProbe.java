@@ -195,6 +195,7 @@ final class BlockItemProbe {
     static final DeferredBlock<Block> LEGACY_AIRY = BLOCKS.register("legacy_airy", () -> new Block(BlockBehaviour.Properties.ofLegacyCopy(AIRY.get())));
     static final DeferredBlock<Block> LEGACY_GHOST = BLOCKS.register("legacy_ghost", () -> new Block(BlockBehaviour.Properties.ofLegacyCopy(GHOST.get())
             .sound(net.minecraft.world.level.block.SoundType.SAND)));
+    static final DeferredHolder<Item, Item> FLAMING = ITEMS.register("flaming", EnchantProbe.Flaming::new);
     static final DeferredHolder<Item, BlockItem> ITEM = ITEMS.register("with_item", () -> new BlockItem(WITH.get(), new Item.Properties()));
 
     static void run() {

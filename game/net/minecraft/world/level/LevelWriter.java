@@ -19,4 +19,9 @@ public interface LevelWriter {
     }
 
     boolean destroyBlock(net.minecraft.core.BlockPos pos, boolean dropBlock, net.minecraft.world.entity.Entity entity, int recursionLeft);
+
+    /** A level that takes none (a client's): a server's does (ServerLevel). */
+    default boolean addFreshEntity(net.minecraft.world.entity.Entity entity) {
+        return false;
+    }
 }

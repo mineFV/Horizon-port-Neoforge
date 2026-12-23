@@ -22,6 +22,15 @@ public abstract class BaseFlowingFluid extends net.minecraft.world.level.materia
         this.still = properties.still;
         this.flowing = properties.flowing;
         this.bucket = properties.bucket;
+        this.explosionResistance = properties.explosionResistance == null ? 1.0F : properties.explosionResistance;
+    }
+
+    private final float explosionResistance;
+
+    /** As its properties say; 1 when they don't (observed: probe/ModFluidProbe). */
+    @Override
+    protected float getExplosionResistance() {
+        return explosionResistance;
     }
 
     static UnsupportedOperationException refused(String member) {

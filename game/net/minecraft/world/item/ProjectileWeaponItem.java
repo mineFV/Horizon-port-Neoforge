@@ -9,4 +9,16 @@ public abstract class ProjectileWeaponItem extends Item {
     public ProjectileWeaponItem(Item.Properties properties) {
         super(properties);
     }
+
+    /** How well it takes enchantments (observed: probe/EnchantProbe). */
+    @Override
+    public int getEnchantmentValue() {
+        return 1;
+    }
+
+    /** What it shoots goes: the game's own, Horizon's to do as the bow is let go (HorizonItems.own). */
+    protected void shoot(net.minecraft.server.level.ServerLevel level, net.minecraft.world.entity.LivingEntity shooter, net.minecraft.world.InteractionHand hand, ItemStack weapon, java.util.List<ItemStack> projectileItems,
+            float velocity, float inaccuracy, boolean isCrit, net.minecraft.world.entity.LivingEntity target) {
+        HorizonItems.own("shooting " + weapon);
+    }
 }

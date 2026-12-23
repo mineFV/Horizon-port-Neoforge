@@ -326,4 +326,31 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
             return com.mojang.serialization.DataResult.error(() -> "Item stack with stack size of " + stack.getCount() + " was larger than maximum: " + stack.getMaxStackSize());
         return com.mojang.serialization.DataResult.success(stack);
     }
+
+    // ---- what enchants it (observed: probe/EnchantProbe)
+
+    /** Whether an enchanting table takes it: an item that says so, with nothing on it yet. */
+    public boolean isEnchantable() {
+        if (!getItem().isEnchantable(this)) return false;
+        net.minecraft.world.item.enchantment.ItemEnchantments now = get(net.minecraft.core.component.DataComponents.ENCHANTMENTS);
+        return now != null && now.isEmpty();
+    }
+
+    /** One more, or that one higher. */
+    public void enchant(net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment, int level) {
+        net.minecraft.world.item.enchantment.EnchantmentHelper.updateEnchantments(this, all -> all.upgrade(enchantment, level));
+    }
+
+    public boolean isEnchanted() {
+        return !getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS, net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY).isEmpty();
+    }
+
+    /** What its data say; what its item adds, getAllEnchantments (NeoForge). */
+    public net.minecraft.world.item.enchantment.ItemEnchantments getTagEnchantments() {
+        return getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS, net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+    }
+
+    public net.minecraft.world.item.enchantment.ItemEnchantments getEnchantments() {
+        return getTagEnchantments();
+    }
 }

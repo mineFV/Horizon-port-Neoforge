@@ -112,6 +112,7 @@ public final class GameProbe {
         TickProbe.run();
         OpenersProbe.run();
         AttachmentProbe.run();
+        MatcherProbe.run();
         // What needs the game started: in a server only (InServer gives "server").
         if (args.length > 0 && args[0].equals("server")) {
             ItemProbe.run();
@@ -132,6 +133,10 @@ public final class GameProbe {
             ColorProbe.run();
             FluidTypeProbe.run();
             EntityTypeProbe.run();
+            EntityProbe.run();
+            EntityKindProbe.run();
+            EnchantProbe.run();
+            EffectProbe.run();
             FuelProbe.run();
             DataMapProbe.run();
             BlockItemProbe.run();

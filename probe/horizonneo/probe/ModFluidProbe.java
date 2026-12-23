@@ -49,6 +49,7 @@ final class ModFluidProbe {
     }
 
     static void run() {
+        p("own fluid resists", () -> SOURCE.get().defaultFluidState().getExplosionResistance() + " " + BREW.get().defaultFluidState().getExplosionResistance());
         p("integer property", () -> {
             IntegerProperty n = IntegerProperty.create("n", 1, 8);
             return n.getPossibleValues() + " " + n.getName(3) + " " + n.getValue("3") + " " + n.getValue("9") + " " + n.getValue("x") + " " + n.getValue("+3") + " " + n.getValue("03")

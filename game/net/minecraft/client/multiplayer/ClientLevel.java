@@ -14,6 +14,15 @@ public class ClientLevel extends net.minecraft.world.level.Level {
     public void addParticle(net.minecraft.core.particles.ParticleOptions p0, double p1, double p2, double p3, double p4, double p5, double p6) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.addParticle");
     }
+    /** Not modelled: who its client sees. */
+    @Override
+    public java.util.List<net.minecraft.client.player.AbstractClientPlayer> players() {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.players");
+    }
+    @Override
+    public void levelEvent(net.minecraft.world.entity.player.Player p0, int p1, net.minecraft.core.BlockPos p2, int p3) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.levelEvent");
+    }
     public net.minecraft.world.entity.Entity getEntity(int p0) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.getEntity");
     }

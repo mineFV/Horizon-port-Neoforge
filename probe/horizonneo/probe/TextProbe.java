@@ -19,7 +19,9 @@ final class TextProbe {
     private TextProbe() {}
 
     /** The server's English texts of the keys asked, as it gave them; the other keys asked have none. */
-    static final String TEXTS = "item.minecraft.diamond=Diamond\nblock.minecraft.stone=Stone\ngui.done=Done\nchat.type.text=<%s> %s\nitem.minecraft.diamond_sword=Diamond Sword";
+    static final String TEXTS = "item.minecraft.diamond=Diamond\nblock.minecraft.stone=Stone\ngui.done=Done\nchat.type.text=<%s> %s\nitem.minecraft.diamond_sword=Diamond Sword"
+            // Effects and enchantments (EffectProbe, EnchantProbe).
+            + "\neffect.minecraft.speed=Speed\neffect.minecraft.slowness=Slowness\neffect.minecraft.instant_health=Instant Health\neffect.minecraft.instant_damage=Instant Damage\neffect.minecraft.nausea=Nausea\neffect.minecraft.poison=Poison\neffect.minecraft.saturation=Saturation\neffect.minecraft.bad_omen=Bad Omen\neffect.minecraft.wither=Wither\neffect.minecraft.infested=Infested\neffect.minecraft.luck=Luck\nenchantment.minecraft.sharpness=Sharpness\nenchantment.minecraft.looting=Looting\nenchantment.minecraft.silk_touch=Silk Touch\nenchantment.minecraft.fortune=Fortune\nenchantment.minecraft.binding_curse=Curse of Binding\nenchantment.minecraft.flame=Flame\nenchantment.minecraft.mending=Mending";
 
     private static void given() {
         try {

@@ -33,8 +33,7 @@ NullPointerException's message isn't compared: the JVM builds it from the byteco
 What is here: positions and directions (net/minecraft/core: Vec3i, BlockPos and its MutableBlockPos, Direction
 with Axis and AxisDirection) and NBT (net/minecraft/nbt: the tags of numbers, texts, lists, arrays and compounds,
 and NbtUtils' positions), ids (net/minecraft/resources/ResourceLocation, with its exception), ByIdMap's continuous
-maps equipment slots (net/minecraft/world/entity/EquipmentSlot, but limit), points in doubles (net/minecraft/world/phys/Vec3, and Position) and Mth's arithmetic (not its atan2, which the game reads from tables built with Math.asin
-and Math.cos, nor its random numbers). They cover what Mekanism calls of them, but for the members below.
+maps equipment slots (net/minecraft/world/entity/EquipmentSlot, but limit), points in doubles (net/minecraft/world/phys/Vec3, and Position) and Mth's arithmetic. They cover what Mekanism calls of them, but for the members below.
 
 The game's sine (Mth.sin and Mth.cos, 2026-11-24) and the points turned about an axis with it (Vec3's xRot, yRot,
 zRot): its table, each of the 65536 entries the sine of i / 10430.378350470453 rounded to a double then a float, as
@@ -1023,7 +1022,43 @@ the package keeps them as an attachment of the Overworld's. Another world opened
 before (serverStopped). What is attached to a player is kept there too, and follows them as NeoForge has it when they die or
 leave the End (HorizonPlayer.cloned; essais' explore PlayerData); to a chunk or a block entity, not yet: it refuses.
 
-What isn't here, and what it costs: BlockPos's getCenter, betweenClosed and codecs, Direction's getRotation and
+Entities (2026-12-23; net/minecraft/world/entity). One Java object for each of Horizon's that the mod meets, of the class the
+game's own of its type is of, as far as the stand-ins have it (HorizonKinds, each of 1.21.1's types observed: EntityKindProbe), so
+that a mod's `instanceof` answers as in the game. What it is (HorizonFacts: where, how it moves, whether it burns, its health...) is
+asked of Horizon and lasts until the Java's turn ends or it changes something there. The stacks it is given (what one wears, an item
+on the ground, a player's inventory) are objects of the game's own to it, changed in place: what changed goes to Horizon before
+anything there may look, and as the turn ends (HorizonStack, HorizonEntities.flush). Players are the same (server/level/HorizonPlayer):
+their abilities, food, cooldowns, statistics. An entity the mod makes itself has all of it of its own until the level has it
+(addFreshEntity: items, lightning). What harms (damagesource) is read in the data's files the first time it is asked for
+(HorizonDamageTypes), the tags of it and of the entities' types asked one by one ("intag"). Shields, falls, deaths, blows: NeoForge's
+events carry what they say (observed: LivingShieldBlockEvent's shield damage follows what it blocks until it is set). Not here: what a
+horse, a boat or a minecart holds; what a mod attaches to an entity isn't saved; one dimension.
+
+What enchants (2026-12-23; item/enchantment, EnchantProbe): the enchantments of the data, each read from its file
+(HorizonEnchantments): its name, what it goes on, how high, what it doesn't go with, which effects it has; what they do is
+Horizon's. A stack's are kept as they were saved until something asks what they are. Effects and potions (effect, item/alchemy,
+EffectProbe): the game's 39 effects and 46 potions, tables observed; an entity's effects are the mod's to change in place, as its
+stacks are (HorizonEffects). Horizon tells a mod of no effect hidden under a stronger one: there is none.
+
+Blocks placed and broken (2026-12-23; PlacingProbe): where a clicked block's face puts another (BlockPlaceContext, each face, the
+six directions one looks at from the first to the last), which blocks give way (each of the 26 684 states of the game's, clicked on
+each face with its own item, another's and none: essais' explore Replace; a slab on a slab refuses), what a block does when it says
+nothing of its own, its shapes, those of the game's asked of Horizon ("shape", "sturdy"). A player's breaking of a block by the mod's
+code is Horizon's own (PlayerRef::destroy_block: the drops, the wear, the statistics), and so are its explosions (Explosion: set off
+whole as it ends) and the blocks a blast of the mod's hit one by one. Which blocks burn is a table (HorizonFire, observed).
+BlockSnapshot puts a block back; no listener refuses what the mod places (EventHooks).
+
+What another of the mod's threads asks (2026-12-23): Mekanism's digital miner looks for its ores on a thread of its own, straight in
+the chunks. Here such a thread's question waits for the server's tick to end, which answers it (bridge.rs, `aside`); a chunk's blocks
+come sixteen high at a time (chunk/HorizonSections), or it would wait a tick for each. It sees the blocks as they were when it first
+looked at that part of the chunk.
+
+Who may do what (NeoForge's PermissionAPI, with its own handler): what each node says by default, once the server starting asked for
+them (PermissionGatherEvent.Nodes). Small tools, observed by the numbers (MatcherProbe): which input goes with which test of a
+shapeless recipe (40 000 at random: each test in its turn takes the first input it can), the angle to a point (the game's table is made
+with HotSpot's cosine, ten entries of which aren't StrictMath's), numbers at random, ranges of blocks (betweenClosed).
+
+What isn't here, and what it costs: BlockPos's getCenter and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),
 TagType, ResourceLocation's codecs and its readers (StringReader), ByIdMap.sparse. A call to one isn't translated; and when a virtual call through a wider type (Object, List...) may reach
 an object whose class lacks it, the methods that make such objects drop instead. A stand-in is worth as much as

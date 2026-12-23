@@ -1145,7 +1145,7 @@ else
 fi
 says "$OUT" "Nothing was compiled or run"
 # The game's stand-ins (game/), translated with the mod where it reaches them.
-says "$OUT" "Stand-ins for the game: 1655 classes, not checked against the game's (no --server)."
+says "$OUT" "Stand-ins for the game: 1803 classes, not checked against the game's (no --server)."
 says "$TR/out/translation.md" '- `com.example.numbers.Places.keys(I)Ljava/lang/String;` as `places__keys`'
 says "$TR/out/translated.rs" '/// `net.minecraft.core.Vec3i.compareTo(Lnet/minecraft/core/Vec3i;)I`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'pub fn numbers__collatz(mut l0: i64) -> JR<i64> {'
@@ -1221,7 +1221,7 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.sounds()I` as `
 says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Soundish", "net.minecraft.client.Soundish"));'
 # Each stand-in checked against the server's class: one whose interfaces differ, one that would inherit a method the
 # game's declares, are left out.
-says "$OUT" "Stand-ins for the game: 1652 classes, checked against the game's."
+says "$OUT" "Stand-ins for the game: 1800 classes, checked against the game's."
 says "$OUT" "- left out: net.minecraft.core.Vec3i: its superclass or interfaces aren't the game's"
 # The test's own made-up MinecraftServer isn't the refusing stand-in's shape (that one's superclass is the game's loop).
 says "$OUT" "- left out: net.minecraft.server.MinecraftServer: its superclass or interfaces aren't the game's"
@@ -1450,14 +1450,14 @@ for v in same upper; do
   jar --create --file "$SI/$v/libraries/$NF/neoforge-21.1.1-server.jar" -C "$SI/$v-classes" .
 done
 exits 0 tool standins --server "$SI/same"
-says "$OUT" "ok: the 1498 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the 1646 stand-ins have the supertypes and the methods of the server's classes"
 says "$OUT" "not checked: 157 stand-ins of the client's own classes, which a server doesn't have (--client gives them)"
-says "$OUT" "ok: the game and the stand-ins give the same 26352 answers to the probe"
+says "$OUT" "ok: the game and the stand-ins give the same 26401 answers to the probe"
 says "$OUT" "no server, no world, no mod"
 # --client: the client's own classes too. This made-up client can't be drawn on as the game's is (the probe's canvas is made
 # of the game's own letters and buffers), and that is said; the real run is by hand (CLAUDE.md).
 exits 1 tool standins --server "$SI/same" --client "$SI/same-client"
-says "$OUT" "ok: the 1498 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the 1646 stand-ins have the supertypes and the methods of the server's classes"
 says "$OUT" "ok: the 157 stand-ins of the client's own classes have the supertypes and the methods of the client's classes"
 says "$OUT" "problem: the client's probe doesn't run against the client's jars: it doesn't compile"
 says "$OUT" "no window, no game started"
@@ -1493,7 +1493,7 @@ cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
 # All but Counter.chance, which calls Math.random: the model refuses it, its method reference refusing when run.
-says "$OUT" "counter.jar: 260 of 261 methods translated from their bytecode"
+says "$OUT" "counter.jar: 265 of 266 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1681,13 +1681,21 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     says "$BR/ran.txt" "its chunk gone: 37 64 5 was saved 98 behind (true)"
     says "$BR/ran.txt" 'its chunk back: Some("+37 331")'
     says "$BR/ran.txt" "the server stops: 397, 330 and 333 ticks"
-    says "$BR/ran.txt" 'the world keeps: {counter_opened:{times:Int(2)},"horizon:names":{00000000-0000-0000-0000-000000000007:"Somebody",00000000-0000-0005-0000-000000000006:"Clicker",41c82c87-7afb-4024-ba57-13d2c99cae77:"Turner"},"horizon:players":{00000000-0000-0005-0000-000000000006:{"counter:times":Int(2)}}}; 0 late'
+    says "$BR/ran.txt" 'the world keeps: {counter_opened:{times:Int(2)},"horizon:names":{00000000-0000-0000-0000-000000000007:"Somebody",00000000-0000-0001-0000-000000000002:"Drover",00000000-0000-0005-0000-000000000006:"Clicker",41c82c87-7afb-4024-ba57-13d2c99cae77:"Turner"},"horizon:players":{00000000-0000-0005-0000-000000000006:{"counter:times":Int(2)}}}; 0 late'
     says "$BR/ran.txt" "the world opened again: stopping:2 unload stopped:true about:true load:true starting started:3 "
     says "$BR/ran.txt" "ticked twice: 398, 331 and 334 ticks written"
     # What the player's tallies attached to them: through a death what says it stays, above; back in the next world, and through a return from the End, all.
     says "$BR/ran.txt" 'kept of the player: {00000000-0000-0005-0000-000000000006:{"counter:last":"in the air","counter:times":Int(3)}}'
     # Most ticks find the block entity as the last one left it, and copy nothing of it.
-    says "$BR/ran.txt" "ticked as they were left: 1279; not so after all: 30"
+    # Entities (Herd): the very stacks it was given, changed in place, go back before it harms them and as its turn ends.
+    says "$BR/ran.txt" "herd: 7 100 item 2true; 8 100 living 5truetrue17.5true; 9 100 other true; 1073741825 100 player 8truetrue; drops truefalse2 "
+    says "$BR/ran.txt" 'herd   equip 8 mainhand {count:5,id:"counter:counter"}'
+    says "$BR/ran.txt" 'herd   setslot p00000000-0000-0001-0000-000000000002 0 {count:8,id:"counter:counter"}'
+    says "$BR/ran.txt" 'herd   setitem 11 {count:1,id:"counter:counter"}'
+    # A thread the mod starts looks through a chunk (Searcher), answered as the server ticks, a chunk's blocks sixteen high at a time.
+    says "$BR/ran.txt" "4351 stone, 3840 air, 1 others from BlockPos{x=16, y=31, z=26} Block{minecraft:lever}[face=floor,facing=east,powered=true] true true"
+    says "$BR/ran.txt" "sections asked: sectionempty 16 16 16, sectionempty 16 64 16, sectionempty 16 80 16, section 16 16 16, section 16 32 16"
+    says "$BR/ran.txt" "ticked as they were left: 1279; not so after all: 33"
     # A block entity the mod asks for before it ticks, blocks it sets, replaces and takes away itself (the same notes in a NeoForge
     # server: essais' explore Piles), items used by their own code and the block's, and a slot of more than a stack.
     says "$BR/ran.txt" 'pile: {"horizon:slots":Byte(1),notes:"north 7 again true; built true true true [made level cleared invalidated:false]; there 40; replaced true true true [onRemove:pump,false,true removed:false invalidated:true after:true]; taken true true true true",ticks:Int(5)}'
