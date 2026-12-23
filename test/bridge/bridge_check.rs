@@ -329,12 +329,32 @@ fn tick(block: &str, id: &str, at: [i32; 3], nbt: &Compound, world: &mut dyn FnM
 }
 
 fn tick_slots(block: &str, id: &str, at: [i32; 3], nbt: &Compound, items: Vec<Option<Compound>>, energy: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> bridge::Ticked {
-    let mut ticked = bridge::tick_slots(block, id, at, nbt, items, energy, false, world);
+    let mut ticked = as_the_package(block, id, at, nbt, items, energy, world);
     if let Some(write) = bridge::settled(at, world) {
         ticked.nbt = Some(written(ticked.nbt.as_ref().unwrap_or(nbt), &write));
     }
     ticked
 }
+
+/// A tick as the package gives it: a block entity whose slots are as its last tick left them is ticked with nothing of it copied, when
+/// its compound is too (tick_again); how many were, and how many turned out not to be.
+fn as_the_package(block: &str, id: &str, at: [i32; 3], nbt: &Compound, items: Vec<Option<Compound>>, energy: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> bridge::Ticked {
+    let as_left = items.is_empty() || LEFT.lock().unwrap().get(&at) == Some(&items);
+    let again = if as_left { bridge::tick_again(id, at, nbt, items.len(), energy, false, world) } else { None };
+    if as_left {
+        AS_LEFT.lock().unwrap()[again.is_none() as usize] += 1;
+    }
+    let ticked = again.unwrap_or_else(|| bridge::tick_slots(block, id, at, nbt, items.clone(), energy, false, world));
+    let mut after = items;
+    for (i, item) in &ticked.items {
+        after[*i] = item.clone();
+    }
+    LEFT.lock().unwrap().insert(at, after);
+    ticked
+}
+
+static LEFT: std::sync::Mutex<std::collections::BTreeMap<[i32; 3], Vec<Option<Compound>>>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+static AS_LEFT: std::sync::Mutex<[usize; 2]> = std::sync::Mutex::new([0; 2]);
 
 /// A compound with what the bridge left to write put in, as the package does it: the keys of the one written last taken out.
 fn written(nbt: &Compound, write: &bridge::Write) -> Compound {
@@ -912,7 +932,7 @@ fn saved() {
         let mut said = Vec::new();
         bridge::server_tick(false, true, &mut world);
         for at in ticking {
-            if let Some(next) = bridge::tick_slots("counter:counter", "counter:counter", *at, &compounds[at], Vec::new(), false, false, &mut world).nbt {
+            if let Some(next) = as_the_package("counter:counter", "counter:counter", *at, &compounds[at], Vec::new(), false, &mut world).nbt {
                 said.push(format!("+{} {}", at[0], count(&next)));
                 compounds.insert(*at, next);
             }
@@ -999,4 +1019,6 @@ fn saved() {
     bridge::cloned(who, false);
     let ended = bridge::server_stopping(&mut world);
     println!("kept of the player: {}", text(&part(&Some(part(&ended.world, "data")), "horizon:players")));
+    let [left, not] = *AS_LEFT.lock().unwrap();
+    println!("ticked as they were left: {left}; not so after all: {not}");
 }

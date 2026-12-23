@@ -1789,7 +1789,7 @@ final class JarRust {
         String initializer(String c) {
             int n = index(c);
             StringBuilder b = new StringBuilder("\n/// `" + c.replace('/', '.') + "` initialized once, its superclass first (JVMS 5.5).\n");
-            b.append("static JINIT_").append(n).append(": JInit = JInit::new();\n#[allow(dead_code)]\nfn jinit_").append(n).append("() -> JR<()> {\n    jinit(&JINIT_").append(n)
+            b.append("static JINIT_").append(n).append(": JInit = JInit::new();\n#[allow(dead_code)]\n#[inline]\nfn jinit_").append(n).append("() -> JR<()> {\n    jinit(&JINIT_").append(n)
                     .append(", ").append(MethodRust.rustText(c.replace('/', '.'))).append(", || {\n");
             ClassData data = world.cls(c);
             if (data.superName != null && world.cls(data.superName) != null && (data.access & ClassData.INTERFACE) == 0) {
@@ -1889,7 +1889,7 @@ final class JarRust {
                         pieces.add(literal(text.toString()) + "()");
                         text.setLength(0);
                         JavaWorld.FieldAt f = fields.get(k);
-                        String value = MethodRust.getter(f.kind()) + "(jget(&this, " + f.slot() + ")?)";
+                        String value = MethodRust.read("jget", f.kind()) + "(&this, " + f.slot() + ")?";
                         String d = f.descriptor().length() == 1 && (f.descriptor().equals("B") || f.descriptor().equals("S")) ? "I" : f.descriptor();
                         pieces.add(function(MethodRust.textOf(f.descriptor())) + "(" + Writing.toEdge(d, value) + ")?");
                     }
@@ -1903,7 +1903,7 @@ final class JarRust {
                 case "hashCode" -> {
                     b.append("fn ").append(name).append("(this: Ref) -> JR<i32> {\n    let mut h: i32 = 0;\n");
                     for (JavaWorld.FieldAt f : fields) {
-                        String value = MethodRust.getter(f.kind()) + "(jget(&this, " + f.slot() + ")?)";
+                        String value = MethodRust.read("jget", f.kind()) + "(&this, " + f.slot() + ")?";
                         b.append("    h = h.wrapping_mul(31).wrapping_add(").append(function(MethodRust.hashOf(f.descriptor()))).append('(')
                                 .append(Writing.toEdge(f.descriptor(), value)).append(")?);\n");
                     }
@@ -1913,8 +1913,8 @@ final class JarRust {
                     b.append("fn ").append(name).append("(this: Ref, o: Ref) -> JR<bool> {\n");
                     b.append("    if jinstanceof(&o, ").append(typeTest(site.record())).append(") == 0 {\n        return Ok(false);\n    }\n");
                     for (JavaWorld.FieldAt f : fields) {
-                        String g = MethodRust.getter(f.kind());
-                        String mine = g + "(jget(&this, " + f.slot() + ")?)", theirs = g + "(jget(&o, " + f.slot() + ")?)";
+                        String g = MethodRust.read("jget", f.kind());
+                        String mine = g + "(&this, " + f.slot() + ")?", theirs = g + "(&o, " + f.slot() + ")?";
                         JarRust.Id eq = MethodRust.equalsOf(f.descriptor());
                         String differs = eq == null ? mine + " != " + theirs
                                 : f.kind() == 'A' ? "!" + function(eq) + "(" + mine + ", " + theirs + ")?"
@@ -1968,7 +1968,7 @@ final class JarRust {
             for (int k = 0; k < captured.size(); k++) {
                 char held = JavaWorld.kind(captured.get(k));
                 b.append("    let c").append(k).append(": ").append(MethodRust.rust(captured.get(k))).append(" = ")
-                        .append(toEdge(captured.get(k), MethodRust.getter(held) + "(jget(&this, " + k + ")?)")).append(";\n");
+                        .append(toEdge(captured.get(k), MethodRust.read("jget", held) + "(&this, " + k + ")?")).append(";\n");
                 given.add("c" + k);
                 types.add(captured.get(k));
             }
@@ -2672,6 +2672,42 @@ final class JarRust {
                 jlock(&**s)[slot] = v;
             }
 
+            /// A field (jget), an array's element (jaget) and a static (jsget) of one kind, as they are: nearly all a method does.
+            macro_rules! jread {
+                ($field:ident, $element:ident, $fixed:ident, $kind:ident, $t:ty) => {
+                    #[allow(dead_code)]
+                    fn $field(r: &Ref, slot: usize) -> JR<$t> {
+                        match &jlock(&jobj(r)?.slots)[slot] {
+                            Value::$kind(x) => Ok(x.clone()),
+                            _ => unreachable!(),
+                        }
+                    }
+
+                    #[allow(dead_code)]
+                    fn $element(r: &Ref, i: i32) -> JR<$t> {
+                        let s = jlock(&jobj(r)?.slots);
+                        match &s[jindex(s.len(), i)?] {
+                            Value::$kind(x) => Ok(x.clone()),
+                            _ => unreachable!(),
+                        }
+                    }
+
+                    #[allow(dead_code)]
+                    fn $fixed(s: &LazyLock<Mutex<Vec<Value>>>, slot: usize) -> $t {
+                        match &jlock(&**s)[slot] {
+                            Value::$kind(x) => x.clone(),
+                            _ => unreachable!(),
+                        }
+                    }
+                };
+            }
+
+            jread!(jget_i, jaget_i, jsget_i, I, i32);
+            jread!(jget_j, jaget_j, jsget_j, J, i64);
+            jread!(jget_f, jaget_f, jsget_f, F, f32);
+            jread!(jget_d, jaget_d, jsget_d, D, f64);
+            jread!(jget_a, jaget_a, jsget_a, A, Ref);
+
             /// checkcast; a ClassCastException has no message here (the JDK's names class loaders).
             #[allow(dead_code)]
             fn jcheckcast(r: Ref, ok: fn(u32) -> bool) -> JR<Ref> {
@@ -2694,6 +2730,8 @@ final class JarRust {
             /// A class's initialization (JVMS 5.5): once; the thread that runs it may come back to it, the others wait.
             /// A class whose initializer threw is erroneous: using it again throws NoClassDefFoundError.
             pub struct JInit {
+                /// Whether it was initialized, seen without the lock: nearly every use of a class finds it so.
+                ready: std::sync::atomic::AtomicBool,
                 state: Mutex<(u8, Option<std::thread::ThreadId>)>,
                 done: Condvar,
             }
@@ -2701,12 +2739,19 @@ final class JarRust {
             #[allow(dead_code)]
             impl JInit {
                 pub const fn new() -> JInit {
-                    JInit { state: Mutex::new((0, None)), done: Condvar::new() }
+                    JInit { ready: std::sync::atomic::AtomicBool::new(false), state: Mutex::new((0, None)), done: Condvar::new() }
                 }
             }
 
             #[allow(dead_code)]
+            #[inline]
             fn jinit(i: &JInit, name: &str, run: fn() -> JR<()>) -> JR<()> {
+                if i.ready.load(Ordering::Acquire) { Ok(()) } else { jinit_now(i, name, run) }
+            }
+
+            #[allow(dead_code)]
+            #[cold]
+            fn jinit_now(i: &JInit, name: &str, run: fn() -> JR<()>) -> JR<()> {
                 let me = std::thread::current().id();
                 let mut s = jlock(&i.state);
                 loop {
@@ -2726,6 +2771,7 @@ final class JarRust {
                 drop(s);
                 let result = run();
                 *jlock(&i.state) = (if result.is_ok() { 2 } else { 3 }, None);
+                i.ready.store(result.is_ok(), Ordering::Release);
                 i.done.notify_all();
                 result.map_err(jinit_failed)
             }

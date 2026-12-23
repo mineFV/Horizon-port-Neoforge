@@ -723,6 +723,23 @@ final class SdkRust {
                 }
             }
 
+            /// The slots of the mod's block entities as the last tick of each left them, by position as the bridge keeps them: most ticks find
+            /// them so, which costs less to see than their saved forms cost to make.
+            static SLOTS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<[i32; 3], Vec<Option<ItemStack>>>>> = std::sync::LazyLock::new(Default::default);
+
+            fn slots_kept() -> std::sync::MutexGuard<'static, std::collections::HashMap<[i32; 3], Vec<Option<ItemStack>>>> {
+                SLOTS.lock().unwrap_or_else(|e| e.into_inner())
+            }
+
+            fn same_slots(a: &[Option<ItemStack>], b: &[Option<ItemStack>]) -> bool {
+                a.len() == b.len()
+                    && a.iter().zip(b).all(|slots| match slots {
+                        (None, None) => true,
+                        (Some(a), Some(b)) => a.count() == b.count() && a.same_item(b) && a.same_components(b),
+                        _ => false,
+                    })
+            }
+
             /// The dimensions the mod's block entities have ticked in, each once.
             static TICKED_IN: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
 
@@ -1620,7 +1637,9 @@ final class SdkRust {
                 /// The block was removed from the world (broken, replaced, pushed): the bridge tells its block and the mod's
                 /// block entity there at the Java's next turn, as the game tells them (bridge.rs, removed).
                 fn affect_neighbors_after_removal(&self, _: &dyn LevelHost, event: &mut AffectNeighborsAfterRemovalEvent<'_>) {
-                    bridge::removed([event.pos.x, event.pos.y, event.pos.z], event.moved);
+                    let pos = [event.pos.x, event.pos.y, event.pos.z];
+                    slots_kept().remove(&pos);
+                    bridge::removed(pos, event.moved);
                 }
 
                 /// A block beside it changed, and says so to its neighbours (Block.neighborChanged: its redstone, a cable's
@@ -1678,6 +1697,7 @@ final class SdkRust {
                 /// unloaded), and it is made again from its saved compound once the chunk is back.
                 fn on_chunk_unloaded(&self, side: HostSide<'_>, event: &mut OnChunkUnloadedEvent<'_>) {
                     if let HostSide::Server(_) = side {
+                        slots_kept().remove(&event.pos);
                         bridge::unloaded(event.pos);
                     }
                 }
@@ -1693,20 +1713,31 @@ final class SdkRust {
                         return;
                     };
                     let id = event.entity.id().to_string();
-                    let look = self.transmitter.then(|| transmitter_look(&event.entity.nbt));
-                    let items: Vec<Option<Compound>> = event.entity.items.iter().map(|s| s.as_ref().and_then(|s| s.to_nbt(&*host))).collect();
                     let energy = types::GAUGES.iter().any(|g| g.0 == block);
-                    let ticked = {
-                        let dimension = host.dimension();
-                        ticks_in(dimension);
-                        let level = host.level(dimension);
+                    let dimension = host.dimension();
+                    ticks_in(dimension);
+                    let level = host.level(dimension);
+                    let slots = event.entity.items.len();
+                    let as_left = slots == 0 || slots_kept().get(&event.pos).is_some_and(|kept| same_slots(kept, &event.entity.items));
+                    let mut world = |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true);
+                    let again = if as_left { bridge::tick_again(&id, event.pos, &event.entity.nbt, slots, energy, self.transmitter, &mut world) } else { None };
+                    let whole = again.is_none();
+                    let ticked = again.unwrap_or_else(|| {
+                        let items: Vec<Option<Compound>> = event.entity.items.iter().map(|s| s.as_ref().and_then(|s| s.to_nbt(&*host))).collect();
                         let mut world = |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true);
                         bridge::tick_slots(block, &id, event.pos, &event.entity.nbt, items, energy, self.transmitter, &mut world)
-                    };
+                    });
                     let mut changed = false;
+                    // A transmitter whose connections changed is sent to the clients again, as Mekanism sends its update
+                    // packet then: they draw it from them.
+                    let mut look = false;
                     if let Some(saved) = ticked.nbt {
+                        look = self.transmitter && transmitter_look(&event.entity.nbt) != transmitter_look(&saved);
                         event.entity.nbt = saved;
                         changed = true;
+                    }
+                    if slots > 0 && (whole || !ticked.items.is_empty()) {
+                        slots_kept().remove(&event.pos);
                     }
                     if !ticked.items.is_empty() {
                         let mut now = Vec::new();
@@ -1729,6 +1760,9 @@ final class SdkRust {
                         bridge::wrote(event.pos, &now);
                         changed = true;
                     }
+                    if slots > 0 {
+                        slots_kept().entry(event.pos).or_insert_with(|| event.entity.items.to_vec());
+                    }
                     if let Some((stored, max)) = ticked.energy {
                         let data = gauge_data(stored, max);
                         if event.entity.data != data {
@@ -1736,9 +1770,7 @@ final class SdkRust {
                             changed = true;
                         }
                     }
-                    // A transmitter whose connections changed is sent to the clients again, as Mekanism sends its update
-                    // packet then: they draw it from them.
-                    if look.is_some_and(|look| look != transmitter_look(&event.entity.nbt)) {
+                    if look {
                         host.block_entity_sync(event.pos);
                     }
                     if !changed {

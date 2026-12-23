@@ -1475,7 +1475,7 @@ final class MethodRust {
                 } else if (op >= IALOAD && op <= SALOAD) {
                     V index = stack.removeLast(), array = stack.removeLast();
                     char t = "IJFDAIII".charAt(op - IALOAD);
-                    pushTemp(t, getter(t) + "(jaget(" + ref(array) + ", " + index.e() + ")?)");
+                    pushTemp(t, read("jaget", t) + "(" + ref(array) + ", " + index.e() + ")?");
                 } else if (op >= IASTORE && op <= SASTORE) {
                     V value = stack.removeLast(), index = stack.removeLast(), array = stack.removeLast();
                     String a = val(array), x = index.e(), v = val(value);
@@ -1573,7 +1573,7 @@ final class MethodRust {
                             settle();
                             lines.add(init.strip());
                         }
-                        pushTemp(f.kind(), getter(f.kind()) + "(jsget(&" + names.statics(f.declaring()) + ", " + f.slot() + "))");
+                        pushTemp(f.kind(), read("jsget", f.kind()) + "(&" + names.statics(f.declaring()) + ", " + f.slot() + ")");
                     } else {
                         V v = stack.removeLast();
                         String value = val(v);
@@ -1584,7 +1584,7 @@ final class MethodRust {
                     String[] t = pool.member(i.index());
                     JavaWorld.FieldAt f = world.field(t[0], t[1], t[2], false);
                     V o = stack.removeLast();
-                    pushTemp(f.kind(), getter(f.kind()) + "(jget(" + ref(o) + ", " + f.slot() + ")?)");
+                    pushTemp(f.kind(), read("jget", f.kind()) + "(" + ref(o) + ", " + f.slot() + ")?");
                 } else if (op == PUTFIELD) {
                     String[] t = pool.member(i.index());
                     JavaWorld.FieldAt f = world.field(t[0], t[1], t[2], false);
@@ -2055,9 +2055,9 @@ final class MethodRust {
         };
     }
 
-    /** jget's Value as the kind: gi, gj, gf, gd, ga. */
-    static String getter(char t) {
-        return "jg" + Character.toLowerCase(t);
+    /** What reads a field (jget), an array's element (jaget) or a static (jsget) of that kind, without a Value in between. */
+    static String read(String from, char t) {
+        return from + "_" + Character.toLowerCase(t);
     }
 
     static String wrap(char t, String e) {

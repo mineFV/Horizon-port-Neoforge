@@ -1683,6 +1683,8 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     says "$BR/ran.txt" "ticked twice: 398, 331 and 334 ticks written"
     # What the player's tallies attached to them: through a death what says it stays, above; back in the next world, and through a return from the End, all.
     says "$BR/ran.txt" 'kept of the player: {00000000-0000-0005-0000-000000000006:{"counter:last":"in the air","counter:times":Int(3)}}'
+    # Most ticks find the block entity as the last one left it, and copy nothing of it.
+    says "$BR/ran.txt" "ticked as they were left: 1279; not so after all: 30"
     # A block entity the mod asks for before it ticks, blocks it sets, replaces and takes away itself (the same notes in a NeoForge
     # server: essais' explore Piles), items used by their own code and the block's, and a slot of more than a stack.
     says "$BR/ran.txt" 'pile: {"horizon:slots":Byte(1),notes:"north 7 again true; built true true true [made level cleared invalidated:false]; there 40; replaced true true true [onRemove:pump,false,true removed:false invalidated:true after:true]; taken true true true true",ticks:Int(5)}'

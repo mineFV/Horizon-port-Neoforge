@@ -97,11 +97,16 @@ final class SdkTest {
         c.yes("an item as food, from its three components in Minecraft 26.3", lib.contains("host.item_default_component(key, \"minecraft:food\")") && lib.contains("host.item_default_component(key, \"minecraft:consumable\")")
                 && lib.contains("host.item_default_component(key, \"minecraft:use_remainder\")"));
         c.yes("a block removed, or its chunk unloaded on the server, lets the bridge's block entity go",
-                lib.contains("bridge::removed([event.pos.x, event.pos.y, event.pos.z], event.moved);") && lib.contains("if let HostSide::Server(_) = side {\n            bridge::unloaded(event.pos);"));
+                lib.contains("let pos = [event.pos.x, event.pos.y, event.pos.z];\n        slots_kept().remove(&pos);\n        bridge::removed(pos, event.moved);")
+                && lib.contains("if let HostSide::Server(_) = side {\n            slots_kept().remove(&event.pos);\n            bridge::unloaded(event.pos);"));
         c.yes("what the Java saved written back, else nothing changed",
-                lib.contains("if let Some(saved) = ticked.nbt {\n            event.entity.nbt = saved;") && lib.contains("if !changed {\n            *event.reply = BlockEntityTickReply::Unchanged;"));
+                lib.contains("if let Some(saved) = ticked.nbt {") && lib.contains("event.entity.nbt = saved;\n            changed = true;") && lib.contains("if !changed {\n            *event.reply = BlockEntityTickReply::Unchanged;"));
         c.yes("Horizon's item slots given to the bridge, in Horizon's own form", lib.contains("bridge::tick_slots(block, &id, event.pos, &event.entity.nbt, items, energy, self.transmitter, &mut world)")
                 && lib.contains("s.as_ref().and_then(|s| s.to_nbt(&*host))"));
+        c.yes("one whose compound and slots are as its last tick left them ticked with nothing copied",
+                lib.contains("let as_left = slots == 0 || slots_kept().get(&event.pos).is_some_and(|kept| same_slots(kept, &event.entity.items));")
+                && lib.contains("if as_left { bridge::tick_again(&id, event.pos, &event.entity.nbt, slots, energy, self.transmitter, &mut world) } else { None };")
+                && lib.contains("slots_kept().entry(event.pos).or_insert_with(|| event.entity.items.to_vec());"));
         c.yes("the slots the Java changed written, then told to the bridge", lib.contains("ItemStack::from_nbt(&*host, &saved)") && lib.contains("bridge::wrote(event.pos, &now);"));
         c.yes("what the bridge saves at a server's tick's end written, what of it Horizon has kept", lib.contains("bridge::server_tick(post, running, &mut world)\n        };\n        written(host, level, ended);")
                 && lib.contains("for key in write.before.keys() {\n            data.remove(key);\n        }\n        data.extend(write.after);") && lib.contains("entity.replace_data(&mut *host, data)")
@@ -136,8 +141,8 @@ final class SdkTest {
         c.yes("clients get a transmitter's connections, nothing of the others",
                 lib.contains("fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {")
                 && lib.contains("for name in [\"connections\", \"acceptors\", \"connection\"] {") && lib.contains("if !self.transmitter {\n            return None;"));
-        c.yes("sent again when they change in a tick", lib.contains("let look = self.transmitter.then(|| transmitter_look(&event.entity.nbt));")
-                && lib.contains("if look.is_some_and(|look| look != transmitter_look(&event.entity.nbt)) {\n            host.block_entity_sync(event.pos);"));
+        c.yes("sent again when they change in a tick", lib.contains("look = self.transmitter && transmitter_look(&event.entity.nbt) != transmitter_look(&saved);")
+                && lib.contains("if look {\n            host.block_entity_sync(event.pos);"));
         c.yes("drawn by the transmitters, the others kept empty",
                 lib.contains("if let Some(&(_, parts, diversion)) = types::TRANSMITTERS.iter().find(|t| t.0 == event.block) {\n            draw_transmitter(&mut *event.draw, &event.entity.nbt, parts, diversion);")
                 && lib.contains("} else {\n            event.draw.keep();"));

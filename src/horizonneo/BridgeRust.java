@@ -794,7 +794,7 @@ final class BridgeRust {
             use std::cell::RefCell;
             use std::collections::{BTreeMap, BTreeSet, HashMap};
             use std::sync::atomic::{AtomicU64, Ordering};
-            use std::sync::mpsc::{Receiver, Sender, channel};
+            use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
             use std::sync::{LazyLock, Mutex, MutexGuard};
 
             {NBT}
@@ -824,6 +824,8 @@ final class BridgeRust {
                 /// one of the Java's that isn't, the Java changed, and it goes to Horizon. Horizon's slots stay the truth.
                 horizon: Vec<Option<Compound>>,
                 java: j::Ref,
+                /// How many slots Horizon's block had at its last tick.
+                slots: usize,
             }
 
             /// What a tick changed: the compound to save in the block entity's place (None: as it was), the item slots
@@ -949,8 +951,27 @@ final class BridgeRust {
                     let asking = asking.borrow();
                     let (told, answers) = asking.as_ref()?;
                     told.send(Told::Ask(question.to_vec())).ok()?;
-                    answers.recv().ok().flatten()
+                    next(answers, 100).flatten()
                 })
+            }
+
+            /// What the other thread gives next, None once it is gone: looked for during some microseconds before sleeping. Each
+            /// tick of a block entity goes there and back, and being woken by the system costs as much as the tick itself.
+            fn next<T>(from: &Receiver<T>, micros: u64) -> Option<T> {
+                let mut until = None;
+                loop {
+                    for _ in 0..50 {
+                        match from.try_recv() {
+                            Ok(t) => return Some(t),
+                            Err(TryRecvError::Disconnected) => return None,
+                            Err(TryRecvError::Empty) => std::hint::spin_loop(),
+                        }
+                    }
+                    let now = std::time::Instant::now();
+                    if now >= *until.get_or_insert(now + std::time::Duration::from_micros(micros)) {
+                        return from.recv().ok();
+                    }
+                }
             }
 
             /// The Java thread's stack: memory it only takes as it goes that deep. Where Java throws a StackOverflowError, the
@@ -968,7 +989,7 @@ final class BridgeRust {
                     .spawn(move || {
                         ASKING.with(|asking| *asking.borrow_mut() = Some((telling.clone(), answered)));
                         j::jcollector();
-                        for job in waiting {
+                        while let Some(job) = next(&waiting, 50) {
                             let done = job();
                             adopt(&mut lock(&KEPT));
                             if telling.send(Told::Done(done)).is_err() {
@@ -995,9 +1016,28 @@ final class BridgeRust {
             /// whether to read its energy too; `drawn`: whether Horizon's clients draw it from its compound.
             pub fn tick_slots(block: &str, id: &str, pos: [i32; 3], nbt: &Compound, items: Vec<Option<Compound>>, energy: bool, drawn: bool,
                 world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Ticked {
-                let (block, id, nbt) = (block.to_string(), id.to_string(), nbt.clone());
-                // What nearly every tick asks, asked here, on the thread that answers: each question from the Java's is two turns
-                // of the system's.
+                let given = Given { block: block.to_string(), id: id.to_string(), nbt: nbt.clone(), items };
+                tick_with(pos, Some(given), energy, drawn, world).unwrap_or_default()
+            }
+
+            /// As tick_slots, for a block entity which Horizon holds as its last tick here left it, its slots too (they are
+            /// `slots`, and the caller has seen that none changed): nothing of it is copied. None, and nothing ran, when it isn't so.
+            pub fn tick_again(id: &str, pos: [i32; 3], nbt: &Compound, slots: usize, energy: bool, drawn: bool,
+                world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Ticked> {
+                let as_left = lock(&KEPT).get(&pos).is_some_and(|k| k.loaded && k.slots == slots && k.id == id && &k.saved == nbt);
+                if as_left { tick_with(pos, None, energy, drawn, world) } else { None }
+            }
+
+            /// What Horizon holds of a block entity that ticks: its block and id, its compound, its slots.
+            struct Given {
+                block: String,
+                id: String,
+                nbt: Compound,
+                items: Vec<Option<Compound>>,
+            }
+
+            fn tick_with(pos: [i32; 3], given: Option<Given>, energy: bool, drawn: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Ticked> {
+                // What nearly every tick asks, asked here, on the thread that answers.
                 let known: Vec<(Vec<u16>, Vec<u16>)> = ["time".to_string(), format!("block {} {} {}", pos[0], pos[1], pos[2])]
                     .iter()
                     .filter_map(|q| {
@@ -1008,11 +1048,11 @@ final class BridgeRust {
                     .collect();
                 let tick = move || {
                     KNOWN.with(|k| *k.borrow_mut() = known);
-                    let ticked = tick_here(&block, &id, pos, &nbt, &items, energy, drawn);
+                    let ticked = tick_here(pos, given.as_ref(), energy, drawn);
                     KNOWN.with(|k| k.borrow_mut().clear());
                     ticked
                 };
-                run(tick, world).unwrap_or_default()
+                run(tick, world).flatten()
             }
 
             /// Horizon's item slots of the block entity at `pos`, once the Java's changes were written there, each in
@@ -1870,14 +1910,14 @@ final class BridgeRust {
                             Err(())
                         } else {
                             loop {
-                                match t.told.recv() {
-                                    Ok(Told::Ask(question)) => {
+                                match next(&t.told, 200) {
+                                    Some(Told::Ask(question)) => {
                                         if t.answers.send(world(&question)).is_err() {
                                             break Err(());
                                         }
                                     }
-                                    Ok(Told::Done(done)) => break Ok(done),
-                                    Err(_) => break Err(()),
+                                    Some(Told::Done(done)) => break Ok(done),
+                                    None => break Err(()),
                                 }
                             }
                         }
@@ -1893,56 +1933,75 @@ final class BridgeRust {
                 }
             }
 
-            /// The tick itself, on the Java thread.
-            fn tick_here(block: &str, id: &str, pos: [i32; 3], nbt: &Compound, items: &[Option<Compound>], energy: bool, drawn: bool) -> Ticked {
+            /// The tick itself, on the Java thread. `given` None: the block entity is as its last tick left it; None comes back when that
+            /// isn't enough, its block entity let go since or placed anew.
+            fn tick_here(pos: [i32; 3], given: Option<&Given>, energy: bool, drawn: bool) -> Option<Ticked> {
                 let mut out = Ticked::default();
                 if let Err(e) = &*LOADED {
                     said(format!("the mod couldn't be loaded: {}", e));
-                    return out;
+                    return Some(out);
+                }
+                if given.is_none() && lock(&PLACED).contains_key(&pos) {
+                    return None;
                 }
                 // A block entity ticks on the server's thread.
                 let _side = Side::enter(1);
                 let placed = lock(&PLACED).remove(&pos);
                 let mut kept = lock(&KEPT);
                 tell(&mut kept);
-                let fresh = placed.is_some() || kept.get(&pos).map_or(true, |k| k.id != id || &k.saved != nbt);
-                // What its Java was once its chunk had been saved, if it went while it still ticked.
-                let late = if fresh { take_late(id, pos, nbt, placed.is_some()) } else { None };
-                let nbt = late.as_ref().unwrap_or(nbt);
+                let fresh = placed.is_some() || kept.get(&pos).is_none_or(|k| given.is_some_and(|g| k.id != g.id || k.saved != g.nbt));
+                let mut late = None;
                 if fresh {
+                    let Given { block, id, nbt, .. } = given?;
+                    // What its Java was once its chunk had been saved, if it went while it still ticked.
+                    late = take_late(id, pos, nbt, placed.is_some());
                     forget(&mut kept, pos);
-                    match make(block, id, pos, nbt, placed.as_ref()) {
+                    match make(block, id, pos, late.as_ref().unwrap_or(nbt), placed.as_ref()) {
                         Ok(Some(k)) => {
                             kept.insert(pos, k);
                         }
                         Ok(None) => {
                             said(format!("{} at {:?}: its block {} made no block entity", id, pos, block));
-                            return out;
+                            return Some(out);
                         }
                         Err(e) => {
                             said(format!("{} at {:?} couldn't be made: {}", id, pos, j::jdescribe(&e)));
-                            return out;
+                            return Some(out);
                         }
                     }
                 }
                 let Some(k) = kept.get_mut(&pos) else {
-                    return out;
+                    return Some(out);
                 };
                 if !k.loaded && !load(&mut kept, pos) {
-                    return out;
+                    return Some(out);
                 }
                 let Some(k) = kept.get_mut(&pos) else {
-                    return out;
+                    return Some(out);
                 };
                 if k.ticker.is_none() {
-                    return out;
+                    return Some(out);
                 }
-                let n = match sync_in(k, items) {
-                    Ok(n) => n,
-                    Err(e) => {
-                        said(format!("{} at {:?}: its item slots couldn't be given to it: {}", id, pos, j::jdescribe(&e)));
-                        forget(&mut kept, pos);
-                        return out;
+                let id = k.id.clone();
+                let n = match given {
+                    Some(given) => match sync_in(k, &given.items) {
+                        Ok(n) => {
+                            k.slots = given.items.len();
+                            n
+                        }
+                        Err(e) => {
+                            said(format!("{} at {:?}: its item slots couldn't be given to it: {}", id, pos, j::jdescribe(&e)));
+                            forget(&mut kept, pos);
+                            return Some(out);
+                        }
+                    },
+                    // Horizon's are as they were: the Java's own are looked at after its tick.
+                    None => {
+                        let n = {slots}(k.object.clone()).map_or(0, |n| n.max(0) as usize).min(k.slots);
+                        if n != k.horizon.len() {
+                            return None;
+                        }
+                        n
                     }
                 };
                 if let Err(e) = {tickWith}(k.ticker.clone(), k.object.clone()) {
@@ -1950,7 +2009,7 @@ final class BridgeRust {
                     // compound at the next tick, and what it threw is said once.
                     said(format!("{} at {:?} threw: {}", id, pos, j::jdescribe(&e)));
                     forget(&mut kept, pos);
-                    return out;
+                    return Some(out);
                 }
                 (k.ticked, k.unsaved, k.drawn) = (TICKS.load(Ordering::Relaxed), true, drawn);
                 // Its compound: its Java as the server's last tick left it, when that was saved then (save_due).
@@ -1970,7 +2029,7 @@ final class BridgeRust {
                         Err(e) => said(format!("{} at {:?}: its energy couldn't be read: {}", id, pos, j::jdescribe(&e))),
                     }
                 }
-                out
+                Some(out)
             }
 
             /// What happened since the Java's last turn, told in its order, of the block entities it keeps: one whose block was
@@ -2085,7 +2144,7 @@ final class BridgeRust {
                     }
                 }
                 Ok(Some(Kept { id: id.to_string(), object, ticker: None, loaded: false, saved: nbt.clone(), keys: BTreeSet::new(), next: None, ticked: 0, unsaved: true, new: true,
-                    drawn: false, horizon: Vec::new(), java: None }))
+                    drawn: false, horizon: Vec::new(), java: None, slots: 0 }))
             }
 
             /// A tag of Horizon's as the mod's.
