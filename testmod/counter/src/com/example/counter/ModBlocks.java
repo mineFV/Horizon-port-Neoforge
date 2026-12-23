@@ -10,6 +10,7 @@ public final class ModBlocks {
             BLOCKS.register("counter", () -> new CounterBlock(BlockBehaviour.Properties.of().strength(2.0F)));
     public static final DeferredBlock<PusherBlock> PUSHER = BLOCKS.register("pusher", () -> new PusherBlock(BlockBehaviour.Properties.of()));
     public static final DeferredBlock<PumpBlock> PUMP = BLOCKS.register("pump", () -> new PumpBlock(BlockBehaviour.Properties.of()));
+    public static final DeferredBlock<DialBlock> DIAL = BLOCKS.register("dial", () -> new DialBlock(BlockBehaviour.Properties.of()));
 
     private ModBlocks() {}
 }

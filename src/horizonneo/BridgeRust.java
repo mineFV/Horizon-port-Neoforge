@@ -98,6 +98,9 @@ final class BridgeRust {
      */
     static final String[] GLUE_TEXT = {"glueEnergyText", "energyText", "(JJ)Ljava/lang/String;"};
 
+    /** HorizonMekanism's method for how its fluids look, asked before a frame of its screens when the translation has it. */
+    static final String[] GLUE_FLUIDS = {"glueFluidLooks", "fluidLooks", "()V"};
+
     /**
      * HorizonBridge's methods for the mod's items' looks, called when the translation has them, by the placeholder each
      * fills: without one, the module gives none of what it answers.
@@ -105,6 +108,19 @@ final class BridgeRust {
     static final List<String[]> LOOKS = List.of(
             new String[] {"itemBar", "(Lnet/minecraft/nbt/CompoundTag;)J"},
             new String[] {"itemTooltip", "(Lnet/minecraft/nbt/CompoundTag;)Ljava/lang/String;"});
+
+    /**
+     * HorizonBridge's methods for the mod's own screens and for a machine used, called when the translation has them all, by the
+     * placeholder each fills: without them, Horizon opens the machine's menu itself and draws the screen the tool lays out.
+     */
+    static final List<String[]> SCREENS = List.of(
+            new String[] {"used", "(Lnet/minecraft/world/level/block/entity/BlockEntity;JJLjava/lang/String;ILnet/minecraft/nbt/CompoundTag;Lnet/minecraft/nbt/CompoundTag;DDDI)I"},
+            new String[] {"menuClosed", "(JJ)V"},
+            new String[] {"menuClicked", "(JJILnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/nbt/CompoundTag;"},
+            new String[] {"screenFrame", "(JJIIIIFIILnet/minecraft/nbt/CompoundTag;)Z"},
+            new String[] {"screenInput", "(IDDIIDDI)Z"},
+            new String[] {"screenWantsClosing", "()Z"},
+            new String[] {"screenClosed", "()V"});
 
     /**
      * The function each needed method is in the translation, and each of the glue's it has; null (with `missing`
@@ -122,11 +138,15 @@ final class BridgeRust {
             String f = translation.functions().get(new JarRust.Id(MEKANISM, g[1], g[2]));
             if (f != null) out.put(g[0], f);
         }
-        String text = translation.functions().get(new JarRust.Id(MEKANISM, GLUE_TEXT[1], GLUE_TEXT[2]));
-        if (text != null) out.put(GLUE_TEXT[0], text);
-        for (String[] l : LOOKS) {
-            String f = translation.functions().get(new JarRust.Id(BRIDGE, l[0], l[1]));
-            if (f != null) out.put(l[0], f);
+        for (String[] g : List.of(GLUE_TEXT, GLUE_FLUIDS)) {
+            String found = translation.functions().get(new JarRust.Id(MEKANISM, g[1], g[2]));
+            if (found != null) out.put(g[0], found);
+        }
+        for (List<String[]> optional : List.of(LOOKS, SCREENS)) {
+            for (String[] l : optional) {
+                String f = translation.functions().get(new JarRust.Id(BRIDGE, l[0], l[1]));
+                if (f != null) out.put(l[0], f);
+            }
         }
         return missing.isEmpty() ? out : null;
     }
@@ -182,6 +202,65 @@ final class BridgeRust {
                     Ok(None)
                 }""";
         return bar + "\n\n" + tooltip;
+    }
+
+    /** How the module has the mod's Java answer a machine's use and draw its own screens, when the translation has it (`f`); else it does neither. */
+    static String screens(Map<String, String> f) {
+        return SCREENS.stream().allMatch(s -> f.containsKey(s[0])) ? """
+                fn used_of(object: j::Ref, player: &Player, flags: i32, main: j::Ref, off: j::Ref, hit: [f64; 3], face: i32) -> j::JR<Option<i32>> {
+                    let (most, least) = halves(player.0);
+                    Ok(Some({used}(object, most, least, text(&player.1), flags, main, off, hit[0], hit[1], hit[2], face)?))
+                }
+
+                fn menu_closed_of(player: u128) -> j::JR<()> {
+                    let (most, least) = halves(player);
+                    {menuClosed}(most, least)
+                }
+
+                fn menu_clicked_of(player: u128, number: i32, carried: j::Ref) -> j::JR<j::Ref> {
+                    let (most, least) = halves(player);
+                    {menuClicked}(most, least, number, carried)
+                }
+
+                fn frame_of(player: u128, size: [i32; 2], mouse: [i32; 2], partial: f32, ticks: i32, held: i32, carried: j::Ref) -> j::JR<Option<bool>> {
+                    let (most, least) = halves(player);{FLUIDS}
+                    if !{screenFrame}(most, least, size[0], size[1], mouse[0], mouse[1], partial, ticks, held, carried)? {
+                        return Ok(None);
+                    }
+                    Ok(Some({screenWantsClosing}()?))
+                }
+
+                fn input_of(kind: i32, mouse: [f64; 2], which: i32, scan: i32, delta: [f64; 2], held: i32) -> j::JR<bool> {
+                    {screenInput}(kind, mouse[0], mouse[1], which, scan, delta[0], delta[1], held)
+                }
+
+                fn screen_closed_of() -> j::JR<()> {
+                    {screenClosed}()
+                }""".replace("{FLUIDS}", f.containsKey(GLUE_FLUIDS[0]) ? "\n    // How the mod's fluids look, once.\n    {" + GLUE_FLUIDS[0] + "}()?;" : "") : """
+                // The translation hasn't what a machine's use and the mod's own screens need: Horizon opens its menu and draws it.
+                fn used_of(_: j::Ref, _: &Player, _: i32, _: j::Ref, _: j::Ref, _: [f64; 3], _: i32) -> j::JR<Option<i32>> {
+                    Ok(None)
+                }
+
+                fn menu_closed_of(_: u128) -> j::JR<()> {
+                    Ok(())
+                }
+
+                fn menu_clicked_of(_: u128, _: i32, _: j::Ref) -> j::JR<j::Ref> {
+                    Ok(None)
+                }
+
+                fn frame_of(_: u128, _: [i32; 2], _: [i32; 2], _: f32, _: i32, _: i32, _: j::Ref) -> j::JR<Option<bool>> {
+                    Ok(None)
+                }
+
+                fn input_of(_: i32, _: [f64; 2], _: i32, _: i32, _: [f64; 2], _: i32) -> j::JR<bool> {
+                    Ok(false)
+                }
+
+                fn screen_closed_of() -> j::JR<()> {
+                    Ok(())
+                }""";
     }
 
     /** The slot rule and energy part of the glue (glue). */
@@ -274,7 +353,7 @@ final class BridgeRust {
             if (given.length() > 0) given.append("\n    ");
             given.append("{known}(text(").append(Machines.rust(e.getKey())).append("), text(").append(Machines.rust(e.getValue())).append(")).map_err(|e| j::jdescribe(&e))?;");
         }
-        String t = TEMPLATE.replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
+        String t = TEMPLATE.replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{SCREENS}", screens(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
                 .replace("{MOD_ID_TEXT}", Machines.rust(info.id())).replace("{MOD_VERSION_TEXT}", Machines.rust(info.version()))
                 .replace("{MOD_NAME_TEXT}", Machines.rust(info.name()));
         for (Map.Entry<String, String> e : f.entrySet()) t = t.replace("{" + e.getKey() + "}", "j::" + e.getValue());
@@ -728,6 +807,300 @@ final class BridgeRust {
             }
 
             {LOOKS}
+
+            // ---- a machine used, its menu and the mod's own screen over it
+
+            /// A UUID's two halves, as Java has them.
+            fn halves(uuid: u128) -> (i64, i64) {
+                ((uuid >> 64) as u64 as i64, uuid as u64 as i64)
+            }
+
+            {SCREENS}
+
+            /// `player` uses the block of the mod's block entity at `pos`, nothing in their hand taking the use: what the mod's
+            /// own code does with it (HorizonBridge.used), `flags` 1 they crouch, 2 their game mode is creative, 4 spectator;
+            /// what is in their hands (each Horizon's own form of a saved stack, empty: nothing), where on it and on which face
+            /// (Direction's number). Whether it took the use, whether a menu of the mod's is open now, for Horizon to open, and
+            /// whether the mod has a screen of its own for it.
+            /// None when no block entity is kept there or its Java couldn't say (said once): Horizon then does as it knows.
+            #[allow(clippy::too_many_arguments)]
+            pub fn used(pos: [i32; 3], player: Player, flags: i32, main: Compound, off: Compound, hit: [f64; 3], face: i32,
+                world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<(bool, bool, bool)> {
+                run(move || used_here(pos, &player, flags, main, off, hit, face), world).flatten()
+            }
+
+            fn used_here(pos: [i32; 3], player: &Player, flags: i32, main: Compound, off: Compound, hit: [f64; 3], face: i32) -> Option<(bool, bool, bool)> {
+                if LOADED.is_err() {
+                    return None;
+                }
+                let _side = Side::enter(1);
+                let kept = lock(&KEPT);
+                let k = kept.get(&pos)?;
+                let (main, off) = (to_java(&Tag::Compound(main)).ok()?, to_java(&Tag::Compound(off)).ok()?);
+                match used_of(k.object.clone(), player, flags, main, off, hit, face) {
+                    Ok(answer) => answer.map(|a| (a & 1 != 0, a & 2 != 0, a & 4 != 0)),
+                    Err(e) => {
+                        said(format!("{} at {:?}: its use stopped in the mod's Java, Horizon opens its menu: {}", k.id, pos, j::jdescribe(&e)));
+                        None
+                    }
+                }
+            }
+
+            /// `player` clicked a slot of the mod's own menu that Horizon's has none of (a window's), told by a menu button's
+            /// `number` (HorizonScreens.click's), `carried` on their cursor (Horizon's own form of a saved stack, empty: nothing): what
+            /// is on it once the mod's menu did it, and what goes to their inventory. None when it is no such click.
+            pub fn menu_clicked(player: u128, number: i32, carried: Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<(Compound, Vec<Compound>)> {
+                run(move || {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(1);
+                    match to_java(&Tag::Compound(carried)).and_then(|carried| menu_clicked_of(player, number, carried)).and_then(|done| if done.is_none() { Ok(Tag::End) } else { from_java(&done) }) {
+                        Ok(Tag::Compound(mut done)) => {
+                            let on_cursor = match done.remove(&JavaString::from("carried")) {
+                                Some(Tag::Compound(c)) => c,
+                                _ => Compound::new(),
+                            };
+                            let given = match done.remove(&JavaString::from("given")) {
+                                Some(Tag::List(all)) => all.into_iter().filter_map(|t| if let Tag::Compound(c) = t { Some(c) } else { None }).collect(),
+                                _ => Vec::new(),
+                            };
+                            Some((on_cursor, given))
+                        }
+                        Ok(_) => None,
+                        Err(e) => {
+                            said(format!("a click on a slot stopped in the mod's Java: {}", j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, world)
+                .flatten()
+            }
+
+            /// `player` closed the menu of the mod's they had open, or Horizon couldn't open it.
+            pub fn menu_closed(player: u128, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                run(move || {
+                    if LOADED.is_err() {
+                        return;
+                    }
+                    let _side = Side::enter(1);
+                    if let Err(e) = menu_closed_of(player) {
+                        said(format!("closing a menu stopped in the mod's Java: {}", j::jdescribe(&e)));
+                    }
+                }, world);
+            }
+
+            /// A piece of what the mod's screen draws, under its matrix (`scale`, then `at`), cut to `clip` (x0, y0, x1, y1).
+            #[derive(Clone, Debug)]
+            pub struct Drawn {
+                pub scale: [f32; 2],
+                pub at: [f32; 2],
+                pub clip: Option<[i32; 4]>,
+                pub what: Piece,
+            }
+
+            /// What it is, in the interface's pixels, its colours ARGB.
+            #[derive(Clone, Debug)]
+            pub enum Piece {
+                /// A rectangle (x0, y0, x1, y1), from one colour at its top to another at its bottom.
+                Fill([f32; 4], u32, u32),
+                /// A texture's part, `mod:path.png` as the mod names it: where, then which (u0, v0, u1, v1, from 0 to 1).
+                Texture(String, [f32; 4], [f32; 4], u32),
+                /// A part of a sprite of the blocks' atlas (a fluid's), as the texture's.
+                Atlas(String, [f32; 4], [f32; 4], u32),
+                /// A sprite of the interface's atlas (x0, y0, x1, y1).
+                Sprite(String, [f32; 4], u32),
+                /// A text in the game's JSON form, its place, its colour, whether it has a shadow.
+                Text(String, [f32; 2], u32, bool),
+                /// A stack (as the game saves one): its place, whether its icon, whether what is over it, a text in place of its count.
+                Item(Compound, [f32; 2], bool, bool, Option<String>),
+                /// A tooltip's lines (JSON), its top left, its size.
+                Tooltip(Vec<String>, [f32; 2], [i32; 2]),
+            }
+
+            /// A frame of the mod's own screen: what is under the slots of the menu and what is over them, in the order to draw it,
+            /// where the Java puts the screen's corner, and whether it asks to be closed.
+            #[derive(Default)]
+            pub struct Frame {
+                pub corner: [i32; 2],
+                pub under: Vec<Drawn>,
+                pub over: Vec<Drawn>,
+                pub closes: bool,
+            }
+
+            /// Whether the screen open now couldn't be drawn: not asked again until it closes.
+            static UNDRAWN: Mutex<bool> = Mutex::new(false);
+
+            /// A frame of the mod's own screen over the menu `player` has open (HorizonBridge.screenFrame): the window's size and
+            /// the mouse in the interface's pixels, the part of a tick gone, the client's ticks since the last frame, the keys held
+            /// (GLFW's bits: shift 1, control 2, alt 4), the stack on the cursor (as Horizon saves one, empty: none); `world` answers
+            /// what the Java asks (a text's width, a translation). None when the mod has no screen for it, or its Java couldn't draw it (said once).
+            #[allow(clippy::too_many_arguments)]
+            pub fn screen(player: u128, size: [i32; 2], mouse: [i32; 2], partial: f32, ticks: i32, held: i32, carried: Compound,
+                world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Frame> {
+                if *lock(&UNDRAWN) {
+                    return None;
+                }
+                run(move || screen_here(player, size, mouse, partial, ticks, held, carried), world).flatten()
+            }
+
+            fn screen_here(player: u128, size: [i32; 2], mouse: [i32; 2], partial: f32, ticks: i32, held: i32, carried: Compound) -> Option<Frame> {
+                if LOADED.is_err() {
+                    return None;
+                }
+                // A screen is the client's.
+                let _side = Side::enter(2);
+                j::jdrawn();
+                match to_java(&Tag::Compound(carried)).and_then(|carried| frame_of(player, size, mouse, partial, ticks, held, carried)) {
+                    Ok(None) => None,
+                    Ok(Some(closes)) => {
+                        let drawn = j::jdrawn();
+                        let corner = drawn.iter().find(|d| d.kind == 8).and_then(|d| d.numbers.first_chunk::<2>().copied()).unwrap_or_default();
+                        let (under, over) = ordered(drawn);
+                        Some(Frame { corner, under, over, closes })
+                    }
+                    Err(e) => {
+                        j::jdrawn();
+                        *lock(&UNDRAWN) = true;
+                        said(format!("the mod's own screen stopped, the plain one is drawn: {}", j::jdescribe(&e)));
+                        None
+                    }
+                }
+            }
+
+            /// What the player does over the mod's screen: `kind` 0 a button pressed (`which`), 1 let go, 2 the mouse moved with it
+            /// held (`delta`), 3 the wheel (`delta`), 4 a key pressed (GLFW's number, and its scan code), 5 a character typed.
+            /// Whether the screen took it: else it is Horizon's (a slot of the menu, Escape).
+            pub fn input(kind: i32, mouse: [f64; 2], which: i32, scan: i32, delta: [f64; 2], held: i32, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> bool {
+                if *lock(&UNDRAWN) {
+                    return false;
+                }
+                run(move || {
+                    if LOADED.is_err() {
+                        return false;
+                    }
+                    let _side = Side::enter(2);
+                    let took = input_of(kind, mouse, which, scan, delta, held);
+                    j::jdrawn();
+                    took.unwrap_or_else(|e| {
+                        said(format!("what the player did over the mod's screen stopped in its Java: {}", j::jdescribe(&e)));
+                        false
+                    })
+                }, world).unwrap_or(false)
+            }
+
+            /// Horizon closed the screen.
+            pub fn screen_closed(world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                *lock(&UNDRAWN) = false;
+                run(|| {
+                    if LOADED.is_err() {
+                        return;
+                    }
+                    let _side = Side::enter(2);
+                    if let Err(e) = screen_closed_of() {
+                        said(format!("closing the mod's screen stopped in its Java: {}", j::jdescribe(&e)));
+                    }
+                }, world);
+            }
+
+            /// A quad of any slant as rectangles half a pixel high, each as wide as it is there: Horizon's interface draws nothing turned.
+            fn bands(corners: [[f32; 2]; 4]) -> Vec<[f32; 4]> {
+                const HIGH: f32 = 0.5;
+                let (top, bottom) = corners.iter().fold((f32::MAX, f32::MIN), |(t, b), c| (t.min(c[1]), b.max(c[1])));
+                let mut out = Vec::new();
+                let mut y = (top / HIGH).floor() * HIGH;
+                // A screen is at most some thousands of pixels high: what is further isn't drawn.
+                while y < bottom && out.len() < 4096 {
+                    let (above, below) = (y.max(top), (y + HIGH).min(bottom));
+                    let (mut left, mut right) = (f32::MAX, f32::MIN);
+                    for i in 0..4 {
+                        let ([x0, y0], [x1, y1]) = (corners[i], corners[(i + 1) % 4]);
+                        for at in [above, below] {
+                            if (y0 - at) * (y1 - at) <= 0.0 && y0 != y1 {
+                                let x = x0 + (x1 - x0) * (at - y0) / (y1 - y0);
+                                (left, right) = (left.min(x), right.max(x));
+                            }
+                        }
+                        if y0 >= above && y0 <= below {
+                            (left, right) = (left.min(x0), right.max(x0));
+                        }
+                    }
+                    if left < right {
+                        out.push([left, above, right, below]);
+                    }
+                    y += HIGH;
+                }
+                out
+            }
+
+            /// What was drawn before the slots and after them, each from the furthest to the nearest (its depth, kept in the order
+            /// drawn among equals), as the graphics card shows them: what is drawn over all that is there already comes then.
+            fn ordered(drawn: Vec<j::JDraw>) -> (Vec<Drawn>, Vec<Drawn>) {
+                let mut parts: [Vec<(f32, Drawn)>; 2] = [Vec::new(), Vec::new()];
+                let (mut part, mut clips, mut nearest) = (0, Vec::new(), f32::MIN);
+                for d in drawn {
+                    match d.kind {
+                        5 => {
+                            clips.push([0, 1, 2, 3].map(|i| d.numbers.get(i).copied().unwrap_or(0)));
+                            continue;
+                        }
+                        6 => {
+                            clips.pop();
+                            continue;
+                        }
+                        8 => {
+                            part = 1;
+                            nearest = f32::MIN;
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    let Some(&[sx, turned, turned_too, sy, x, y, z]) = d.matrix.first_chunk::<7>() else {
+                        continue;
+                    };
+                    if turned != 0.0 || turned_too != 0.0 {
+                        said("a piece of the mod's screen is turned: not drawn".to_string());
+                        continue;
+                    }
+                    let place = |i: usize| d.places.get(i).copied().unwrap_or(0.0);
+                    let color = |i: usize| d.numbers.get(i).copied().unwrap_or(-1) as u32;
+                    let text = || d.text.as_ref().map(|t| String::from_utf16_lossy(t)).unwrap_or_default();
+                    let rect = [place(0), place(1), place(2), place(3)];
+                    let of = [place(5), place(6), place(7), place(8)];
+                    let (depth, what) = match d.kind {
+                        0 => (z + place(4), Piece::Fill(rect, color(0), color(1))),
+                        1 => (z + place(4), Piece::Texture(text(), rect, of, color(0))),
+                        2 => (z, Piece::Text(text(), [rect[0], rect[1]], color(0), color(1) == 1)),
+                        3 => {
+                            let Ok(Tag::Compound(stack)) = from_java(&d.stack) else {
+                                continue;
+                            };
+                            let given = d.text.as_ref().map(|t| String::from_utf16_lossy(t));
+                            (z, Piece::Item(stack, [rect[0], rect[1]], color(0) & 1 != 0, color(0) & 2 != 0, given))
+                        }
+                        4 => (z + 400.0, Piece::Tooltip(text().lines().map(str::to_string).collect(), [rect[0], rect[1]], [color(0) as i32, color(1) as i32])),
+                        7 => (z + place(4), Piece::Sprite(text(), rect, color(0))),
+                        9 => (z + place(4), Piece::Atlas(text(), rect, of, color(0))),
+                        10 => {
+                            let depth = z + place(8);
+                            nearest = nearest.max(depth);
+                            let corners = [0, 2, 4, 6].map(|i| [place(i), place(i + 1)]);
+                            for rect in bands(corners) {
+                                parts[part].push((depth, Drawn { scale: [sx, sy], at: [x, y], clip: clips.last().copied(), what: Piece::Fill(rect, color(0), color(0)) }));
+                            }
+                            continue;
+                        }
+                        _ => continue,
+                    };
+                    let depth = if d.kind == 0 && d.numbers.get(2) == Some(&1) { depth.max(nearest) } else { depth };
+                    nearest = nearest.max(depth);
+                    parts[part].push((depth, Drawn { scale: [sx, sy], at: [x, y], clip: clips.last().copied(), what }));
+                }
+                let [mut under, mut over] = parts;
+                under.sort_by(|a, b| a.0.total_cmp(&b.0));
+                over.sort_by(|a, b| a.0.total_cmp(&b.0));
+                (under.into_iter().map(|d| d.1).collect(), over.into_iter().map(|d| d.1).collect())
+            }
 
             /// The text the mod's energy gauge shows while the cursor is over it, for `energy` of `max` (the mod's own GUI's,
             /// through the glue for its API), in the language `world` gives texts in (the mod's Java asks "text key" for

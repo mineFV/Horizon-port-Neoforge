@@ -13,6 +13,8 @@ public final class ModBlockEntities {
             TYPES.register("pusher", () -> BlockEntityType.Builder.of(PusherBlockEntity::new, ModBlocks.PUSHER.get()).build(null));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PumpBlockEntity>> PUMP =
             TYPES.register("pump", () -> BlockEntityType.Builder.of(PumpBlockEntity::new, ModBlocks.PUMP.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DialBlockEntity>> DIAL =
+            TYPES.register("dial", () -> BlockEntityType.Builder.of(DialBlockEntity::new, ModBlocks.DIAL.get()).build(null));
 
     private ModBlockEntities() {}
 }

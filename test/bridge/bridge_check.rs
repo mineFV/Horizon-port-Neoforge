@@ -58,6 +58,8 @@ static CALLS_BACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 const PUMPED: (i32, i32, i32) = (30, 99, 30);
 static BELOW: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 static TOLD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+/// The block with a menu and a screen of its own (DialBlock).
+const DIAL: (i32, i32, i32) = (60, 61, 62);
 /// The blocks the world was asked whether they have a block entity ("blockentity id"), in order.
 static BLOCK_ENTITY_ASKED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
@@ -145,6 +147,8 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
                 format!("counter:counter[lit={}]", lit.get(&at).copied().unwrap_or(false))
             } else if at == PUSHER {
                 "counter:pusher".to_string()
+            } else if at == DIAL {
+                "counter:dial".to_string()
             } else if at.1 < 2 {
                 "minecraft:stone".to_string()
             } else {
@@ -223,6 +227,58 @@ fn data(words: &[&str]) -> Option<String> {
         ["recipes", "minecraft:smelting"] => "minecraft:nugget\n{\"type\":\"minecraft:smelting\",\"cookingtime\":200,\"experience\":0.1,\"ingredient\":[\"minecraft:diamond\",\"#counter:counted\"],\"result\":{\"id\":\"minecraft:copper_nugget\"}}\n".to_string(),
         _ => return None,
     })
+}
+
+/// The letters of a text in the game's JSON form: its literals and its translations' keys.
+fn letters(json: &str) -> String {
+    let mut out = String::new();
+    for key in ["\"text\":\"", "\"translate\":\""] {
+        for part in json.split(key).skip(1) {
+            out.push_str(part.split('"').next().unwrap());
+        }
+    }
+    out
+}
+
+/// The clicks the screen sent its menu's server, by their numbers.
+static CLICKED: std::sync::Mutex<Vec<i32>> = std::sync::Mutex::new(Vec::new());
+
+/// What Horizon's client answers of a screen's texts (each letter 6 wide, a text cut in no lines), its keyboard and its
+/// sounds; the world the rest.
+fn client(question: &[u16]) -> Option<Vec<u16>> {
+    let q = String::from_utf16_lossy(question);
+    let (what, about) = q.split_once(' ').unwrap_or((&q, ""));
+    let answer = match what {
+        "textwidth" => (6 * letters(about).chars().count()).to_string(),
+        "textsplit" => about.split_once(' ')?.1.to_string(),
+        "bidi" | "keydown" => "false".to_string(),
+        "playsound" => {
+            println!("dial: a sound: {about}");
+            "true".to_string()
+        }
+        "menubutton" => {
+            CLICKED.lock().unwrap().push(about.parse().ok()?);
+            "true".to_string()
+        }
+        _ => return world(question),
+    };
+    Some(answer.encode_utf16().collect())
+}
+
+/// A piece of a screen, in one line.
+fn drawn(d: &bridge::Drawn) -> String {
+    use bridge::Piece::*;
+    let what = match &d.what {
+        Fill(r, a, b) => format!("fill {r:?} {a:08x} {b:08x}"),
+        Texture(t, r, uv, c) => format!("texture {t} {r:?} of {uv:?} {c:08x}"),
+        Atlas(t, r, uv, c) => format!("atlas {t} {r:?} of {uv:?} {c:08x}"),
+        Sprite(t, r, c) => format!("sprite {t} {r:?} {c:08x}"),
+        Text(t, p, c, shadow) => format!("text {} {p:?} {c:08x} {shadow}", letters(t)),
+        Item(c, p, icon, over, t) => format!("item {} {p:?} {icon} {over} {t:?}", text(c)),
+        Tooltip(lines, p, size) => format!("tooltip {:?} {p:?} {size:?}", lines.iter().map(|l| letters(l)).collect::<Vec<_>>()),
+    };
+    let (scale, at) = (if d.scale == [1.0, 1.0] { String::new() } else { format!(" scaled {:?}", d.scale) }, if d.at == [0.0, 0.0] { String::new() } else { format!(" at {:?}", d.at) });
+    format!("{what}{scale}{at}{}", d.clip.map_or(String::new(), |c| format!(" cut to {c:?}")))
 }
 
 fn ticks(at: [i32; 3], n: usize, nbt: &mut Compound) -> usize {
@@ -531,6 +587,77 @@ fn main() {
         other => format!("{:?}", other),
     };
     println!("server ticks: {}", server);
+    // A block with a menu and a screen of its own, opened by its own code (DialBlock): used crouching, nothing; used, its
+    // menu open and its screen drawn, its frame split where the slots go, each part from the furthest to the nearest. The mouse over its
+    // button, then its gauge: a tooltip; pressed, the button sends its server a message, handled at the server's next
+    // tick. Its field written in, the letters kept from Horizon's keys; a key it has no use for handed back. Its cell, which
+    // Horizon's menu has none of, clicked: three counters on the cursor put there, one more taken half by half, the rest given to the player.
+    let dial = [DIAL.0, DIAL.1, DIAL.2];
+    let who = 0x41c82c87_7afb_4024_ba57_13d2c99cae77_u128;
+    let mut turned = Compound::new();
+    let mut save = |what: &str| {
+        if let Some(next) = bridge::tick("counter:dial", "counter:dial", dial, &turned, &mut world) {
+            turned = next;
+        }
+        println!("dial, {}: {}", what, text(&turned));
+    };
+    save("made");
+    let used = |flags: i32| bridge::used(dial, (who, "Turner".to_string()), flags, Compound::new(), Compound::new(), [60.5, 62.0, 62.5], 1, &mut world);
+    println!("dial used crouching: {:?}; used: {:?}", used(1), used(0));
+    let frame = |what: &str, mouse: [i32; 2], ticks: i32| match bridge::screen(who, [320, 240], mouse, 0.5, ticks, 0, Compound::new(), &mut client) {
+        None => println!("dial, {what}: no screen"),
+        Some(f) => {
+            println!("dial, {what}: corner {:?} closes {}", f.corner, f.closes);
+            for (part, pieces) in [("under", &f.under), ("over", &f.over)] {
+                for d in pieces {
+                    println!("dial   {part}: {}", drawn(d));
+                }
+            }
+        }
+    };
+    let input = |what: &str, kind: i32, mouse: [f64; 2], which: i32, held: i32| {
+        println!("dial, {what}: {}", bridge::input(kind, mouse, which, 0, [0.0, 0.0], held, &mut client));
+    };
+    frame("opened", [5, 5], 0);
+    frame("over its button", [140, 85], 3);
+    frame("over its gauge", [90, 70], 0);
+    input("its button pressed", 0, [140.0, 85.0], 0, 0);
+    input("let go", 1, [140.0, 85.0], 0, 0);
+    input("a slot pressed", 0, [85.0, 190.0], 0, 0);
+    save("before the server's tick");
+    bridge::server_tick(false, true, &mut world);
+    save("after it");
+    input("its field pressed", 0, [140.0, 65.0], 0, 0);
+    for letter in "dy".chars() {
+        input("a letter", 5, [0.0, 0.0], letter as i32, 0);
+    }
+    input("a letter's key", 4, [0.0, 0.0], 69, 0);
+    input("its button pressed with shift", 0, [140.0, 85.0], 0, 1);
+    bridge::server_tick(false, true, &mut world);
+    save("named");
+    frame("turned", [5, 5], 1);
+    input("a function key", 4, [0.0, 0.0], 290, 0);
+    let mut cursor = Compound::new();
+    cursor.insert(JavaString::from("id"), Tag::String(JavaString::from("counter:counter")));
+    cursor.insert(JavaString::from("count"), Tag::Int(3));
+    for (what, which, held) in [("put", 0, 0), ("half taken", 1, 0), ("put back", 0, 0), ("given", 0, 1), ("empty", 0, 0)] {
+        input(&format!("its cell, {what}"), 0, [230.0, 105.0], which, held);
+        for number in std::mem::take(&mut *CLICKED.lock().unwrap()) {
+            match bridge::menu_clicked(who, number, cursor.clone(), &mut world) {
+                None => println!("dial   no click"),
+                Some((carried, given)) => {
+                    println!("dial   on the cursor {}; given {:?}", text(&carried), given.iter().map(text).collect::<Vec<_>>());
+                    cursor = carried;
+                }
+            }
+        }
+        save("then");
+    }
+    println!("dial, a menu's own button: {:?}", bridge::menu_clicked(who, 7, Compound::new(), &mut world).is_none());
+    bridge::screen_closed(&mut client);
+    bridge::menu_closed(who, &mut world);
+    save("closed");
+    frame("after", [5, 5], 0);
     // The game's data, as Horizon's tags_updated gives it when the world opens, then on /reload, a level ticking after each:
     // what the mod saw of it (DataWatch), saved by a counter ticked afterwards. The component types, the mod's namespace,
     // its item tag's files, the number of recipe files and its data map's file given first, as `dump`'s facts and the jar give them.

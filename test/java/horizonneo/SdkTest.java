@@ -85,7 +85,12 @@ final class SdkTest {
                 && lib.contains("Some(from) => bridge::beside(pos, block, from, event.moved),"));
         c.yes("a container with no menu for each block that has slots alone", lib.contains("for &(block, slots) in types::SLOTS {") && lib.contains("registrar.block_container(&key, ModContainer { slots, ..Default::default() });")
                 && lib.contains("let bare = || types::SLOTS.iter().find(|s| s.0 == block).map(|s| s.1);"));
-        c.yes("a game event of no entity's, and a game rule", lib.contains("let context = GameEventContext { source_entity: None, affected_state };") && lib.contains("level.game_event(&mut *host, id, ")
+        c.yes("a sound where it is, in its category", lib.contains("[\"sound\", id, source, x, y, z, volume, pitch] => {") && lib.contains("\"block\" => SoundSource::Blocks,")
+                && lib.contains("level.play_sound(&mut *host, id, at, source, volume.parse().ok()?, pitch.parse().ok()?).to_string()"));
+        c.yes("a statistic of a player's", lib.contains("[\"stat\", uuid, kind, id, amount] => {") && lib.contains(".award_stat("));
+        c.yes("whether a block conducts redstone", lib.contains("[\"conductor\", x, y, z] => level.is_redstone_conductor(&*host, "));
+        c.yes("a game event of an entity's or of none, and a game rule", lib.contains("let source_entity = by.and_then(|uuid| host.entity_by_uuid(EntityUuid(")
+                && lib.contains("let context = GameEventContext { source_entity, affected_state };") && lib.contains("level.game_event(&mut *host, id, ")
                 && lib.contains("[\"gamerule\", name] => match level.game_rule(&*host, name).ok()?? {"));
         c.yes("a game's block's states and what one is", lib.contains("host.block_states().definition(key)?.iter().map(|p| format!(\"{}={}\", p.name, p.values.join(\"|\"))).collect();")
                 && lib.contains("states.replaceable(state)?, states.destroy_speed(state)?.to_bits() as i32, states.light_emission(state)?"));
@@ -154,8 +159,13 @@ final class SdkTest {
         c.yes("the client's texts, for the gauge's text and the tooltip alike", lib.contains("fn texts(host: &dyn ClientHost) -> impl FnMut(&[u16]) -> Option<Vec<u16>> + '_ {")
                 && lib.contains("let text = bridge::energy_text(stored, max, &mut texts(host));"));
         c.yes("using the block opens its menu, as the mod's own code does (Horizon's world opens only the game's containers')",
-                lib.contains("match player.open_menu(&mut *host, entity) {") && lib.contains("Ok(true) => Some(InteractionResult::Consume),"));
-        c.yes("not while the player sneaks", lib.contains("if player.is_secondary_use_active(&*host) == Some(true) {\n            return Some(InteractionResult::Pass);"));
+                lib.contains("let opened = player.open_menu(&mut *host, entity);") && lib.contains("Ok(true) => Some(InteractionResult::Consume),"));
+        c.yes("asked of the mod's Java first, which may open its own", lib.contains("let answered = used(&mut *host, level, player, event.click);") && lib.contains("Some((true, false, _)) => return Some(InteractionResult::Consume),")
+                && lib.contains("screens::opens(&block, answered.is_some_and(|a| a.2));"));
+        c.yes("when it can't say, not while the player sneaks", lib.contains("None if player.is_secondary_use_active(&*host) == Some(true) => return Some(InteractionResult::Pass),"));
+        c.yes("a click on a slot Horizon's menu has none of, done by the mod's menu", lib.contains("fn menu_button(&self, host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {")
+                && lib.contains("bridge::menu_clicked(uuid, number, carried, ") && lib.contains("*event.carried = if on_cursor.is_empty() { None } else { ItemStack::from_nbt(&*host, &on_cursor) };")
+                && lib.contains("player.give_stack(&mut *host, stack)"));
         c.yes("only for a block whose container names a menu type", lib.contains("if !types::CONTAINERS.iter().any(|c| c.0 == block) {"));
         c.yes("a slot that takes none, or as many as the mod's menu slot holds", lib.contains("Some(0) => event.may_place = false,") && lib.contains("Some(n) => event.max_stack = n,"));
         c.yes("its screen as types.rs lays it out", lib.contains("let &(_, size, slots, inventory) = types::SCREENS.iter().find(|s| s.0 == event.block)?;"));

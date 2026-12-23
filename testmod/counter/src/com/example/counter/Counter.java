@@ -51,6 +51,7 @@ public final class Counter {
         ModItems.ITEMS.register(bus);
         ModBlockEntities.TYPES.register(bus);
         ModComponents.TYPES.register(bus);
+        DialMenu.TYPES.register(bus);
         Counting.TYPES.register(bus);
         Counting.SERIALIZERS.register(bus);
         bus.addListener(Counter::capabilities);

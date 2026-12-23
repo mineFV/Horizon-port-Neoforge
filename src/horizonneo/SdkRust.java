@@ -78,6 +78,13 @@ final class SdkRust {
     static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus, List<SdkPack.Tab> tabs,
             List<String> components, List<String> placed, SdkPack.ItemLooks looks, List<Models.Transmitter> transmitters, List<Models.Layered> layered,
             List<Drops.Drop> drops, Map<String, Integer> bare) {
+        return types(types, leftOut, serializers, menus, tabs, components, placed, looks, transmitters, layered, drops, bare, new ScreenTextures.Read(Map.of(), List.of(), Map.of()));
+    }
+
+    /** As the above, with what the mod's own screens draw: the sprites of the blocks' atlas, the sizes of its interface's textures (ScreenTextures). */
+    static String types(List<Type> types, List<LeftOut> leftOut, List<Serializer> serializers, List<Menus.Menu> menus, List<SdkPack.Tab> tabs,
+            List<String> components, List<String> placed, SdkPack.ItemLooks looks, List<Models.Transmitter> transmitters, List<Models.Layered> layered,
+            List<Drops.Drop> drops, Map<String, Integer> bare, ScreenTextures.Read drawn) {
         StringBuilder b = new StringBuilder();
         b.append("// Each block entity type of the mod's, as NeoForge made them in a server (`dump`'s machines file): its id, the\n");
         b.append("// blocks whose newBlockEntity makes it, and the block the mod's Java makes it with when it ticks on the server (one\n");
@@ -185,6 +192,16 @@ final class SdkRust {
             b.append("    (").append(Machines.rust(d.block())).append(", ").append(Machines.rust(d.type())).append(", ").append(Machines.rust(d.item())).append(", ")
                     .append(Machines.rust(d.copies())).append("),\n");
         }
+        b.append("];\n\n");
+        b.append("/// The sprites of the blocks' atlas the mod's own screens may draw (its fluids'): each with the texture the package keeps for\n");
+        b.append("/// it where screens find one, how many frames it has one under the other, and how many ticks each is shown.\n");
+        b.append("pub const ATLAS: &[(&str, &str, u32, u32)] = &[\n");
+        for (ScreenTextures.Sprite s : drawn.atlas()) {
+            b.append("    (").append(Machines.rust(s.id())).append(", ").append(Machines.rust(s.texture())).append(", ").append(s.frames()).append(", ").append(s.time()).append("),\n");
+        }
+        b.append("];\n\n/// The mod's interface textures, by the name its code gives them, in their order: how wide and how high each is.\n");
+        b.append("pub const TEXTURES: &[(&str, u32, u32)] = &[\n");
+        drawn.sizes().forEach((texture, size) -> b.append("    (").append(Machines.rust(texture)).append(", ").append(size[0]).append(", ").append(size[1]).append("),\n"));
         return b.append("];\n").toString();
     }
 
@@ -214,15 +231,18 @@ final class SdkRust {
             use mod_api::{
                 AffectNeighborsAfterRemovalEvent, BiomeSearch, BlockDropsEvent, BlockEntityDrawContext, BlockEntityItemError,
                 BlockEntityPart, BlockEntitySubmitEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
-                BlockEntityUpdateTagEvent, BlockEntityViewDistanceEvent, BlockPart, BlockState, BlockUpdateFlags,
-                BuildCreativeModeTabContentsEvent, ClientHost, ComponentTypesEvent, Compound, Direction, DrawContext, Flow,
-                GameEventContext, GameRuleValue, Hooks, Host, HostBlockStates, HostSide, HostTransaction, Identifier,
-                InteractionResult, ItemBarEvent, ItemKey, ItemPart, ItemStack, LevelDimension, LevelHost, LevelRef,
-                LevelTickPostEvent, LevelTickPreEvent, LevelTicksHost, MenuContainer, MenuPart, MenuSlotRulesEvent, ModContainer,
-                ModelBakingCompletedEvent, ModelPart, ModelRef, NeighborChangedEvent, NeighborNotifyEvent, NeighbourUpdate,
-                OnBlockExplodedEvent, OnBlockPlacedByEvent, OnChunkUnloadedEvent, OnDestroyedByPlayerEvent, Registrar,
-                RegistrationContext, Screen, ScreenDrawEvent, ScreenEvent, ScreenTooltipEvent, ServerHost, ServerTickEvent,
-                ServerTickPhase, StandaloneModelsEvent, Tag, TagsUpdateCause, TagsUpdatedEvent, TerrainMaterial,
+                BlockEntityUpdateTagEvent, EntityUuid, BlockEntityViewDistanceEvent, BlockPart, BlockState, BlockUpdateFlags,
+                BlockClick, BuildCreativeModeTabContentsEvent, ClientHost, ClientTickPostEvent, ComponentTypesEvent, Compound,
+                Direction, DrawContext, Flow, GameEventContext, GameRuleValue, Hooks, Host, HostBlockStates, HostSide,
+                HostTransaction, Identifier, InteractionResult, ItemBarEvent, ItemKey, ItemPart, ItemStack, LevelDimension,
+                LevelHost, LevelRef, LevelTickPostEvent, LevelTickPreEvent, LevelTicksHost, MenuButtonEvent, MenuClosedEvent, MenuContainer,
+                MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef, NeighborChangedEvent,
+                NeighborNotifyEvent, NeighbourUpdate, OnBlockExplodedEvent, OnBlockPlacedByEvent, OnChunkUnloadedEvent,
+                OnDestroyedByPlayerEvent, PlayerRef, Registrar, RegistrationContext, RenderFramePreEvent, Screen,
+                ScreenCharTypedPreEvent, ScreenClosingEvent, ScreenDrawEvent, ScreenEvent, ScreenKeyPressedPreEvent,
+                ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent, ScreenMouseDraggedPreEvent,
+                ScreenMouseScrolledPreEvent, ScreenRenderForegroundEvent, ScreenTooltipEvent, ServerHost, ServerTickEvent,
+                ServerTickPhase, SoundSource, StandaloneModelsEvent, StatType, Tag, TagsUpdateCause, TagsUpdatedEvent, TerrainMaterial,
                 TerrainModelOptions, TerrainShade, TooltipEvent, UseWithoutItemEvent,
             };
 
@@ -231,6 +251,7 @@ final class SdkRust {
             mod java;
             #[allow(dead_code)]
             mod bridge;
+            mod screens;
             mod types;
 
             #[derive(Default)]
@@ -408,6 +429,59 @@ final class SdkRust {
                     Flow::Continue
                 }
 
+                /// A tick of the client's, and a frame begun: what the mod's own screens move by (screens.rs).
+                fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
+                    screens::ticked(host);
+                }
+
+                fn render_frame_pre(&self, _: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
+                    screens::frame(event.partial_tick);
+                }
+
+                /// The slots of a machine's menu are drawn: what the mod's own screen has over them.
+                fn screen_render_foreground(&self, host: &dyn ClientHost, event: &mut ScreenRenderForegroundEvent<'_>) {
+                    screens::over(host, event.screen, &mut *event.draw);
+                }
+
+                /// The mouse and the keys over the mod's own screen: taken by it, or Horizon's.
+                fn screen_mouse_button_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
+                    taken(screens::pressed(host, event.screen, event.button, event.modifiers))
+                }
+
+                fn screen_mouse_button_released_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseButtonReleasedPreEvent<'_>) -> Flow {
+                    taken(screens::released(host, event.screen, event.button, event.modifiers))
+                }
+
+                fn screen_mouse_dragged_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseDraggedPreEvent<'_>) -> Flow {
+                    taken(screens::dragged(host, event.screen, event.button, event.delta, event.modifiers))
+                }
+
+                fn screen_mouse_scrolled_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseScrolledPreEvent<'_>) -> Flow {
+                    taken(screens::scrolled(host, event.screen, event.scroll, event.modifiers))
+                }
+
+                fn screen_key_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
+                    taken(screens::key(host, event.screen, event.key, event.modifiers))
+                }
+
+                fn screen_char_typed_pre(&self, host: &dyn ClientHost, event: &mut ScreenCharTypedPreEvent<'_>) -> Flow {
+                    taken(screens::typed(host, event.screen, event.c, event.modifiers))
+                }
+
+                /// The screen closes: the mod's own is told.
+                fn screen_closing(&self, host: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
+                    screens::closing(host, event.screen);
+                }
+
+                /// A player closed a machine's menu: the mod's is closed too, unless this one took its place (`OPENING`).
+                fn menu_closed(&self, host: &mut dyn ServerHost, event: &mut MenuClosedEvent) {
+                    if !OPENING.load(std::sync::atomic::Ordering::Relaxed) {
+                        let dimension = ticked_in();
+                        let level = dimension.and_then(|d| host.level(d));
+                        bridge::menu_closed(event.uuid, &mut |question: &[u16]| answer(&mut *host, level, dimension, question, false));
+                    }
+                }
+
                 /// A block's drops, before they are in the world: the item its loot table gives takes what the table copies of
                 /// its block entity (types.rs, DROPS), as its Java gave it when a player or an explosion broke the block
                 /// (`broken`), or gives it now for a break of the level's own (water, `/setblock ... destroy`), whose slots
@@ -567,13 +641,31 @@ final class SdkRust {
             /// full (can_see_sky; "-" where there is none to read). And of the server, wherever it is asked: "hastime",
             /// whether its tick still has time (ConfigHost::server_has_time, which Horizon gives as
             /// ServerTickEvent.hasTime's); "viewdistance", its view distance in chunks
-            /// (ConfigServerHost::server_view_distance: PlayerList.getViewDistance's); and of its data (`data`).
+            /// (ConfigServerHost::server_view_distance: PlayerList.getViewDistance's); a line for one player ("tell"); and of its
+            /// data (`data`).
             fn answer(host: &mut dyn ServerHost, level: Option<LevelRef>, dimension: Option<&str>, question: &[u16], ticking: bool) -> Option<Vec<u16>> {
                 let question = String::from_utf16_lossy(question);
+                if let Some(about) = question.strip_prefix("tell ") {
+                    return Some(tell(host, about)?.to_string().encode_utf16().collect());
+                }
                 let words: Vec<&str> = question.split(' ').collect();
                 let answer = match words.as_slice() {
                     ["hastime"] => host.server_has_time().to_string(),
                     ["viewdistance"] => host.server_view_distance()?.to_string(),
+                    ["stat", uuid, kind, id, amount] => {
+                        let kind = match *kind {
+                            "mined" => StatType::Mined,
+                            "crafted" => StatType::Crafted,
+                            "used" => StatType::Used,
+                            "broken" => StatType::Broken,
+                            "picked_up" => StatType::PickedUp,
+                            "dropped" => StatType::Dropped,
+                            "custom" => StatType::Custom,
+                            _ => return None,
+                        };
+                        let player = host.player(u128::from_str_radix(&uuid.replace('-', ""), 16).ok()?)?;
+                        player.award_stat(&mut *host, kind, id, amount.parse().ok()?).to_string()
+                    }
                     ["tag" | "registered" | "recipes" | "items" | "item" | "states" | "stateinfo" | "food", ..] => data(&*host, &words)?,
                     _ => {
                         let level = level?;
@@ -608,15 +700,38 @@ final class SdkRust {
                                 level.update_neighbors(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], source, told).ok()?.to_string()
                             }
                             ["powered", x, y, z] => level.has_neighbor_signal(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
+                            ["conductor", x, y, z] => level.is_redstone_conductor(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
                             ["signal", x, y, z] => level.best_neighbor_signal(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
                             ["gameevent", id, x, y, z, about @ ..] => {
+                                let (about, by) = match about {
+                                    [about @ .., "by", uuid] => (about, Some(uuid)),
+                                    about => (about, None),
+                                };
                                 let affected_state = match about {
                                     [] => None,
                                     [state] => Some(host.block_state_id(state)?),
                                     _ => return None,
                                 };
-                                let context = GameEventContext { source_entity: None, affected_state };
+                                let source_entity = by.and_then(|uuid| host.entity_by_uuid(EntityUuid(u128::from_str_radix(&uuid.replace('-', ""), 16).ok()?)));
+                                let context = GameEventContext { source_entity, affected_state };
                                 level.game_event(&mut *host, id, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], context).to_string()
+                            }
+                            ["sound", id, source, x, y, z, volume, pitch] => {
+                                let source = match *source {
+                                    "master" => SoundSource::Master,
+                                    "music" => SoundSource::Music,
+                                    "record" => SoundSource::Records,
+                                    "weather" => SoundSource::Weather,
+                                    "block" => SoundSource::Blocks,
+                                    "hostile" => SoundSource::Hostile,
+                                    "neutral" => SoundSource::Neutral,
+                                    "player" => SoundSource::Players,
+                                    "ambient" => SoundSource::Ambient,
+                                    "voice" => SoundSource::Voice,
+                                    _ => return None,
+                                };
+                                let at = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
+                                level.play_sound(&mut *host, id, at, source, volume.parse().ok()?, pitch.parse().ok()?).to_string()
                             }
                             ["gamerule", name] => match level.game_rule(&*host, name).ok()?? {
                                 GameRuleValue::Bool(on) => on.to_string(),
@@ -977,6 +1092,41 @@ final class SdkRust {
                 }
             }
 
+            /// A hook's answer: taken from Horizon, or not.
+            fn taken(taken: bool) -> Flow {
+                if taken { Flow::Cancel } else { Flow::Continue }
+            }
+
+            /// Whether a menu of the mod's is being opened: the one it takes the place of closes then.
+            static OPENING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+            /// A player uses a machine's block: what the mod's Java does with it (bridge.rs, used): whether it took the use, whether
+            /// it opened a menu, whether it has a screen of its own for it.
+            fn used(host: &mut dyn ServerHost, level: LevelRef, player: PlayerRef, click: &BlockClick<'_>) -> Option<(bool, bool, bool)> {
+                let name = player.name(&*host)?;
+                let crouches = player.is_secondary_use_active(&*host) == Some(true);
+                let creative = player.is_creative(&*host) == Some(true);
+                let spectator = player.is_spectator(&*host) == Some(true);
+                let flags = i32::from(crouches) | i32::from(creative) << 1 | i32::from(spectator) << 2;
+                let selected = player.selected_slot(&*host).unwrap_or(0) as u32;
+                let held = player.inventory_slots(&*host).unwrap_or_default();
+                let hand = |slot: u32| held.iter().find(|s| s.0 == slot).and_then(|s| s.1.to_nbt(&*host)).unwrap_or_default();
+                let (main, off) = (hand(selected), hand(40));
+                let face = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]].iter().position(|f| *f == click.hit.face).unwrap_or(1);
+                let dimension = host.dimension();
+                let mut world = |question: &[u16]| answer(&mut *host, Some(level), Some(dimension), question, true);
+                bridge::used(click.pos, (player.uuid(), name), flags, main, off, click.hit.point, face as i32, &mut world)
+            }
+
+            /// A line the mod's Java says to one player ("tell uuid bar|chat json"): over their hotbar, or in their chat.
+            fn tell(host: &mut dyn ServerHost, about: &str) -> Option<bool> {
+                let (uuid, rest) = about.split_once(' ')?;
+                let (place, json) = rest.split_once(' ')?;
+                let text = host.text_from_json(json).ok()??;
+                let player = host.player(u128::from_str_radix(&uuid.replace('-', ""), 16).ok()?)?;
+                if place == "bar" { player.action_bar(host, text).ok() } else { player.tell(host, text).ok() }
+            }
+
             /// A block entity type's Part: the block the mod's Java makes it with, when it ticks on the server, and whether its
             /// blocks are transmitters (types.rs, TRANSMITTERS), drawn by it.
             struct Machine {
@@ -986,11 +1136,11 @@ final class SdkRust {
 
             #[mod_api::horizon_part]
             impl BlockPart for Machine {
-                /// Using the block opens its menu, as the mod does in its own code (Mekanism's BlockTile.useWithoutItem
-                /// and TileEntityMekanism.openGui, read with javap): not while the player sneaks (PASS); once opened,
-                /// CONSUME. Horizon's world opens a menu itself only for the game's container blocks. The blocks whose
-                /// container names a menu type (types.rs) alone; what the mod's openGui checks besides (its security, a
-                /// configurator or a configuration card in hand) isn't asked.
+                /// Using the block does what the mod's own code does (bridge.rs, used: Mekanism's BlockTile.useWithoutItem and
+                /// TileEntityMekanism.openGui: whether the player crouches, whether its security lets them in), and Horizon opens
+                /// its menu when that opened the mod's. When the mod's Java can't say, the menu opens unless the player crouches
+                /// (PASS). The blocks whose container names a menu type (types.rs) alone: Horizon's world opens a menu itself
+                /// only for the game's container blocks.
                 fn use_without_item(&self, host: &mut dyn ServerHost, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
                     let state = host.block_state_string(event.state)?;
                     let block = state.split('[').next()?.to_string();
@@ -999,15 +1149,25 @@ final class SdkRust {
                     }
                     let (pos, uuid) = (event.click.pos, event.click.player);
                     let player = host.player(uuid)?;
-                    if player.is_secondary_use_active(&*host) == Some(true) {
-                        return Some(InteractionResult::Pass);
-                    }
                     let level = host.level(host.dimension())?;
+                    let answered = used(&mut *host, level, player, event.click);
+                    match answered {
+                        Some((true, false, _)) => return Some(InteractionResult::Consume),
+                        Some((false, false, _)) => return Some(InteractionResult::Pass),
+                        None if player.is_secondary_use_active(&*host) == Some(true) => return Some(InteractionResult::Pass),
+                        _ => {}
+                    }
+                    screens::opens(&block, answered.is_some_and(|a| a.2));
                     let entity = host.block_entity(level, pos)?;
-                    match player.open_menu(&mut *host, entity) {
+                    OPENING.store(true, std::sync::atomic::Ordering::Relaxed);
+                    let opened = player.open_menu(&mut *host, entity);
+                    OPENING.store(false, std::sync::atomic::Ordering::Relaxed);
+                    match opened {
                         Ok(true) => Some(InteractionResult::Consume),
                         other => {
                             bridge::said(format!("{} at {:?}: its menu couldn't be opened: {:?}", block, pos, other));
+                            let dimension = host.dimension();
+                            bridge::menu_closed(uuid, &mut |question: &[u16]| answer(&mut *host, Some(level), Some(dimension), question, true));
                             None
                         }
                     }
@@ -1057,6 +1217,28 @@ final class SdkRust {
                 fn block_entity_ticks(&self, _: &dyn Host, event: &mut BlockEntityTicksEvent<'_>) {
                     if self.block.is_some() {
                         event.ticks = true;
+                    }
+                }
+
+                /// The mod's own screen clicked a slot of its menu that Horizon's has none of (a window's: an upgrade's): the mod's menu
+                /// does it (bridge.rs, menu_clicked): what is on the cursor then, and what goes to the player's inventory.
+                fn menu_button(&self, host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {
+                    let (uuid, number) = (event.context.player, event.context.id);
+                    let carried = event.carried.as_ref().and_then(|stack| stack.to_nbt(&*host)).unwrap_or_default();
+                    let Some(player) = host.player(uuid) else {
+                        return;
+                    };
+                    let (level, dimension) = (player.level(&*host), host.dimension());
+                    let done = bridge::menu_clicked(uuid, number, carried, &mut |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true));
+                    let Some((on_cursor, given)) = done else {
+                        return;
+                    };
+                    *event.carried = if on_cursor.is_empty() { None } else { ItemStack::from_nbt(&*host, &on_cursor) };
+                    for stack in given {
+                        let given = ItemStack::from_nbt(&*host, &stack).map(|stack| player.give_stack(&mut *host, stack));
+                        if !matches!(given, Some(Ok(()))) {
+                            bridge::said(format!("a stack moved out of a slot couldn't be given to its player: {given:?}"));
+                        }
                     }
                 }
 
@@ -1174,12 +1356,19 @@ final class SdkRust {
                         slots: slots.to_vec(),
                         inventory_x: inventory[0],
                         inventory_y: inventory[1],
+                        // The mod's own screen draws its panel, its slots' frames and its labels (screens.rs).
+                        own_background: screens::own(event.block),
+                        own_labels: screens::own(event.block),
                         ..Default::default()
                     })
                 }
 
-                /// What the mod's GUI draws on its screen that the tool knows: an energy gauge, from the menu's data slots.
-                fn screen_draw(&self, _: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
+                /// The mod's own screen (screens.rs); without it, what the mod's GUI draws that the tool knows: an energy gauge, from
+                /// the menu's data slots.
+                fn screen_draw(&self, host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
+                    if screens::draw(host, event) {
+                        return;
+                    }
                     if let Some(&(_, at)) = types::GAUGES.iter().find(|g| g.0 == event.block) {
                         energy_gauge(&mut *event.draw, event.origin, at, event.data);
                     }
@@ -1188,6 +1377,9 @@ final class SdkRust {
                 /// The text over the mod's energy gauge while the cursor is on the 66 by 50 pixels it is drawn on (left and
                 /// top edges in): the energy and the most, as the mod's GUI writes them (gauge_text).
                 fn screen_tooltip(&self, host: &dyn ClientHost, event: &mut ScreenTooltipEvent<'_>) {
+                    if screens::own(event.block) {
+                        return;
+                    }
                     let Some(&(_, at)) = types::GAUGES.iter().find(|g| g.0 == event.block) else {
                         return;
                     };

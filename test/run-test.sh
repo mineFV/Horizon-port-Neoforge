@@ -137,7 +137,7 @@ jar --create --file "$B/jars/tidy.jar" -C "$B/tidy" . -C test/fixture/tidy/resou
 
 echo; echo "== unit tests"
 javac --release 21 -Xlint:all -Werror -cp build/classes -d "$B/classes" test/java/horizonneo/*.java
-for t in TomlTest JsonTest MetadataTest LicenceCheckTest ClassDataTest AnalyzerTest ReportTest StandInTest BundleTest EventTableTest WiringTest ContentTest RustTextTest PackTest DumpTest DeclarationsTest MachinesTest TranslatorTest BlockersTest SdkTest DropsTest ServerTagsTest; do
+for t in TomlTest JsonTest MetadataTest LicenceCheckTest ClassDataTest AnalyzerTest ReportTest StandInTest BundleTest EventTableTest WiringTest ContentTest RustTextTest PackTest DumpTest DeclarationsTest MachinesTest TranslatorTest BlockersTest SdkTest DropsTest ScreensTest ServerTagsTest; do
   # Their arguments, for the tests that read them: the first mod's classes, its jar, the stand-ins' jar, the second mod's jar.
   java -cp "build/classes:$B/classes" "horizonneo.$t" "$B/mod" "$J" "$B/jars/neoforge-stubs.jar" "$B/jars/oddities.jar" || failures=$((failures + 1))
 done
@@ -1474,12 +1474,12 @@ echo; echo "== bridge"
 BR=$B/bridge
 rm -rf "$BR" && mkdir -p "$BR/stubs" "$BR/classes" "$BR/jar"
 javac --release 21 -cp build/model -d "$BR/stubs" $(find test/bridge/stubs -name '*.java')
-javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/counter/src -name '*.java')
+javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/counter/src testmod/counter/client -name '*.java')
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
-# 144: Counter.chance calls Math.random, which the model refuses: not translated, its method reference refusing when run.
-says "$OUT" "counter.jar: 154 of 155 methods translated from their bytecode"
+# All but Counter.chance, which calls Math.random: the model refuses it, its method reference refusing when run.
+says "$OUT" "counter.jar: 203 of 204 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1635,6 +1635,13 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     # Horizon calling the bridge while the Java waits for its answer: not run (it would wait for ever), the tick going on.
     says "$BR/ran.txt" "called back while it waits: None"
     says "$BR/ran.txt" "called back: below=String(JavaString([])) capabilities=Int(1) seconds=Long(0) ticks=Int(1)"
+    # A block with a menu and a screen of its own (DialBlock, DialScreen): opened by its own code, drawn, its button, its field and its
+    # keys used, its message to the server handled at the server's next tick, a slot Horizon's menu has none of clicked, closed.
+    if grep '^dial' "$BR/ran.txt" | diff - test/bridge/dial.txt > "$BR/dial.diff"; then
+      echo "  ok: the dial's screen is drawn, pressed, written in and closed as it was"
+    else
+      echo "  FAIL: the dial's screen does otherwise:"; head -10 "$BR/dial.diff"; failures=$((failures + 1))
+    fi
     # The loading's last steps and the game's data (DataWatch): the set-up (its config loaded, the items' RegisterEvent
     # over) before the work it leaves, that before the capabilities, its data map's type after them; a message to itself read, one to no mod lost. Then
     # the data read as the world opens: a reload listener asked for on a loading thread, the manager it is given empty;

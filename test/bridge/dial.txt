@@ -1,0 +1,84 @@
+dial, made: {name:"",number:Int(3),told:""}
+dial used crouching: Some((false, false, false)); used: Some((true, true, true))
+dial, opened: corner [72, 40] closes false
+dial   under: fill [71.0, 39.0, 249.0, 201.0] ff000000 ff000000
+dial   under: texture counter:gui/dial.png [72.0, 40.0, 248.0, 200.0] of [0.0, 0.0, 0.6875, 0.625] ffffffff
+dial   under: fill [80.0, 95.0, 96.0, 110.0] ff00ff00 ff008000
+dial   under: sprite minecraft:widget/text_field [132.0, 60.0, 212.0, 72.0] ffffffff
+dial   under: fill [132.0, 80.0, 172.0, 92.0] ff808080 ff808080
+dial   under: text Turn [140.0, 82.0] ffffffff true
+dial   over: text block.counter.dial [8.0, 6.0] ff404040 false at [72.0, 40.0]
+dial   over: text container.inventory [8.0, 131.0] ff404040 false at [72.0, 40.0]
+dial   over: text 3 after 0 [30.0, 60.0] ff404040 false at [72.0, 40.0]
+dial   over: item {count:Int(3),id:"counter:counter"} [30.0, 40.0] true false None at [72.0, 40.0]
+dial   over: fill [72.0, 40.0, 74.0, 42.0] ffff0000 ffff0000
+dial, over its button: corner [72, 40] closes false
+dial   under: fill [71.0, 39.0, 249.0, 201.0] ff000000 ff000000
+dial   under: texture counter:gui/dial.png [72.0, 40.0, 248.0, 200.0] of [0.0, 0.0, 0.6875, 0.625] ffffffff
+dial   under: fill [80.0, 95.0, 96.0, 110.0] ff00ff00 ff008000
+dial   under: sprite minecraft:widget/text_field [132.0, 60.0, 212.0, 72.0] ffffffff
+dial   under: fill [132.0, 80.0, 172.0, 92.0] ff8080ff ff8080ff
+dial   under: text Turn [140.0, 82.0] ffffffff true
+dial   over: text block.counter.dial [8.0, 6.0] ff404040 false at [72.0, 40.0]
+dial   over: text container.inventory [8.0, 131.0] ff404040 false at [72.0, 40.0]
+dial   over: text 3 after 3 [30.0, 60.0] ff404040 false at [72.0, 40.0]
+dial   over: item {count:Int(3),id:"counter:counter"} [30.0, 40.0] true false None at [72.0, 40.0]
+dial   over: fill [72.0, 40.0, 74.0, 42.0] ffff0000 ffff0000
+dial, over its gauge: corner [72, 40] closes false
+dial   under: fill [71.0, 39.0, 249.0, 201.0] ff000000 ff000000
+dial   under: texture counter:gui/dial.png [72.0, 40.0, 248.0, 200.0] of [0.0, 0.0, 0.6875, 0.625] ffffffff
+dial   under: fill [80.0, 95.0, 96.0, 110.0] ff00ff00 ff008000
+dial   under: sprite minecraft:widget/text_field [132.0, 60.0, 212.0, 72.0] ffffffff
+dial   under: fill [132.0, 80.0, 172.0, 92.0] ff808080 ff808080
+dial   under: text Turn [140.0, 82.0] ffffffff true
+dial   over: text block.counter.dial [8.0, 6.0] ff404040 false at [72.0, 40.0]
+dial   over: text container.inventory [8.0, 131.0] ff404040 false at [72.0, 40.0]
+dial   over: text 3 after 3 [30.0, 60.0] ff404040 false at [72.0, 40.0]
+dial   over: item {count:Int(3),id:"counter:counter"} [30.0, 40.0] true false None at [72.0, 40.0]
+dial   over: fill [72.0, 40.0, 74.0, 42.0] ffff0000 ffff0000
+dial   over: tooltip ["The dial", "3 of 10"] [102.0, 58.0] [48, 20]
+dial: a sound: minecraft:ui.button.click master 0.25 1.0
+dial, its button pressed: true
+dial, let go: false
+dial, a slot pressed: false
+dial, before the server's tick: {name:"",number:Int(3),told:"opened 1;"}
+dial, after it: {name:"",number:Int(4),told:"opened 1;turned by Turner;"}
+dial, its field pressed: true
+dial, a letter: true
+dial, a letter: true
+dial, a letter's key: false
+dial: a sound: minecraft:ui.button.click master 0.25 1.0
+dial, its button pressed with shift: true
+dial, named: {name:"dy",number:Int(7),told:"opened 1;turned by Turner;turned by Turner;"}
+dial, turned: corner [72, 40] closes false
+dial   under: fill [71.0, 39.0, 249.0, 201.0] ff000000 ff000000
+dial   under: texture counter:gui/dial.png [72.0, 40.0, 248.0, 200.0] of [0.0, 0.0, 0.6875, 0.625] ffffffff
+dial   under: fill [80.0, 75.0, 96.0, 110.0] ff00ff00 ff008000
+dial   under: sprite minecraft:widget/text_field [132.0, 60.0, 212.0, 72.0] ffffffff
+dial   under: text dy [136.0, 62.0] ffe0e0e0 true
+dial   under: fill [132.0, 80.0, 172.0, 92.0] ff8080ff ff8080ff
+dial   under: text Turn [140.0, 82.0] ffffffff true
+dial   over: text block.counter.dial [8.0, 6.0] ff404040 false at [72.0, 40.0]
+dial   over: text container.inventory [8.0, 131.0] ff404040 false at [72.0, 40.0]
+dial   over: text 7 after 4 [30.0, 60.0] ff404040 false at [72.0, 40.0]
+dial   over: item {count:Int(7),id:"counter:counter"} [30.0, 40.0] true false None at [72.0, 40.0]
+dial   over: fill [72.0, 40.0, 74.0, 42.0] ffff0000 ffff0000
+dial, a function key: false
+dial, its cell, put: true
+dial   on the cursor {}; given []
+dial, then: {cell:{count:Int(3),id:"counter:counter"},name:"dy",number:Int(7),told:"opened 1;turned by Turner;turned by Turner;"}
+dial, its cell, half taken: true
+dial   on the cursor {count:Int(2),id:"counter:counter"}; given []
+dial, then: {cell:{count:Int(1),id:"counter:counter"},name:"dy",number:Int(7),told:"opened 1;turned by Turner;turned by Turner;"}
+dial, its cell, put back: true
+dial   on the cursor {}; given []
+dial, then: {cell:{count:Int(3),id:"counter:counter"},name:"dy",number:Int(7),told:"opened 1;turned by Turner;turned by Turner;"}
+dial, its cell, given: true
+dial   on the cursor {}; given ["{count:Int(3),id:\"counter:counter\"}"]
+dial, then: {name:"dy",number:Int(7),told:"opened 1;turned by Turner;turned by Turner;"}
+dial, its cell, empty: true
+dial   on the cursor {}; given []
+dial, then: {name:"dy",number:Int(7),told:"opened 1;turned by Turner;turned by Turner;"}
+dial, a menu's own button: true
+dial, closed: {name:"dy",number:Int(7),told:"opened 1;turned by Turner;turned by Turner;closed;"}
+dial, after: no screen

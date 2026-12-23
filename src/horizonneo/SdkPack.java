@@ -143,6 +143,7 @@ final class SdkPack {
         sources.put("Cargo.toml", cargo(id, version).getBytes(StandardCharsets.UTF_8));
         sources.put(SdkRust.LIB, SdkRust.lib(id, oneLine(name == null ? id : name), oneLine(version)).getBytes(StandardCharsets.UTF_8));
         Map<String, Path> copied = new TreeMap<>();
+        sources.put(ScreensRust.FILE, ScreensRust.module(id).getBytes(StandardCharsets.UTF_8));
         copied.put(SdkRust.BRIDGE, bridge);
         copied.put(SdkRust.JAVA, translation);
         Filtered content2 = filter(resources(content, why), owned, recipeTypes(code.resolve(RECIPES)));
@@ -167,12 +168,15 @@ final class SdkPack {
                 else made.put(e.getKey(), Files.readAllBytes(from));
             }
         }
+        // What the mod's own screens draw, where Horizon's find it (ScreenTextures).
+        ScreenTextures.Read drawn = kept.menus().isEmpty() ? new ScreenTextures.Read(Map.of(), List.of(), Map.of()) : ScreenTextures.of(resources, owned);
+        for (Map.Entry<String, Path> e : drawn.files().entrySet()) made.putIfAbsent(e.getKey(), Files.readAllBytes(e.getValue()));
         List<String> components = componentTypes(code.resolve(COMPONENTS), owned);
         Set<String> known = knownItems(resources);
         List<String> placed = placedItems(types, blockItems(code.resolve(BLOCK_ITEMS)), known);
         ItemLooks looks = itemLooks(code.resolve(ITEM_LOOKS), known);
         sources.put(SdkRust.TYPES, SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks, models.transmitters(), models.layered(),
-                drops(types, content2), kept.bare())
+                drops(types, content2), kept.bare(), drawn)
                 .getBytes(StandardCharsets.UTF_8));
         sources.put("README.md", readme(id, content2, tabs, models.notes(), kept, tags).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
