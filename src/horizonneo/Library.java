@@ -1235,7 +1235,17 @@ final class Library {
     }
 
     static Native nativeOf(JarRust.Id id) {
-        return NATIVES.get(id.owner() + "." + id.name() + id.descriptor());
+        return NATIVE_IDS.get(id);
+    }
+
+    /** NATIVES by its keys read once: asked of every call, round after round. */
+    private static final Map<JarRust.Id, Native> NATIVE_IDS = new java.util.HashMap<>();
+
+    static {
+        NATIVES.forEach((key, made) -> {
+            int paren = key.indexOf('('), dot = key.lastIndexOf('.', paren);
+            NATIVE_IDS.put(new JarRust.Id(key.substring(0, dot), key.substring(dot + 1, paren), key.substring(paren)), made);
+        });
     }
 
     /**

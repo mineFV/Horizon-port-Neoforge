@@ -30,9 +30,28 @@ final class JarRust {
 
     /** A method of the jar, by class, name and descriptor. */
     record Id(String owner, String name, String descriptor) implements Comparable<Id> {
+        /** As `owner.name` and the descriptor joined compare, without joining them: the maps below ask it millions of times. */
         @Override
         public int compareTo(Id o) {
-            return (owner + "." + name + descriptor).compareTo(o.owner + "." + o.name + o.descriptor);
+            int owners = owner.compareTo(o.owner), names = owners == 0 ? name.compareTo(o.name) : 0;
+            // String.compareTo gives the first letters' difference, which decides, or, where one begins the other, their lengths'.
+            if (owners != 0 && owners != owner.length() - o.owner.length()) return owners;
+            if (names != 0 && names != name.length() - o.name.length()) return names;
+            if (owners == 0 && names == 0) return descriptor.compareTo(o.descriptor);
+            int length = owner.length() + 1 + name.length() + descriptor.length(), others = o.owner.length() + 1 + o.name.length() + o.descriptor.length();
+            for (int i = 0; i < Math.min(length, others); i++) {
+                int difference = at(i) - o.at(i);
+                if (difference != 0) return difference;
+            }
+            return length - others;
+        }
+
+        private char at(int i) {
+            int n = owner.length();
+            if (i < n) return owner.charAt(i);
+            if (i == n) return '.';
+            i -= n + 1;
+            return i < name.length() ? name.charAt(i) : descriptor.charAt(i - name.length());
         }
 
         String display() {
@@ -493,11 +512,58 @@ final class JarRust {
 
     /**
      * What the translated methods instantiate: classes and arrays they make, lambda sites they reach; tests: the
-     * type tests' answers over them, by type, asked once per set.
+     * type tests' answers over them, by type, asked once per set; calls: what each virtual call may run, asked once too, and of: which are of a type; before: the
+     * set these are what is left of, a round earlier (`left`), whose answers hold here for what is still there.
      */
-    record Instances(Set<String> classes, Set<String> arrays, Set<String> lambdas, Set<String> constants, Map<String, Optional<String>> tests) {
+    record Instances(Set<String> classes, Set<String> arrays, Set<String> lambdas, Set<String> constants, Map<String, Optional<String>> tests, Map<Need, Runs> calls,
+            Map<String, List<On>> of, Instances[] before) {
         Instances(Set<String> classes, Set<String> arrays, Set<String> lambdas, Set<String> constants) {
-            this(classes, arrays, lambdas, constants, new HashMap<>());
+            this(classes, arrays, lambdas, constants, new HashMap<>(), new HashMap<>(), new HashMap<>(), new Instances[1]);
+        }
+
+        /** The classes, then the lambdas, that are of a type or that may be (nothing selected yet: `sure` or not), in their order. */
+        List<On> of(String type, JavaWorld world) {
+            List<On> known = of.get(type);
+            if (known == null) {
+                known = new ArrayList<>();
+                for (Set<String> all : List.of(classes, lambdas)) {
+                    for (String c : all) {
+                        Boolean sub = world.subtype(c, type);
+                        if (sub == null || sub) known.add(new On(c, all == lambdas, sub != null, null));
+                    }
+                }
+                of.put(type, known);
+            }
+            return known;
+        }
+
+        /** These, known to be what is left of an earlier set (null: of none). */
+        Instances left(Instances of) {
+            before[0] = of;
+            if (of != null) of.before[0] = null;
+            return this;
+        }
+
+        /** What that virtual call may run on these objects ("dispatch"). */
+        Runs runs(Need n, JavaWorld world) {
+            Runs known = calls.get(n);
+            if (known == null) {
+                Runs earlier = before[0] == null ? null : before[0].calls.get(n);
+                known = earlier == null ? Runs.of(this, n, world) : earlier.left(this, n, world);
+                calls.put(n, known);
+            }
+            return known;
+        }
+
+        /** Why a type test's answer isn't certain over these objects, null when it is: over fewer objects, it stays certain. */
+        String test(String type, java.util.function.Supplier<String> why) {
+            Optional<String> known = tests.get(type);
+            if (known == null) {
+                Optional<String> earlier = before[0] == null ? null : before[0].tests.get(type);
+                known = earlier != null && earlier.isEmpty() ? earlier : Optional.ofNullable(why.get());
+                tests.put(type, known);
+            }
+            return known.orElse(null);
         }
 
         /**
@@ -542,6 +608,45 @@ final class JarRust {
             out.addAll(arrays);
             out.addAll(lambdas);
             return out;
+        }
+    }
+
+    /** An object a virtual call may be made on (a class or a lambda's site), whether it is of the call's type for sure, and what the call selects there then. */
+    private record On(String type, boolean lambda, boolean sure, JavaWorld.Selected selected) {}
+
+    /**
+     * What a virtual call may run: on an array, when one of these is of its type (null: none is), on each class and on each
+     * lambda whose own method isn't the one called. The same call is made from thousands of methods, looked at round after round.
+     */
+    private record Runs(JavaWorld.Selected array, List<On> classes, List<On> lambdas) {
+        /** The same call on fewer objects. */
+        Runs left(Instances inst, Need n, JavaWorld world) {
+            List<On> classes = new ArrayList<>(this.classes.size()), lambdas = new ArrayList<>(this.lambdas.size());
+            for (On on : this.classes) if (inst.classes().contains(on.type())) classes.add(on);
+            for (On on : this.lambdas) if (inst.lambdas().contains(on.type())) lambdas.add(on);
+            return new Runs(array == null ? null : onArray(inst, n, world), classes, lambdas);
+        }
+
+        private static JavaWorld.Selected onArray(Instances inst, Need n, JavaWorld world) {
+            for (String a : inst.arrays()) if (Boolean.TRUE.equals(world.subtype(a, n.type()))) return arraySelects(world, n.name(), n.descriptor());
+            return null;
+        }
+
+        static Runs of(Instances inst, Need n, JavaWorld world) {
+            JavaWorld.Selected array = onArray(inst, n, world);
+            List<On> classes = new ArrayList<>(), lambdas = new ArrayList<>();
+            for (On on : inst.of(n.type(), world)) {
+                if (!on.sure()) {
+                    (on.lambda() ? lambdas : classes).add(on);
+                } else if (!on.lambda()) {
+                    classes.add(new On(on.type(), false, true, world.select(on.type(), n.name(), n.descriptor())));
+                } else {
+                    ClassData.LambdaSite site = world.lambdas.get(on.type());
+                    if (site.samName().equals(n.name()) && site.erased().equals(n.descriptor())) continue;
+                    lambdas.add(new On(on.type(), true, true, world.selectOnLambda(on.type(), n.name(), n.descriptor())));
+                }
+            }
+            return new Runs(array, classes, lambdas);
         }
     }
 
@@ -590,9 +695,11 @@ final class JarRust {
      * frozen's, and a method that would make one frozen hasn't drops out (it keeps the reason it had).
      */
     private static void settle(JavaWorld world, Map<Id, List<Need>> needs, Map<Id, String> why, Instances frozen, boolean objectsAside) {
+        Instances last = null;
         for (boolean changed = true; changed; ) {
             changed = false;
-            Instances inst = frozen != null ? frozen : objectsAside ? null : instances(world, needs);
+            // A round only drops methods: what they make can only be fewer.
+            Instances inst = frozen != null ? frozen : objectsAside ? null : (last = instances(world, needs).left(last));
             // With the objects free to shrink: a class of the mod a virtual call may reach, whose method isn't
             // translated, loses its makers rather than the callers (see POISON).
             Map<String, String> poison = frozen == null && !objectsAside ? new TreeMap<>() : null;
@@ -724,22 +831,21 @@ final class JarRust {
                 return null;
             }
             case "dispatch" -> {
-                for (String a : inst.arrays()) {
-                    if (!Boolean.TRUE.equals(world.subtype(a, n.type()))) continue;
-                    JavaWorld.Selected s = arraySelects(world, n.name(), n.descriptor());
+                Runs runs = inst.runs(n, world);
+                if (runs.array() != null) {
+                    JavaWorld.Selected s = runs.array();
                     if (s.why() != null) return "a virtual call may reach an array: " + n.type().replace('/', '.') + "." + n.name() + " " + s.why();
-                    String r = untranslated("it calls " + n.type().replace('/', '.') + "." + n.name() + ", which on an array runs ", s.id(), needs, why);
+                    String r = met(s.id(), needs) ? null : untranslated("it calls " + n.type().replace('/', '.') + "." + n.name() + ", which on an array runs ", s.id(), needs, why);
                     if (r != null) return r;
                 }
-                for (String c : inst.classes()) {
-                    Boolean sub = world.subtype(c, n.type());
-                    String r;
-                    if (sub == null) {
+                for (On on : runs.classes()) {
+                    String c = on.type(), r;
+                    JavaWorld.Selected s = on.selected();
+                    if (s == null) {
                         r = "a virtual call isn't certain: whether " + c.replace('/', '.') + " is a " + n.type().replace('/', '.') + " can't be told";
-                    } else if (!sub) {
+                    } else if (s.why() == null && met(s.id(), needs)) {
                         continue;
                     } else {
-                        JavaWorld.Selected s = world.select(c, n.name(), n.descriptor());
                         r = s.why() != null ? "a virtual call isn't certain: " + n.type().replace('/', '.') + "." + n.name() + " " + s.why()
                                 : untranslated("it calls " + n.type().replace('/', '.') + "." + n.name() + ", which may run ", s.id(), needs, why);
                     }
@@ -750,17 +856,14 @@ final class JarRust {
                     }
                     if (r != null) return r;
                 }
-                for (String key : inst.lambdas()) {
-                    Boolean sub = world.subtype(key, n.type());
-                    String r;
-                    if (sub == null) {
+                for (On on : runs.lambdas()) {
+                    String key = on.type(), r;
+                    JavaWorld.Selected s = on.selected();
+                    if (s == null) {
                         r = "a virtual call isn't certain: whether a lambda of " + world.lambdaInterface(key).replace('/', '.') + " is a " + n.type().replace('/', '.') + " can't be told";
-                    } else if (!sub) {
+                    } else if (s.why() == null && met(s.id(), needs)) {
                         continue;
                     } else {
-                        ClassData.LambdaSite site = world.lambdas.get(key);
-                        if (site.samName().equals(n.name()) && site.erased().equals(n.descriptor())) continue;
-                        JavaWorld.Selected s = world.selectOnLambda(key, n.name(), n.descriptor());
                         r = s.why() != null ? "a virtual call isn't certain: on a lambda, " + n.type().replace('/', '.') + "." + n.name() + " " + s.why()
                                 : untranslated("it calls " + n.name() + " on a lambda, which may run ", s.id(), needs, why);
                     }
@@ -789,12 +892,7 @@ final class JarRust {
                 return null;
             }
             case "test" -> {
-                Optional<String> known = inst.tests().get(n.type());
-                if (known == null) {
-                    known = Optional.ofNullable(testWhy(n, world, inst));
-                    inst.tests().put(n.type(), known);
-                }
-                return known.orElse(null);
+                return inst.test(n.type(), () -> testWhy(n, world, inst));
             }
             default -> {
                 return null;
@@ -832,6 +930,11 @@ final class JarRust {
         if (name.equals("clone") && descriptor.equals("()Ljava/lang/Object;")) return new JavaWorld.Selected(new Id("[", "clone", descriptor), null);
         if (world.declared(JavaWorld.OBJECT, name, descriptor) == null) return new JavaWorld.Selected(null, "(Object has no " + name + ")");
         return new JavaWorld.Selected(new Id(JavaWorld.OBJECT, name, descriptor), null);
+    }
+
+    /** Whether that method is translated and no native: the usual answer, before a reason is written (`untranslated`). */
+    private static boolean met(Id id, Map<Id, List<Need>> needs) {
+        return needs.containsKey(id) && Library.nativeOf(id) == null;
     }
 
     private static String untranslated(String said, Id id, Map<Id, List<Need>> needs, Map<Id, String> why) {
