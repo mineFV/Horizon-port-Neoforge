@@ -664,8 +664,8 @@ final class SdkPack {
                 kept.put(n, e.getValue());
                 continue;
             }
-            if (worldgen.files().containsKey(n)) {
-                rewritten.put(n, worldgen.files().get(n));
+            if (!worldgen.leftOut().containsKey(n) && worldgen.files().containsKey(Worldgen.place(n))) {
+                rewritten.put(Worldgen.place(n), worldgen.files().get(Worldgen.place(n)));
                 continue;
             }
             String kind = parts[2];

@@ -144,7 +144,7 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `Machines` | The block entities in the machines file, on Horizon's block-entity hook points; `report/machines.md` |
 | `exporter/` (not in `src/`) | The NeoForge mod `dump` compiles at run time: places each block with a block entity and writes `<facts>.machines.json`, with the mod's creative tabs as NeoForge builds them for a player who isn't an operator, and each block's menu, the one it hands a player who uses it when it is no MenuProvider, with the item handler slot each menu slot shows (since 2026-12-04), and the game's ids the stand-ins are given (`game_ids`: the entity types whole, in the registry's order, since 2026-12-08) |
 | `lib/` (not in `src/`), `Library` | The translator's model of Java's library: our own Java, from the API specification, compiled by `build.sh` with `--patch-module java.base=lib` into the jar's `model/`; its `native` methods in Rust |
-| `StandIns`, `probe/` (not in `src/`) | `standins`: the stand-ins' signatures against a server's classes, and one probe compiled against both and run, their answers compared; with `--horizon-src`, the probe also runs as a mod (`probe/server/`) in a NeoForge server through `dump`'s path, the game's registries filled |
+| `StandIns`, `probe/` (not in `src/`) | `standins`: the stand-ins' signatures against a server's classes, and one probe compiled against both and run, their answers compared; with `--horizon-src`, the probe also runs as a mod (`probe/server/`) in a NeoForge server through `dump`'s path, the game's registries filled; with `--client` (a launcher's `libraries` folder with NeoForge's client of the same version, read and run as a library: no window, no game), the client's own classes too, and ClientProbe (`probe/client/`), a canvas on each side saying in the same words what is drawn |
 | `game/` (not in `src/`) | The translator's stand-ins for the game's classes (step d): our own Java, from Horizon's code and the game's public API, compiled with `lib/`; checked against the real classes with `--server` (`Library.checkStandIns`). Its README says where each behaviour comes from and what differs |
 | `tools/UnicodeTables.java` (not in `src/`) | Run by `build.sh`: Unicode's tables from the JDK that builds the tool, as Rust statics (`unicode.rs` in the jar) that the model's Character and String read |
 | `fdlibm.rs` | fdlibm 5.3 in Rust, the module `jfdlibm` (copied into the jar by `build.sh`): StrictMath's results, which the translation gives for Math's and StrictMath's transcendental functions; `test/fdlibm/` compares it with the JDK's |
@@ -158,6 +158,8 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `Models` | `pack --sdk`: a block model drawn through a model loader of the mod's that the tool knows (Mekanism's energy cube), written with the elements the loader draws without the block entity's data, and the item the mod draws from that block given its model; Mekanism's data-based models as the one drawn without data; its transmitters' OBJ through NeoForge's loader, in pieces their block entity draws from its connections (`SdkRust`'s lib.rs); the blocks a renderer of the mod's draws as an entity model layer (`LAYERED`: the personal chest) |
 | `Menus` | `port` writes `sdk/menus.json` from the machines file, `pack --sdk` declares them: each machine's container, its menu type (`data/<ns>/horizon/menu/`), its screen laid out as NeoForge's menu lays it out, and the energy gauge the tool knows (Mekanism's cubes'), drawn as the mod draws it |
 | `apis/` (not in `src/`), `game/.../HorizonMekanism.java` | The glue for Mekanism's own API: what its menu slot takes, its energy; compiled against `apis/` (the API's signatures alone, left out of the model by `build.sh`), in Mekanism's translation alone (`Library.glue`) |
+| `ScreensRust`, `ScreenTextures`, `game/.../HorizonScreens.java`, `HorizonDrawing` | The mod's own screens (2026-12-23): its Java draws a frame on a GuiGraphics that writes down the pieces, `bridge.rs` gives them to the package's `screens.rs`, which paints them through Horizon's API under and over the slots, hands the mouse and the keys to the screen first, and sends its server the clicks on slots Horizon's menu has none of (a menu button's number); the textures they draw, where Horizon's screens find a mod's |
+| `Worldgen` | `pack --sdk`: the mod's features and NeoForge's biome modifiers, which Horizon reads where their types are the game's; Mekanism's own types (its ores, its salt), the game's with their numbers in its config, written with that config's defaults (`dump` keeps the mods' config files since 2026-12-23, `port` writes `sdk/configs.json`) |
 | `Drops` | What the item of a broken block takes of its block entity, read in the mod's loot tables (`copy_components`, `copy_name`), in 1.21.1's form and in 26.3's, which the carry writes; the tables naming loot functions of the mod's written without them. `SdkRust`'s lib.rs asks the Java for it (`bridge::broken`, `packed`) and puts it on the drop |
 | `JarData` | What of the mod's data files the bridge gives the stand-ins: how many recipe files, its own registries' tags, its data maps' files (`HorizonDataMaps` reads them) |
 | `ServerTags` | The tags a NeoForge server gives a mod that no file of its own does: NeoForge's convention tags and those Minecraft 26.3 dropped since 1.21.1. `port --server` writes `sdk/tags.json` from the server's jars, `pack --sdk` puts them in the package, in the order a server's tags have |
@@ -183,6 +185,26 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 
 ## Found the hard way
 
+- **A mod's own screens can be tried in seconds out of the game** (2026-12-23): `essais/harness/jvm` runs the mod's own
+  bytecode over the stand-ins on the JVM, refusing where the translation refuses, where the translation itself takes twelve
+  minutes to build; both benches read the same scripts and print the same lines, so comparing them checks the translator on
+  Mekanism. Its `monkey` hovers and clicks everywhere on every machine's screen (30 000 presses): each reason a screen stopped
+  was found there. A bench more lenient than the translator hides what stops a game: it made lazily a lambda the translator
+  refused at once, and the package didn't load.
+- **FML gives an @EventBusSubscriber's methods to the bus of their event, whatever bus the annotation names** (2026-12-22,
+  observed on FML 4.0.45): Mekanism's client classes name none and listen to the mod's. Read as the annotation says, none of
+  their events came.
+- **The client's classes can be observed without a client** (2026-12-22): NeoForge's client jar and its libraries, read from a
+  launcher's folder and run as a library, objects made without their constructors where these need a window, answer what a
+  screen asks and does (essais' explore_client.sh, ClientProbe). A first draft written from what one thinks the game does
+  differed in 22 of 330 answers.
+- **Horizon's documentation says where it looks, the version at hand may not** (2026-12-23): its docs/mods.md takes 1.21.1's
+  `worldgen/configured_feature`, and 2b77287 doesn't read it: "11 placed features cannot run", at the head of stderr.log, and no
+  ore. Read that log's first page at each first game of a package.
+- **A Java constant is at most 65535 bytes** (2026-12-22): a Rust template in one text block stops compiling past it: split it.
+- **The translator's fixed point asked the same virtual call from thousands of methods** (2026-12-23): with a screen's classes
+  among the objects there are, Counter's strict translation took minutes; the answer for each call kept for one set of
+  objects, seconds. The output is compared before and after such a change (essais/tools/translator_same.sh).
 - **The mod's own object is one of the objects there are, though no instruction of the mod's makes it** (2026-12-22): the
   bridge does (`jexport_mod`). The translator didn't count its class, so a call on it had no arm of its own: Mekanism's
   listeners bound to the mod's object (`this::...`) panicked ("entered unreachable code") the first time one ran, and its

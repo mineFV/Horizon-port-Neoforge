@@ -112,18 +112,18 @@ final class WorldgenTest {
             c.same("none without the file", Map.of(), Worldgen.configs(dir.resolve("nothing.json")));
 
             Worldgen.Carried all = Worldgen.of(resources, Set.of("m"), configs);
-            c.same("kept: those of the game's types, Mekanism's with the game's counterpart, the modifiers that add one", List.of("neoforge/biome_modifier/none", "neoforge/biome_modifier/tin",
-                    "worldgen/configured_feature/plain", "worldgen/configured_feature/salt", "worldgen/configured_feature/tin_large", "worldgen/configured_feature/tin_small", "worldgen/placed_feature/plain",
+            c.same("kept: those of the game's types, Mekanism's with the game's counterpart, the modifiers that add one, a feature where 26.3 reads it", List.of("neoforge/biome_modifier/none", "neoforge/biome_modifier/tin",
+                    "worldgen/feature/plain", "worldgen/feature/salt", "worldgen/feature/tin_large", "worldgen/feature/tin_small", "worldgen/placed_feature/plain",
                     "worldgen/placed_feature/salt", "worldgen/placed_feature/tin_large", "worldgen/placed_feature/tin_small"),
                     all.files().keySet().stream().map(f -> f.substring("data/m/".length(), f.length() - ".json".length())).toList());
             c.same("an ore, its vein's size and the chance of one beside air, by its place in the config", "{\"type\":\"minecraft:ore\",\"size\":9,\"discard_chance_on_air_exposure\":0.25," + targets + "}",
-                    flat(all, "worldgen/configured_feature/tin_large"));
+                    flat(all, "worldgen/feature/tin_large"));
             c.same("its count and its heights, evenly", "{\"feature\":\"m:tin_large\",\"placement\":[{\"type\":\"minecraft:count\",\"count\":12},{\"type\":\"minecraft:in_square\"},{\"type\":\"minecraft:height_range\",\"height\":"
                     + "{\"type\":\"minecraft:uniform\",\"min_inclusive\":{\"absolute\":-32},\"max_inclusive\":{\"absolute\":72}}},{\"type\":\"minecraft:biome\"}]}", flat(all, "worldgen/placed_feature/tin_large"));
             c.yes("or as a trapezoid, from the world's bottom and top", flat(all, "worldgen/placed_feature/tin_small").contains("{\"type\":\"minecraft:trapezoid\",\"min_inclusive\":{\"above_bottom\":-20},\"max_inclusive\":{\"below_top\":94},\"plateau\":3}"));
-            c.yes("a disk's radius and half height", flat(all, "worldgen/configured_feature/salt").contains("\"radius\":{\"type\":\"minecraft:uniform\",\"min_inclusive\":2,\"max_inclusive\":3}")
-                    && flat(all, "worldgen/configured_feature/salt").contains("\"half_height\":1") && flat(all, "worldgen/configured_feature/salt").contains("\"type\":\"minecraft:disk\""));
-            c.yes("its blocks' provider named, as Minecraft 26.3 names each", flat(all, "worldgen/configured_feature/salt").contains("\"state_provider\":{\"type\":\"minecraft:rule_based\",\"fallback\":{\"id\":\"m:salt\"}"));
+            c.yes("a disk's radius and half height", flat(all, "worldgen/feature/salt").contains("\"radius\":{\"type\":\"minecraft:uniform\",\"min_inclusive\":2,\"max_inclusive\":3}")
+                    && flat(all, "worldgen/feature/salt").contains("\"half_height\":1") && flat(all, "worldgen/feature/salt").contains("\"type\":\"minecraft:disk\""));
+            c.yes("its blocks' provider named, as Minecraft 26.3 names each", flat(all, "worldgen/feature/salt").contains("\"state_provider\":{\"type\":\"minecraft:rule_based\",\"fallback\":{\"id\":\"m:salt\"}"));
             c.same("tuff replaced where 1.21.1's tag held it", "{predicate_type=minecraft:any_of, rules=[{predicate_type=minecraft:tag_match, tag=minecraft:deepslate_ore_replaceables}, block_match minecraft:tuff]}",
                     String.valueOf(Worldgen.replaceables(new java.util.LinkedHashMap<>(new TreeMap<>(Map.of("predicate_type", "minecraft:tag_match", "tag", "minecraft:deepslate_ore_replaceables")))))
                             .replaceAll("\\{(predicate_type=minecraft:block_match, block=minecraft:tuff|block=minecraft:tuff, predicate_type=minecraft:block_match)}", "block_match minecraft:tuff"));
@@ -139,7 +139,8 @@ final class WorldgenTest {
 
             SdkPack.Filtered packed = SdkPack.filter(resources, Set.of("m"), Map.of(), configs);
             c.yes("the package writes them, a structure left out as ever", packed.rewritten().containsKey("data/m/worldgen/placed_feature/tin_small.json")
-                    && packed.leftOut().values().stream().anyMatch(l -> l.contains("data/m/worldgen/structure/hut.json")) && !packed.kept().containsKey("data/m/worldgen/configured_feature/plain.json"));
+                    && packed.leftOut().values().stream().anyMatch(l -> l.contains("data/m/worldgen/structure/hut.json")) && !packed.kept().containsKey("data/m/worldgen/configured_feature/plain.json")
+                    && packed.rewritten().containsKey("data/m/worldgen/feature/plain.json") && !packed.rewritten().containsKey("data/m/worldgen/configured_feature/plain.json"));
         } finally {
             Checks.delete(dir);
         }

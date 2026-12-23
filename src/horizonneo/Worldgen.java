@@ -37,6 +37,14 @@ final class Worldgen {
     private static final Set<String> MODIFIERS = Set.of("neoforge:add_features", "neoforge:remove_features", "neoforge:add_spawns", "neoforge:remove_spawns",
             "neoforge:add_spawn_costs", "neoforge:remove_spawn_costs", "neoforge:none");
 
+    /**
+     * Where the package has that file: a configured feature in 26.3's folder. 1.21.1's is no longer read in 2b77287, whatever Horizon's
+     * documentation says: each placed feature named one it called unknown, and no ore generated (2026-12-23).
+     */
+    static String place(String file) {
+        return is(file) ? file.replace("/worldgen/configured_feature/", "/worldgen/feature/") : file;
+    }
+
     /** Whether that file of the content is one of these. */
     static boolean is(String file) {
         return FILE.matcher(file).matches();
@@ -115,7 +123,7 @@ final class Worldgen {
         });
         // What no modifier nor biome of the mod's names is kept too: a command, or another mod, may place it.
         Map<String, String> files = new TreeMap<>();
-        for (Map<String, Object> some : List.of(features, placed, modifiers)) some.forEach((file, json) -> files.put(file, Json.write(json) + "\n"));
+        for (Map<String, Object> some : List.of(features, placed, modifiers)) some.forEach((file, json) -> files.put(place(file), Json.write(json) + "\n"));
         List<String> notes = new ArrayList<>();
         if (mekanism.used) notes.add("Mekanism's ores and salt generate with the numbers its config has by default (" + Mekanism.CONFIG + "): changing them in that file changes nothing here");
         return new Carried(files, leftOut, notes);
