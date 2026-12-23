@@ -19,6 +19,12 @@ public interface LevelAccessor extends net.minecraft.world.level.CommonLevelAcce
 
     net.minecraft.server.MinecraftServer getServer();
 
+    void playSound(net.minecraft.world.entity.player.Player player, net.minecraft.core.BlockPos pos, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource source, float volume, float pitch);
+
+    default void playSound(net.minecraft.world.entity.player.Player player, net.minecraft.core.BlockPos pos, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource source) {
+        playSound(player, pos, sound, source, 1.0F, 1.0F);
+    }
+
     void gameEvent(net.minecraft.core.Holder<net.minecraft.world.level.gameevent.GameEvent> gameEvent, net.minecraft.world.phys.Vec3 pos, net.minecraft.world.level.gameevent.GameEvent.Context context);
 
     /** Observed (essais' explore BlockFluids, NeoForge's VanillaGameEvent): of the entity and no state, at the block's middle. */

@@ -9,8 +9,9 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * The stand-in for the game's Slot: a container's stack at a place of a menu's screen (observed: MenuSlotProbe, MenuProbe), its
- * index in a menu 0 until a menu adds it. What a click does with it (taking, putting in as much as fits) is Horizon's own menu's: it
- * refuses. A mod's slot overrides what a menu asks of it (Mekanism's InventoryContainerSlot, which has no container).
+ * index in a menu 0 until a menu adds it; what a click takes of it and puts in it, after Horizon's menu (MIT:
+ * crates/horizon-client/src/menu.rs, try_remove, safe_take, safe_insert), observed (ClickProbe). A mod's slot overrides what a menu
+ * asks of it (Mekanism's InventoryContainerSlot, which has no container).
  */
 public class Slot {
     private final int slot;
@@ -108,19 +109,37 @@ public class Slot {
     }
 
     public Optional<ItemStack> tryRemove(int count, int decrement, Player player) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.tryRemove");
+        if (!mayPickup(player) || !allowModification(player) && decrement < getItem().getCount()) return Optional.empty();
+        ItemStack taken = remove(Math.min(count, decrement));
+        if (taken.isEmpty()) return Optional.empty();
+        if (getItem().isEmpty()) setByPlayer(ItemStack.EMPTY, taken);
+        return Optional.of(taken);
     }
 
     public ItemStack safeTake(int count, int decrement, Player player) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.safeTake");
+        Optional<ItemStack> taken = tryRemove(count, decrement, player);
+        if (taken.isEmpty()) return ItemStack.EMPTY;
+        onTake(player, taken.get());
+        return taken.get();
     }
 
     public ItemStack safeInsert(ItemStack stack) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.safeInsert");
+        return safeInsert(stack, stack.getCount());
     }
 
+    /** What is left of the stack, itself, once at most that many went in. */
     public ItemStack safeInsert(ItemStack stack, int increment) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.safeInsert");
+        if (stack.isEmpty() || !mayPlace(stack)) return stack;
+        ItemStack held = getItem();
+        int in = Math.min(Math.min(increment, stack.getCount()), getMaxStackSize(stack) - held.getCount());
+        if (held.isEmpty()) {
+            setByPlayer(stack.split(in));
+        } else if (ItemStack.isSameItemSameComponents(held, stack)) {
+            stack.shrink(in);
+            held.grow(in);
+            setByPlayer(held);
+        }
+        return stack;
     }
 
     public boolean allowModification(Player player) {

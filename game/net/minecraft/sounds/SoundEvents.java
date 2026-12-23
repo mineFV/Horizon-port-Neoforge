@@ -23,6 +23,8 @@ public class SoundEvents {
     public static final SoundEvent SAND_PLACE = sound("block.sand.place");
     public static final SoundEvent SAND_STEP = sound("block.sand.step");
 
+    /** The click of a button of the interface's. */
+    public static final net.minecraft.core.Holder.Reference<SoundEvent> UI_BUTTON_CLICK = (net.minecraft.core.Holder.Reference<SoundEvent>) holder("ui.button.click");
     public static final SoundEvent PLAYER_TELEPORT = sound("entity.player.teleport");
     public static final SoundEvent ITEM_PICKUP = sound("entity.item.pickup");
     public static final SoundEvent FIRE_EXTINGUISH = sound("block.fire.extinguish");

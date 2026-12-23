@@ -244,4 +244,21 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     /** Not modelled: what closing a level does is the game's. */
     @Override
     public native void close();
+
+    /** An event of a block's: a server's level runs it (ServerLevel). */
+    public void blockEvent(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block, int eventID, int eventParam) {}
+
+    /** A sound at a block's middle, at a point; a volume and a pitch of 1 when none are given (observed: essais' explore Sounds). Horizon's own. */
+    @Override
+    public void playSound(net.minecraft.world.entity.player.Player player, net.minecraft.core.BlockPos pos, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource category, float volume, float pitch) {
+        playSound(player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, sound, category, volume, pitch);
+    }
+
+    public void playSound(net.minecraft.world.entity.player.Player player, double x, double y, double z, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource category) {
+        playSound(player, x, y, z, sound, category, 1.0F, 1.0F);
+    }
+
+    public void playSound(net.minecraft.world.entity.player.Player player, double x, double y, double z, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource category, float volume, float pitch) {
+        HorizonWorld.sound(sound, category, x, y, z, volume, pitch);
+    }
 }

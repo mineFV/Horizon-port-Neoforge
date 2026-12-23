@@ -103,6 +103,7 @@ public final class HorizonBridge {
                 queue = new net.neoforged.fml.DeferredWorkQueue("Process IMC");
                 work(bus, new net.neoforged.fml.event.lifecycle.InterModProcessEvent(own(), queue), queue);
             }
+            posted(bus, new net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent(), "RegisterPayloadHandlersEvent");
         } finally {
             net.neoforged.fml.HorizonModContainer.horizonActive(before);
             net.minecraft.tags.HorizonTags.unbound(false);
@@ -251,6 +252,8 @@ public final class HorizonBridge {
     public static void serverTick(boolean post, boolean running) {
         net.minecraft.server.HorizonServer server = net.minecraft.server.HorizonServer.start();
         server.tickRateManager().horizonRuns(running);
+        // What the mod's screens sent since the last tick, as a server handles its packets before its levels tick.
+        if (!post) net.neoforged.neoforge.network.registration.HorizonPayloads.handleAll(failed -> com.mojang.logging.LogUtils.getLogger().warn(failed));
         java.util.function.BooleanSupplier hasTime = net.minecraft.world.level.HorizonWorld::hasTime;
         net.neoforged.neoforge.event.tick.ServerTickEvent event = post ? new net.neoforged.neoforge.event.tick.ServerTickEvent.Post(hasTime, server)
                 : new net.neoforged.neoforge.event.tick.ServerTickEvent.Pre(hasTime, server);
@@ -266,6 +269,7 @@ public final class HorizonBridge {
         java.util.function.BooleanSupplier hasTime = net.minecraft.world.level.HorizonWorld::hasTime;
         ticked(post ? new net.neoforged.neoforge.event.tick.LevelTickEvent.Post(hasTime, LEVEL) : new net.neoforged.neoforge.event.tick.LevelTickEvent.Pre(hasTime, LEVEL),
                 post ? "LevelTickEvent.Post" : "LevelTickEvent.Pre");
+        if (!post) LEVEL.horizonBlockEvents();
     }
 
     /** A tick's event posted, a listener that refuses passed by, each reason said once: this runs each tick. */
@@ -440,6 +444,113 @@ public final class HorizonBridge {
         if (state.getBlock() != entity.getBlockState().getBlock()) return;
         state.getBlock().setPlacedBy(LEVEL, pos, state, player ? net.minecraft.server.level.HorizonPlayer.of(new java.util.UUID(most, least), name) : null,
                 net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag));
+    }
+
+    // ---- a machine used, its menu and its own screen
+
+    private static net.minecraft.server.level.HorizonPlayer player(long most, long least, String name) {
+        return net.minecraft.server.level.HorizonPlayer.of(new java.util.UUID(most, least), name);
+    }
+
+    /**
+     * A player uses that machine's block, nothing in their hand taking the use: what its block answers to it (BlockState.
+     * useWithoutItem), the mod's own code: Mekanism's looks whether they crouch, whether its security lets them in, and opens
+     * its menu (HorizonPlayer.openMenu). `flags`: 1 they crouch, 2 their game mode is creative, 4 spectator; what is in their
+     * hands; where on the block (`x`, `y`, `z`, in the world) and on which face (Direction's number). What comes back: 1 when it
+     * took the use, 2 when a menu is open now, which Horizon opens, 4 when the mod has a screen of its own for it.
+     */
+    public static int used(BlockEntity entity, long most, long least, String name, int flags, CompoundTag mainHand, CompoundTag offHand, double x, double y, double z, int face) {
+        net.minecraft.server.level.HorizonPlayer player = player(most, least, name);
+        player.now((flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, mainHand), net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, offHand));
+        net.minecraft.world.inventory.AbstractContainerMenu before = player.containerMenu;
+        BlockPos pos = entity.getBlockPos();
+        net.minecraft.world.InteractionResult result = LEVEL.getBlockState(pos).useWithoutItem(LEVEL, player,
+                new net.minecraft.world.phys.BlockHitResult(new net.minecraft.world.phys.Vec3(x, y, z), net.minecraft.core.Direction.from3DDataValue(face), pos, false));
+        boolean opened = player.containerMenu != null && player.containerMenu != before;
+        return (result.consumesAction() ? 1 : 0) + (opened ? 2 : 0) + (opened && screens() && net.minecraft.client.gui.screens.HorizonScreens.has(player.containerMenu) ? 4 : 0);
+    }
+
+    /** That player closed the menu they had open, or Horizon couldn't open it. */
+    public static void menuClosed(long most, long least) {
+        net.minecraft.server.level.HorizonPlayer player = net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least));
+        if (player != null) player.closeContainer();
+    }
+
+    /**
+     * That player clicked a slot of the mod's menu that Horizon's has none of (HorizonScreens.click's number), a stack on their
+     * cursor or none (an empty compound): the mod's own menu does it (AbstractContainerMenu.clicked). What comes back: `carried`, what is
+     * on their cursor then, and `given`, what goes to their inventory: the Java's holds nothing of what they have, so all it holds after
+     * the click is what the click put there. Null when it is no such number, or they have no menu of the mod's open.
+     */
+    public static CompoundTag menuClicked(long most, long least, int number, CompoundTag carried) {
+        net.minecraft.server.level.HorizonPlayer player = net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least));
+        int slot = number >> 12 & (1 << 14) - 1, type = number >> 8 & 15;
+        if ((number & net.minecraft.client.gui.screens.HorizonScreens.CLICK) == 0 || player == null || player.containerMenu == null) return null;
+        net.minecraft.world.inventory.AbstractContainerMenu menu = player.containerMenu;
+        net.minecraft.world.inventory.ClickType[] types = net.minecraft.world.inventory.ClickType.values();
+        if (slot >= menu.slots.size() || type >= types.length) return null;
+        menu.setCarried(net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, carried));
+        menu.clicked(slot, number & 255, types[type], player);
+        CompoundTag out = new CompoundTag();
+        out.put("carried", menu.getCarried().saveOptional(REGISTRIES));
+        ListTag given = new ListTag();
+        net.minecraft.world.entity.player.Inventory inventory = player.getInventory();
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            net.minecraft.world.item.ItemStack stack = inventory.removeItemNoUpdate(i);
+            if (!stack.isEmpty()) given.add(stack.save(REGISTRIES));
+        }
+        out.put("given", given);
+        return out;
+    }
+
+    /** Whether the mod has a screen of its own for the menu that player has open. */
+    private static boolean screens() {
+        net.minecraft.client.gui.screens.HorizonScreens.registered(screens -> {
+            if (own() == null) return;
+            String mod = own().getModId();
+            net.neoforged.fml.common.HorizonSubscribers.client(mod, new net.neoforged.neoforge.client.event.RegisterMenuScreensEvent(screens));
+            client(mod, new net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent());
+            // The blocks' atlas, as once it is stitched.
+            client(mod, new net.neoforged.neoforge.client.event.TextureAtlasStitchedEvent(new net.minecraft.client.renderer.texture.TextureAtlas(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS)));
+        });
+        return true;
+    }
+
+    /** An event of the client's for what the mod's screens are drawn with: what its listeners do besides (its renderers in the world) may refuse, and is said. */
+    private static void client(String mod, net.neoforged.bus.api.Event event) {
+        try {
+            net.neoforged.fml.common.HorizonSubscribers.client(mod, event);
+        } catch (UnsupportedOperationException | LinkageError e) {
+            Throwable why = e;
+            while (why.getCause() != null) why = why.getCause();
+            com.mojang.logging.LogUtils.getLogger().warn(event.getClass().getSimpleName() + ": a listener of the mod's client stopped: " + why);
+        }
+    }
+
+    /**
+     * A frame of the mod's own screen over the menu that player has open: what it draws is written down (HorizonDrawing). The
+     * window's size and the mouse, in the interface's pixels, the part of a tick gone, the client's ticks since the last frame,
+     * the keys held (GLFW's bits), the stack on the cursor. False when the mod has no screen for it.
+     */
+    public static boolean screenFrame(long most, long least, int width, int height, int mouseX, int mouseY, float partialTick, int ticks, int held, CompoundTag carried) {
+        net.minecraft.server.level.HorizonPlayer player = net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least));
+        if (player != null && player.containerMenu != null) player.containerMenu.setCarried(net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, carried));
+        return player != null && screens() && net.minecraft.client.gui.screens.HorizonScreens.frame(player, width, height, mouseX, mouseY, partialTick, ticks, held);
+    }
+
+    /** What the player does over it (HorizonScreens.input's kinds): whether the screen took it. */
+    public static boolean screenInput(int kind, double mouseX, double mouseY, int which, int scan, double x, double y, int held) {
+        return net.minecraft.client.gui.screens.HorizonScreens.input(kind, mouseX, mouseY, which, scan, x, y, held);
+    }
+
+    /** Whether the screen asked to be closed since this was last asked. */
+    public static boolean screenWantsClosing() {
+        return net.minecraft.client.gui.screens.HorizonScreens.wantsClosing();
+    }
+
+    /** Horizon closed the screen. */
+    public static void screenClosed() {
+        net.minecraft.client.gui.screens.HorizonScreens.closing();
     }
 
     /**

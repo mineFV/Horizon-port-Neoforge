@@ -7,5 +7,8 @@ gauge's text, two of Mekanism's own classes the gauge uses (`mekanism.common.Mek
 them with the model and then drops them: they are never in the model. When the mod is translated, its own classes
 stand where the glue names them; the translation of any other mod leaves the glue out (`Library.glue`).
 
+For its screens' gauges, `mekanism.client.ClientRegistrationUtil`'s registration of its fluids' looks and the register it takes
+(`mekanism.common.registries.MekanismFluids.FLUIDS`).
+
 They hold no behaviour and no code of the mod's: a type's name and the signatures of the members named (a class's
 methods only throw, so that javac takes them).

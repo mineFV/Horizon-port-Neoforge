@@ -152,6 +152,7 @@ public final class GameProbe {
             SkyProbe.run();
             GameBlocksProbe.run();
             MenuProbe.run();
+            ClickProbe.run();
             CustomMapProbe.strategies();
             ExtraCodecProbe.run();
             RegistryCodecProbe.run();

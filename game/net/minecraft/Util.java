@@ -7,6 +7,11 @@ public class Util {
         return type + "." + id.getNamespace() + "." + id.getPath().replace('/', '.');
     }
 
+    /** That function, asked once for each input (observed: SetupProbe). */
+    public static <T, R> java.util.function.Function<T, R> memoize(java.util.function.Function<T, R> function) {
+        return new HorizonMemo<>(function);
+    }
+
     /** The value's id in the registry, or "[unregistered]". */
     public static <T> String getRegisteredName(net.minecraft.core.Registry<T> registry, T value) {
         net.minecraft.resources.ResourceLocation id = registry.getKey(value);
@@ -28,5 +33,16 @@ public class Util {
         if (all.length == size) return com.mojang.serialization.DataResult.success(all);
         java.util.function.Supplier<String> error = () -> "Input is not a list of " + size + " ints";
         return all.length > size ? com.mojang.serialization.DataResult.error(error, java.util.Arrays.copyOf(all, size)) : com.mojang.serialization.DataResult.error(error);
+    }
+
+    public static net.minecraft.util.TimeSource.NanoTimeSource timeSource = System::nanoTime;
+
+    /** The time since some moment, in milliseconds: the JVM's own clock, as a server has it. */
+    public static long getMillis() {
+        return getNanos() / 1000000L;
+    }
+
+    public static long getNanos() {
+        return timeSource.getAsLong();
     }
 }

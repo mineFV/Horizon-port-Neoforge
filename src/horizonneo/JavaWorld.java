@@ -566,9 +566,11 @@ final class JavaWorld {
     /**
      * Whether c is a class marked @OnlyIn(Dist.CLIENT), of the jar or read with --server: on a dedicated server,
      * NeoForge refuses to load it (observed: a RuntimeException, "Attempted to load class c for invalid dist
-     * DEDICATED_SERVER", when an instruction naming it runs).
+     * DEDICATED_SERVER", when an instruction naming it runs). Not one the model stands in for: the mod's own screens run
+     * over those (v37), in the one program Horizon's client and its world are.
      */
     boolean clientMarked(String c) {
+        if (!jar.contains(c) && classes.containsKey(c)) return false;
         ClassData d = jar.contains(c) ? classes.get(c) : outside.get(c);
         if (d == null) return false;
         for (ClassData.Annotation a : d.annotations) {

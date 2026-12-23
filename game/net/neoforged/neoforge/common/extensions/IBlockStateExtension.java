@@ -8,6 +8,12 @@ public interface IBlockStateExtension {
         state.getBlock().onNeighborChange(state, level, pos, neighbor);
     }
 
+    /** Observed (probe/BlockItemProbe.java, clones): its block's getCloneItemStack, given this state and the rest as they come. */
+    default net.minecraft.world.item.ItemStack getCloneItemStack(net.minecraft.world.phys.HitResult target, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player) {
+        net.minecraft.world.level.block.state.BlockState state = (net.minecraft.world.level.block.state.BlockState) this;
+        return state.getBlock().getCloneItemStack(state, target, level, pos, player);
+    }
+
     default boolean getWeakChanges(net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos) {
         throw new UnsupportedOperationException("a block state's weak changes in the world aren't modelled (horizon-port-neoforge)");
     }

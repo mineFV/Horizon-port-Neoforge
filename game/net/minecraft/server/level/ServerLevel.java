@@ -34,11 +34,35 @@ public class ServerLevel extends Level implements WorldGenLevel {
         return java.util.List.of();
     }
 
-    /** A game event, heard by Horizon's world (HorizonWorld.gameEvent); of an entity's: not modelled. */
+    /** The blocks' events waiting for the level's next turn: one asked twice comes once. */
+    private final java.util.Set<net.minecraft.world.level.BlockEventData> blockEvents = new java.util.LinkedHashSet<>();
+
+    /**
+     * An event of a block's (a chest's lid): its block's triggerEvent runs it at the level's next turn, if that block is still
+     * there, as Horizon's own does (its LevelRef::block_event's documentation): here for the mod's blocks, which Horizon gives none.
+     */
+    @Override
+    public void blockEvent(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block, int eventID, int eventParam) {
+        blockEvents.add(new net.minecraft.world.level.BlockEventData(pos.immutable(), block, eventID, eventParam));
+    }
+
+    /** Not the game's: the level's turn comes (HorizonBridge.levelTick): the events waiting, and those they ask for in turn, run. */
+    public void horizonBlockEvents() {
+        while (!blockEvents.isEmpty()) {
+            net.minecraft.world.level.BlockEventData event = blockEvents.iterator().next();
+            blockEvents.remove(event);
+            net.minecraft.world.level.block.state.BlockState state = getBlockState(event.pos());
+            if (state.is(event.block())) state.triggerEvent(this, event.pos(), event.paramA(), event.paramB());
+        }
+    }
+
+    /** A game event, heard by Horizon's world (HorizonWorld.gameEvent), a player's or no one's; another entity's: not modelled. */
     @Override
     public void gameEvent(net.minecraft.core.Holder<net.minecraft.world.level.gameevent.GameEvent> gameEvent, net.minecraft.world.phys.Vec3 pos, net.minecraft.world.level.gameevent.GameEvent.Context context) {
-        if (context.sourceEntity() != null) throw new UnsupportedOperationException("a game event of an entity's isn't modelled (horizon-port-neoforge)");
-        net.minecraft.world.level.HorizonWorld.gameEvent(gameEvent.unwrapKey().orElseThrow().location().toString(), pos, context.affectedState());
+        if (context.sourceEntity() != null && !(context.sourceEntity() instanceof net.minecraft.world.entity.player.Player)) {
+            throw new UnsupportedOperationException("a game event of an entity's isn't modelled (horizon-port-neoforge)");
+        }
+        net.minecraft.world.level.HorizonWorld.gameEvent(gameEvent.unwrapKey().orElseThrow().location().toString(), pos, context.affectedState(), (net.minecraft.world.entity.player.Player) context.sourceEntity());
     }
 
     /** Tells the six blocks around that this block changed there: Horizon's own. */

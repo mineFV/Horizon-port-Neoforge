@@ -1,13 +1,14 @@
 package net.minecraft.world.item;
 
 /**
- * Not the game's: Item.TooltipContext.EMPTY, the context the bridge gives an item's tooltip (no level). What a context
- * gives isn't modelled: asking it refuses.
+ * Not the game's: Item.TooltipContext's: EMPTY, the context the bridge gives an item's tooltip (no level), and the one of a level a
+ * mod's screen gives. What else a context gives isn't modelled: asking it refuses.
  */
-final class HorizonTooltipContext implements Item.TooltipContext {
+record HorizonTooltipContext(net.minecraft.world.level.Level level, net.minecraft.core.HolderLookup.Provider registries) implements Item.TooltipContext {
     @Override
     public net.minecraft.core.HolderLookup.Provider registries() {
-        throw new UnsupportedOperationException("a tooltip's context isn't modelled: registries (horizon-port-neoforge)");
+        if (registries == null) throw new UnsupportedOperationException("a tooltip's context isn't modelled: registries (horizon-port-neoforge)");
+        return registries;
     }
 
     @Override

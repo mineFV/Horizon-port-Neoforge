@@ -1,6 +1,20 @@
 package net.neoforged.neoforge.fluids;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+
+/** The stand-in for NeoForge's IFluidTank: what a tank answers, each tank its own way. */
 public interface IFluidTank {
-    net.neoforged.neoforge.fluids.FluidStack getFluid();
+    FluidStack getFluid();
+
+    int getFluidAmount();
+
+    int getCapacity();
+
+    boolean isFluidValid(FluidStack stack);
+
+    int fill(FluidStack resource, IFluidHandler.FluidAction action);
+
+    FluidStack drain(int maxDrain, IFluidHandler.FluidAction action);
+
+    FluidStack drain(FluidStack resource, IFluidHandler.FluidAction action);
 }

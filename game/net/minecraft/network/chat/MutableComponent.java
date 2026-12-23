@@ -11,6 +11,7 @@ public class MutableComponent implements Component {
     private final ComponentContents contents;
     private final List<Component> siblings;
     private Style style;
+    private net.minecraft.client.gui.HorizonLine line;
 
     MutableComponent(ComponentContents contents, List<Component> siblings, Style style) {
         this.contents = contents;
@@ -95,9 +96,10 @@ public class MutableComponent implements Component {
         return b.toString();
     }
 
-    /** Not modelled: a text's visual order is the client's drawing (refused). */
+    /** As it is drawn, one line for a text (the same one each time, observed): Horizon orders its letters (HorizonLine). */
     @Override
     public net.minecraft.util.FormattedCharSequence getVisualOrderText() {
-        throw new UnsupportedOperationException("a text's visual order isn't modelled (horizon-port-neoforge)");
+        if (line == null) line = new net.minecraft.client.gui.HorizonLine(this);
+        return line;
     }
 }

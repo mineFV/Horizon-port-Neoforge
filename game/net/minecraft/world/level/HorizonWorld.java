@@ -132,11 +132,26 @@ public final class HorizonWorld {
     }
 
     /**
-     * A game event at a position's middle, of no entity's, with the state it is about (null for none): Horizon's own, which
-     * sculk sensors and the like hear. One its game hasn't (a mod's) isn't heard.
+     * A game event at a position's middle, of no entity's or a player's (null for none), with the state it is about (null for
+     * none): Horizon's own, which sculk sensors and the like hear. One its game hasn't (a mod's) isn't heard.
      */
-    public static void gameEvent(String id, net.minecraft.world.phys.Vec3 at, BlockState about) {
-        did("gameevent " + id + " " + at.x + " " + at.y + " " + at.z + (about == null ? "" : " " + net.minecraft.world.level.block.HorizonGameBlocks.text(about)));
+    public static void gameEvent(String id, net.minecraft.world.phys.Vec3 at, BlockState about, net.minecraft.world.entity.player.Player by) {
+        did("gameevent " + id + " " + at.x + " " + at.y + " " + at.z + (about == null ? "" : " " + net.minecraft.world.level.block.HorizonGameBlocks.text(about)) + (by == null ? "" : " by " + by.getUUID()));
+    }
+
+    /**
+     * A sound at a point, heard by the players near (Horizon's own): by all of them, where the game leaves out the one it is told of,
+     * whose client plays it itself, running the mod's code there too: here it doesn't.
+     */
+    public static void sound(net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource source, double x, double y, double z, float volume, float pitch) {
+        did("sound " + sound.getLocation() + " " + source.getName() + " " + x + " " + y + " " + z + " " + volume + " " + pitch);
+    }
+
+    /** Whether the block at a position conducts redstone (BlockState.isRedstoneConductor): Horizon's own answer. */
+    public static boolean conducts(net.minecraft.core.BlockPos pos) {
+        String answer = HorizonAsk.ask("conductor " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        if (answer == null) throw new IllegalStateException("no world answers whether the block at " + pos + " conducts redstone");
+        return answer.equals("true");
     }
 
     /** A game rule's value by its name in Horizon's game: "true", "false" or a number; null when no world answers or it isn't one. */

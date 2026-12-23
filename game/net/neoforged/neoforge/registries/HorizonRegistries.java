@@ -312,7 +312,10 @@ public final class HorizonRegistries {
             return;
         }
         if (registry.equals("component")) knownComponents = set;
-        else if (registry.equals("block")) knownBlocks = set;
+        else if (registry.equals("block")) {
+            knownBlocks = set;
+            gameBlocks = java.util.Set.copyOf(set);
+        }
         else if (registry.equals("item")) knownItems = set;
         else if (registry.equals("fluid")) knownFluids = set;
         else throw new IllegalArgumentException(registry);
@@ -443,6 +446,14 @@ public final class HorizonRegistries {
     }
 
     /** A block of Horizon's game met in its world (HorizonGameBlocks): registered, were it one Minecraft has had since 1.21.1. */
+    /** The blocks given ("block"), without those met since. */
+    private static java.util.Set<String> gameBlocks = java.util.Set.of();
+
+    /** Whether 1.21.1's game has that block. */
+    public static synchronized boolean gameBlock(String id) {
+        return gameBlocks.contains(id);
+    }
+
     public static synchronized void metBlock(String id) {
         if (knownBlocks != null) knownBlocks.add(id);
     }

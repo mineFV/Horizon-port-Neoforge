@@ -1,12 +1,20 @@
 package net.minecraft.world.phys;
 
-/** The stand-in for the game's HitResult: its type alone (what a player aims at isn't modelled). */
+/** The stand-in for the game's HitResult: where on a block a player's hand is (HorizonBridge.used). */
 public abstract class HitResult {
-    protected HitResult() {}
+    protected final Vec3 location;
 
-    /** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-    public static enum Type {
-        MISS, BLOCK, ENTITY;
+    protected HitResult(Vec3 location) {
+        this.location = location;
+    }
 
+    public abstract Type getType();
+
+    public Vec3 getLocation() {
+        return location;
+    }
+
+    public enum Type {
+        MISS, BLOCK, ENTITY
     }
 }

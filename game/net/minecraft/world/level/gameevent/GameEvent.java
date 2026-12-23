@@ -14,6 +14,8 @@ public record GameEvent(int notificationRadius) {
     public static final Holder.Reference<GameEvent> BLOCK_CHANGE = event("block_change");
     public static final Holder.Reference<GameEvent> BLOCK_DESTROY = event("block_destroy");
     public static final Holder.Reference<GameEvent> BLOCK_PLACE = event("block_place");
+    public static final Holder.Reference<GameEvent> CONTAINER_CLOSE = event("container_close");
+    public static final Holder.Reference<GameEvent> CONTAINER_OPEN = event("container_open");
     public static final Holder.Reference<GameEvent> DRINK = event("drink");
     public static final Holder.Reference<GameEvent> ELYTRA_GLIDE = event("elytra_glide");
     public static final Holder.Reference<GameEvent> ENTITY_INTERACT = event("entity_interact");

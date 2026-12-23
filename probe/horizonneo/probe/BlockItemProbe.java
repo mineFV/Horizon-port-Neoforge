@@ -154,6 +154,12 @@ final class BlockItemProbe {
         }
 
         @Override
+        protected boolean triggerEvent(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, int id, int param) {
+            NEIGHBORED.add("event " + level + " " + pos + " " + (state == defaultBlockState()) + " " + id + " " + param);
+            return param > 3;
+        }
+
+        @Override
         public void onNeighborChange(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos,
                 net.minecraft.core.BlockPos neighbor) {
             NEIGHBORED.add("change " + level + " " + pos + " " + (state == defaultBlockState()) + " " + neighbor);
@@ -207,6 +213,7 @@ final class BlockItemProbe {
         }
         clones();
         neighbours();
+        events();
         progress();
         aliases();
         saves();
@@ -377,6 +384,16 @@ final class BlockItemProbe {
         });
     }
 
+    /** A state's triggerEvent: its block's, a block's own or the game's (not taken). */
+    static void events() {
+        p("block event", () -> {
+            NEIGHBORED.clear();
+            net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(1, 2, 3);
+            var own = NEIGHBOR.get().defaultBlockState();
+            return own.triggerEvent(null, at, 1, 4) + " " + own.triggerEvent(null, at, 2, 3) + " " + WITH.get().defaultBlockState().triggerEvent(null, at, 1, 4) + " " + NEIGHBORED;
+        });
+    }
+
     /** A block's stack for a player's pick: its own (3 arguments), and NeoForge's (5), which runs a block's own. */
     static void clones() {
         net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(1, 2, 3);
@@ -389,6 +406,11 @@ final class BlockItemProbe {
                         + t.getItem() + " " + t.getCount() + " " + t.isEmpty() + " " + (t == net.minecraft.world.item.ItemStack.EMPTY) + " " + CLONED;
             });
         }
+        p("block clone by its state", () -> {
+            CLONED.clear();
+            net.minecraft.world.item.ItemStack s = CLONE.get().defaultBlockState().getCloneItemStack(null, null, at, null), t = WITH.get().defaultBlockState().getCloneItemStack(null, null, at, null);
+            return s.getItem() + " " + s.getCount() + " " + t.getItem() + " " + t.getCount() + " " + CLONED;
+        });
         p("block clone other state", () -> {
             CLONED.clear();
             net.minecraft.world.item.ItemStack s = WITH.get().getCloneItemStack(CLONE.get().defaultBlockState(), null, null, at, null);

@@ -227,7 +227,19 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
 
     /** The stand-in for Item.TooltipContext: where a tooltip is shown. EMPTY's answers aren't modelled (HorizonTooltipContext). */
     public interface TooltipContext {
-        TooltipContext EMPTY = new HorizonTooltipContext();
+        TooltipContext EMPTY = new HorizonTooltipContext(null, null);
+
+        static TooltipContext of(net.minecraft.world.level.Level level) {
+            return level == null ? EMPTY : new HorizonTooltipContext(level, level.registryAccess());
+        }
+
+        static TooltipContext of(net.minecraft.core.HolderLookup.Provider registries) {
+            return new HorizonTooltipContext(null, registries);
+        }
+
+        default net.minecraft.world.level.Level level() {
+            return null;
+        }
 
         net.minecraft.core.HolderLookup.Provider registries();
 

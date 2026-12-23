@@ -20,6 +20,17 @@ public abstract class BlockBehaviour implements FeatureElement {
      */
     protected void neighborChanged(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block neighborBlock, net.minecraft.core.BlockPos neighborPos, boolean movedByPiston) {}
 
+    /** An event of its own (Level.blockEvent: a chest's lid, a bell) reaches it: not taken, unless the block says otherwise (observed: BlockItemProbe). */
+    protected boolean triggerEvent(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, int id, int param) {
+        return false;
+    }
+
+    /** A player uses it with nothing in hand that takes the use: nothing (observed: MenuProbe). */
+    protected net.minecraft.world.InteractionResult useWithoutItem(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player,
+            net.minecraft.world.phys.BlockHitResult hitResult) {
+        return net.minecraft.world.InteractionResult.PASS;
+    }
+
     /**
      * What a block does once another state stands in its place, the level already holding it: its block entity goes when
      * the new state's block is another one (Level.removeBlockEntity), nothing for another state of its own, nor for a
@@ -258,6 +269,16 @@ public abstract class BlockBehaviour implements FeatureElement {
             getBlock().onRemove((BlockState) this, level, pos, newState, movedByPiston);
         }
 
+        /** Observed (probe/BlockItemProbe.java): its block's triggerEvent, given this state and the rest as they come. */
+        public boolean triggerEvent(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, int id, int param) {
+            return getBlock().triggerEvent((BlockState) this, level, pos, id, param);
+        }
+
+        /** Its block's useWithoutItem, given this state, where the player's hand is and the rest as they come (observed: MenuProbe). */
+        public net.minecraft.world.InteractionResult useWithoutItem(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, net.minecraft.world.phys.BlockHitResult hitResult) {
+            return getBlock().useWithoutItem((BlockState) this, level, hitResult.getBlockPos(), player, hitResult);
+        }
+
         /** Observed (probe/BlockItemProbe.java, neighbours): its block's neighborChanged, given this state and the rest as they come. */
         public void handleNeighborChanged(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, Block neighborBlock, net.minecraft.core.BlockPos neighborPos, boolean movedByPiston) {
             getBlock().neighborChanged((BlockState) this, level, pos, neighborBlock, neighborPos, movedByPiston);
@@ -350,6 +371,19 @@ public abstract class BlockBehaviour implements FeatureElement {
             return own("whether it can be replaced").replaceable;
         }
 
+        /** Whether a fluid takes its place, any fluid: observed on each of the game's states (HorizonGameBlocks.fluidReplaces); a mod's own block's, by how solid it is, isn't modelled. */
+        public boolean canBeReplaced(net.minecraft.world.level.material.Fluid fluid) {
+            if (canBeReplaced()) return true;
+            if (!others()) return isAirBlock();
+            return net.minecraft.world.level.block.HorizonGameBlocks.fluidReplaces(getBlock());
+        }
+
+        /** Air is there to be replaced; another of the mod's own isn't known. */
+        private boolean isAirBlock() {
+            if (isAir()) return true;
+            throw world("whether a fluid takes the place of a mod's block state");
+        }
+
         /** Observed (probe/LightProbe.java): its properties' light (lightLevel), none when none was given; not its block's own in the world. */
         public int getLightEmission() {
             if (others()) return Integer.parseInt(said(2, "its light"));
@@ -367,7 +401,9 @@ public abstract class BlockBehaviour implements FeatureElement {
         }
 
         public boolean isRedstoneConductor(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
-            throw world("whether a block state conducts redstone");
+            // Horizon answers for the block that is there.
+            if (!(level instanceof net.minecraft.world.level.Level) || level.getBlockState(pos) != (Object) this) throw world("whether a block state that isn't the one there conducts redstone");
+            return net.minecraft.world.level.HorizonWorld.conducts(pos);
         }
 
         public boolean isFaceSturdy(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction face) {

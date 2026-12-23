@@ -47,6 +47,41 @@ public final class HorizonGameBlocks {
     private static final Set<String> TAKES = Set.of("minecraft:kelp", "minecraft:kelp_plant", "minecraft:seagrass", "minecraft:tall_seagrass");
     private static final BooleanProperty WATERLOGGED = BooleanProperty.create("waterlogged");
 
+    /** The game's blocks a fluid takes the place of, whatever the fluid and their state, though a block placed there doesn't (observed on every state of 1.21.1's: essais' explore FluidReplaces). */
+    private static final String YIELDING = "acacia_button,acacia_sapling,activator_rail,allium,attached_melon_stem,attached_pumpkin_stem,azalea,azure_bluet,bamboo_button,beetroots,big_dripleaf," +
+            "big_dripleaf_stem,birch_button,birch_sapling,black_candle,black_carpet,blue_candle,blue_carpet,blue_orchid,brain_coral,brain_coral_fan," +
+            "brain_coral_wall_fan,brown_candle,brown_carpet,brown_mushroom,bubble_coral,bubble_coral_fan,bubble_coral_wall_fan,candle,carrots,cave_vines," +
+            "cave_vines_plant,cherry_button,cherry_sapling,chorus_flower,chorus_plant,cocoa,comparator,cornflower,creeper_head,creeper_wall_head,crimson_button," +
+            "crimson_fungus,cyan_candle,cyan_carpet,dandelion,dark_oak_button,dark_oak_sapling,detector_rail,dragon_head,dragon_wall_head,end_rod,fire_coral," +
+            "fire_coral_fan,fire_coral_wall_fan,flower_pot,flowering_azalea,frogspawn,gray_candle,gray_carpet,green_candle,green_carpet,heavy_core,horn_coral," +
+            "horn_coral_fan,horn_coral_wall_fan,jungle_button,jungle_sapling,kelp,kelp_plant,ladder,lever,light_blue_candle,light_blue_carpet,light_gray_candle," +
+            "light_gray_carpet,lilac,lily_of_the_valley,lily_pad,lime_candle,lime_carpet,magenta_candle,magenta_carpet,mangrove_button,mangrove_propagule," +
+            "melon_stem,moss_carpet,nether_portal,nether_wart,oak_button,oak_sapling,orange_candle,orange_carpet,orange_tulip,oxeye_daisy,peony,piglin_head," +
+            "piglin_wall_head,pink_candle,pink_carpet,pink_petals,pink_tulip,pitcher_crop,pitcher_plant,player_head,player_wall_head,polished_blackstone_button," +
+            "poppy,potatoes,potted_acacia_sapling,potted_allium,potted_azalea_bush,potted_azure_bluet,potted_bamboo,potted_birch_sapling,potted_blue_orchid," +
+            "potted_brown_mushroom,potted_cactus,potted_cherry_sapling,potted_cornflower,potted_crimson_fungus,potted_crimson_roots,potted_dandelion," +
+            "potted_dark_oak_sapling,potted_dead_bush,potted_fern,potted_flowering_azalea_bush,potted_jungle_sapling,potted_lily_of_the_valley," +
+            "potted_mangrove_propagule,potted_oak_sapling,potted_orange_tulip,potted_oxeye_daisy,potted_pink_tulip,potted_poppy,potted_red_mushroom," +
+            "potted_red_tulip,potted_spruce_sapling,potted_torchflower,potted_warped_fungus,potted_warped_roots,potted_white_tulip,potted_wither_rose,powder_snow," +
+            "powered_rail,pumpkin_stem,purple_candle,purple_carpet,rail,red_candle,red_carpet,red_mushroom,red_tulip,redstone_torch,redstone_wall_torch," +
+            "redstone_wire,repeater,rose_bush,scaffolding,sea_pickle,skeleton_skull,skeleton_wall_skull,small_dripleaf,soul_torch,soul_wall_torch,spore_blossom," +
+            "spruce_button,spruce_sapling,stone_button,sugar_cane,sunflower,sweet_berry_bush,torch,torchflower,torchflower_crop,tripwire,tripwire_hook,tube_coral," +
+            "tube_coral_fan,tube_coral_wall_fan,twisting_vines,twisting_vines_plant,wall_torch,warped_button,warped_fungus,weeping_vines,weeping_vines_plant,wheat," +
+            "white_candle,white_carpet,white_tulip,wither_rose,wither_skeleton_skull,wither_skeleton_wall_skull,yellow_candle,yellow_carpet,zombie_head," +
+            "zombie_wall_head";
+
+    private static Set<String> yielding;
+
+    /** Whether a fluid takes the place of a block of the game's that a block doesn't replace. One Minecraft has had since 1.21.1, or another mod's, isn't known. */
+    public static synchronized boolean fluidReplaces(Block block) {
+        if (yielding == null) yielding = new java.util.HashSet<>(Arrays.asList(YIELDING.split(",")));
+        net.minecraft.resources.ResourceLocation id = block.horizonId();
+        if (!id.getNamespace().equals("minecraft") || !HorizonRegistries.gameBlock(id.toString())) {
+            throw new UnsupportedOperationException("whether a fluid takes the place of " + id + " isn't known (horizon-port-neoforge)");
+        }
+        return yielding.contains(id.getPath());
+    }
+
     /** The game's blocks that may be waterlogged, from the facts (HorizonRegistries.known): what one is has to be known before a world answers. */
     private static Set<String> waterlogged = Set.of();
 

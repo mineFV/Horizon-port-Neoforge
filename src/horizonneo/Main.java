@@ -77,12 +77,14 @@ public final class Main {
                 return translate(Line.read(args, Set.of("--out", "--server", "--bridge", "--blockers-for"), Set.of("--blockers", "--refuse-when-run", "--sdk-bridge")), out, err);
             }
             case "standins" -> {
-                Line line = Line.read(args, Set.of("--server", "--horizon-src", "--python"), Set.of());
+                Line line = Line.read(args, Set.of("--server", "--horizon-src", "--python", "--client"), Set.of());
                 if (!line.plain().isEmpty()) throw new Usage("`standins` takes no file, only --server");
                 if (!line.has("--server")) throw new Usage("`standins` needs --server <a NeoForge server folder, made by NeoForge's installer>");
                 Path server = Path.of(line.options().get("--server"));
                 if (!Files.isDirectory(server.resolve("libraries"))) throw new Usage(server + " isn't a NeoForge server: it has no libraries/ folder");
-                return StandIns.run(server, line.has("--horizon-src") ? Path.of(line.options().get("--horizon-src")) : null, line.options().get("--python"), out, err);
+                Path client = line.has("--client") ? Path.of(line.options().get("--client")) : null;
+                if (client != null && !Files.isDirectory(client.resolve("net/neoforged/neoforge"))) throw new Usage(client + " isn't a launcher's libraries folder with NeoForge in it");
+                return StandIns.run(server, line.has("--horizon-src") ? Path.of(line.options().get("--horizon-src")) : null, line.options().get("--python"), client, out, err);
             }
             case "dump" -> {
                 return dump(Line.read(args, Set.of("--server", "--horizon-src", "--out", "--python"), Set.of()), out, err);
@@ -579,7 +581,7 @@ public final class Main {
                   virtual call that selects no translated method on a class refuses on an
                   object of that class. translation.md lists each.
 
-              standins --server FOLDER [--horizon-src FOLDER [--python PROGRAM]]
+              standins --server FOLDER [--horizon-src FOLDER [--python PROGRAM]] [--client FOLDER]
                   The translator's stand-ins for the game (game/ in this tool's source) against
                   the game itself: their superclasses, interfaces and methods against the
                   classes in the server's libraries, and their answers against the game's.
@@ -590,6 +592,12 @@ public final class Main {
                   --horizon-src: the probe also runs as a mod in the server, through
                   Horizon's NeoForge oracle as dump runs a mod (the game's registries
                   filled), and its answers there are compared too.
+                  --client: the libraries folder of a launcher that installed NeoForge's
+                  client of the server's version: the stand-ins of the client's own classes
+                  (what a mod's screens are made on) are compared with it the same way, what
+                  they draw written down on both sides. The client's classes run as a
+                  library: no window, no game started. Without it they aren't checked, and
+                  that is said.
 
               dump <mod.jar> --server FOLDER --horizon-src FOLDER [--out FILE] [--python PROGRAM]
                   The mod's real facts, read in NeoForge itself by Horizon's own oracle

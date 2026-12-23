@@ -123,6 +123,18 @@ final class Library {
                         Ok(JWORLD.get().and_then(|ask| ask(&units)).map(|answer| jstring_of(&answer)).unwrap_or(None))
                     }
                     """)),
+            Map.entry("net/minecraft/client/gui/HorizonPieces.draw(ILjava/lang/String;Ljava/lang/Object;[F[F[I)V", new Native("jnative_horizon_draw", """
+                    /// HorizonPieces.draw: a piece of what a screen of the mod's draws, kept for the bridge (jdrawn).
+                    #[allow(dead_code)]
+                    fn jnative_horizon_draw(kind: i32, text: Ref, stack: Ref, matrix: Ref, places: Ref, numbers: Ref) -> JR<()> {
+                        let floats = |r: &Ref| r.as_ref().map(|a| jlock(&a.slots).iter().map(|v| if let Value::F(f) = v { *f } else { 0.0 }).collect()).unwrap_or_default();
+                        let ints = |r: &Ref| r.as_ref().map(|a| jlock(&a.slots).iter().map(|v| if let Value::I(i) = v { *i } else { 0 }).collect()).unwrap_or_default();
+                        let text = if text.is_some() { Some(jstring_units(&text)?) } else { None };
+                        let piece = JDraw { kind, text, stack, matrix: floats(&matrix), places: floats(&places), numbers: ints(&numbers) };
+                        JDRAWN.with(|d| d.borrow_mut().push(piece));
+                        Ok(())
+                    }
+                    """)),
             Map.entry("net/neoforged/bus/api/HorizonEventBus.eventType(Ljava/lang/Object;)Ljava/lang/Class;", new Native("jnative_horizon_event_type", """
                     /// HorizonEventBus.eventType: a lambda's first parameter's class, as its site instantiates it (what
                     /// NeoForge's bus reads of a listener given without its event's class); null for any other object.

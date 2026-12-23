@@ -34,6 +34,9 @@ public class DispenserBlock extends net.minecraft.world.level.block.BaseEntityBl
             return REGISTERED.get(item);
         }
     }
+    protected net.minecraft.world.InteractionResult useWithoutItem(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.player.Player p3, net.minecraft.world.phys.BlockHitResult p4) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.useWithoutItem");
+    }
     public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(net.minecraft.core.BlockPos p0, net.minecraft.world.level.block.state.BlockState p1) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.newBlockEntity");
     }

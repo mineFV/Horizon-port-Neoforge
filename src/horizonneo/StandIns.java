@@ -44,7 +44,7 @@ final class StandIns {
             "probe/horizonneo/probe/BiomeProbe.java", "probe/horizonneo/probe/SkyProbe.java",
             "probe/horizonneo/probe/ExtraCodecProbe.java", "probe/horizonneo/probe/RegistryCodecProbe.java", "probe/horizonneo/probe/IngredientProbe.java",
             "probe/horizonneo/probe/RecipeProbe.java",
-            "probe/horizonneo/probe/GameBlocksProbe.java", "probe/horizonneo/probe/MenuProbe.java");
+            "probe/horizonneo/probe/GameBlocksProbe.java", "probe/horizonneo/probe/MenuProbe.java", "probe/horizonneo/probe/ClickProbe.java");
 
     /**
      * Classes of the probe deleted once it is compiled (AbsentProbe): what naming a class that isn't there does, and
@@ -53,35 +53,34 @@ final class StandIns {
     static final List<String> ABSENT = List.of("horizonneo/probe/HorizonProbeAbsent.class", "horizonneo/probe/HorizonProbeAbsentFace.class",
             "horizonneo/probe/HorizonProbeAbsentBase.class");
 
+    /** The client's probe: its questions, then the canvas that says what the game's classes draw, and the one for the stand-ins. */
+    static final String CLIENT_PROBE = "probe/client/horizonneo/probe/ClientProbe.java";
+    static final List<String> CLIENT_REAL = List.of("probe/client/real/net/minecraft/client/gui/HorizonCanvas.java", "probe/client/real/org/lwjgl/opengl/GL11.java", "probe/client/real/org/lwjgl/glfw/GLFW.java");
+    static final List<String> CLIENT_OURS = List.of("probe/client/ours/net/minecraft/client/gui/HorizonCanvas.java", "probe/client/ours/net/minecraft/client/gui/HorizonPieces.java",
+            "probe/client/ours/net/minecraft/world/level/HorizonAsk.java", "probe/natives/HorizonLog.java");
+
     /** Natives of the stand-ins' that the translation writes in Rust, as the JVM running the probe is given them. */
     static final List<String> NATIVES = List.of("probe/natives/HorizonLog.java", "probe/natives/HorizonAsk.java");
 
     /** A run of the probe: what it printed, or why it couldn't run. */
     record Run(List<String> lines, String problem) {}
 
-    static int run(Path server, PrintStream out, PrintStream err) throws IOException {
-        return run(server, null, null, out, err);
-    }
-
     /**
      * horizonSrc: Horizon's source, whose NeoForge oracle (`dump`'s) runs the probe as a mod in the server, the game's
      * registries filled: its answers are compared with the stand-ins' too. Null: the probe runs outside only.
+     * client: a launcher's libraries folder, where NeoForge's client of the same version is: the stand-ins of the client's
+     * own classes are compared with it, their signatures and what they answer and draw. Null: they aren't checked.
      */
-    static int run(Path server, Path horizonSrc, String python, PrintStream out, PrintStream err) throws IOException {
-        List<Path> jars = Dump.classpath(server);
+    static int run(Path server, Path horizonSrc, String python, Path client, PrintStream out, PrintStream err) throws IOException {
+        List<Path> jars = Dump.classpath(server), clientJars = client == null ? null : clientJars(client, jars);
         Map<String, ClassData> model = Library.classes();
         Map<String, ClassData> outside = JavaWorld.outside(jars);
-        Map<String, String> leftOut = Library.checkStandIns(model, outside);
-        long standIns = model.keySet().stream().filter(Library::standIn).count();
-        List<String> missing = model.keySet().stream().filter(Library::standIn).filter(n -> !outside.containsKey(n)).map(n -> n.replace('/', '.')).sorted().toList();
-        int problems = 0;
-        for (var e : leftOut.entrySet()) {
-            out.println("problem: " + e.getKey().replace('/', '.') + ": " + e.getValue());
-            problems++;
-        }
-        if (!missing.isEmpty()) out.println("problem: " + missing.size() + " of the stand-ins aren't classes of this server's: " + String.join(", ", missing));
-        if (!missing.isEmpty()) problems++;
-        if (leftOut.isEmpty() && missing.isEmpty()) out.println("ok: the " + standIns + " stand-ins have the supertypes and the methods of the server's classes");
+        List<String> standIns = model.keySet().stream().filter(Library::standIn).sorted().toList();
+        // NeoForge's jars have some of the client's classes on a server too: those are compared there.
+        List<String> clients = standIns.stream().filter(StandIns::clients).filter(n -> !outside.containsKey(n)).toList();
+        int problems = signatures(model, outside, standIns.stream().filter(n -> !clients.contains(n)).toList(), "server", out);
+        if (clientJars != null) problems += signatures(model, JavaWorld.outside(clientJars), clients, "client", out);
+        else if (!clients.isEmpty()) out.println("not checked: " + clients.size() + " stand-ins of the client's own classes, which a server doesn't have (--client gives them)");
         Path work = Files.createTempDirectory("horizonneo-standins");
         try {
             Path modelDir = work.resolve("model");
@@ -123,10 +122,119 @@ final class StandIns {
                 }
             }
             out.println("Ran the game's classes from " + jars.size() + " jars in " + server + " as a library, to observe their answers: no server, no world, no mod.");
+            if (clientJars != null) {
+                problems += client(clientJars, modelDir, work.resolve("client"), out);
+                out.println("Ran the client's classes from " + client + " as a library too: no window, no game started.");
+            }
             return problems == 0 ? 0 : 1;
         } finally {
             delete(work);
         }
+    }
+
+    /** Whether a class is one of the client's, by its package. */
+    static boolean clients(String name) {
+        return name.startsWith("net/minecraft/client/") || name.startsWith("com/mojang/blaze3d/") || name.startsWith("net/neoforged/neoforge/client/");
+    }
+
+    /** Those stand-ins' signatures against the server's classes or the client's: how many problems. */
+    private static int signatures(Map<String, ClassData> model, Map<String, ClassData> outside, List<String> those, String whose, PrintStream out) {
+        Map<String, String> leftOut = new java.util.TreeMap<>(Library.checkStandIns(model, outside));
+        leftOut.keySet().retainAll(those);
+        List<String> missing = those.stream().filter(n -> !outside.containsKey(n)).map(n -> n.replace('/', '.')).toList();
+        leftOut.forEach((name, why) -> out.println("problem: " + name.replace('/', '.') + ": " + why));
+        if (!missing.isEmpty()) out.println("problem: " + missing.size() + " of the stand-ins aren't classes of this " + whose + "'s: " + String.join(", ", missing));
+        if (leftOut.isEmpty() && missing.isEmpty()) out.println("ok: the " + those.size() + " stand-ins " + (whose.equals("client") ? "of the client's own classes " : "") + "have the supertypes and the methods of the " + whose + "'s classes");
+        return leftOut.size() + (missing.isEmpty() ? 0 : 1);
+    }
+
+    /**
+     * What the client's classes run on, found in a launcher's libraries folder: NeoForge's client and the game's, of the server's
+     * versions, then the server's own libraries, then those only a client has. The folder holds every version its launcher installed.
+     */
+    static List<Path> clientJars(Path libraries, List<Path> server) throws IOException {
+        List<Path> out = new ArrayList<>(), rest = new ArrayList<>();
+        for (Path p : server) {
+            String name = p.getFileName().toString();
+            java.util.regex.Matcher neoforge = java.util.regex.Pattern.compile("neoforge-(.*)-server\\.jar").matcher(name), game = java.util.regex.Pattern.compile("server-(.*)-srg\\.jar").matcher(name);
+            if (neoforge.matches()) {
+                out.add(libraries.resolve("net/neoforged/neoforge").resolve(neoforge.group(1)).resolve("neoforge-" + neoforge.group(1) + "-client.jar"));
+            } else if (game.matches()) {
+                Path folder = libraries.resolve("net/minecraft/client").resolve(game.group(1));
+                out.add(folder.resolve("client-" + game.group(1) + "-srg.jar"));
+                out.add(folder.resolve("client-" + game.group(1) + "-extra.jar"));
+            } else {
+                rest.add(p);
+            }
+        }
+        for (Path p : out) if (!Files.isRegularFile(p)) throw new IOException(libraries + " has no NeoForge client of the server's version: " + libraries.relativize(p) + " isn't there");
+        out.addAll(rest);
+        for (String group : List.of("org/lwjgl", "com/ibm/icu", "com/mojang/text2speech", "net/java/dev/jna", "com/github/oshi")) {
+            Path folder = libraries.resolve(group);
+            if (!Files.isDirectory(folder)) continue;
+            try (Stream<Path> s = Files.walk(folder)) {
+                s.filter(p -> p.toString().endsWith(".jar")).sorted().forEach(out::add);
+            }
+        }
+        return out;
+    }
+
+    /** The client's probe on the client's classes and on the stand-ins, compared: how many answers differ (1 when it couldn't run). */
+    private static int client(List<Path> jars, Path modelDir, Path work, PrintStream out) throws IOException {
+        String cp = String.join(java.io.File.pathSeparator, jars.stream().map(p -> p.toAbsolutePath().toString()).toList());
+        List<String> real = new ArrayList<>(List.of(CLIENT_PROBE)), ours = new ArrayList<>(List.of(CLIENT_PROBE));
+        real.addAll(CLIENT_REAL);
+        ours.addAll(CLIENT_OURS);
+        // Java 24 warns of the Unsafe that makes the client's objects without starting it, and refuses it later on.
+        List<String> options = new ArrayList<>(List.of("-Djava.awt.headless=true", "-Dstdout.encoding=UTF-8"));
+        if (Runtime.version().feature() >= 24) options.add("--sun-misc-unsafe-memory-access=allow");
+        Run game = clientProbe(work.resolve("game"), cp, real, options), mine = clientProbe(work.resolve("ours"), modelDir.toString(), ours, List.of("-Dstdout.encoding=UTF-8"));
+        if (game.problem() != null) {
+            out.println("problem: the client's probe doesn't run against the client's jars: " + game.problem());
+            return 1;
+        }
+        if (mine.problem() != null) {
+            out.println("problem: the client's probe doesn't run against the stand-ins: " + mine.problem());
+            return 1;
+        }
+        // The game's own log goes to the same place: the probe's lines are "question: answer", its are "[time] ...".
+        List<String> said = game.lines().stream().filter(l -> !l.startsWith("[")).toList();
+        int differ = 0;
+        for (int i = 0; i < Math.max(said.size(), mine.lines().size()); i++) {
+            String g = i < said.size() ? said.get(i) : "(nothing)", o = i < mine.lines().size() ? mine.lines().get(i) : "(nothing)";
+            if (g.equals(o)) continue;
+            if (differ++ < 20) out.println("problem: the client gives `" + g + "`, the stand-ins `" + o + "`");
+        }
+        if (differ > 20) out.println("problem: and " + (differ - 20) + " more differences from the client");
+        if (differ == 0) out.println("ok: the client and the stand-ins give the same " + said.size() + " answers to its probe");
+        return differ;
+    }
+
+    /** Compiles those files of the client's probe's against cp and runs it: what it printed. Its classes come before cp's. */
+    private static Run clientProbe(Path dir, String cp, List<String> files, List<String> options) throws IOException {
+        Path classes = dir.resolve("classes");
+        Files.createDirectories(classes);
+        List<String> args = new ArrayList<>(List.of("--release", "21", "-proc:none", "-nowarn", "-Xlint:none", "-cp", cp, "-d", classes.toString()));
+        for (String name : files) {
+            Path src = dir.resolve("src").resolve(name);
+            Files.createDirectories(src.getParent());
+            try (InputStream in = StandIns.class.getResourceAsStream("/" + name)) {
+                if (in == null) return new Run(List.of(), "this tool's jar doesn't carry " + name + " (build it with build.sh)");
+                Files.copy(in, src);
+            }
+            args.add(src.toString());
+        }
+        JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
+        if (javac == null) return new Run(List.of(), "this Java has no compiler (a JDK is needed, not a JRE)");
+        ByteArrayOutputStream said = new ByteArrayOutputStream();
+        // --release hides sun.misc.Unsafe behind a warning, not an error.
+        if (javac.run(null, said, said, args.toArray(String[]::new)) != 0) {
+            return new Run(List.of(), "it doesn't compile: " + said.toString(StandardCharsets.UTF_8).lines().filter(l -> l.contains("error:")).findFirst().orElse(firstLine(said.toString(StandardCharsets.UTF_8))));
+        }
+        List<String> command = new ArrayList<>(List.of(ProcessHandle.current().info().command().orElse("java"), "-Xmx1G"));
+        command.addAll(options);
+        command.addAll(List.of("-cp", classes + java.io.File.pathSeparator + cp, "horizonneo.probe.ClientProbe"));
+        return ran(dir, command);
     }
 
     static final String SERVER_MOD = "probe/server/horizonneo/probe/InServer.java", SERVER_TOML = "probe/server/META-INF/neoforge.mods.toml";
@@ -299,10 +407,15 @@ final class StandIns {
         for (String absent : ABSENT) Files.delete(classes.resolve(absent));
         if (probeArgs.contains("server")) data(classes);
         String jvm = ProcessHandle.current().info().command().orElse("java");
-        Path printed = dir.resolve("out.txt"), errors = dir.resolve("err.txt");
         // HotSpot drops the message of a JVM exception it throws often at one place, once compiled: kept here, and in the server (Dump).
         List<String> command = new ArrayList<>(List.of(jvm, "-XX:-OmitStackTraceInFastThrow", "-cp", classes + java.io.File.pathSeparator + cp, "horizonneo.probe.GameProbe"));
         command.addAll(probeArgs);
+        return ran(dir, command);
+    }
+
+    /** Runs a probe in its folder: what it printed, or why it couldn't. */
+    private static Run ran(Path dir, List<String> command) throws IOException {
+        Path printed = dir.resolve("out.txt"), errors = dir.resolve("err.txt");
         Process p = new ProcessBuilder(command)
                 // In its own folder: the game's logger writes logs/ where it runs, which is deleted with it.
                 .directory(dir.toFile()).redirectOutput(printed.toFile()).redirectError(errors.toFile()).start();

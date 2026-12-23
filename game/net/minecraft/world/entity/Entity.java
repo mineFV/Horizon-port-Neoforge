@@ -32,6 +32,26 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
         throw new UnsupportedOperationException("entities aren't modelled");
     }
 
+    /** The level it is in: a player's, the one the mod's machines are in (HorizonPlayer). */
+    public net.minecraft.world.level.Level level() {
+        throw new UnsupportedOperationException("an entity's level isn't modelled (horizon-port-neoforge)");
+    }
+
+    public net.minecraft.core.RegistryAccess registryAccess() {
+        return level().registryAccess();
+    }
+
+    public boolean isShiftKeyDown() {
+        throw new UnsupportedOperationException("whether an entity crouches isn't modelled (horizon-port-neoforge)");
+    }
+
+    public boolean isSpectator() {
+        return false;
+    }
+
+    /** A message for a player alone. */
+    public void sendSystemMessage(net.minecraft.network.chat.Component component) {}
+
     /** Its UUID: a player's as Horizon tells it (HorizonPlayer), another entity's not modelled. */
     @Override
     public java.util.UUID getUUID() {

@@ -1559,6 +1559,29 @@ final class JarRust {
                     #[allow(dead_code)]
                     pub static JWORLD: std::sync::OnceLock<fn(&[u16]) -> Option<Vec<u16>>> = std::sync::OnceLock::new();
 
+                    /// A piece of what a screen of the mod's draws (HorizonPieces.draw, HorizonDrawing's kinds): its text's
+                    /// UTF-16 units, a stack, the matrix it is drawn under, its places and its numbers.
+                    #[allow(dead_code)]
+                    pub struct JDraw {
+                        pub kind: i32,
+                        pub text: Option<Vec<u16>>,
+                        pub stack: Ref,
+                        pub matrix: Vec<f32>,
+                        pub places: Vec<f32>,
+                        pub numbers: Vec<i32>,
+                    }
+
+                    thread_local! {
+                        #[allow(dead_code)]
+                        static JDRAWN: std::cell::RefCell<Vec<JDraw>> = const { std::cell::RefCell::new(Vec::new()) };
+                    }
+
+                    /// What was drawn on this thread since this was last asked, in its order.
+                    #[allow(dead_code)]
+                    pub fn jdrawn() -> Vec<JDraw> {
+                        JDRAWN.with(|d| std::mem::take(&mut *d.borrow_mut()))
+                    }
+
                     /// Horizon's side of the bridge (HorizonBridge): a Java String from UTF-16 units, as Horizon's NBT
                     /// keeps text.
                     #[allow(dead_code)]

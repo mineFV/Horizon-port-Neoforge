@@ -73,6 +73,20 @@ final class SetupProbe {
                 return e.getUpdateCause() + " " + e.shouldUpdateStaticData() + " " + (e.getRegistryAccess() == access);
             });
         }
+        p("memoize", () -> {
+            java.util.List<Object> asked = new java.util.ArrayList<>();
+            java.util.function.Function<Object, String> f = net.minecraft.Util.memoize(o -> {
+                asked.add(o);
+                return "<" + o + ">";
+            });
+            String s = f.apply("a") + f.apply("b") + f.apply("a") + asked + f.toString().replaceAll("function=[^,]*", "function=f");
+            try {
+                f.apply(null);
+            } catch (NullPointerException e) {
+                s += " none taken";
+            }
+            return s;
+        });
         p("setup tags no access", () -> new TagsUpdatedEvent(null, false, false).getRegistryAccess());
         p("setup tags causes", () -> List.of(TagsUpdatedEvent.UpdateCause.values()));
     }

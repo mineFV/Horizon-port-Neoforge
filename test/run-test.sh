@@ -1136,7 +1136,7 @@ else
 fi
 says "$OUT" "Nothing was compiled or run"
 # The game's stand-ins (game/), translated with the mod where it reaches them.
-says "$OUT" "Stand-ins for the game: 1229 classes, not checked against the game's (no --server)."
+says "$OUT" "Stand-ins for the game: 1452 classes, not checked against the game's (no --server)."
 says "$TR/out/translation.md" '- `com.example.numbers.Places.keys(I)Ljava/lang/String;` as `places__keys`'
 says "$TR/out/translated.rs" '/// `net.minecraft.core.Vec3i.compareTo(Lnet/minecraft/core/Vec3i;)I`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'pub fn numbers__collatz(mut l0: i64) -> JR<i64> {'
@@ -1212,7 +1212,7 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.sounds()I` as `
 says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Soundish", "net.minecraft.client.Soundish"));'
 # Each stand-in checked against the server's class: one whose interfaces differ, one that would inherit a method the
 # game's declares, are left out.
-says "$OUT" "Stand-ins for the game: 1226 classes, checked against the game's."
+says "$OUT" "Stand-ins for the game: 1449 classes, checked against the game's."
 says "$OUT" "- left out: net.minecraft.core.Vec3i: its superclass or interfaces aren't the game's"
 # The test's own made-up MinecraftServer isn't the refusing stand-in's shape (that one's superclass is the game's loop).
 says "$OUT" "- left out: net.minecraft.server.MinecraftServer: its superclass or interfaces aren't the game's"
@@ -1428,12 +1428,29 @@ for v in same upper; do
   # stay out of the server, as build.sh leaves them out of the model.
   javac --release 21 -d "$SI/$v-classes" $(find "$SI/$v-src" apis -name '*.java')
   rm -rf "$SI/$v-classes/mekanism"
-  jar --create --file "$SI/$v/libraries/net/neoforged/neoforge/21.1.1/neoforge-21.1.1-server.jar" -C "$SI/$v-classes" .
+  # A server has none of the client's own classes, but NeoForge's: they are in a made-up launcher's libraries folder.
+  NF=net/neoforged/neoforge/21.1.1
+  mkdir -p "$SI/$v-client/$NF"
+  jar --create --file "$SI/$v-client/$NF/neoforge-21.1.1-client.jar" -C "$SI/$v-classes" .
+  rm -rf "$SI/$v-classes/net/minecraft/client" "$SI/$v-classes/com/mojang/blaze3d"
+  jar --create --file "$SI/$v/libraries/$NF/neoforge-21.1.1-server.jar" -C "$SI/$v-classes" .
 done
 exits 0 tool standins --server "$SI/same"
-says "$OUT" "ok: the 1229 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the 1295 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "not checked: 157 stand-ins of the client's own classes, which a server doesn't have (--client gives them)"
 says "$OUT" "ok: the game and the stand-ins give the same 26184 answers to the probe"
 says "$OUT" "no server, no world, no mod"
+# --client: the client's own classes too. This made-up client can't be drawn on as the game's is (the probe's canvas is made
+# of the game's own letters and buffers), and that is said; the real run is by hand (CLAUDE.md).
+exits 1 tool standins --server "$SI/same" --client "$SI/same-client"
+says "$OUT" "ok: the 1295 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the 157 stand-ins of the client's own classes have the supertypes and the methods of the client's classes"
+says "$OUT" "problem: the client's probe doesn't run against the client's jars: it doesn't compile"
+says "$OUT" "no window, no game started"
+exits 1 tool standins --server "$SI/same" --client "$SI/upper/libraries"
+says "$ERR" "has no NeoForge client of the server's version: net/neoforged/neoforge/21.1.1/neoforge-21.1.1-client.jar isn't there"
+exits 2 tool standins --server "$SI/same" --client "$SI"
+says "$ERR" "isn't a launcher's libraries folder with NeoForge in it"
 no_file logs
 exits 1 tool standins --server "$SI/upper"
 says "$OUT" 'problem: the game gives `direction 0 toString -> DOWN`, the stand-ins `direction 0 toString -> down`'

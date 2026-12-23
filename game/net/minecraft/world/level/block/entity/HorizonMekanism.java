@@ -54,4 +54,22 @@ public final class HorizonMekanism {
                 : mekanism.common.util.text.EnergyDisplay.of(energy, max).getTextComponent();
         return text.getString();
     }
+
+    private static boolean fluidsAsked;
+
+    /**
+     * How Mekanism's fluids look, for its gauges: its client's listener registers that last (ClientRegistration's
+     * registerClientExtensions, read with javap in 10.7.19), after its armour's and items' renderers, which stop here (Horizon draws
+     * those): then the part for its fluids (ClientRegistrationUtil.registerFluidExtensions) is asked alone, once.
+     */
+    public static void fluidLooks() {
+        if (fluidsAsked) return;
+        fluidsAsked = true;
+        if (net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent.horizonFluids() > 0) return;
+        try {
+            mekanism.client.ClientRegistrationUtil.registerFluidExtensions(new net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent(), mekanism.common.registries.MekanismFluids.FLUIDS);
+        } catch (UnsupportedOperationException | LinkageError e) {
+            com.mojang.logging.LogUtils.getLogger().warn("how the mod's fluids look couldn't be asked: " + e);
+        }
+    }
 }

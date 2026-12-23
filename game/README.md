@@ -717,15 +717,19 @@ Refused, as world questions are until Horizon answers them: whether a block pass
 
 A container's openers (ContainerOpenersCounter, 2026-12-19; Mekanism's personal chest and barrel make one in their
 constructor): made as the game makes one, with no openers (getOpenerCount 0, observed: OpenersProbe), its four abstract
-methods the mod's. Counting a player who opens or closes the container, and rechecking, refuse: Horizon opens a mod
-block's menu itself (BlockPart::use_without_item, PlayerRef::open_menu), and the Java is told of no player.
+methods the mod's. A player who opens or closes the container counts since the mod's own menus are opened (2026-12-22):
+onOpen then the game event container_open at the first, onClose then container_close at the last, openerCountChanged each
+time, in that order (essais' explore Openers). Not modelled: looking around again for players gone without closing it, which
+the game does every five ticks and Horizon needs not: it closes the menu of one who goes.
 
 A chest's lid (ChestLidController, 2026-12-20; Mekanism's personal chest makes one in its constructor, and its client
 ticks and draws it): after Horizon's ChestLid (horizon-client-render's block_entity_anim.rs, MIT), each tick it opens or
 closes by a tenth toward whether it should be open (Math.max and min with shut and open, in floats), and its openness
 between two ticks is Mth.lerp from the one before to the last. Observed (OpenersProbe, "chest lid": opened, closed and
 turned back midway, each step's openness at four partial ticks, bit for bit, and past either end). The game sets
-whether it should be open from block events and the openers counted, which the Java isn't told of here (above).
+whether it should be open from block events and the openers counted: a block event of the mod's (Level.blockEvent) is run at the
+start of the level's next tick, once for those alike, by the block's triggerEvent, which asks its block entity's, and only
+where that block still is (2026-12-22, essais' explore Openers); the lid opens so in the Java, and isn't drawn open yet.
 
 NeoForge's TriPredicate (2026-12-22, how Mekanism's pressurized reaction chamber finds its recipe): joined and negated as
 Java's Predicate, observed (ValueProbe).
@@ -927,8 +931,41 @@ A mod's own menu (2026-12-22), as Mekanism makes its machines': its type (MenuTy
 and the player's inventory, or of the bytes its opener sent too: NeoForge's IContainerFactory), its slots, numbered as they
 are added, over a container of stacks (Slot, SimpleContainer), the stack carried, a player's inventory (Inventory: its four
 containers and their numbers) and what a menu's features are (FeatureFlags), observed in a server (MenuProbe). What a click
-does to the slots, and what a server sends its client of them, is Horizon's own menu's: asked here, they refuse. An
-inventory holds what the mod puts in it: what the player has in Horizon isn't read.
+does to a slot of Horizon's own menu is Horizon's; a slot it has none of (a window's of Mekanism's: a machine's upgrades) is
+clicked in the mod's menu, by AbstractContainerMenu.clicked: taking and putting down with either button, a stack moved whole
+with the shift key, a copy in creative mode (ClickProbe, about 7500 clicks; after Horizon's own menu.rs); spreading a stack
+over several slots, the number keys, throwing and gathering refuse. What a server sends its client of its slots refuses. An
+inventory holds what the mod puts in it: what the player has in Horizon isn't read, and what a click puts there is given to
+them (HorizonBridge.menuClicked).
+
+A mod's own screens (2026-12-23): Mekanism draws its machines' screens with classes of its own on the client's (Screen,
+AbstractContainerScreen, AbstractWidget, EditBox, GuiGraphics...). Those are stood in for as the server's are, and the mod's
+Java draws its screen, once a frame, on a GuiGraphics that draws nothing: it writes down each piece (HorizonDrawing: a
+rectangle, a part of a texture or of an atlas's sprite, a text, a stack, a tooltip, under which matrix and clip), and
+bridge.rs hands them to Horizon's client, which paints them (the package's screens.rs). What isn't the mod's stays
+Horizon's: the slots and their stacks (AbstractContainerScreen.renderSlot, of the menu the server opened), so the pieces are
+in two parts, what comes before the slots and what comes after them, each sorted by its depth as the graphics card would
+show it; the letters (Font asks how wide a text is and where its lines are cut: "textwidth", "textsplit"), the sounds
+("playsound"), the clipboard, the keys held. The mod's client and its server being one program here, its screen is made over
+the very menu its server's side made (HorizonScreens), a message it sends its server (PacketDistributor.sendToServer) is
+handled at the server's next tick by the handler the mod registered (HorizonPayloads), without being encoded, and what a
+server's side syncs to its client needs no sending. Presses and keys go to the screen first; what it doesn't take, or what
+the game's own code would do with it (a slot pressed, the inventory key), is handed back to Horizon.
+All of it is observed on NeoForge's own client classes, run as a library, without a window nor a game started (`standins
+--client`, ClientProbe: rectangles and directions of the focus, the pose's matrices, what each drawing call puts where in
+which colour, widgets, their focus and their presses, holders, tooltips and where they go, screens, containers' screens,
+a text field's keys, cursor and looks); a canvas on each side (probe/client/real, probe/client/ours) says in the same words
+what is drawn. Not as in the game: a dead player's screen is closed by Horizon; the player a screen asks is the one who
+opened its menu, whose inventory isn't read; an item drawn by the mod is Horizon's drawing of it; a shader of the mod's own,
+a blending of its own, an entity drawn in a screen refuse, and that screen is then Horizon's plain one, which is said.
+A buffer of the mod's own is drawn as what it is made of: rectangles of colours or of a texture, and for an effect of the
+world's (Mekanism's bolts, in its SPS's screen) quads of any slant, which bridge.rs cuts into bands half a pixel high. The
+client's set-up is posted once the mod is loaded, a listener stopping where it needs what isn't modelled, which is said
+(HorizonBridge.screens): its menus' screens (RegisterMenuScreensEvent), how its fluids look (RegisterClientExtensionsEvent,
+IClientFluidTypeExtensions; water's, lava's and milk's as NeoForge registers them, observed; Mekanism's own asked for alone,
+HorizonMekanism.fluidLooks, its listener stopping at its armour first), the atlas's sprites it keeps
+(TextureAtlasStitchedEvent). A sound the mod plays in the world is Horizon's (Level.playSound), a player's statistic too
+(Player.awardStat, Stats: "stat"), and whether a block conducts redstone (BlockState.isRedstoneConductor: "conductor").
 
 A machine's owner (2026-12-22): a UUID is saved as its four ints, or read as its text where a codec allows both (UUIDUtil,
 observed: ExtraCodecProbe); without it, a machine placed by a player lost all that its broken item keeps, as soon as machines
