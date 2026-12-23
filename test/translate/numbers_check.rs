@@ -370,4 +370,74 @@ fn main() {
     if let Ok(made) = std::env::var("HORIZONNEO_MADE") {
         p("made", String::new(), text(folders__made(jstring(&made))));
     }
+    for n in [1, 2, 5, 100] {
+        p("ring", n.to_string(), show(rings__ring(n)));
+        p("mixed", n.to_string(), text(rings__mixed(n)));
+    }
+    std::thread::Builder::new().stack_size(1 << 20).spawn(cycles).unwrap().join().unwrap();
+}
+
+/// Objects that hold one another and that nothing else does are let go; those something holds stay as they were. On a
+/// thread of its own with a stack no recursion over a long ring would fit in.
+fn cycles() {
+    let gone = |class: &str| jheap().2.iter().find(|(c, _)| c.ends_with(class)).map_or(0, |(_, n)| *n);
+    jcollector();
+    assert_eq!(rings__keep(100).ok(), Some(4950));
+    assert_eq!(rings__in_array(10).ok(), Some(5));
+    jcollect(true);
+    assert_eq!(jheap().2, Vec::new());
+    for _ in 0..10 {
+        assert_eq!(rings__ring(1000).ok(), Some(499500));
+    }
+    assert_eq!(rings__ring(200_000).ok(), Some(-1474936480));
+    let before = jheap().0;
+    jcollect(true);
+    assert_eq!((gone("Rings$Node"), before - jheap().0), (210_000, 210_000));
+    assert_eq!((rings__kept().ok(), rings__arrayed().ok()), (Some(4950), Some(45)));
+    let mixed = text(rings__mixed(50));
+    jcollect(true);
+    assert_eq!((gone("LinkedHashMap$Entry"), gone("TreeMap$Entry"), gone("Rings$Whole"), gone("Rings$Part")), (50, 50, 1, 50));
+    assert_eq!(text(rings__mixed(50)), mixed);
+    // As the bridge does it, between two calls: looked at once they are many, never more of them than that.
+    for _ in 0..300 {
+        assert_eq!(rings__ring(1000).ok(), Some(499500));
+        jcollect(false);
+        assert!(jheap().0 <= JYOUNG + 1000);
+    }
+    assert_eq!((rings__kept().ok(), rings__arrayed().ok()), (Some(4950), Some(45)));
+    // Not while a thread the Java started runs, but while it waits: it may change what is looked at.
+    let looks = jheap().1;
+    let ((says, said), (go, goes)) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
+    let other = std::thread::spawn(move || {
+        let _running = JRunning::one();
+        says.send(()).unwrap();
+        goes.recv().unwrap();
+        // One that waits changes nothing, nor while it waits for its monitor once notified, a wait in the other.
+        let _away = JRunning::away();
+        drop(JRunning::away());
+        says.send(()).unwrap();
+        goes.recv().unwrap();
+    });
+    said.recv().unwrap();
+    jcollect(true);
+    assert_eq!(jheap().1, looks);
+    go.send(()).unwrap();
+    said.recv().unwrap();
+    jcollect(true);
+    assert_eq!(jheap().1, [looks[0] + 1, looks[1] + 1]);
+    go.send(()).unwrap();
+    other.join().unwrap();
+    // What was there when the mod had loaded isn't looked at again, but holds what it holds.
+    let settled = gone("Rings$Node");
+    jsettle();
+    assert_eq!(rings__let_go().ok(), Some(()));
+    assert_eq!(rings__keep(7).ok(), Some(21));
+    jcollect(true);
+    assert!(gone("Rings$Node") - settled <= 1000);
+    assert_eq!(rings__kept().ok(), Some(21));
+    assert_eq!(rings__let_go().ok(), Some(()));
+    let before = gone("Rings$Node");
+    jcollect(true);
+    assert_eq!(gone("Rings$Node") - before, 7);
+    eprintln!("cycles: let go of");
 }

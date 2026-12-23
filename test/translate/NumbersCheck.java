@@ -278,6 +278,10 @@ public final class NumbersCheck {
         }
         String made = System.getenv("HORIZONNEO_MADE");
         if (made != null) p("made", "", () -> com.example.numbers.Folders.made(made));
+        for (int n : new int[] {1, 2, 5, 100}) {
+            p("ring", n, () -> com.example.numbers.Rings.ring(n));
+            p("mixed", n, () -> com.example.numbers.Rings.mixed(n));
+        }
     }
 
     /**

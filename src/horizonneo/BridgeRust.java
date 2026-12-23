@@ -445,7 +445,10 @@ final class BridgeRust {
                 let bus = {bus}().map_err(|e| j::jdescribe(&e))?;
                 let container = {container}(text({MOD_ID_TEXT}), text({MOD_VERSION_TEXT}), text({MOD_NAME_TEXT}), bus.clone()).map_err(|e| j::jdescribe(&e))?;
                 j::jexport_mod(bus.clone(), container).map_err(|e| j::jdescribe(&e))?;
-                {capabilities}(bus, !CONFIG_FILES).map_err(|e| j::jdescribe(&e))
+                let done = {capabilities}(bus, !CONFIG_FILES).map_err(|e| j::jdescribe(&e));
+                // What the mod made as it loaded stays: its registries, its blocks, its codecs.
+                j::jsettle();
+                done
             });
 
             /// The side the Java's calls stand for while this lives, as NeoForge's EffectiveSide.get gives it there
@@ -507,11 +510,14 @@ final class BridgeRust {
                     .name("{MOD} java".to_string())
                     .spawn(move || {
                         ASKING.with(|asking| *asking.borrow_mut() = Some((telling.clone(), answered)));
+                        j::jcollector();
                         for job in waiting {
                             let done = job();
                             if telling.send(Told::Done(done)).is_err() {
                                 break;
                             }
+                            // Once the game goes on: what the mod's Java left that only holds itself.
+                            j::jcollect(false);
                         }
                     })
                     .ok()?;

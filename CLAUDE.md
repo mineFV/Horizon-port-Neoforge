@@ -198,6 +198,11 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   launcher's folder and run as a library, objects made without their constructors where these need a window, answer what a
   screen asks and does (essais' explore_client.sh, ClientProbe). A first draft written from what one thinks the game does
   differed in 22 of 330 answers.
+- **Counting references frees no cycle, and Java makes them all the time** (2026-12-23): a LinkedHashMap's entries, an
+  exception that is its own cause, an inner class and its outer. In the game, Mekanism's package grew by 65 MB a second, to
+  17 GB in four minutes. The runtime looks for them since (JarRust's CYCLES: the objects that may close one are noted, and a look
+  between two calls takes out what only itself holds, as CPython does), only while no other Java thread runs. An executor's
+  thread that waits doesn't count as running, or it never looks. After fourteen minutes: 1.1 GB, steady.
 - **Horizon's documentation says where it looks, the version at hand may not** (2026-12-23): its docs/mods.md takes 1.21.1's
   `worldgen/configured_feature`, and 2b77287 doesn't read it: "11 placed features cannot run", at the head of stderr.log, and no
   ore. Read that log's first page at each first game of a package.

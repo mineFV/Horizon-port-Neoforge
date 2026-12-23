@@ -327,7 +327,7 @@ final class Library {
                     fn jnative_array_clone(this: Ref) -> JR<Ref> {
                         let o = jobj(&this)?;
                         let slots = jlock(&o.slots).clone();
-                        Ok(Some(Arc::new(Obj { class: o.class, slots: Mutex::new(slots) })))
+                        Ok(jobject(o.class, slots))
                     }
                     """)),
             Map.entry("java/lang/Object.getClass()Ljava/lang/Class;", new Native("jnative_object_get_class", """
@@ -647,7 +647,9 @@ final class Library {
                     fn jnative_atomic_reference_get_and_set(this: Ref, value: Ref) -> JR<Ref> {
                         let mut slots = jlock(&jobj(&this)?.slots);
                         let old = jga(slots[0].clone());
-                        slots[0] = Value::A(value);
+                        let value = Value::A(value);
+                        jnote(&value);
+                        slots[0] = value;
                         Ok(old)
                     }
                     """)),
@@ -664,7 +666,9 @@ final class Library {
                         if !same {
                             return Ok(false);
                         }
-                        slots[0] = Value::A(value);
+                        let value = Value::A(value);
+                        jnote(&value);
+                        slots[0] = value;
                         Ok(true)
                     }
                     """)),
@@ -674,6 +678,8 @@ final class Library {
                     #[allow(dead_code)]
                     fn jnative_object_wait(this: Ref, millis: i64) -> JR<()> {
                         let key = Arc::as_ptr(jobj(&this)?) as usize;
+                        // Last to go: once nothing here is held any more.
+                        let _away;
                         let me = std::thread::current().id();
                         let (lock, released, notified) = &*JMONITORS;
                         let mut m = jlock(lock);
@@ -688,6 +694,7 @@ final class Library {
                         if m.blocked > 0 {
                             released.notify_all();
                         }
+                        _away = JRunning::away();
                         let until = if millis > 0 { std::time::Instant::now().checked_add(std::time::Duration::from_millis(millis as u64)) } else { None };
                         while m.waiting.get(&key).is_some_and(|here| here.1 == seen) {
                             match until {
@@ -741,6 +748,7 @@ final class Library {
                         let t = this.clone();
                         std::thread::Builder::new()
                             .spawn(move || {
+                                let _running = JRunning::one();
                                 JCURRENT.with(|c| *c.borrow_mut() = t.clone());
                                 let _ = {CALL0}(t);
                             })
@@ -771,6 +779,7 @@ final class Library {
             Map.entry("java/lang/Thread.jSleep(J)V", new Native("jnative_thread_sleep", """
                     #[allow(dead_code)]
                     fn jnative_thread_sleep(millis: i64) -> JR<()> {
+                        let _away = JRunning::away();
                         std::thread::sleep(std::time::Duration::from_millis(millis as u64));
                         Ok(())
                     }
@@ -922,7 +931,7 @@ final class Library {
                     #[allow(dead_code)]
                     fn jnative_array_like(a: Ref, length: i32) -> JR<Ref> {
                         let class = jobj(&a)?.class;
-                        Ok(Some(Arc::new(Obj { class, slots: Mutex::new(vec![Value::A(None); length as usize]) })))
+                        Ok(jobject(class, vec![Value::A(None); length as usize]))
                     }
                     """)));
 

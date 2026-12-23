@@ -1120,6 +1120,8 @@ final class JarRust {
             parts.append("// ").append(translated).append(" of ").append(methods).append(" methods of the mod, and ").append(fromModel)
                     .append(" of the library model; translation.md says why the others aren't.\n");
             parts.append(RUNTIME);
+            parts.append(CYCLES);
+            parts.append(never());
             parts.append(worldText);
             parts.append(accepts());
             for (String h : helpers) parts.append('\n').append("#[allow(dead_code)]\n").append(MethodRust.HELPERS.get(h)).append('\n');
@@ -1544,7 +1546,7 @@ final class JarRust {
                     /// A String of these UTF-16 units: a char array (class 3) in the model's String.
                     #[allow(dead_code)]
                     fn jstring_of(units: &[u16]) -> Ref {
-                        let chars = Some(Arc::new(Obj { class: 3, slots: Mutex::new(units.iter().map(|u| Value::I(*u as i32)).collect()) }));
+                        let chars = jobject(3, units.iter().map(|u| Value::I(*u as i32)).collect());
                         let s = jnew(JSTRING, JSTRING_LAYOUT);
                         jset(&s, JVALUE, Value::A(chars));
                         s
@@ -1695,6 +1697,66 @@ final class JarRust {
             }
             b.append("        _ => true,\n    }\n}\n");
             return b.toString();
+        }
+
+        /**
+         * The types none of whose objects can hold, however far, one of its own type: a text, a number, a position. The
+         * collector needn't note them. A field may hold any object there is of its type's, so one of Object's keeps a type out.
+         */
+        String never() {
+            Map<String, List<String>> holds = new LinkedHashMap<>();
+            for (String t : inst.all()) {
+                List<String> all = new ArrayList<>();
+                if (t.startsWith("[")) {
+                    all.add(t.substring(1));
+                } else if (t.startsWith(JavaWorld.LAMBDA)) {
+                    ClassData.LambdaSite site = world.lambdas.get(t);
+                    if (site == null) continue;
+                    all.addAll(ClassData.parameters(site.site()));
+                } else {
+                    for (String c = t; c != null && !c.equals(JavaWorld.OBJECT); ) {
+                        ClassData data = world.cls(c);
+                        if (data == null) {
+                            all.add("Ljava/lang/Object;");
+                            break;
+                        }
+                        for (ClassData.Field f : data.fields) if (!f.isStatic()) all.add(f.descriptor());
+                        c = data.superName;
+                    }
+                }
+                holds.put(t, all.stream().filter(d -> JavaWorld.kind(d) == 'A').distinct().toList());
+            }
+            Set<String> never = new java.util.HashSet<>(), others = new java.util.LinkedHashSet<>(holds.keySet());
+            for (boolean more = true; more; ) {
+                more = false;
+                Map<String, Boolean> fine = new HashMap<>();
+                for (java.util.Iterator<String> i = others.iterator(); i.hasNext(); ) {
+                    String t = i.next();
+                    boolean all = true;
+                    for (String d : holds.get(t)) {
+                        Boolean known = fine.get(d);
+                        if (known == null) {
+                            String type = JavaWorld.type(d);
+                            known = !type.equals(JavaWorld.OBJECT) && others.stream().allMatch(o -> Boolean.FALSE.equals(world.subtype(o, type)));
+                            fine.put(d, known);
+                        }
+                        if (!known) {
+                            all = false;
+                            break;
+                        }
+                    }
+                    if (!all) continue;
+                    never.add(t);
+                    i.remove();
+                    more = true;
+                }
+            }
+            java.util.BitSet bits = new java.util.BitSet();
+            for (String t : never) bits.set(world.id(t));
+            StringBuilder b = new StringBuilder("\n/// Whether no object of class c can hold, however far, one of its own class: the collector needn't note it (a bit for each id).\n#[allow(dead_code)]\nfn jnever(c: u32) -> bool {\n    static BITS: &[u64] = &[");
+            long[] words = bits.toLongArray();
+            for (int k = 0; k < words.length; k++) b.append(k == 0 ? "" : k % 8 == 0 ? ",\n        " : ", ").append("0x").append(Long.toHexString(words[k]));
+            return b.append("];\n    BITS.get((c >> 6) as usize).is_some_and(|w| w >> (c & 63) & 1 == 1)\n}\n").toString();
         }
 
         /** A negative literal without the parentheses it has as an operand: a whole argument needs none. */
@@ -1995,11 +2057,276 @@ final class JarRust {
         }
     }
 
+    /**
+     * What Java's collector takes and counting references doesn't: objects that hold one another. CPython's collector's way,
+     * in Rust without `unsafe`: an object's count less the references its fellows hold is how many come from elsewhere, so
+     * the stacks of the calls under way needn't be read. Looking runs between two calls of the mod's Java, on its one thread.
+     */
+    static final String CYCLES = """
+
+            // ---- cycles ----
+            //
+            // A reference counts its object, which goes with the last of them; objects that hold one another (a linked map's entries,
+            // an exception, its own cause, a screen and its parts) would stay for good. So the thread that runs the mod's Java notes
+            // each object a field or an array comes to hold, and between two calls it looks at those it noted: the references to
+            // one, less those the others looked at hold, are the ones from elsewhere (a static, the bridge, an object not noted);
+            // those that none of these leads to hold only one another, and are let go. One kept by mistake only costs its place.
+
+            /// In Obj.noted: noted; no object of its class can hold one that holds it (jnever); the rest is one more than its place
+            /// among those looked at, while they are.
+            #[allow(dead_code)]
+            const JNOTED: u32 = 1 << 31;
+            #[allow(dead_code)]
+            const JNEVER: u32 = 1 << 30;
+
+            /// How many objects are noted before they are looked at: HORIZONNEO_HEAP's number when the environment has it, and
+            /// each look is then told on the error stream, with what it let go.
+            #[allow(dead_code)]
+            const JYOUNG: usize = 50_000;
+            #[allow(dead_code)]
+            static JHEAP_SAID: LazyLock<Option<usize>> = LazyLock::new(|| Some(std::env::var("HORIZONNEO_HEAP").ok()?.parse().unwrap_or(JYOUNG)));
+
+            #[allow(dead_code)]
+            struct JHeap {
+                /// Noted since the last look, and those that stayed after one.
+                young: Vec<Weak<Obj>>,
+                old: Vec<Weak<Obj>>,
+                /// How many of the old came since all of them were looked at, and how many there were then.
+                added: usize,
+                stayed: usize,
+                /// How many were let go, by class, and how many times it looked.
+                gone: std::collections::BTreeMap<u32, u64>,
+                looks: [u64; 2],
+            }
+
+            thread_local! {
+                /// The objects noted by this thread; None on a thread that notes none.
+                #[allow(dead_code)]
+                static JHEAP: std::cell::RefCell<Option<JHeap>> = const { std::cell::RefCell::new(None) };
+            }
+
+            /// How many of the threads the mod's Java started run its code now, those that wait left out (for a notify, a time, a
+            /// monitor, an initializer): nothing is looked at while one does, which may change it. And whether objects are
+            /// being looked at: one that would go on waits until they no longer are.
+            #[allow(dead_code)]
+            static JGATE: (Mutex<(usize, bool)>, Condvar) = (Mutex::new((0, false)), Condvar::new());
+
+            thread_local! {
+                /// On a thread the Java started: how many waits it is in, one in another (once notified, one waits for its monitor).
+                #[allow(dead_code)]
+                static JAWAY: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+            }
+
+            #[allow(dead_code)]
+            fn jgate(runs: bool) {
+                let mut gate = jlock(&JGATE.0);
+                if !runs {
+                    gate.0 -= 1;
+                    return;
+                }
+                while gate.1 {
+                    gate = JGATE.1.wait(gate).unwrap_or_else(|e| e.into_inner());
+                }
+                gate.0 += 1;
+            }
+
+            /// While this lives, the thread the Java started runs its code (true), or waits (false).
+            #[allow(dead_code)]
+            struct JRunning(bool);
+
+            impl JRunning {
+                /// On a thread just started, before it does anything.
+                #[allow(dead_code)]
+                fn one() -> JRunning {
+                    JAWAY.with(|a| a.set(Some(0)));
+                    jgate(true);
+                    JRunning(true)
+                }
+
+                /// Around what waits, on any thread.
+                #[allow(dead_code)]
+                fn away() -> JRunning {
+                    if let Some(waits) = JAWAY.with(|a| a.get()) {
+                        JAWAY.with(|a| a.set(Some(waits + 1)));
+                        if waits == 0 {
+                            jgate(false);
+                        }
+                    }
+                    JRunning(false)
+                }
+            }
+
+            impl Drop for JRunning {
+                fn drop(&mut self) {
+                    match JAWAY.with(|a| a.get()) {
+                        None => {}
+                        Some(_) if self.0 => {
+                            JAWAY.with(|a| a.set(None));
+                            jgate(false);
+                        }
+                        Some(waits) => {
+                            JAWAY.with(|a| a.set(Some(waits - 1)));
+                            if waits == 1 {
+                                jgate(true);
+                            }
+                        }
+                    }
+                }
+            }
+
+            /// A value about to go into a field or an array: its object noted the first time.
+            #[allow(dead_code)]
+            #[inline]
+            fn jnote(v: &Value) {
+                if let Value::A(Some(o)) = v {
+                    if o.noted.load(Ordering::Relaxed) == 0 {
+                        jnote_new(o);
+                    }
+                }
+            }
+
+            #[allow(dead_code)]
+            fn jnote_new(o: &Arc<Obj>) {
+                JHEAP.with(|heap| {
+                    if let Some(h) = &mut *heap.borrow_mut() {
+                        let never = jnever(o.class);
+                        if o.noted.swap(if never { JNEVER } else { JNOTED }, Ordering::Relaxed) == 0 && !never {
+                            h.young.push(Arc::downgrade(o));
+                        }
+                    }
+                });
+            }
+
+            /// From now on this thread notes objects, for jcollect: the one thread that runs the mod's Java.
+            #[allow(dead_code)]
+            pub fn jcollector() {
+                JHEAP.with(|heap| {
+                    *heap.borrow_mut() = Some(JHeap { young: Vec::new(), old: Vec::new(), added: 0, stayed: 0, gone: std::collections::BTreeMap::new(), looks: [0; 2] });
+                });
+            }
+
+            /// The objects there are now stay for good: what a mod makes as it loads. They aren't looked at any more.
+            #[allow(dead_code)]
+            pub fn jsettle() {
+                JHEAP.with(|heap| {
+                    if let Some(h) = &mut *heap.borrow_mut() {
+                        (h.young, h.old, h.added, h.stayed) = (Vec::new(), Vec::new(), 0, 0);
+                    }
+                });
+            }
+
+            /// Between two calls: those noted since the last look, once they are many; and all of them, once those that stay
+            /// have grown by a quarter. `now`: all of them, whatever their number.
+            #[allow(dead_code)]
+            pub fn jcollect(now: bool) {
+                JHEAP.with(|heap| {
+                    let mut heap = heap.borrow_mut();
+                    let Some(h) = &mut *heap else {
+                        return;
+                    };
+                    let many = JHEAP_SAID.unwrap_or(JYOUNG);
+                    if !now && h.young.len() < many {
+                        return;
+                    }
+                    {
+                        let mut gate = jlock(&JGATE.0);
+                        if gate.0 > 0 {
+                            return;
+                        }
+                        gate.1 = true;
+                    }
+                    let young = std::mem::take(&mut h.young);
+                    let stay = jlook(young, &mut h.gone);
+                    h.looks[0] += 1;
+                    h.added += stay.len();
+                    h.old.extend(stay);
+                    if now || h.added > many.max(h.stayed / 4) {
+                        let old = std::mem::take(&mut h.old);
+                        h.old = jlook(old, &mut h.gone);
+                        h.looks[1] += 1;
+                        (h.added, h.stayed) = (0, h.old.len());
+                    }
+                    jlock(&JGATE.0).1 = false;
+                    JGATE.1.notify_all();
+                });
+            }
+
+            /// How many objects this thread has noted that are still counted, how many looks there were (at the young, at all),
+            /// and how many objects were let go, by class.
+            #[allow(dead_code)]
+            pub fn jheap() -> (usize, [u64; 2], Vec<(&'static str, u64)>) {
+                JHEAP.with(|heap| match &*heap.borrow() {
+                    None => (0, [0; 2], Vec::new()),
+                    Some(h) => (h.young.len() + h.old.len(), h.looks, h.gone.iter().map(|(c, n)| (jclass_name(*c), *n)).collect()),
+                })
+            }
+
+            /// Those of the list that stay; the others are let go.
+            #[allow(dead_code)]
+            fn jlook(list: Vec<Weak<Obj>>, gone: &mut std::collections::BTreeMap<u32, u64>) -> Vec<Weak<Obj>> {
+                let (began, noted, before) = (std::time::Instant::now(), list.len(), if JHEAP_SAID.is_some() { gone.clone() } else { Default::default() });
+                let (mut stay, mut held) = (Vec::new(), Vec::new());
+                for w in list {
+                    if let Some(o) = w.upgrade() {
+                        held.push(o);
+                        stay.push(w);
+                    }
+                }
+                for (i, o) in held.iter().enumerate() {
+                    o.noted.store(JNOTED | (i as u32 + 1), Ordering::Relaxed);
+                }
+                let place = |v: &Value| match v {
+                    Value::A(Some(o)) => ((o.noted.load(Ordering::Relaxed) & !(JNOTED | JNEVER)) as usize).checked_sub(1),
+                    _ => None,
+                };
+                // Less the one held here.
+                let mut elsewhere: Vec<usize> = held.iter().map(|o| Arc::strong_count(o) - 1).collect();
+                for o in &held {
+                    for i in jlock(&o.slots).iter().filter_map(place) {
+                        elsewhere[i] = elsewhere[i].saturating_sub(1);
+                    }
+                }
+                let mut lives: Vec<bool> = elsewhere.iter().map(|n| *n > 0).collect();
+                let mut todo: Vec<usize> = (0..held.len()).filter(|i| lives[*i]).collect();
+                while let Some(i) = todo.pop() {
+                    for k in jlock(&held[i].slots).iter().filter_map(place) {
+                        if !lives[k] {
+                            lives[k] = true;
+                            todo.push(k);
+                        }
+                    }
+                }
+                let mut slots = Vec::new();
+                for (o, lives) in held.iter().zip(&lives) {
+                    o.noted.store(JNOTED, Ordering::Relaxed);
+                    if !lives {
+                        slots.push(std::mem::take(&mut *jlock(&o.slots)));
+                        *gone.entry(o.class).or_default() += 1;
+                    }
+                }
+                let mut each = lives.iter();
+                stay.retain(|_| each.next().is_some_and(|l| *l));
+                // The objects first, emptied: what they held goes after them, one by one, however long their chain.
+                let counted = held.len();
+                drop(held);
+                drop(slots);
+                if JHEAP_SAID.is_some() {
+                    let mut by: Vec<(u64, &str)> = gone.iter().map(|(c, n)| (n - before.get(c).unwrap_or(&0), jclass_name(*c))).filter(|(n, _)| *n > 0).collect();
+                    by.sort_by(|a, b| b.cmp(a));
+                    let by: Vec<String> = by.iter().take(12).map(|(n, c)| format!("{} {}", n, c)).collect();
+                    eprintln!("[heap] {} noted, {} still there, {} let go, {:?}: {}", noted, counted, counted - stay.len(), began.elapsed(), by.join(", "));
+                }
+                stay
+            }
+            """;
+
     /** The uniform object model's runtime, written once at the top of the module. */
     static final String RUNTIME = """
 
             #[allow(unused_imports)]
-            use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
+            use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, Weak};
+            #[allow(unused_imports)]
+            use std::sync::atomic::{AtomicU32, Ordering};
 
             /// A field, a static field or an array element: one of Java's values.
             #[derive(Clone, Debug)]
@@ -2025,11 +2352,18 @@ final class JarRust {
                 Return(T),
             }
 
-            /// An object: its class id, and its fields (an array's elements) in slots.
+            /// An object: its class id, what the collector notes of it (below, "cycles"), and its fields (an array's elements)
+            /// in slots.
             #[derive(Debug)]
             pub struct Obj {
                 pub class: u32,
+                noted: AtomicU32,
                 pub slots: Mutex<Vec<Value>>,
+            }
+
+            #[allow(dead_code)]
+            fn jobject(class: u32, slots: Vec<Value>) -> Ref {
+                Some(Arc::new(Obj { class, noted: AtomicU32::new(0), slots: Mutex::new(slots) }))
             }
 
             #[allow(dead_code)]
@@ -2050,13 +2384,14 @@ final class JarRust {
 
             #[allow(dead_code)]
             fn jnew(class: u32, layout: &[u8]) -> Ref {
-                Some(Arc::new(Obj { class, slots: Mutex::new(layout.iter().map(|t| jzero(*t)).collect()) }))
+                jobject(class, layout.iter().map(|t| jzero(*t)).collect())
             }
 
             /// A slot of an object just made (never null).
             #[allow(dead_code)]
             fn jset(r: &Ref, slot: usize, v: Value) {
                 if let Some(o) = r {
+                    jnote(&v);
                     jlock(&o.slots)[slot] = v;
                 }
             }
@@ -2081,7 +2416,9 @@ final class JarRust {
 
             #[allow(dead_code)]
             fn jput(r: &Ref, slot: usize, v: Value) -> JR<()> {
-                jlock(&jobj(r)?.slots)[slot] = v;
+                let o = jobj(r)?;
+                jnote(&v);
+                jlock(&o.slots)[slot] = v;
                 Ok(())
             }
 
@@ -2156,9 +2493,11 @@ final class JarRust {
             /// Waits for a monitor another thread holds to be let go (or a wake-up of its own: the caller looks again).
             #[allow(dead_code)]
             fn jmonitor_blocked<'a>(mut m: std::sync::MutexGuard<'a, JMonitors>, released: &Condvar) -> std::sync::MutexGuard<'a, JMonitors> {
+                let away = JRunning::away();
                 m.blocked += 1;
                 m = released.wait(m).unwrap_or_else(|e| e.into_inner());
                 m.blocked -= 1;
+                drop(away);
                 m
             }
 
@@ -2243,7 +2582,7 @@ final class JarRust {
                 if n < 0 {
                     return Err(jexception(JID_NEGATIVE_SIZE, Some(&n.to_string())));
                 }
-                Ok(Some(Arc::new(Obj { class, slots: Mutex::new(vec![jzero(kind); n as usize]) })))
+                Ok(jobject(class, vec![jzero(kind); n as usize]))
             }
 
             /// multianewarray: every count is looked at first, the outermost dimension's first (a negative one throws
@@ -2261,9 +2600,13 @@ final class JarRust {
             #[allow(dead_code)]
             fn jdimensions(classes: &[u32], kind: u8, counts: &[i32]) -> Ref {
                 let made = (0..counts[0])
-                    .map(|_| if counts.len() > 1 { Value::A(jdimensions(&classes[1..], kind, &counts[1..])) } else { jzero(kind) })
+                    .map(|_| {
+                        let v = if counts.len() > 1 { Value::A(jdimensions(&classes[1..], kind, &counts[1..])) } else { jzero(kind) };
+                        jnote(&v);
+                        v
+                    })
                     .collect();
-                Some(Arc::new(Obj { class: classes[0], slots: Mutex::new(made) }))
+                jobject(classes[0], made)
             }
 
             #[allow(dead_code)]
@@ -2285,6 +2628,7 @@ final class JarRust {
             fn japut(r: &Ref, i: i32, v: Value) -> JR<()> {
                 let mut s = jlock(&jobj(r)?.slots);
                 let k = jindex(s.len(), i)?;
+                jnote(&v);
                 s[k] = v;
                 Ok(())
             }
@@ -2312,7 +2656,9 @@ final class JarRust {
                         return Err(jexception(JID_ARRAY_STORE, Some(jclass_name(x.class))));
                     }
                 }
-                s[k] = Value::A(v);
+                let v = Value::A(v);
+                jnote(&v);
+                s[k] = v;
                 Ok(())
             }
 
@@ -2368,7 +2714,11 @@ final class JarRust {
                         (2, _) => return Ok(()),
                         (3, _) => return Err(jexception(JID_NO_CLASS, Some(&format!("Could not initialize class {}", name)))),
                         (1, Some(t)) if t == me => return Ok(()),
-                        (1, _) => s = i.done.wait(s).unwrap_or_else(|e| e.into_inner()),
+                        (1, _) => {
+                            let away = JRunning::away();
+                            s = i.done.wait(s).unwrap_or_else(|e| e.into_inner());
+                            drop(away);
+                        }
                         _ => break,
                     }
                 }

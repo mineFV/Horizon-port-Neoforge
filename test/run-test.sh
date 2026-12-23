@@ -37,6 +37,10 @@ javac --release 21 -cp "$B/stubs:$B/mod" -d "$B/wrapped" $(find test/fixture/ext
 # The tool, with its temporary files in the build folder, so the tests can see that none is left.
 tool() { java -Djava.io.tmpdir="$PWD/$B/tmp" -jar build/horizon-port-neoforge.jar "$@"; }
 
+# What a translated program runs under: one that waits for ever fails, and the tests go on.
+WITHIN=
+if command -v timeout > /dev/null; then WITHIN="timeout 600"; fi
+
 # exits <code> <command...>: the command ends with that code. What it prints goes to $OUT and $ERR.
 exits() {
   local want=$1 got=0
@@ -1110,7 +1114,7 @@ cp "$TR/jar/META-INF/services/com.example.numbers.Services\$Greeter" "$TR/classe
 printf 'modLoader = "javafml"\nloaderVersion = "[4,)"\nlicense = "MIT"\n[[mods]]\nmodId = "numbers"\nversion = "1.0"\ndisplayName = "Numbers"\n' > "$TR/jar/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/numbers.jar" -C "$TR/jar" . -C "$TR/classes" com
 exits 0 tool translate "$B/jars/numbers.jar" --out "$TR/out"
-says "$OUT" "numbers.jar: 656 of 658 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 675 of 677 methods translated from their bytecode"
 # A lambda whose method isn't translated is made all the same (its class initializer is translated), and refuses when run.
 says "$TR/out/translation.md" '- `com.example.numbers.Lazy.<clinit>()V` as `lazy__clinit`'
 says "$TR/out/translation.md" '## Lambdas made whose method isn'"'"'t translated'
@@ -1281,7 +1285,7 @@ says "$OUT" "absent.jar: 41 of 41 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 0 methods written all the same, refusing when called; 14 instructions in 13 translated methods (translation.md lists them)"
 says "$TR/absent-refusing/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;` at 0: it calls another library or mod: com.othermod.Gadget.value()I'
 exits 0 tool translate "$B/jars/numbers.jar" --refuse-when-run --out "$TR/out-refusing"
-says "$OUT" "numbers.jar: 656 of 658 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 675 of 677 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 2 methods written all the same, refusing when called; 0 instructions in 0 translated methods (translation.md lists them)"
 says "$TR/out-refusing/translation.md" '## Methods written all the same, refusing when called'
 # A virtual call that selects no translated method on the class of its object refuses there when it runs, though no
@@ -1309,8 +1313,10 @@ if command -v rustc > /dev/null; then
     # Each side makes its folders under a folder of its own, which isn't there yet (Folders.made).
     rm -rf "$TR/made-java" "$TR/made-rust"
     HORIZONNEO_MADE="$PWD/$TR/made-java" java -Dstdout.encoding=UTF-8 -XX:-OmitStackTraceInFastThrow -cp "$TR/classes:build/model" NumbersCheck > "$TR/java.txt"
-    if HORIZONNEO_MADE="$PWD/$TR/made-rust" "$TR/check" > "$TR/rust.txt" && cmp -s "$TR/java.txt" "$TR/rust.txt"; then
+    if HORIZONNEO_MADE="$PWD/$TR/made-rust" $WITHIN "$TR/check" > "$TR/rust.txt" 2> "$TR/rust-said.txt" && cmp -s "$TR/java.txt" "$TR/rust.txt"; then
       echo "  ok: Java and the translation give the same $(wc -l < "$TR/java.txt") results"
+      # Objects that hold only one another, which counting references would keep, let go; none that something else holds.
+      says "$TR/rust-said.txt" "cycles: let go of"
     else
       echo "  FAIL: Java and the translation differ:"; diff "$TR/java.txt" "$TR/rust.txt" | head -20; failures=$((failures + 1))
     fi
@@ -1318,7 +1324,7 @@ if command -v rustc > /dev/null; then
     if TRANSLATED_DIR="$PWD/$TR/absent-out" rustc --edition 2021 -o "$TR/absent-check" test/translate/absent_check.rs > "$TR/absent-rustc.txt" 2>&1; then
       lacks "$TR/absent-rustc.txt" "warning"
       java -cp "$TR/absent:$TR/absent-check-classes" AbsentCheck > "$TR/absent-java.txt"
-      if "$TR/absent-check" > "$TR/absent-rust.txt" && cmp -s "$TR/absent-java.txt" "$TR/absent-rust.txt"; then
+      if $WITHIN "$TR/absent-check" > "$TR/absent-rust.txt" && cmp -s "$TR/absent-java.txt" "$TR/absent-rust.txt"; then
         echo "  ok: Java and the translation give the same $(wc -l < "$TR/absent-java.txt") results naming a class that isn't there"
       else
         echo "  FAIL: naming a class that isn't there, Java and the translation differ:"; diff "$TR/absent-java.txt" "$TR/absent-rust.txt" | head -20; failures=$((failures + 1))
@@ -1334,25 +1340,25 @@ if command -v rustc > /dev/null; then
       echo "  FAIL: the translation naming a class that isn't there doesn't compile:"; head -30 "$TR/absent-rustc.txt"; failures=$((failures + 1))
     fi
     # What the translation alone runs (Java runs the lambda): a lambda whose method isn't translated refuses, saying so.
-    "$TR/check" refusals > "$TR/rust-refusals.txt"
+    $WITHIN "$TR/check" refusals > "$TR/rust-refusals.txt"
     says "$TR/rust-refusals.txt" 'lazyRun  -> refused: a lambda'"'"'s method isn'"'"'t translated: com.example.numbers.Lazy.lambda$static$0()Ljava/lang/String; (horizon-port-neoforge)'
     # Refusing when run (--refuse-when-run): what is translated gives Java's results; what isn't refuses when it runs.
     if TRANSLATED_DIR="$PWD/$TR/out-refusing" rustc --edition 2021 -o "$TR/check-refusing" test/translate/numbers_check.rs > "$TR/rustc-refusing.txt" 2>&1; then
       lacks "$TR/rustc-refusing.txt" "warning"
       rm -rf "$TR/made-refusing"
-      if HORIZONNEO_MADE="$PWD/$TR/made-refusing" "$TR/check-refusing" > "$TR/rust-refusing.txt" && cmp -s "$TR/java.txt" "$TR/rust-refusing.txt"; then
+      if HORIZONNEO_MADE="$PWD/$TR/made-refusing" $WITHIN "$TR/check-refusing" > "$TR/rust-refusing.txt" && cmp -s "$TR/java.txt" "$TR/rust-refusing.txt"; then
         echo "  ok: refusing when run, Java and the translation give the same $(wc -l < "$TR/java.txt") results"
       else
         echo "  FAIL: refusing when run, Java and the translation differ:"; diff "$TR/java.txt" "$TR/rust-refusing.txt" | head -20; failures=$((failures + 1))
       fi
-      "$TR/check-refusing" refusals > "$TR/rust-refusing-refusals.txt"
+      $WITHIN "$TR/check-refusing" refusals > "$TR/rust-refusing-refusals.txt"
       says "$TR/rust-refusing-refusals.txt" 'lazyRun  -> refused: com.example.numbers.Lazy.lambda$static$0()Ljava/lang/String; isn'"'"'t translated there: it splits a text by a regular expression (only a constant separator of one plain character is translated) (horizon-port-neoforge)'
     else
       echo "  FAIL: the translation refusing when run doesn't compile:"; head -30 "$TR/rustc-refusing.txt"; failures=$((failures + 1))
     fi
     if TRANSLATED_DIR="$PWD/$TR/absent-refusing" rustc --edition 2021 -o "$TR/absent-refusing-check" test/translate/absent_check.rs > "$TR/absent-refusing-rustc.txt" 2>&1; then
       lacks "$TR/absent-refusing-rustc.txt" "warning"
-      "$TR/absent-refusing-check" > "$TR/absent-refusing.txt"
+      $WITHIN "$TR/absent-refusing-check" > "$TR/absent-refusing.txt"
       says "$TR/absent-refusing.txt" "call -> java.lang.UnsupportedOperationException: com.example.absent.Guarded.call()Ljava/lang/Object; isn't translated there: it calls another library or mod: com.othermod.Gadget.value()I (horizon-port-neoforge) | cause null"
       says "$TR/absent-refusing.txt" "guarded -> gives not run"
       says "$TR/absent-refusing.txt" "adapterGuarded -> gives not run"
@@ -1367,7 +1373,7 @@ if command -v rustc > /dev/null; then
       if [ "$setting" = inherited ]; then prefix=(); else read -r -a prefix <<< "env -i PATH=$PATH $setting"; fi
       for mode in default paths; do
         what=$([ "$mode" = default ] && echo "the default locale's number formats" || echo "paths that aren't ASCII")
-        ${prefix[@]+"${prefix[@]}"} "$TR/check" "$mode" > "$TR/rust-$mode.txt" 2>&1 || true
+        ${prefix[@]+"${prefix[@]}"} $WITHIN "$TR/check" "$mode" > "$TR/rust-$mode.txt" 2>&1 || true
         if grep -q "(horizon-port-neoforge)" "$TR/rust-$mode.txt"; then
           echo "  (skipped: $what, $setting: the model refuses: $(grep -o "UnsupportedOperationException: [^|;]*" "$TR/rust-$mode.txt" | head -1 | cut -d' ' -f2-))"
           continue
@@ -1384,7 +1390,7 @@ if command -v rustc > /dev/null; then
     # Now's date and time under several time zones, TZ's or the system's: the JDK's offset from UTC, or the model refusing.
     for zone in system "" UTC Asia/Kolkata :America/St_Johns posix/Australia/Sydney; do
       if [ "$zone" = system ]; then prefix=(env -u TZ); else prefix=(env "TZ=$zone"); fi
-      "${prefix[@]}" "$TR/check" today > "$TR/rust-today.txt" 2>&1 || true
+      "${prefix[@]}" $WITHIN "$TR/check" today > "$TR/rust-today.txt" 2>&1 || true
       if grep -q "(horizon-port-neoforge)" "$TR/rust-today.txt"; then
         echo "  (skipped: the local time, TZ=$zone: the model refuses: $(cut -d' ' -f4- "$TR/rust-today.txt" | head -1))"
         continue
@@ -1396,7 +1402,7 @@ if command -v rustc > /dev/null; then
         echo "  FAIL: the local time differs (TZ=$zone):"; diff "$TR/java-today.txt" "$TR/rust-today.txt" | head -5; failures=$((failures + 1))
       fi
     done
-    TZ=CET-1CEST "$TR/check" today > "$TR/rust-today.txt" 2>&1 || true
+    TZ=CET-1CEST $WITHIN "$TR/check" today > "$TR/rust-today.txt" 2>&1 || true
     says "$TR/rust-today.txt" "the local time isn't modelled here: /usr/share/zoneinfo/CET-1CEST: "
     # The stand-ins against Horizon's own answers (game/README.md): its test of the packed form, an offset that
     # wraps as Java's int does, a position's text and hash (a HashMap's order), north's opposite, normal and name.
@@ -1494,7 +1500,7 @@ if command -v rustc > /dev/null; then
      && TRANSLATED_DIR="$PWD/$BR/out" rustc --edition 2024 --extern horizon_world="$BR/libhorizon_world.rlib" -o "$BR/check" test/bridge/bridge_check.rs >> "$BR/rustc.txt" 2>&1; then
     echo "  ok: the bridge compiles (edition 2024, as Horizon's)"
     lacks "$BR/rustc.txt" "warning"
-    "$BR/check" > "$BR/ran.txt" 2> "$BR/said.txt"
+    $WITHIN "$BR/check" > "$BR/ran.txt" 2> "$BR/said.txt"
     # A new block entity: 45 ticks, 2 seconds; Horizon's own key kept; the capabilities registered once, by the mod's
     # listener given as a method reference (HorizonEventBus.post, the lambda's event class), after the items' RegisterEvent
     # came once, the counter's item made by then (HorizonBridge.capabilities fires them in NeoForge's order).
