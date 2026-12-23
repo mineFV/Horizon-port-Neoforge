@@ -44,6 +44,8 @@ public final class NumbersCheck {
                 p("mix", a + " " + b, () -> Numbers.mix(a, b));
                 p("div", a + " " + b, () -> Numbers.div(a, b));
                 if (b != 0) p("floorMod", a + " " + b, () -> Numbers.floorMod(a, b));
+                p("bounded", a + " " + b, () -> Numbers.bounded(1000L * a, b, 11));
+                p("boundedLong", a + " " + b, () -> Numbers.boundedLong(a, -100, b));
             }
             for (int s : new int[] {0, 1, 5, 31, 32, 33, 63, 64, 65, -1}) {
                 p("shl", a + " " + s, () -> Numbers.shl(a, s));

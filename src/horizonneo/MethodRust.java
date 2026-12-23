@@ -1041,6 +1041,8 @@ final class MethodRust {
             case "floorDiv(JJ)J" -> "jfloor_div_i64($0, $1)?";
             case "floorMod(II)I" -> "jfloor_mod_i32($0, $1)?";
             case "floorMod(JJ)J" -> "jfloor_mod_i64($0, $1)?";
+            case "clamp(JII)I" -> "jclamp_i32($0, $1, $2)?";
+            case "clamp(JJJ)J" -> "jclamp_i64($0, $1, $2)?";
             // The JDK's own: a product by its constant (the specification only says "approximately").
             case "toRadians(D)D" -> "jto_radians($0)";
             case "toDegrees(D)D" -> "jto_degrees($0)";
@@ -1102,6 +1104,8 @@ final class MethodRust {
             Map.entry("jfloor_div_i32", "fn jfloor_div_i32(a: i32, b: i32) -> JR<i32> {\n    let q = jdiv_i32(a, b)?;\n    Ok(if (a.wrapping_rem(b) != 0) && ((a ^ b) < 0) { q - 1 } else { q })\n}"),
             Map.entry("jfloor_div_i64", "fn jfloor_div_i64(a: i64, b: i64) -> JR<i64> {\n    let q = jdiv_i64(a, b)?;\n    Ok(if (a.wrapping_rem(b) != 0) && ((a ^ b) < 0) { q - 1 } else { q })\n}"),
             Map.entry("jfloor_mod_i32", "fn jfloor_mod_i32(a: i32, b: i32) -> JR<i32> {\n    let m = jrem_i32(a, b)?;\n    Ok(if m != 0 && ((m ^ b) < 0) { m + b } else { m })\n}"),
+            Map.entry("jclamp_i32", "fn jclamp_i32(a: i64, min: i32, max: i32) -> JR<i32> {\n    if min > max { Err(jexception(JID_ILLEGAL_ARGUMENT, Some(&format!(\"{} > {}\", min, max)))) } else { Ok(a.clamp(min as i64, max as i64) as i32) }\n}"),
+            Map.entry("jclamp_i64", "fn jclamp_i64(a: i64, min: i64, max: i64) -> JR<i64> {\n    if min > max { Err(jexception(JID_ILLEGAL_ARGUMENT, Some(&format!(\"{} > {}\", min, max)))) } else { Ok(a.clamp(min, max)) }\n}"),
             Map.entry("jto_radians", "fn jto_radians(a: f64) -> f64 {\n    a * 0.017453292519943295\n}"),
             Map.entry("jto_degrees", "fn jto_degrees(a: f64) -> f64 {\n    a * 57.29577951308232\n}"),
             Map.entry("jexact_i32", "fn jexact_i32(r: Option<i32>) -> JR<i32> {\n    r.ok_or_else(|| jexception(JID_ARITHMETIC, Some(\"integer overflow\")))\n}"),

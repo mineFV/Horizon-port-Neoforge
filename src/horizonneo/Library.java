@@ -1274,6 +1274,7 @@ final class Library {
             Map.entry("JID_CLASS_NOT_FOUND", "java/lang/ClassNotFoundException"),
             Map.entry("JID_RUNTIME", "java/lang/RuntimeException"),
             Map.entry("JID_ILLEGAL_MONITOR", "java/lang/IllegalMonitorStateException"),
+            Map.entry("JID_ILLEGAL_ARGUMENT", "java/lang/IllegalArgumentException"),
             Map.entry("JID_UNSUPPORTED", "java/lang/UnsupportedOperationException")));
 
     /** Java's Double.toString and Float.toString, from Rust's shortest digits (the same digits: the shortest that read back, the closest of those). */

@@ -158,6 +158,15 @@ public final class Numbers {
         return Math.floorMod(a, b);
     }
 
+    /** Between two bounds, or IllegalArgumentException when they are the wrong way round. */
+    public static int bounded(long a, int min, int max) {
+        return Math.clamp(a, min, max);
+    }
+
+    public static long boundedLong(long a, long min, long max) {
+        return Math.clamp(a, min, max);
+    }
+
     public static long floorDiv(long a, long b) {
         return Math.floorDiv(a, b);
     }

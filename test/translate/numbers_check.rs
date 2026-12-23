@@ -117,6 +117,8 @@ fn main() {
             if b != 0 {
                 p("floorMod", format!("{} {}", a, b), show(numbers__floor_mod(a, b)));
             }
+            p("bounded", format!("{} {}", a, b), show(numbers__bounded(1000 * a as i64, b, 11)));
+            p("boundedLong", format!("{} {}", a, b), show(numbers__bounded_long(a as i64, -100, b as i64)));
         }
         for s in [0, 1, 5, 31, 32, 33, 63, 64, 65, -1] {
             p("shl", format!("{} {}", a, s), show(numbers__shl(a, s)));
