@@ -114,6 +114,18 @@ public enum Direction implements StringRepresentable {
     }
 
     /** Observed: the direction of index |i % 6| (-1 gives up, 6 down). */
+    /** Observed (probe/InventoryProbe.java): the nearest quarter turn's, south at 0, then west, north and east. */
+    public static Direction fromYRot(double angle) {
+        return from2DDataValue(net.minecraft.util.Mth.floor(angle / 90.0 + 0.5) & 3);
+    }
+
+    /** Observed: the horizontal one of that number, whatever multiple of four it is past. */
+    public static Direction from2DDataValue(int i) {
+        int turn = Math.abs(i % 4);
+        for (Direction d : BY_3D) if (d.data2d == turn && d.axis != Axis.Y) return d;
+        throw new IllegalStateException("no direction of number " + i);
+    }
+
     public static Direction from3DDataValue(int i) {
         return BY_3D[Math.abs(i % 6)];
     }
@@ -122,6 +134,11 @@ public enum Direction implements StringRepresentable {
      * geometry/mod.rs, `approximate_nearest`: the direction whose normal has the largest dot product with (x, y, z)
      * in floats, more than the smallest float above zero, in the order of values(); north when none is.
      */
+    public static Direction fromAxisAndDirection(Axis axis, AxisDirection axisDirection) {
+        for (Direction d : BY_3D) if (d.getAxis() == axis && d.getAxisDirection() == axisDirection) return d;
+        throw new IllegalArgumentException("No such direction: " + axisDirection + " " + axis);
+    }
+
     public static Direction getNearest(float x, float y, float z) {
         Direction result = NORTH;
         float best = 1.4E-45f; // the smallest float above zero (f32::from_bits(1))

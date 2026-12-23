@@ -40,9 +40,22 @@ public class NbtOps implements DynamicOps<Tag> {
         return EndTag.INSTANCE;
     }
 
+    /** Observed (probe/CompoundCodecProbe.java): each kind of tag made again by the other ops. */
     @Override
     public <U> U convertTo(DynamicOps<U> outOps, Tag tag) {
-        throw new UnsupportedOperationException("converting NBT to other ops isn't modelled (horizon-port-neoforge)");
+        if (tag instanceof EndTag) return outOps.empty();
+        if (tag instanceof ByteTag t) return outOps.createByte(t.getAsByte());
+        if (tag instanceof ShortTag t) return outOps.createShort(t.getAsShort());
+        if (tag instanceof IntTag t) return outOps.createInt(t.getAsInt());
+        if (tag instanceof LongTag t) return outOps.createLong(t.getAsLong());
+        if (tag instanceof FloatTag t) return outOps.createFloat(t.getAsFloat());
+        if (tag instanceof DoubleTag t) return outOps.createDouble(t.getAsDouble());
+        if (tag instanceof StringTag t) return outOps.createString(t.getAsString());
+        if (tag instanceof CompoundTag) return convertMap(outOps, tag);
+        if (tag instanceof ByteArrayTag t) return outOps.createByteList(java.nio.ByteBuffer.wrap(t.getAsByteArray()));
+        if (tag instanceof IntArrayTag t) return outOps.createIntList(java.util.Arrays.stream(t.getAsIntArray()));
+        if (tag instanceof LongArrayTag t) return outOps.createLongList(java.util.Arrays.stream(t.getAsLongArray()));
+        return convertList(outOps, tag);
     }
 
     @Override

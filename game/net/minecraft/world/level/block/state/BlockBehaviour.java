@@ -25,6 +25,12 @@ public abstract class BlockBehaviour implements FeatureElement {
         return false;
     }
 
+    /** Observed (probe/InventoryProbe.java): a block does nothing with an item, and is then used without one. */
+    protected net.minecraft.world.ItemInteractionResult useItemOn(net.minecraft.world.item.ItemStack stack, BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos,
+            net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hitResult) {
+        return net.minecraft.world.ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+    }
+
     /** A player uses it with nothing in hand that takes the use: nothing (observed: MenuProbe). */
     protected net.minecraft.world.InteractionResult useWithoutItem(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player,
             net.minecraft.world.phys.BlockHitResult hitResult) {
@@ -39,6 +45,15 @@ public abstract class BlockBehaviour implements FeatureElement {
      */
     protected void onRemove(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (state.hasBlockEntity() && !state.is(newState.getBlock())) level.removeBlockEntity(pos);
+    }
+
+    /** The redstone power a block gives that way: none, unless the block says otherwise (observed: probe/BlockItemProbe.java, signals). */
+    protected int getSignal(BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction direction) {
+        return 0;
+    }
+
+    protected boolean isSignalSource(BlockState state) {
+        return false;
     }
 
     /**
@@ -274,6 +289,12 @@ public abstract class BlockBehaviour implements FeatureElement {
             return getBlock().triggerEvent((BlockState) this, level, pos, id, param);
         }
 
+        /** Its block's useItemOn, given this state, where the player's hand is and the rest as they come (observed: probe/InventoryProbe.java). */
+        public net.minecraft.world.ItemInteractionResult useItemOn(net.minecraft.world.item.ItemStack stack, net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player,
+                net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hitResult) {
+            return getBlock().useItemOn(stack, (BlockState) this, level, hitResult.getBlockPos(), player, hand, hitResult);
+        }
+
         /** Its block's useWithoutItem, given this state, where the player's hand is and the rest as they come (observed: MenuProbe). */
         public net.minecraft.world.InteractionResult useWithoutItem(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, net.minecraft.world.phys.BlockHitResult hitResult) {
             return getBlock().useWithoutItem((BlockState) this, level, hitResult.getBlockPos(), player, hitResult);
@@ -401,17 +422,36 @@ public abstract class BlockBehaviour implements FeatureElement {
         }
 
         public boolean isRedstoneConductor(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
-            // Horizon answers for the block that is there.
-            if (!(level instanceof net.minecraft.world.level.Level) || level.getBlockState(pos) != (Object) this) throw world("whether a block state that isn't the one there conducts redstone");
-            return net.minecraft.world.level.HorizonWorld.conducts(pos);
+            // Horizon answers for the block that is at a place, by its state alone: where it isn't there, for the same state beside (Mekanism asks
+            // whether its neighbour's passes power on at its own place).
+            if (level instanceof net.minecraft.world.level.Level) {
+                if (level.getBlockState(pos) == (Object) this) return net.minecraft.world.level.HorizonWorld.conducts(pos);
+                for (net.minecraft.core.Direction side : net.minecraft.core.Direction.values()) {
+                    if (level.getBlockState(pos.relative(side)) == (Object) this) return net.minecraft.world.level.HorizonWorld.conducts(pos.relative(side));
+                }
+            }
+            throw world("whether a block state that isn't there conducts redstone");
         }
 
         public boolean isFaceSturdy(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction face) {
             throw world("whether a block state's face is sturdy");
         }
 
+        /**
+         * What it gives that way of itself: a mod's block says so; one of the game's as Horizon has it, where it is there and conducts no
+         * redstone (what the level gives there is then the block's own).
+         */
         public int getSignal(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction direction) {
-            throw world("a block state's signal");
+            if (!owner.horizonOther()) return owner.getSignal((BlockState) this, level, pos, direction);
+            if (!others()) return 0;
+            if (!(level instanceof net.minecraft.world.level.Level l) || isRedstoneConductor(level, pos)) throw world("the signal of a block that conducts redstone, or isn't the one there,");
+            return l.getSignal(pos, direction);
+        }
+
+        public boolean isSignalSource() {
+            if (!owner.horizonOther()) return owner.isSignalSource((BlockState) this);
+            if (!others()) return false;
+            throw world("whether a block gives a signal");
         }
 
         public boolean canSurvive(net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos) {

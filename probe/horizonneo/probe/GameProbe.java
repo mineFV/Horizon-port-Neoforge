@@ -142,6 +142,9 @@ public final class GameProbe {
             ValueProbe.properties();
             OpsProbe.run();
             StackCodecProbe.run();
+            SavedDataProbe.run();
+            CompoundCodecProbe.run();
+            ShapedProbe.run();
             CubeProbe.server();
             MenuSlotProbe.run();
             EventProbe.run();
@@ -154,6 +157,7 @@ public final class GameProbe {
             GameBlocksProbe.run();
             MenuProbe.run();
             ClickProbe.run();
+            InventoryProbe.run();
             CustomMapProbe.strategies();
             ExtraCodecProbe.run();
             RegistryCodecProbe.run();

@@ -16,6 +16,24 @@ public abstract class LivingEntity extends Entity implements Attackable, net.neo
         return getItemBySlot(hand == net.minecraft.world.InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
     }
 
+    public void setItemInHand(net.minecraft.world.InteractionHand hand, net.minecraft.world.item.ItemStack stack) {
+        setItemSlot(hand == net.minecraft.world.InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND, stack);
+    }
+
+    /** Not modelled: an entity's equipment. */
+    public void setItemSlot(EquipmentSlot slot, net.minecraft.world.item.ItemStack stack) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.entity.LivingEntity.setItemSlot");
+    }
+
+    /** Not modelled: an entity's attributes, but a player's as Horizon has them (HorizonPlayer). */
+    public double getAttributeValue(net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.entity.LivingEntity.getAttributeValue");
+    }
+
+    public boolean hasInfiniteMaterials() {
+        return false;
+    }
+
     /** Not modelled: an entity's equipment. */
     public net.minecraft.world.item.ItemStack getItemBySlot(EquipmentSlot slot) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.entity.LivingEntity.getItemBySlot");

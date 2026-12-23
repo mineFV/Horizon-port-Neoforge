@@ -5,4 +5,10 @@ public final class CubeVoxelShape extends VoxelShape {
     CubeVoxelShape(double[][] coords, long[] cells, boolean[] cubeAxes, int[] discreteMin, int[] discreteMax, boolean empty) {
         super(coords, cells, cubeAxes, discreteMin, discreteMax, empty);
     }
+
+    @Override
+    protected int findIndex(net.minecraft.core.Direction.Axis axis, double position) {
+        int size = sizes[axis.ordinal()];
+        return net.minecraft.util.Mth.floor(net.minecraft.util.Mth.clamp(position * size, -1.0, size));
+    }
 }

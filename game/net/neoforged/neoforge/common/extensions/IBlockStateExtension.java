@@ -14,8 +14,10 @@ public interface IBlockStateExtension {
         return state.getBlock().getCloneItemStack(state, target, level, pos, player);
     }
 
+    /** Observed (probe/BlockItemProbe.java, weakly): its block's getWeakChanges, given this state and the rest as they come. */
     default boolean getWeakChanges(net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos) {
-        throw new UnsupportedOperationException("a block state's weak changes in the world aren't modelled (horizon-port-neoforge)");
+        net.minecraft.world.level.block.state.BlockState state = (net.minecraft.world.level.block.state.BlockState) this;
+        return state.getBlock().getWeakChanges(state, level, pos);
     }
 
     default boolean isFlammable(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction face) {

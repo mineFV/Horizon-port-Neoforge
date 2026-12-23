@@ -15,6 +15,12 @@ public interface IItemStackExtension {
         return capability.getCapability((net.minecraft.world.item.ItemStack) this, null);
     }
 
+    /** Observed (probe/InventoryProbe.java): its item's say; nothing, for an empty one. */
+    default boolean canPerformAction(net.neoforged.neoforge.common.ItemAbility itemAbility) {
+        net.minecraft.world.item.ItemStack stack = (net.minecraft.world.item.ItemStack) this;
+        return !stack.isEmpty() && stack.getItem().canPerformAction(stack, itemAbility);
+    }
+
     /** Observed (`standins --horizon-src`): its item's say. */
     default boolean hasCraftingRemainingItem() {
         net.minecraft.world.item.ItemStack stack = (net.minecraft.world.item.ItemStack) this;

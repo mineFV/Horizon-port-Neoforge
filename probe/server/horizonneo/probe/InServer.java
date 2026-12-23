@@ -33,6 +33,7 @@ public final class InServer {
         net.neoforged.neoforge.common.NeoForgeMod.enableMilkFluid();
         ComponentProbe.ITEMS.register(bus);
         ComponentProbe.TYPES.register(bus);
+        AttachmentProbe.Saved.TYPES.register(bus);
         EntityTypeProbe.ENTITIES.register(bus);
         BlockItemProbe.BLOCKS.register(bus);
         BlockItemProbe.ITEMS.register(bus);

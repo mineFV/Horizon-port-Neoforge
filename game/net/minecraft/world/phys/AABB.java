@@ -231,4 +231,44 @@ public class AABB {
     public static AABB ofSize(Vec3 center, double x, double y, double z) {
         return new AABB(center.x - x / 2.0, center.y - y / 2.0, center.z - z / 2.0, center.x + x / 2.0, center.y + y / 2.0, center.z + z / 2.0);
     }
+
+    // ---- a line through it, after Horizon's horizon_core::geometry (MIT); observed (probe/ShapeProbe.java) ----
+
+    /** Where a line from `from` to `to` enters it. */
+    public java.util.Optional<Vec3> clip(Vec3 from, Vec3 to) {
+        double[] best = {1.0};
+        double x = to.x() - from.x(), y = to.y() - from.y(), z = to.z() - from.z();
+        if (horizonFace(from, best, x, y, z) == null) return java.util.Optional.empty();
+        return java.util.Optional.of(from.add(best[0] * x, best[0] * y, best[0] * z));
+    }
+
+    /** Where a line first enters one of these boxes, each at that position; null when it enters none. */
+    public static BlockHitResult clip(Iterable<AABB> boxes, Vec3 start, Vec3 end, net.minecraft.core.BlockPos pos) {
+        double[] best = {1.0};
+        double x = end.x() - start.x(), y = end.y() - start.y(), z = end.z() - start.z();
+        net.minecraft.core.Direction face = null;
+        for (AABB box : boxes) {
+            net.minecraft.core.Direction entered = box.move(pos).horizonFace(start, best, x, y, z);
+            if (entered != null) face = entered;
+        }
+        return face == null ? null : new BlockHitResult(start.add(best[0] * x, best[0] * y, best[0] * z), face, pos, false);
+    }
+
+    /** The face a line enters it by, when that is before `best` (how far along it, 0 to 1), which it then is. */
+    private net.minecraft.core.Direction horizonFace(Vec3 from, double[] best, double x, double y, double z) {
+        double[] along = {x, y, z}, at = {from.x(), from.y(), from.z()}, min = {minX, minY, minZ}, max = {maxX, maxY, maxZ};
+        net.minecraft.core.Direction face = null;
+        for (int i = 0; i < 3; i++) {
+            int j = (i + 1) % 3, k = (i + 2) % 3;
+            boolean up = along[i] > 1.0E-7;
+            if (!up && !(along[i] < -1.0E-7)) continue;
+            double t = ((up ? min[i] : max[i]) - at[i]) / along[i], u = at[j] + t * along[j], v = at[k] + t * along[k];
+            if (0.0 < t && t < best[0] && min[j] - 1.0E-7 < u && u < max[j] + 1.0E-7 && min[k] - 1.0E-7 < v && v < max[k] + 1.0E-7) {
+                best[0] = t;
+                face = net.minecraft.core.Direction.fromAxisAndDirection(net.minecraft.core.Direction.Axis.values()[i],
+                        up ? net.minecraft.core.Direction.AxisDirection.NEGATIVE : net.minecraft.core.Direction.AxisDirection.POSITIVE);
+            }
+        }
+        return face;
+    }
 }

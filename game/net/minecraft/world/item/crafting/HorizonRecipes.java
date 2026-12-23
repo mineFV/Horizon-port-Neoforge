@@ -94,7 +94,7 @@ public final class HorizonRecipes {
 
     /** Observed (RecipeProbe): a recipe by its "type", the id of its serializer. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static Codec<Recipe<?>> codec() {
+    static Codec<Recipe<?>> codec() {
         return (Codec) BuiltInRegistries.RECIPE_SERIALIZER.byNameCodec().dispatch((Recipe<?> recipe) -> recipe.getSerializer(), serializer -> (com.mojang.serialization.MapCodec) serializer.codec());
     }
 

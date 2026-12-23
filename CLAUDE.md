@@ -161,7 +161,8 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `ScreensRust`, `ScreenTextures`, `game/.../HorizonScreens.java`, `HorizonDrawing` | The mod's own screens (2026-12-23): its Java draws a frame on a GuiGraphics that writes down the pieces, `bridge.rs` gives them to the package's `screens.rs`, which paints them through Horizon's API under and over the slots, hands the mouse and the keys to the screen first, and sends its server the clicks on slots Horizon's menu has none of (a menu button's number); the textures they draw, where Horizon's screens find a mod's |
 | `Worldgen` | `pack --sdk`: the mod's features and NeoForge's biome modifiers, which Horizon reads where their types are the game's; Mekanism's own types (its ores, its salt), the game's with their numbers in its config, written with that config's defaults (`dump` keeps the mods' config files since 2026-12-23, `port` writes `sdk/configs.json`) |
 | `Drops` | What the item of a broken block takes of its block entity, read in the mod's loot tables (`copy_components`, `copy_name`), in 1.21.1's form and in 26.3's, which the carry writes; the tables naming loot functions of the mod's written without them. `SdkRust`'s lib.rs asks the Java for it (`bridge::broken`, `packed`) and puts it on the drop |
-| `JarData` | What of the mod's data files the bridge gives the stand-ins: how many recipe files, its own registries' tags, its data maps' files (`HorizonDataMaps` reads them) |
+| `JarData` | What of the mod's data files the bridge gives the stand-ins: how many recipe files, its own registries' tags and those of the game's registries that have none but the mod's (component types), its data maps' files (`HorizonDataMaps` reads them) |
+| `game/.../HorizonCrafting.java`, `SdkRust`'s `Crafting` | The mod's own kinds of crafting recipes (a serializer of its whose type is the game's crafting): kept by Horizon as their files are, what a grid gives asked of the mod's Java (2026-12-23) |
 | `ServerTags` | The tags a NeoForge server gives a mod that no file of its own does: NeoForge's convention tags and those Minecraft 26.3 dropped since 1.21.1. `port --server` writes `sdk/tags.json` from the server's jars, `pack --sdk` puts them in the package, in the order a server's tags have |
 | `localtime.rs` | The system's local time (its zone files read), for java.time's now(), copied into the jar by `build.sh`; `test/localtime/` |
 | `Report` | `report.md` and `report.json` |
@@ -203,6 +204,15 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   17 GB in four minutes. The runtime looks for them since (JarRust's CYCLES: the objects that may close one are noted, and a look
   between two calls takes out what only itself holds, as CPython does), only while no other Java thread runs. An executor's
   thread that waits doesn't count as running, or it never looks. After fourteen minutes: 1.1 GB, steady.
+- **Test what a game does once it is started again, in a new process** (2026-12-23): both benches made a machine again from its save in
+  the process that had placed it, where its owner was known. In the game, started again, each of the 99 machines with an owner
+  asked their name, which refused, and none was made any more: their data stayed as it was, so comparing the region files
+  showed nothing. `essais/harness/harness.py --fresh` does it in four seconds.
+- **Place the machines as a player does** (2026-12-23): a machine with an owner tells its neighbours through solid blocks, which one
+  placed by no one never does; that refused, and each machine placed in the game was made anew, empty, at its first tick. The
+  benches place them by a FakePlayer since (trace-v38).
+- **Horizon's own copy of a block entity's slots is `Items`; Mekanism's own save says `items`** (2026-12-23): two keys, one letter's
+  case apart. A filter of the wrong one had passed every test.
 - **Horizon's documentation says where it looks, the version at hand may not** (2026-12-23): its docs/mods.md takes 1.21.1's
   `worldgen/configured_feature`, and 2b77287 doesn't read it: "11 placed features cannot run", at the head of stderr.log, and no
   ore. Read that log's first page at each first game of a package.

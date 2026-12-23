@@ -13,4 +13,10 @@ public class ElytraItem extends Item implements Equipable {
     public net.minecraft.world.entity.EquipmentSlot getEquipmentSlot() {
         return net.minecraft.world.entity.EquipmentSlot.CHEST;
     }
+
+    /** The game's own way of using one is Horizon's: it goes on to it (HorizonBridge.usedItem), whatever a mod's own does before. */
+    @Override
+    public net.minecraft.world.InteractionResultHolder<net.minecraft.world.item.ItemStack> use(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand usedHand) {
+        return net.minecraft.world.InteractionResultHolder.pass(player.getItemInHand(usedHand));
+    }
 }

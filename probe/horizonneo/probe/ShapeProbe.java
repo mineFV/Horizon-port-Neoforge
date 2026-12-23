@@ -30,6 +30,35 @@ final class ShapeProbe {
             p("shape " + i, () -> describe(s));
             p("shape " + i + " optimized", () -> describe(s.optimize()));
         }
+        java.util.List<VoxelShape> traced = new java.util.ArrayList<>(java.util.List.of(shapes));
+        for (int i = 2; i < 12; i++) traced.add(Shapes.or(shapes[i], shapes[i + 6]));
+        traced.add(Shapes.join(shapes[1], shapes[11], BooleanOp.ONLY_FIRST));
+        for (int i = 0; i < traced.size(); i++) {
+            VoxelShape s = traced.get(i);
+            int seed = i;
+            p("lines through shape " + i, () -> {
+                java.util.Random random = new java.util.Random(seed);
+                StringBuilder all = new StringBuilder(), some = new StringBuilder();
+                net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(random.nextInt(-3, 3) * 1000, random.nextInt(-60, 300), random.nextInt(-3, 3) * 777);
+                int met = 0, inside = 0;
+                for (int n = 0; n < 1500; n++) {
+                    double[] v = new double[6];
+                    for (int k = 0; k < 6; k++) v[k] = switch (random.nextInt(4)) { case 0 -> random.nextInt(-2, 4) * 0.5; case 1 -> random.nextInt(-8, 24) / 16.0; default -> random.nextDouble(-2, 3); };
+                    if (random.nextInt(8) == 0) System.arraycopy(v, 0, v, 3, 2);
+                    if (random.nextInt(40) == 0) for (int k = 0; k < 3; k++) v[3 + k] = v[k] + random.nextInt(-2, 3) * 1e-4;
+                    var from = new net.minecraft.world.phys.Vec3(pos.getX() + v[0], pos.getY() + v[1], pos.getZ() + v[2]);
+                    var to = new net.minecraft.world.phys.Vec3(pos.getX() + v[3], pos.getY() + v[4], pos.getZ() + v[5]);
+                    var hit = s.clip(from, to, pos);
+                    String now = hit == null ? "none" : hit.getLocation() + " " + hit.getDirection() + " " + hit.getBlockPos().equals(pos) + hit.isInside() + hit.getType();
+                    if (hit != null) met++;
+                    if (hit != null && hit.isInside()) inside++;
+                    if (!s.isEmpty()) now += " " + s.bounds().move(pos).clip(from, to);
+                    all.append(now).append('\n');
+                    if (n < 3) some.append(now).append(" | ");
+                }
+                return all.toString().hashCode() + " " + met + " " + inside + " " + some;
+            });
+        }
         p("shape nan", () -> describe(Shapes.create(Double.NaN, 0, 0, 1, 1, 1)));
         p("shape infinite", () -> describe(Shapes.create(Double.NEGATIVE_INFINITY, 0, 0, Double.POSITIVE_INFINITY, 1, 1)));
         p("shape box wrong way", () -> describe(Shapes.box(0.5, 0, 0, 0.4, 1, 1)));

@@ -14,7 +14,7 @@ import java.util.UUID;
  */
 public class CompoundTag implements Tag {
     // The game's codecs: built as objects that don't run yet (HorizonCodecs, HorizonStreamCodecs).
-    public static final com.mojang.serialization.Codec<CompoundTag> CODEC = com.mojang.serialization.HorizonCodecs.game("CompoundTag.CODEC");
+    public static final com.mojang.serialization.Codec<CompoundTag> CODEC = new HorizonCompoundCodec();
 
     private final Map<String, Tag> tags;
 

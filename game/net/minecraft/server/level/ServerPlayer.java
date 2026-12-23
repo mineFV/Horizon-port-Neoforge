@@ -26,7 +26,7 @@ public abstract class ServerPlayer extends net.minecraft.world.entity.player.Pla
     @Override
     public OptionalInt openMenu(MenuProvider menu, Consumer<RegistryFriendlyByteBuf> extraDataWriter) {
         if (menu == null) return OptionalInt.empty();
-        if (containerMenu != null) closeContainer();
+        if (horizonMenu() != null) closeContainer();
         this.containerCounter = containerCounter % 100 + 1;
         AbstractContainerMenu made = menu.createMenu(containerCounter, getInventory(), this);
         if (made == null) return OptionalInt.empty();
@@ -37,8 +37,8 @@ public abstract class ServerPlayer extends net.minecraft.world.entity.player.Pla
 
     @Override
     public void closeContainer() {
-        AbstractContainerMenu open = containerMenu;
-        this.containerMenu = null;
+        AbstractContainerMenu open = horizonMenu();
+        this.containerMenu = inventoryMenu;
         this.horizonProvider = null;
         if (open == null) return;
         // The stack on the cursor is Horizon's, which gives it back.
@@ -54,6 +54,12 @@ public abstract class ServerPlayer extends net.minecraft.world.entity.player.Pla
     @Override
     public void sendSystemMessage(net.minecraft.network.chat.Component component) {
         displayClientMessage(component, false);
+    }
+
+    /** Horizon's player's own (HorizonPlayer). */
+    @Override
+    public net.minecraft.world.entity.item.ItemEntity drop(net.minecraft.world.item.ItemStack droppedItem, boolean dropAround, boolean traceItem) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.server.level.ServerPlayer.drop");
     }
 
     @Override

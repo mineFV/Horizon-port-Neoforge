@@ -1,12 +1,10 @@
 package net.minecraft.advancements.critereon;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class EffectsChangedTrigger extends net.minecraft.advancements.critereon.SimpleCriterionTrigger {
-    public EffectsChangedTrigger() {
-        super();
-        throw net.minecraft.HorizonRefused.of("net.minecraft.advancements.critereon.EffectsChangedTrigger.<init>");
-    }
-    public void trigger(net.minecraft.server.level.ServerPlayer p0, net.minecraft.world.entity.Entity p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.advancements.critereon.EffectsChangedTrigger.trigger");
+/** The stand-in for the game's EffectsChangedTrigger: a player's effects changed. Horizon gives a mod no way to fire it: refused. */
+public class EffectsChangedTrigger extends SimpleCriterionTrigger {
+    public EffectsChangedTrigger() {}
+
+    public void trigger(net.minecraft.server.level.ServerPlayer player, net.minecraft.world.entity.Entity source) {
+        throw new UnsupportedOperationException("Horizon has no way for a mod to say effects changed (horizon-port-neoforge)");
     }
 }

@@ -120,7 +120,7 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
 
     /** Its holder: one for each item, its key the item registry's and its id (observed). */
     public net.minecraft.core.Holder.Reference<Item> builtInRegistryHolder() {
-        if (holder == null) holder = new net.minecraft.core.Holder.Reference<>(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ITEM, horizonId), this);
+        if (holder == null) holder = new net.minecraft.core.Holder.Reference<>(horizonKey(), this);
         return holder;
     }
 
@@ -138,6 +138,12 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
     /** HorizonRegistries': the id this item was registered under. Not the game's API. */
     public void horizonRegistered(net.minecraft.resources.ResourceLocation id) {
         this.horizonId = id;
+        // One asked for its holder before it is registered (a mod's, as it is made) has it bound now, as the game binds it.
+        if (holder != null) holder.horizonBind(horizonKey());
+    }
+
+    private net.minecraft.resources.ResourceKey<Item> horizonKey() {
+        return horizonId == null ? null : net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ITEM, horizonId);
     }
 
     /**
@@ -199,6 +205,21 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
     /** Observed: a new stack of one of it, with its own components. */
     public ItemStack getDefaultInstance() {
         return new ItemStack(this);
+    }
+
+    /** Observed (probe/InventoryProbe.java): an item does nothing on a block. */
+    public net.minecraft.world.InteractionResult useOn(net.minecraft.world.item.context.UseOnContext context) {
+        return net.minecraft.world.InteractionResult.PASS;
+    }
+
+    /** Observed (probe/InventoryProbe.java): nor in the air. One that is eaten isn't asked here: that is Horizon's. */
+    public net.minecraft.world.InteractionResultHolder<ItemStack> use(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand usedHand) {
+        return net.minecraft.world.InteractionResultHolder.pass(player.getItemInHand(usedHand));
+    }
+
+    /** Observed: nor on an entity. */
+    public net.minecraft.world.InteractionResult interactLivingEntity(ItemStack stack, net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.LivingEntity interactionTarget, net.minecraft.world.InteractionHand usedHand) {
+        return net.minecraft.world.InteractionResult.PASS;
     }
 
     /**

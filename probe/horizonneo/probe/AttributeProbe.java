@@ -13,6 +13,7 @@ final class AttributeProbe {
         java.util.Map<String, Holder<Attribute>> named = new java.util.LinkedHashMap<>();
         named.put("ATTACK_DAMAGE", Attributes.ATTACK_DAMAGE);
         named.put("ATTACK_SPEED", Attributes.ATTACK_SPEED);
+        named.put("BLOCK_INTERACTION_RANGE", Attributes.BLOCK_INTERACTION_RANGE);
         named.put("FALL_DAMAGE_MULTIPLIER", Attributes.FALL_DAMAGE_MULTIPLIER);
         named.put("MAX_HEALTH", Attributes.MAX_HEALTH);
         named.put("MOVEMENT_EFFICIENCY", Attributes.MOVEMENT_EFFICIENCY);

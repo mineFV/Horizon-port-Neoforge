@@ -39,4 +39,10 @@ public class BlockItem extends Item {
     public void removeFromBlockToItemMap(java.util.Map<Block, Item> blockToItemMap, Item item) {
         blockToItemMap.remove(block);
     }
+
+    /** Placing its block is Horizon's: it goes on to it (HorizonBridge.usedItem), whatever a mod's own does before. */
+    @Override
+    public net.minecraft.world.InteractionResult useOn(net.minecraft.world.item.context.UseOnContext context) {
+        return net.minecraft.world.InteractionResult.PASS;
+    }
 }

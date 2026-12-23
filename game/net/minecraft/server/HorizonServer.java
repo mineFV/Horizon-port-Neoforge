@@ -20,6 +20,11 @@ public final class HorizonServer extends MinecraftServer {
         return current;
     }
 
+    /** The server stopped: there is none, until the next starts (observed: essais' explore Lifecycles). */
+    public static synchronized void stopped() {
+        current = null;
+    }
+
     /** The server once started (start), else null. */
     public static synchronized HorizonServer current() {
         return current;

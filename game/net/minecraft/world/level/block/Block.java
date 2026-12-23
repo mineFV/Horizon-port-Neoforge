@@ -68,7 +68,7 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
 
     /** Its holder: one for each block, its key the block registry's and its id. */
     public net.minecraft.core.Holder.Reference<Block> builtInRegistryHolder() {
-        if (holder == null) holder = new net.minecraft.core.Holder.Reference<>(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BLOCK, horizonId), this);
+        if (holder == null) holder = new net.minecraft.core.Holder.Reference<>(horizonKey(), this);
         return holder;
     }
 
@@ -134,5 +134,11 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
     /** HorizonRegistries': the id this block was registered under. Not the game's API. */
     public void horizonRegistered(net.minecraft.resources.ResourceLocation id) {
         this.horizonId = id;
+        // One asked for its holder before it is registered (a mod's, as it is made) has it bound now, as the game binds it.
+        if (holder != null) holder.horizonBind(horizonKey());
+    }
+
+    private net.minecraft.resources.ResourceKey<Block> horizonKey() {
+        return horizonId == null ? null : net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BLOCK, horizonId);
     }
 }

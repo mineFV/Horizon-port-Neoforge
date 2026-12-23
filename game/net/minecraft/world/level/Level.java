@@ -25,7 +25,7 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
      */
     public final net.minecraft.util.RandomSource random = net.minecraft.util.RandomSource.create();
 
-    /** Not yet: a level's attachments aren't saved. */
+    /** A server's level saves them (ServerLevel). */
     @Override
     protected boolean horizonKeeps() {
         return false;
@@ -132,6 +132,13 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
 
     /** Its loaded chunks given as objects (getChunk), one for each position. */
     private final java.util.Map<Long, net.minecraft.world.level.chunk.LevelChunk> horizonChunks = new java.util.HashMap<>();
+
+    /** Not the game's: none any more, its world gone. */
+    protected void horizonForgetChunks() {
+        synchronized (horizonChunks) {
+            horizonChunks.clear();
+        }
+    }
 
     /**
      * A chunk of the level, a whole one (FULL) without making it (create false): null where hasChunk is false (observed

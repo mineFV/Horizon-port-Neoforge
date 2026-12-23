@@ -57,6 +57,12 @@ public abstract class Fluid implements IFluidExtension {
     /** HorizonRegistries': the id this fluid was registered under. Not the game's API. */
     public void horizonRegistered(net.minecraft.resources.ResourceLocation id) {
         this.horizonId = id;
+        // One asked for its holder before it is registered (a mod's, as it is made) has it bound now, as the game binds it.
+        if (holder != null) holder.horizonBind(horizonKey());
+    }
+
+    private net.minecraft.resources.ResourceKey<Fluid> horizonKey() {
+        return horizonId == null ? null : net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.FLUID, horizonId);
     }
 
     public net.minecraft.resources.ResourceLocation horizonId() {
@@ -67,7 +73,7 @@ public abstract class Fluid implements IFluidExtension {
 
     /** Its holder: one for each fluid, its key the fluid registry's and its id (observed). */
     public net.minecraft.core.Holder.Reference<Fluid> builtInRegistryHolder() {
-        if (holder == null) holder = new net.minecraft.core.Holder.Reference<>(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.FLUID, horizonId), this);
+        if (holder == null) holder = new net.minecraft.core.Holder.Reference<>(horizonKey(), this);
         return holder;
     }
 

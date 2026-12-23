@@ -25,7 +25,7 @@ final class ClickProbe {
 
     private static final List<String> TOLD = new ArrayList<>();
 
-    private static Player player() throws ReflectiveOperationException {
+    static Player player() throws ReflectiveOperationException {
         UUID id = new UUID(5, 6);
         try {
             return (Player) Class.forName("net.minecraft.server.level.HorizonPlayer").getMethod("of", UUID.class, String.class).invoke(null, id, "Clicker");

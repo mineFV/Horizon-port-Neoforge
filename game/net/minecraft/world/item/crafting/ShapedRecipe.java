@@ -1,45 +1,119 @@
 package net.minecraft.world.item.crafting;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class ShapedRecipe implements net.minecraft.world.item.crafting.CraftingRecipe {
-    public net.minecraft.world.item.crafting.ShapedRecipePattern pattern;
-    public ShapedRecipe(java.lang.String p0, net.minecraft.world.item.crafting.CraftingBookCategory p1, net.minecraft.world.item.crafting.ShapedRecipePattern p2, net.minecraft.world.item.ItemStack p3, boolean p4) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.<init>");
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.NonNullList;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.HorizonStreamCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+
+/** The stand-in for the game's ShapedRecipe: a pattern in a crafting grid, and what it gives (observed: probe/CraftingProbe.java). */
+public class ShapedRecipe implements CraftingRecipe {
+    public final ShapedRecipePattern pattern;
+    final ItemStack result;
+    final String group;
+    final CraftingBookCategory category;
+    final boolean showNotification;
+
+    public ShapedRecipe(String group, CraftingBookCategory category, ShapedRecipePattern pattern, ItemStack result, boolean showNotification) {
+        this.group = group;
+        this.category = category;
+        this.pattern = pattern;
+        this.result = result;
+        this.showNotification = showNotification;
     }
-    public boolean canCraftInDimensions(int p0, int p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.canCraftInDimensions");
+
+    public ShapedRecipe(String group, CraftingBookCategory category, ShapedRecipePattern pattern, ItemStack result) {
+        this(group, category, pattern, result, true);
     }
-    public net.minecraft.world.item.crafting.CraftingBookCategory category() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.category");
+
+    @Override
+    public RecipeSerializer<?> getSerializer() {
+        return RecipeSerializer.SHAPED_RECIPE;
     }
-    public java.lang.String getGroup() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.getGroup");
+
+    @Override
+    public String getGroup() {
+        return group;
     }
-    public int getHeight() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.getHeight");
+
+    @Override
+    public CraftingBookCategory category() {
+        return category;
     }
-    public net.minecraft.core.NonNullList<net.minecraft.world.item.crafting.Ingredient> getIngredients() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.getIngredients");
+
+    /** The recipe's own, not a copy. */
+    @Override
+    public ItemStack getResultItem(HolderLookup.Provider registries) {
+        return result;
     }
-    public net.minecraft.world.item.ItemStack getResultItem(net.minecraft.core.HolderLookup.Provider p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.getResultItem");
+
+    @Override
+    public NonNullList<Ingredient> getIngredients() {
+        return pattern.ingredients();
     }
-    public int getWidth() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.getWidth");
-    }
-    public boolean isIncomplete() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.isIncomplete");
-    }
-    public net.minecraft.world.item.ItemStack assemble(net.minecraft.world.item.crafting.CraftingInput p0, net.minecraft.core.HolderLookup.Provider p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.assemble");
-    }
-    public net.minecraft.world.item.crafting.RecipeSerializer<?> getSerializer() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.getSerializer");
-    }
-    public boolean matches(net.minecraft.world.item.crafting.CraftingInput p0, net.minecraft.world.level.Level p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.matches");
-    }
+
+    @Override
     public boolean showNotification() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.crafting.ShapedRecipe.showNotification");
+        return showNotification;
+    }
+
+    @Override
+    public boolean canCraftInDimensions(int width, int height) {
+        return width >= pattern.width() && height >= pattern.height();
+    }
+
+    @Override
+    public boolean matches(CraftingInput input, Level level) {
+        return pattern.matches(input);
+    }
+
+    @Override
+    public ItemStack assemble(CraftingInput input, HolderLookup.Provider registries) {
+        return getResultItem(registries).copy();
+    }
+
+    public int getWidth() {
+        return pattern.width();
+    }
+
+    public int getHeight() {
+        return pattern.height();
+    }
+
+    /** Without an ingredient, or with one, its blank cells aside, that has no items. */
+    @Override
+    public boolean isIncomplete() {
+        NonNullList<Ingredient> ingredients = getIngredients();
+        if (ingredients.isEmpty()) return true;
+        for (Ingredient ingredient : ingredients) if (!ingredient.isEmpty() && ingredient.hasNoItems()) return true;
+        return false;
+    }
+
+    /** The stand-in for the game's ShapedRecipe.Serializer: a shaped recipe's data file. */
+    public static class Serializer implements RecipeSerializer<ShapedRecipe> {
+        public static final MapCodec<ShapedRecipe> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
+                Codec.STRING.optionalFieldOf("group", "").forGetter((ShapedRecipe recipe) -> recipe.group),
+                CraftingBookCategory.CODEC.fieldOf("category").orElse(CraftingBookCategory.MISC).forGetter(recipe -> recipe.category),
+                ShapedRecipePattern.MAP_CODEC.forGetter(recipe -> recipe.pattern),
+                ItemStack.STRICT_CODEC.fieldOf("result").forGetter(recipe -> recipe.result),
+                Codec.BOOL.optionalFieldOf("show_notification", true).forGetter(recipe -> recipe.showNotification)).apply(i, ShapedRecipe::new));
+        public static final StreamCodec<RegistryFriendlyByteBuf, ShapedRecipe> STREAM_CODEC = new HorizonStreamCodecs.Opaque<>("ShapedRecipe.Serializer.STREAM_CODEC");
+
+        public Serializer() {}
+
+        @Override
+        public MapCodec<ShapedRecipe> codec() {
+            return CODEC;
+        }
+
+        @Override
+        public StreamCodec<RegistryFriendlyByteBuf, ShapedRecipe> streamCodec() {
+            return STREAM_CODEC;
+        }
     }
 }

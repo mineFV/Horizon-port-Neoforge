@@ -100,7 +100,7 @@ public final class HorizonScreens {
     /** The screen of the menu that player has open, made when it isn't open yet; null when the mod has none for it. */
     private static Screen screen(HorizonPlayer player, int width, int height) {
         Minecraft minecraft = Minecraft.getInstance();
-        AbstractContainerMenu open = player.containerMenu;
+        AbstractContainerMenu open = player.horizonMenu();
         if (open == null) {
             closing();
             return null;
@@ -127,7 +127,7 @@ public final class HorizonScreens {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Screen make(HorizonPlayer player) {
-        AbstractContainerMenu open = player.containerMenu;
+        AbstractContainerMenu open = player.horizonMenu();
         if (next != null && nextMenu == open) return next;
         MenuScreens.ScreenConstructor constructor = SCREENS.get(open.getType());
         if (constructor == null) return null;
@@ -142,7 +142,7 @@ public final class HorizonScreens {
      * (Mekanism's say it in their constructors), shown at its first frame; 0 when the mod has none, or it can't be made yet.
      */
     public static int size(HorizonPlayer player) {
-        if (player.containerMenu == null || !has(player.containerMenu)) return 0;
+        if (player.horizonMenu() == null || !has(player.containerMenu)) return 0;
         closing();
         return make(player) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen ? screen.getXSize() << 16 | screen.getYSize() : 0;
     }

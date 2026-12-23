@@ -34,8 +34,11 @@ final class ItemProbe {
                     // The buckets' (BucketProbe).
                     + ",minecraft:water_bucket,minecraft:milk_bucket,minecraft:powder_snow_bucket,minecraft:cod_bucket"
                     // The foods (GameBlocksProbe).
-                    + ",minecraft:apple,minecraft:mushroom_stew,minecraft:golden_apple,minecraft:dried_kelp,minecraft:rotten_flesh,minecraft:bowl");
-            known.invoke(null, "block", "minecraft:air,minecraft:stone,minecraft:cave_air,minecraft:void_air,minecraft:furnace,minecraft:crafting_table,minecraft:cobblestone"
+                    + ",minecraft:apple,minecraft:mushroom_stew,minecraft:golden_apple,minecraft:dried_kelp,minecraft:rotten_flesh,minecraft:bowl"
+                    // What each can do (InventoryProbe).
+                    + ",minecraft:diamond_axe,minecraft:iron_pickaxe,minecraft:golden_shovel,minecraft:wooden_hoe,minecraft:stone_sword,minecraft:shears,minecraft:shield,minecraft:fishing_rod,minecraft:trident,minecraft:mace"
+                    + ",minecraft:brush,minecraft:bow,minecraft:flint_and_steel,minecraft:spyglass");
+            known.invoke(null, "block", "minecraft:air,minecraft:stone,minecraft:comparator,minecraft:repeater,minecraft:cave_air,minecraft:void_air,minecraft:furnace,minecraft:crafting_table,minecraft:cobblestone"
                     // Those met in a world (GameBlocksProbe).
                     + ",minecraft:water,minecraft:lava,minecraft:bubble_column,minecraft:kelp,minecraft:kelp_plant,minecraft:seagrass,minecraft:tall_seagrass,minecraft:powder_snow,minecraft:oak_stairs,minecraft:barrier"
                     + ",minecraft:short_grass,minecraft:chest,minecraft:snow,minecraft:glowstone,minecraft:bedrock,minecraft:oak_log,minecraft:light,minecraft:repeater,minecraft:tall_grass,minecraft:fire");

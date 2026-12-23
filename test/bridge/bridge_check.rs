@@ -41,7 +41,7 @@ fn text(c: &Compound) -> String {
 static ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static LIT: std::sync::Mutex<Option<std::collections::HashMap<(i32, i32, i32), bool>>> = std::sync::Mutex::new(None);
 static LIT_ON: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-const COUNTERS: [(i32, i32, i32); 5] = [(1, 2, 3), (4, 5, 6), (7, 8, 9), (27, 8, 9), (1001, 100, 1000)];
+const COUNTERS: [(i32, i32, i32); 8] = [(1, 2, 3), (4, 5, 6), (7, 8, 9), (27, 8, 9), (1001, 100, 1000), (5, 64, 5), (6, 64, 5), (37, 64, 5)];
 const ABOVE: (i32, i32, i32) = (20, 21, 22);
 const PUSHER: (i32, i32, i32) = (20, 20, 22);
 static NEIGHBOUR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -103,7 +103,7 @@ fn pumped(words: &[&str], question: &str) -> Option<String> {
         }
         ["set", _, _, _, key, value, _] => (!below.contains(&format!("{key}={value}"))).to_string(),
         ["destroyblock", ..] => put(&mut below, "minecraft:air".to_string()),
-        ["neighbours", ..] => "true".to_string(),
+        ["neighbours" | "neighbour", ..] => "true".to_string(),
         _ => return None,
     })
 }
@@ -116,10 +116,16 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
     let lit = lit.get_or_insert_with(std::collections::HashMap::new);
     let place = |x: &str, y: &str, z: &str| Some((x.parse::<i32>().ok()?, y.parse::<i32>().ok()?, z.parse::<i32>().ok()?));
     let neighbour = NEIGHBOUR.load(std::sync::atomic::Ordering::Relaxed);
-    if CALLS_BACK.swap(false, std::sync::atomic::Ordering::Relaxed) {
+    // What a tick is told beforehand is asked before the Java runs.
+    if !matches!(words[0], "time" | "block") && CALLS_BACK.swap(false, std::sync::atomic::Ordering::Relaxed) {
         println!("called back while it waits: {:?}", bridge::item_bar(&Compound::new(), &mut |_| None));
     }
     let answer = match words.as_slice() {
+        [what, "1008", y, z, rest @ ..] => piles(what, place("1008", y, z)?, rest)?,
+        ["tell", _, words @ ..] => {
+            TOLD.lock().unwrap().push(words.join(" "));
+            "true".to_string()
+        }
         [_, x, y, z, ..] if place(x, y, z) == Some(PUMPED) => pumped(&words, &q)?,
         ["states", id] => states(id)?.to_string(),
         // Water can be replaced and is as hard as 100; the stairs can't, and are as hard as 2.
@@ -154,6 +160,10 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
             } else {
                 "minecraft:air".to_string()
             }
+        }
+        ["found", x, y, z] if place(x, y, z)? == (GOING[0], GOING[1], GOING[2]) && THERE.lock().unwrap().starts_with("counter:pusher") => {
+            bridge::found("counter:pusher".to_string(), "counter:pusher".to_string(), Compound::new());
+            "true".to_string()
         }
         ["set", x, y, z, "lit", value, "3"] => {
             let at = (x.parse::<i32>().ok()?, y.parse::<i32>().ok()?, z.parse::<i32>().ok()?);
@@ -195,6 +205,37 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
     Some(answer.encode_utf16().collect())
 }
 
+/// Where a pile builds, x = 1008: the blocks there, and what the world saves of their block entities. As Horizon does, a block of the
+/// mod's that goes is told of while the Java waits for the answer.
+static PILES: std::sync::Mutex<std::collections::BTreeMap<(i32, i32, i32), (String, Compound)>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+const PILE: [i32; 3] = [1008, 100, 1000];
+
+fn piles(what: &str, at: (i32, i32, i32), rest: &[&str]) -> Option<String> {
+    let mut all = PILES.lock().unwrap();
+    let there = all.get(&at).cloned();
+    let block = |state: &str| state.split('[').next().unwrap_or_default().to_string();
+    let mut put = |state: &str| {
+        let was = there.as_ref().map_or("minecraft:air".to_string(), |t| block(&t.0));
+        if state == "minecraft:air" { all.remove(&at) } else { all.insert(at, (state.to_string(), Compound::new())) };
+        if was.starts_with("counter:") && was != block(state) {
+            bridge::removed([at.0, at.1, at.2], false);
+        }
+        "true".to_string()
+    };
+    Some(match (what, rest) {
+        ("block", []) => there.map_or("minecraft:air".to_string(), |t| t.0),
+        ("setblock", [state, _]) => put(state),
+        ("removeblock", [_]) => put("minecraft:air"),
+        ("found", []) => {
+            let (state, compound) = there.filter(|t| t.0.starts_with("counter:"))?;
+            bridge::found(block(&state), block(&state), compound);
+            "true".to_string()
+        }
+        ("isloaded" | "neighbours" | "neighbour" | "outputsignal", _) => "true".to_string(),
+        _ => return None,
+    })
+}
+
 /// The game's data: none read yet (0), the world's as it opened (1), another's once it was read again (2).
 static DATA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// What the mod's Java asked of it, in order.
@@ -213,7 +254,7 @@ fn data(words: &[&str]) -> Option<String> {
     let first = read == 1;
     Some(match words {
         ["items"] => "minecraft:barrier,minecraft:diamond,minecraft:copper_nugget,counter:counter".to_string(),
-        ["item", "minecraft:copper_nugget", _] => "- 30 max_stack_size:64,rarity:rare".to_string(),
+        ["item", "minecraft:copper_nugget", _] => "- 30 - max_stack_size:64,rarity:rare".to_string(),
         ["tag", "item", "counter:counted"] => if first { "minecraft:diamond" } else { "minecraft:copper_nugget" }.to_string(),
         ["tag", "item", _] => String::new(),
         ["registered", "item", id] => (*id != "counter:counter").to_string(),
@@ -281,10 +322,34 @@ fn drawn(d: &bridge::Drawn) -> String {
     format!("{what}{scale}{at}{}", d.clip.map_or(String::new(), |c| format!(" cut to {c:?}")))
 }
 
+/// A tick, with the compound Horizon would have were it saved at once: the bridge saves a chunk's block entities now and
+/// then (the last part of this test).
+fn tick(block: &str, id: &str, at: [i32; 3], nbt: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Compound> {
+    tick_slots(block, id, at, nbt, Vec::new(), false, world).nbt
+}
+
+fn tick_slots(block: &str, id: &str, at: [i32; 3], nbt: &Compound, items: Vec<Option<Compound>>, energy: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> bridge::Ticked {
+    let mut ticked = bridge::tick_slots(block, id, at, nbt, items, energy, false, world);
+    if let Some(write) = bridge::settled(at, world) {
+        ticked.nbt = Some(written(ticked.nbt.as_ref().unwrap_or(nbt), &write));
+    }
+    ticked
+}
+
+/// A compound with what the bridge left to write put in, as the package does it: the keys of the one written last taken out.
+fn written(nbt: &Compound, write: &bridge::Write) -> Compound {
+    let mut next = nbt.clone();
+    for key in write.before.keys() {
+        next.remove(key);
+    }
+    next.extend(write.after.clone());
+    next
+}
+
 fn ticks(at: [i32; 3], n: usize, nbt: &mut Compound) -> usize {
     let mut changed = 0;
     for _ in 0..n {
-        if let Some(next) = bridge::tick("counter:counter", "counter:counter", at, nbt, &mut world) {
+        if let Some(next) = tick("counter:counter", "counter:counter", at, nbt, &mut world) {
             *nbt = next;
             changed += 1;
         }
@@ -354,7 +419,7 @@ fn main() {
     };
     let (mut nbt, mut items) = (Compound::new(), vec![Some(stone(3)), None]);
     for t in 0..45 {
-        let ticked = bridge::tick_slots("counter:counter", "counter:counter", [7, 8, 9], &nbt, items.clone(), false, &mut world);
+        let ticked = tick_slots("counter:counter", "counter:counter", [7, 8, 9], &nbt, items.clone(), false, &mut world);
         if let Some(next) = ticked.nbt {
             nbt = next;
         }
@@ -384,7 +449,7 @@ fn main() {
     ])));
     let (mut nbt, mut items) = (Compound::new(), vec![Some(named.clone()), None]);
     for _ in 0..15 {
-        let ticked = bridge::tick_slots("counter:counter", "counter:counter", [27, 8, 9], &nbt, items.clone(), false, &mut world);
+        let ticked = tick_slots("counter:counter", "counter:counter", [27, 8, 9], &nbt, items.clone(), false, &mut world);
         nbt = ticked.nbt.unwrap_or(nbt);
         for (i, item) in &ticked.items {
             items[*i] = item.clone();
@@ -442,10 +507,10 @@ fn main() {
     // which tells the Pusher's cache (it asked since); a new Counter placed there, made at its first tick, tells it
     // again, and is found, its slots empty.
     let above = [ABOVE.0, ABOVE.1, ABOVE.2];
-    bridge::tick_slots("counter:counter", "counter:counter", above, &Compound::new(), vec![Some(stone(5)), None], false, &mut world);
+    tick_slots("counter:counter", "counter:counter", above, &Compound::new(), vec![Some(stone(5)), None], false, &mut world);
     let mut pusher = Compound::new();
     let look = |what: &str, pusher: &mut Compound| {
-        if let Some(next) = bridge::tick("counter:pusher", "counter:pusher", [PUSHER.0, PUSHER.1, PUSHER.2], pusher, &mut world) {
+        if let Some(next) = tick("counter:pusher", "counter:pusher", [PUSHER.0, PUSHER.1, PUSHER.2], pusher, &mut world) {
             *pusher = next;
         }
         println!("pusher, {}: {}", what, shown(pusher));
@@ -458,7 +523,7 @@ fn main() {
     bridge::removed(above, false);
     look("the counter removed", &mut pusher);
     NEIGHBOUR.store(0, std::sync::atomic::Ordering::Relaxed);
-    bridge::tick("counter:counter", "counter:counter", above, &Compound::new(), &mut world);
+    tick("counter:counter", "counter:counter", above, &Compound::new(), &mut world);
     look("the counter placed again", &mut pusher);
     // Blocks of the game's above it in the Counter's place: whether one has a block entity is Horizon's answer, asked
     // once for each block however often it is looked at; a chest's block entity isn't the mod's, so none is found there.
@@ -476,7 +541,7 @@ fn main() {
         *BELOW.lock().unwrap() = start.to_string();
         let mut pump = Compound::new();
         for _ in 0..4 {
-            if let Some(next) = bridge::tick("counter:pump", "counter:pump", [PUMPED.0, PUMPED.1 + 1, PUMPED.2], &pump, &mut world) {
+            if let Some(next) = tick("counter:pump", "counter:pump", [PUMPED.0, PUMPED.1 + 1, PUMPED.2], &pump, &mut world) {
                 pump = next;
             }
         }
@@ -515,7 +580,7 @@ fn main() {
         bridge::placed(GOING, placed(100), player.clone());
         *nbt = Compound::new();
         let items = vec![Some(stone(3)), Some(stone(1))];
-        if let Some(next) = bridge::tick_slots("counter:counter", "counter:counter", GOING, nbt, items, false, &mut world).nbt {
+        if let Some(next) = tick_slots("counter:counter", "counter:counter", GOING, nbt, items, false, &mut world).nbt {
             *nbt = next;
         }
     };
@@ -561,7 +626,7 @@ fn main() {
     goings("the north told it too, as a lever");
     bridge::unloaded(GOING);
     goings("its chunk unloaded");
-    bridge::tick_slots("counter:counter", "counter:counter", GOING, &full, vec![None, None], false, &mut world);
+    tick_slots("counter:counter", "counter:counter", GOING, &full, vec![None, None], false, &mut world);
     goings("its chunk back");
     there("counter:pusher");
     bridge::removed(GOING, true);
@@ -596,7 +661,7 @@ fn main() {
     let who = 0x41c82c87_7afb_4024_ba57_13d2c99cae77_u128;
     let mut turned = Compound::new();
     let mut save = |what: &str| {
-        if let Some(next) = bridge::tick("counter:dial", "counter:dial", dial, &turned, &mut world) {
+        if let Some(next) = tick("counter:dial", "counter:dial", dial, &turned, &mut world) {
             turned = next;
         }
         println!("dial, {}: {}", what, text(&turned));
@@ -683,4 +748,255 @@ fn main() {
     };
     println!("data: {}", data);
     println!("asked of the data: {}", DATA_ASKED.lock().unwrap().join("; "));
+    saved();
+    built();
+    crafted();
+}
+
+/// A crafting recipe of a kind of the mod's own (KitRecipe): what grids give by it, two of its ingredients the items of a tag of the world's, and
+/// what is left in their cells.
+fn crafted() {
+    let kit = "{\"pattern\":[\"nc\",\" n\"],\"key\":{\"n\":{\"tag\":\"counter:counted\"},\"c\":{\"item\":\"counter:counter\"}},\"result\":{\"id\":\"counter:counter\",\"count\":2}}";
+    let broken = "{\"pattern\":[\"nn\"],\"key\":{},\"result\":{\"id\":\"counter:counter\"}}";
+    bridge::crafting("counter:kit", kit);
+    bridge::crafting("counter:kit", broken);
+    bridge::data_loaded(true, &mut world);
+    let mut counter = stack("counter:counter", 1);
+    counter.insert(JavaString::from("components"), Tag::Compound([(JavaString::from("counter:start"), Tag::Compound([(JavaString::from("seconds"), Tag::Long(21)), (JavaString::from("note"), Tag::String(JavaString::from("here")))].into_iter().collect()))].into_iter().collect()));
+    let nugget = || stack("minecraft:copper_nugget", 1);
+    let grid = |cells: &[(usize, Compound)]| -> Compound { cells.iter().map(|(i, c)| (JavaString::from(i.to_string().as_str()), Tag::Compound(c.clone()))).collect() };
+    let said = |what: &str, recipe: &str, w: i32, h: i32, cells: Compound| {
+        println!("{what}: {}", bridge::craft("counter:kit", recipe, w, h, cells).map_or("nothing".to_string(), |c| format!("{}, {} left", text(&c.result), c.remains.len())));
+    };
+    said("a kit", kit, 2, 2, grid(&[(0, nugget()), (1, counter.clone()), (3, nugget())]));
+    said("a kit again", kit, 2, 2, grid(&[(0, nugget()), (1, counter.clone()), (3, nugget())]));
+    said("a kit mirrored, at the grid's end", kit, 3, 3, grid(&[(4, counter.clone()), (5, nugget()), (7, nugget())]));
+    said("a kit of a counter that starts from nothing", kit, 3, 3, grid(&[(0, nugget()), (1, stack("counter:counter", 3)), (4, nugget())]));
+    said("a kit upside down", kit, 3, 3, grid(&[(4, counter.clone()), (0, nugget()), (3, nugget())]));
+    said("one nugget short", kit, 2, 2, grid(&[(0, nugget()), (1, counter.clone())]));
+    said("a recipe that can't be read", broken, 2, 1, grid(&[(0, nugget()), (1, nugget())]));
+}
+
+/// What a player has: so many of an item in each slot.
+fn has(items: &[(i32, &str, i32)]) -> Compound {
+    items.iter().map(|&(slot, id, n)| (JavaString::from(slot.to_string().as_str()), Tag::Compound(stack(id, n)))).collect()
+}
+
+fn stack(id: &str, n: i32) -> Compound {
+    [(JavaString::from("id"), Tag::String(JavaString::from(id))), (JavaString::from("count"), Tag::Int(n))].into_iter().collect()
+}
+
+/// A player uses what they hold (`how`: 0 the block's answer to it, 1 the item before the block, 2 on it, 3 in the air): what comes of it,
+/// what changed of what they have, and what they were told.
+fn used(what: &str, how: i32, at: [i32; 3], crouching: bool, items: &[(i32, &str, i32)]) {
+    let who: Compound = [
+        ("most", Tag::Long(5)), ("least", Tag::Long(6)), ("name", Tag::String(JavaString::from("Clicker"))), ("flags", Tag::Int(crouching as i32)),
+        ("x", Tag::Double(1008.5f64.to_bits())), ("y", Tag::Double(100f64.to_bits())), ("z", Tag::Double(997.5f64.to_bits())),
+        ("yaw", Tag::Float(0)), ("pitch", Tag::Float(0)), ("eyes", Tag::Float(1.62f32.to_bits())), ("hand", Tag::Int(0)), ("selected", Tag::Int(0)), ("inventory", Tag::Compound(has(items))),
+    ].into_iter().map(|(k, v)| (JavaString::from(k), v)).collect();
+    TOLD.lock().unwrap().clear();
+    let hit = [at[0] as f64 + 0.5, at[1] as f64 + 0.5, at[2] as f64 + 0.5];
+    let came = bridge::used_item(how, who, (5u128 << 64) | 6, at, hit, 1, false, &mut world);
+    let told = TOLD.lock().unwrap().join(", ");
+    match came {
+        None => println!("{what}: not said"),
+        Some(u) => {
+            let changed: Vec<String> = u.changed.iter().map(|(slot, s)| format!("{slot}={}", s.as_ref().map_or("nothing".to_string(), |s| text(s)))).collect();
+            println!("{what}: {} {}{}{}", u.result, if changed.is_empty() { "nothing changed".to_string() } else { changed.join(" ") }, if u.opened.is_some() { ", opened" } else { "" },
+                if told.is_empty() { String::new() } else { format!(", told {told}") });
+        }
+    }
+}
+
+/// A block entity the mod asks for before it ticks, blocks it sets, replaces and takes away itself, their block entities at once
+/// (NeoForge gives the same notes: essais' explore Piles); items used, by their own code and the block's; and a slot holding more than a
+/// stack, of which Horizon has one stack, the changes made there made to the whole.
+fn built() {
+    let (north, pile) = ((PILE[0], PILE[1], PILE[2] - 1), (PILE[0], PILE[1], PILE[2]));
+    PILES.lock().unwrap().insert(north, ("counter:counter[lit=false]".to_string(), [(JavaString::from("seconds"), Tag::Long(7))].into_iter().collect()));
+    PILES.lock().unwrap().insert(pile, ("counter:pile".to_string(), Compound::new()));
+    let mut nbt = Compound::new();
+    let mut slot: Option<Compound> = None;
+    let turn = |nbt: &mut Compound, slot: &mut Option<Compound>| {
+        let done = tick_slots("counter:pile", "counter:pile", PILE, nbt, vec![slot.clone()], false, &mut world);
+        if let Some(next) = done.nbt {
+            *nbt = next;
+        }
+        for (i, item) in &done.items {
+            assert_eq!(*i, 0);
+            *slot = item.clone();
+        }
+        if !done.items.is_empty() {
+            bridge::wrote(PILE, &done.items);
+        }
+        done.items.len()
+    };
+    for _ in 0..5 {
+        turn(&mut nbt, &mut slot);
+    }
+    println!("pile: {}", text(&nbt));
+    let counter = [north.0, north.1, north.2];
+    used("tally first, crouching", 1, counter, true, &[(0, "counter:tally", 3)]);
+    used("tally first", 1, counter, false, &[(0, "counter:tally", 3)]);
+    used("tally on a counter", 2, counter, false, &[(0, "counter:tally", 3)]);
+    used("the last one", 2, counter, false, &[(0, "counter:tally", 1)]);
+    used("tally on the pile", 2, PILE, false, &[(0, "counter:tally", 3)]);
+    used("tally in the air", 3, PILE, false, &[(0, "counter:tally", 3)]);
+    used("nothing on the pile", 0, PILE, false, &[]);
+    for _ in 0..3 {
+        used("diamonds on the pile", 0, PILE, false, &[(0, "minecraft:diamond", 64)]);
+    }
+    used("nuggets on the pile", 0, PILE, false, &[(0, "minecraft:copper_nugget", 5)]);
+    used("diamonds on the pile, crouching", 0, PILE, true, &[(0, "minecraft:diamond", 64)]);
+    let shown = |slot: &Option<Compound>| slot.as_ref().map_or("nothing".to_string(), |s| text(s));
+    let many = |nbt: &Compound| match nbt.get(&JavaString::from("many")) { Some(Tag::Int(n)) => *n, _ => 0 };
+    turn(&mut nbt, &mut slot);
+    println!("the pile holds {}, Horizon's slot {}", many(&nbt), shown(&slot));
+    // A hopper takes one, another puts one in; then the block entity is made again from its compound, one taken meanwhile.
+    slot = Some(stack("minecraft:diamond", 62));
+    turn(&mut nbt, &mut slot);
+    println!("one taken: {}, {}", many(&nbt), shown(&slot));
+    slot = Some(stack("minecraft:diamond", 64));
+    let sent = turn(&mut nbt, &mut slot);
+    println!("one put in: {}, {}, sent back {sent}; as it is: sent back {}", many(&nbt), shown(&slot), turn(&mut nbt, &mut slot));
+    bridge::unloaded(PILE);
+    slot = Some(stack("minecraft:diamond", 62));
+    turn(&mut nbt, &mut slot);
+    println!("made again, one taken: {}, {}", many(&nbt), shown(&slot));
+    // The counter beside it was kept, though it never ticks here: its seconds are written when the server stops.
+    let ended = bridge::server_stopping(&mut world);
+    let seconds = ended.writes.iter().find(|w| w.pos == counter).and_then(|w| w.after.get(&JavaString::from("seconds")).cloned());
+    println!("the counter beside it: {seconds:?}");
+    println!("written: {}", ended.writes.iter().map(|w| w.id.as_str()).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", "));
+}
+
+/// How many ticks a counter's compound says it has had.
+fn count(c: &Compound) -> i32 {
+    match c.get(&JavaString::from("ticks")) {
+        Some(Tag::Int(n)) => *n,
+        _ => 0,
+    }
+}
+
+/// What the mod noted of its server since its notes were this long.
+fn noted(at: [i32; 3], since: &mut usize) -> String {
+    let compound = tick("counter:counter", "counter:counter", at, &Compound::new(), &mut world).unwrap_or_default();
+    let all = match compound.get(&JavaString::from("server")) {
+        Some(Tag::String(text)) => String::from_utf16_lossy(&text.0),
+        _ => String::new(),
+    };
+    let new = all[(*since).min(all.len())..].to_string();
+    *since = all.len();
+    new
+}
+
+/// Whole ticks of the server, as Horizon runs them, over counters in two chunks: when each one's compound is written and what it
+/// holds then; one that ticks no more, one whose chunk goes and comes back, the server that stops and another world opened after it.
+fn saved() {
+    use std::collections::BTreeMap;
+    const A: [i32; 3] = [5, 64, 5];
+    const B: [i32; 3] = [6, 64, 5];
+    const FAR: [i32; 3] = [37, 64, 5];
+    let mut since = 0;
+    bridge::joined(7, "Somebody");
+    noted([0, 64, 100], &mut since);
+    bridge::server_started(None, &mut world);
+    println!("a world opened: {}", noted([0, 64, 101], &mut since));
+    let mut compounds: BTreeMap<[i32; 3], Compound> = [A, B, FAR].into_iter().map(|p| (p, Compound::new())).collect();
+    let mut kept: Option<Compound> = None;
+    let mut n = 0;
+    // One tick of the server, those block entities ticking: which compounds were written, by their tick (+) or at its end (=), and
+    // how many ticks each holds.
+    let mut whole = |compounds: &mut BTreeMap<[i32; 3], Compound>, kept: &mut Option<Compound>, ticking: &[[i32; 3]]| {
+        n += 1;
+        let mut said = Vec::new();
+        bridge::server_tick(false, true, &mut world);
+        for at in ticking {
+            if let Some(next) = bridge::tick_slots("counter:counter", "counter:counter", *at, &compounds[at], Vec::new(), false, false, &mut world).nbt {
+                said.push(format!("+{} {}", at[0], count(&next)));
+                compounds.insert(*at, next);
+            }
+        }
+        let ended = bridge::server_tick(true, true, &mut world);
+        // Those of the test's other parts, ticked no more, are written too.
+        for write in &ended.writes {
+            let Some(before) = compounds.get(&write.pos) else {
+                continue;
+            };
+            let next = written(before, write);
+            said.push(format!("={} {}", write.pos[0], count(&next)));
+            compounds.insert(write.pos, next);
+        }
+        if ended.world.is_some() {
+            *kept = ended.world;
+        }
+        if said.is_empty() { None } else { Some((n, said.join(", "))) }
+    };
+    // New ones are saved at their first tick's end; then each chunk's at its turn, together, a hundred ticks apart.
+    let mut turns = Vec::new();
+    for _ in 0..330 {
+        turns.extend(whole(&mut compounds, &mut kept, &[A, B, FAR]));
+    }
+    let apart = |of: &str| {
+        let at: Vec<i32> = turns.iter().filter(|(_, s)| s.contains(of)).map(|(n, _)| *n).collect();
+        format!("first at {}, then every {:?}", at[0], at[1..].windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>())
+    };
+    println!("saved: at 5 and 6 together {}; {}; far {}", turns.iter().all(|(_, s)| s.contains("+5") == s.contains("+6")), apart("+5"), apart("+37"));
+    println!("saved: each holds the ticks before the one that writes it: {}", turns.iter().all(|(n, s)| s.split(", ").all(|one| one.ends_with(&format!(" {}", n - 1)))));
+    // One no longer ticked, its chunk still there: written at the end of the first tick without it.
+    println!("no longer ticked: {:?}", whole(&mut compounds, &mut kept, &[A, FAR]).map(|(_, s)| s.split(", ").filter(|one| one.contains('=')).collect::<Vec<_>>().join(", ")));
+    // The far one's chunk goes, saved with a compound from before: what it was is kept with the world, and it goes on from there.
+    let before = count(&compounds[&FAR]);
+    bridge::unloaded(FAR);
+    kept = None;
+    let mut waited = 0;
+    while kept.is_none() && waited < 200 {
+        whole(&mut compounds, &mut kept, &[A]);
+        waited += 1;
+    }
+    let part = |kept: &Option<Compound>, name: &str| match kept.as_ref().and_then(|k| k.get(&JavaString::from(name))) {
+        Some(Tag::Compound(c)) => c.clone(),
+        _ => Compound::new(),
+    };
+    let late = part(&kept, "late");
+    println!("its chunk gone: {}", late.iter().map(|(k, v)| {
+        let of = |name: &str| match v { Tag::Compound(c) => match c.get(&JavaString::from(name)) { Some(Tag::Compound(c)) => count(c), _ => -1 }, _ => -1 };
+        format!("{} was saved {} behind", String::from_utf16_lossy(&k.0), of("after") - of("before"))
+    }).collect::<Vec<_>>().join(", ") + &format!(" ({})", late.len() == 1 && before == count(&compounds[&FAR])));
+    let back = whole(&mut compounds, &mut kept, &[A, FAR]).map(|(_, s)| s.split(", ").filter(|one| one.contains("+37")).collect::<Vec<_>>().join(", "));
+    println!("its chunk back: {:?}", back);
+    // A player uses a tally twice in the air, then dies: of what is attached to them, what says so is kept, with the world.
+    let who = (5u128 << 64) | 6;
+    for _ in 0..2 {
+        used("tally in the air again", 3, A, false, &[(0, "counter:tally", 3)]);
+    }
+    bridge::cloned(who, true);
+    // The server stops: every one as it is now, and what the world keeps of the mod's.
+    whole(&mut compounds, &mut kept, &[A, FAR]);
+    let ended = bridge::server_stopping(&mut world);
+    for write in &ended.writes {
+        compounds.insert(write.pos, written(&compounds.get(&write.pos).cloned().unwrap_or_default(), write));
+    }
+    println!("the server stops: {}, {} and {} ticks", count(&compounds[&A]), count(&compounds[&B]), count(&compounds[&FAR]));
+    let world_kept = ended.world.or(kept);
+    println!("the world keeps: {}; {} late", text(&part(&world_kept, "data")), part(&world_kept, "late").len());
+    for write in ended.writes {
+        if write.pos == [0, 64, 101] {
+            bridge::late(write);
+        }
+    }
+    bridge::server_stopped(&mut world);
+    // The same world opened again, in the same game: its data given back, its block entities made from their compounds.
+    bridge::server_started(world_kept, &mut world);
+    let all = noted([0, 64, 102], &mut since);
+    println!("the world opened again: {}", &all[all.find("stopping").unwrap_or(0)..]);
+    let mut none = None;
+    whole(&mut compounds, &mut none, &[A, B, FAR]);
+    whole(&mut compounds, &mut none, &[A, B, FAR]);
+    println!("ticked twice: {}, {} and {} ticks written", count(&compounds[&A]), count(&compounds[&B]), count(&compounds[&FAR]));
+    // They use it once more, and leave the End: all of it stays.
+    used("tally in the air again", 3, A, false, &[(0, "counter:tally", 3)]);
+    bridge::cloned(who, false);
+    let ended = bridge::server_stopping(&mut world);
+    println!("kept of the player: {}", text(&part(&Some(part(&ended.world, "data")), "horizon:players")));
 }

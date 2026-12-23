@@ -26,6 +26,8 @@ public record Counting(Ingredient input, int seconds) implements Recipe<SingleRe
     public static final DeferredHolder<RecipeType<?>, RecipeType<Counting>> TYPE =
             TYPES.register("counting", () -> RecipeType.simple(ResourceLocation.fromNamespaceAndPath(Counter.MODID, "counting")));
     public static final DeferredHolder<RecipeSerializer<?>, Serializer> SERIALIZER = SERIALIZERS.register("counting", Serializer::new);
+    /** A crafting kind of the mod's own (KitRecipe). */
+    public static final DeferredHolder<RecipeSerializer<?>, KitRecipe.Serializer> KIT = SERIALIZERS.register("kit", KitRecipe.Serializer::new);
 
     @Override
     public boolean matches(SingleRecipeInput input, Level level) {

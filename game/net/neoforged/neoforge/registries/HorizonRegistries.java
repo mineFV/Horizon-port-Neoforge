@@ -342,13 +342,14 @@ public final class HorizonRegistries {
 
     /**
      * An item of Horizon's game beyond those given (newItems), known from now on as they are: the block it places (null
-     * for none), how long it burns (0 for no fuel) and its components, in the form of "components". A stack of it goes
+     * for none), how long it burns (0 for no fuel), what it leaves in a crafting grid (null for nothing) and its components, in the form of "components". A stack of it goes
      * through the mod's machines as any other's; what it is besides (its food, its tool) isn't known, and refuses when
      * asked. Not the game's API.
      */
-    public static synchronized void newItem(String id, String block, int burns, String components) {
+    public static synchronized void newItem(String id, String block, int burns, String remainder, String components) {
         if (given == null) given = new HashMap<>();
         given.put(id, components);
+        NEW_REMAINDERS.put(id, remainder == null ? "" : remainder);
         if (burns > 0 && furnaceFuels != null) furnaceFuels.put(id, burns);
         if (block != null) {
             if (itemBlocks != null) itemBlocks.put(id, block);
@@ -361,7 +362,11 @@ public final class HorizonRegistries {
         made.horizonGiven(given(id));
         String name = givenName(id);
         if (name != null) made.horizonGivenName(name);
+        remainder(id, made);
     }
+
+    /** What the items of a later version leave (newItem): "" for nothing. */
+    private static final Map<String, String> NEW_REMAINDERS = new HashMap<>();
 
     private static Map<String, String> given;
     private static java.util.Set<String> knownComponents;
@@ -698,12 +703,14 @@ public final class HorizonRegistries {
 
     /** What an item of the game's leaves in a crafting grid, from "remainders" (whole: the game's items that leave one), when given. */
     private static void remainder(String id, net.minecraft.world.item.Item item) {
-        if (remainders == null) {
+        // An empty cell's.
+        String later = id.equals("minecraft:air") ? "" : NEW_REMAINDERS.get(id);
+        if (remainders == null && later == null) {
             item.horizonGivenRemainder(null, false);
             return;
         }
-        String r = remainders.get(id);
-        item.horizonGivenRemainder(r == null ? null : item(r), true);
+        String r = later == null ? remainders.get(id) : later;
+        item.horizonGivenRemainder(r == null || r.isEmpty() ? null : item(r), true);
     }
 
     /** The game's items that stand for a block, with it ("item_blocks": "item=block;...", whole), as `dump` read them. */

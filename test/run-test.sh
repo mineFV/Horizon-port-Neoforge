@@ -933,13 +933,15 @@ echo '{"values": []}' > "$K2/b/content/data/c/tags/item/ingots.json"
 echo '// the bridge' > "$K2/b/sdk/bridge.rs"
 printf '{"schema": 1, "types": [\n {"id": "m:cube", "blocks": ["m:cube"], "ticker": "m:cube"},\n {"id": "m:press", "blocks": ["m:big_press", "m:press"], "ticker": null},\n {"id": "m:stolen", "blocks": ["minecraft:furnace"], "ticker": null}\n]}\n' > "$K2/b/sdk/types.json"
 echo '// the translation' > "$K2/b/mixins/m/java.rs"
-# A recipe of the mod's serializer whose type is the mod's (registered raw), one whose type is the game's crafting, and
-# worldgen of the mod's: the first kept, the others left out; the serializers' types as `port` writes them from the facts.
-mkdir -p "$K2/b/content/data/m/recipe" "$K2/b/content/data/m/worldgen/placed_feature"
+# A recipe of the mod's serializer whose type is the mod's (registered raw), one whose type is the game's crafting (a crafting kind of
+# the mod's own), one whose type is the game's smelting, a placed feature of the game's and a structure: the third and the last left out; the serializers' types as `port` writes them from the facts.
+mkdir -p "$K2/b/content/data/m/recipe" "$K2/b/content/data/m/worldgen/placed_feature" "$K2/b/content/data/m/worldgen/structure"
 echo '{"type": "m:crushing", "input": {}}' > "$K2/b/content/data/m/recipe/crush.json"
 echo '{"type": "m:mek_data"}' > "$K2/b/content/data/m/recipe/kit.json"
-echo '{}' > "$K2/b/content/data/m/worldgen/placed_feature/ore.json"
-echo '{"schema": 1, "serializers": {"m:crushing": "m:crushing", "m:mek_data": "minecraft:crafting"}}' > "$K2/b/sdk/recipes.json"
+echo '{"type": "m:melting"}' > "$K2/b/content/data/m/recipe/melt.json"
+echo '{"feature": "minecraft:ore_dirt", "placement": []}' > "$K2/b/content/data/m/worldgen/placed_feature/dirt.json"
+echo '{}' > "$K2/b/content/data/m/worldgen/structure/ore.json"
+echo '{"schema": 1, "serializers": {"m:crushing": "m:crushing", "m:mek_data": "minecraft:crafting", "m:melting": "minecraft:smelting"}}' > "$K2/b/sdk/recipes.json"
 # Its loot tables, in Minecraft 26.3's form as the carry writes them: one copying of the block entity what its item keeps, one
 # with a loot function of the mod's.
 mkdir -p "$K2/b/content/data/m/loot_table/blocks"
@@ -951,10 +953,10 @@ SDKC=0123456789abcdef0123456789abcdef01234567 SDKM=89abcdef0123456789abcdef01234
 printf '{"schema": 1, "build": {"commit": "%s", "game": "26.3", "date": "2026-11-22"}, "mixins": {"rev": "%s", "patch": "x"}, "content_api": "0.2"}\n' "$SDKC" "$SDKM" > "$K2/sdk/sdk.json"
 exits 0 tool pack "$K2/b" --sdk "$K2/sdk"
 says "$OUT" "Packed $PWD/$K2/b/sdk/m.hmod and its folder $PWD/$K2/b/sdk/m: an SDK package for Horizon $SDKC (game 26.3)."
-says "$OUT" "1 block entity type declared, 1 ticked by the mod's own Java, translated; 2 left out (src/types.rs says why); 7 content files."
-says "$OUT" "1 recipe serializer of the mod's registered raw (their recipes kept as JSON for the mod)."
+says "$OUT" "1 block entity type declared, 1 ticked by the mod's own Java, translated; 2 left out (src/types.rs says why); 9 content files."
+says "$OUT" "1 recipe serializer of the mod's registered raw (their recipes kept as JSON for the mod); 1 crafting kind of its own, whose recipes its Java crafts."
 says "$OUT" "Creative tab data/m/horizon/creative_tab/main.json, as NeoForge builds it; 1 item the content doesn't declare left out; 2 variants with components of their own left out (a tab lists ids)."
-says "$OUT" "note: 1 content file left out: recipes of m:mek_data, whose type is minecraft:crafting: a crafting kind of the mod's own, not ported (README.md lists them)."
+says "$OUT" "note: 1 content file left out: recipes of m:melting, whose type is minecraft:smelting: a kind of the mod's own for a type of the game's, not ported (README.md lists them)."
 says "$OUT" "note: 1 content file left out: data/<namespace>/worldgen/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet (README.md lists them)."
 says "$OUT" "note: 1 content file: loot tables written without m:contents, which only the mod registers: what they drop lacks what it does (README.md lists them)."
 says "$OUT" "note: m:press left out: its block m:big_press isn't declared in the content."
@@ -981,12 +983,15 @@ lacks "$K2/b/sdk/m/data/m/loot_table/blocks/press.json" 'm:contents'
 says "$K2/b/sdk/m/src/lib.rs" "//! Machines 1.2.3 for Horizon"
 says "$K2/b/sdk/m/src/types.rs" '("m:crushing", "m:crushing"),'
 is_file "$K2/b/sdk/m/data/m/recipe/crush.json"
-no_file "$K2/b/sdk/m/data/m/recipe/kit.json"
-no_file "$K2/b/sdk/m/data/m/worldgen/placed_feature/ore.json"
-says "$K2/b/sdk/m/README.md" '  - `data/m/recipe/kit.json`'
+is_file "$K2/b/sdk/m/data/m/recipe/kit.json"
+says "$K2/b/sdk/m/src/types.rs" '("m:mek_data", "minecraft:crafting"),'
+no_file "$K2/b/sdk/m/data/m/recipe/melt.json"
+no_file "$K2/b/sdk/m/data/m/worldgen/structure/ore.json"
+is_file "$K2/b/sdk/m/data/m/worldgen/placed_feature/dirt.json"
+says "$K2/b/sdk/m/README.md" '  - `data/m/recipe/melt.json`'
 says "$K2/b/sdk/m/data/m/horizon/creative_tab/main.json" '"title": "Machines"'
 says "$K2/b/sdk/m/README.md" "Left out, not declared in the content: m:odd."
-says "$K2/b/sdk/m/README.md" '  - `data/m/worldgen/placed_feature/ore.json`'
+says "$K2/b/sdk/m/README.md" '  - `data/m/worldgen/structure/ore.json`'
 says "$K2/b/sdk/m/src/java.rs" "// the translation"
 # The file: the same entries, the manifest first and the crate's next; the bundle's own content left as it was.
 jar tf "$K2/b/sdk/m.hmod" > "$B/out/sdk-hmod.txt"
@@ -1140,7 +1145,7 @@ else
 fi
 says "$OUT" "Nothing was compiled or run"
 # The game's stand-ins (game/), translated with the mod where it reaches them.
-says "$OUT" "Stand-ins for the game: 1453 classes, not checked against the game's (no --server)."
+says "$OUT" "Stand-ins for the game: 1470 classes, not checked against the game's (no --server)."
 says "$TR/out/translation.md" '- `com.example.numbers.Places.keys(I)Ljava/lang/String;` as `places__keys`'
 says "$TR/out/translated.rs" '/// `net.minecraft.core.Vec3i.compareTo(Lnet/minecraft/core/Vec3i;)I`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'pub fn numbers__collatz(mut l0: i64) -> JR<i64> {'
@@ -1216,7 +1221,7 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.sounds()I` as `
 says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Soundish", "net.minecraft.client.Soundish"));'
 # Each stand-in checked against the server's class: one whose interfaces differ, one that would inherit a method the
 # game's declares, are left out.
-says "$OUT" "Stand-ins for the game: 1450 classes, checked against the game's."
+says "$OUT" "Stand-ins for the game: 1467 classes, checked against the game's."
 says "$OUT" "- left out: net.minecraft.core.Vec3i: its superclass or interfaces aren't the game's"
 # The test's own made-up MinecraftServer isn't the refusing stand-in's shape (that one's superclass is the game's loop).
 says "$OUT" "- left out: net.minecraft.server.MinecraftServer: its superclass or interfaces aren't the game's"
@@ -1442,14 +1447,14 @@ for v in same upper; do
   jar --create --file "$SI/$v/libraries/$NF/neoforge-21.1.1-server.jar" -C "$SI/$v-classes" .
 done
 exits 0 tool standins --server "$SI/same"
-says "$OUT" "ok: the 1296 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the 1313 stand-ins have the supertypes and the methods of the server's classes"
 says "$OUT" "not checked: 157 stand-ins of the client's own classes, which a server doesn't have (--client gives them)"
-says "$OUT" "ok: the game and the stand-ins give the same 26226 answers to the probe"
+says "$OUT" "ok: the game and the stand-ins give the same 26257 answers to the probe"
 says "$OUT" "no server, no world, no mod"
 # --client: the client's own classes too. This made-up client can't be drawn on as the game's is (the probe's canvas is made
 # of the game's own letters and buffers), and that is said; the real run is by hand (CLAUDE.md).
 exits 1 tool standins --server "$SI/same" --client "$SI/same-client"
-says "$OUT" "ok: the 1296 stand-ins have the supertypes and the methods of the server's classes"
+says "$OUT" "ok: the 1313 stand-ins have the supertypes and the methods of the server's classes"
 says "$OUT" "ok: the 157 stand-ins of the client's own classes have the supertypes and the methods of the client's classes"
 says "$OUT" "problem: the client's probe doesn't run against the client's jars: it doesn't compile"
 says "$OUT" "no window, no game started"
@@ -1485,7 +1490,7 @@ cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
 # All but Counter.chance, which calls Math.random: the model refuses it, its method reference refusing when run.
-says "$OUT" "counter.jar: 203 of 204 methods translated from their bytecode"
+says "$OUT" "counter.jar: 260 of 261 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1512,7 +1517,7 @@ if command -v rustc > /dev/null; then
     # Each tick, the state there (the ticker gets the world's), and once more for each of the three made, which looks itself up
     # as it is loaded; each second, the block below and the state again, then lit switched: at 20 and 40 ticks, then at 60
     # elsewhere. 89 questions (two for what states stone and air have); lit twice, put out once.
-    says "$BR/ran.txt" "asked: 89; lit 2 times; lit now at (1, 2, 3): Some(false)"
+    says "$BR/ran.txt" "asked: 158; lit 2 times; lit now at (1, 2, 3): Some(false)"
     says "$BR/ran.txt" "round trip: true"
     # Its config file as Horizon writes a new one (NeoForge's text), then read again with 10 ticks a second: 45 ticks, 4 seconds.
     says "$BR/ran.txt" 'config: common counter-common.toml "#Ticks in a second\n# Default: 20\n# Range: 1 ~ 1000\nticks_per_second = 20\n"'
@@ -1524,7 +1529,7 @@ if command -v rustc > /dev/null; then
     says "$BR/ran.txt" "slots at 9: 0=count=Int(2) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100])) 1=count=Int(1) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100]))"
     says "$BR/ran.txt" "slots at 19: 0=count=Int(1) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100])) 1=count=Int(2) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100]))"
     says "$BR/ran.txt" "slots at 29: 0=none 1=count=Int(1) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100]))"
-    says "$BR/ran.txt" 'slots: [None, Some("count=Int(1) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100]))")]; saved: below=String(JavaString([66, 108, 111, 99, 107, 123, 109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 97, 105, 114, 125])) capabilities=Int(1) seconds=Long(4) ticks=Int(45)'
+    says "$BR/ran.txt" 'slots: [None, Some("count=Int(1) id=String(JavaString([109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 100, 105, 97, 109, 111, 110, 100]))")]; saved: below=String(JavaString([66, 108, 111, 99, 107, 123, 109, 105, 110, 101, 99, 114, 97, 102, 116, 58, 97, 105, 114, 125])) capabilities=Int(1) horizon:slots=Byte(1) seconds=Long(4) ticks=Int(45)'
     lacks "$BR/ran.txt" "slots at 39"
     # Two diamonds with a name, a lore, enchantments and a component of Minecraft 26.3's alone, one moved to the other slot
     # by its Java: each has them still, to the last tag, though the Java reads none but a part of the name and the lore.
@@ -1631,7 +1636,7 @@ goings, that taken away: beside:redstone_block,0/1/0,false,false,0
 goings, the north told it too, as a lever: beside:lever,0/0/-1,false,false,0 
 goings, its chunk unloaded: unloaded:false removed:false invalidated:true 
 goings, its chunk back: made read:false level cleared invalidated:false loaded:true 
-goings, replaced by a pusher, as if pushed: onRemove:pusher,true,true removed:false invalidated:true after:false 
+goings, replaced by a pusher, as if pushed: onRemove:pusher,true,true removed:false invalidated:true after:true 
 broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2",seconds:100L}}; again None'
     if [ "$(grep '^goings\|^broken' "$BR/ran.txt")" = "$GOINGS" ]; then
       echo "  ok: a counter comes and goes as in NeoForge, and its broken item takes what its loot table copies"
@@ -1664,19 +1669,62 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     # Asked once each time the data is read: the recipes of the mod's type and smelting's, a tag's members; an item the
     # stand-ins weren't given, once.
     says "$BR/ran.txt" "asked of the data: items; item minecraft:copper_nugget minecraft:lore,minecraft:max_stack_size,minecraft:rarity; recipes counter:counting; recipes minecraft:smelting; tag item counter:counted; registered item counter:counter; items; recipes counter:counting; recipes minecraft:smelting; tag item counter:counted; registered item counter:counter"
+    # Saved as the game saves a chunk: together, now and then; one that ticks no more; one whose chunk goes and comes back; the
+    # server that stops, and its world opened again, with what the mod keeps in it (testmod/counter's Worlds).
+    says "$BR/ran.txt" "a world opened: about:true load:true starting started:1 "
+    says "$BR/ran.txt" "saved: at 5 and 6 together true; first at 2, then every [100, 100]; far first at 2, then every [100, 100]"
+    says "$BR/ran.txt" "saved: each holds the ticks before the one that writes it: true"
+    says "$BR/ran.txt" 'no longer ticked: Some("=6 330")'
+    says "$BR/ran.txt" "its chunk gone: 37 64 5 was saved 98 behind (true)"
+    says "$BR/ran.txt" 'its chunk back: Some("+37 331")'
+    says "$BR/ran.txt" "the server stops: 397, 330 and 333 ticks"
+    says "$BR/ran.txt" 'the world keeps: {counter_opened:{times:Int(2)},"horizon:names":{00000000-0000-0000-0000-000000000007:"Somebody",00000000-0000-0005-0000-000000000006:"Clicker",41c82c87-7afb-4024-ba57-13d2c99cae77:"Turner"},"horizon:players":{00000000-0000-0005-0000-000000000006:{"counter:times":Int(2)}}}; 0 late'
+    says "$BR/ran.txt" "the world opened again: stopping:2 unload stopped:true about:true load:true starting started:3 "
+    says "$BR/ran.txt" "ticked twice: 398, 331 and 334 ticks written"
+    # What the player's tallies attached to them: through a death what says it stays, above; back in the next world, and through a return from the End, all.
+    says "$BR/ran.txt" 'kept of the player: {00000000-0000-0005-0000-000000000006:{"counter:last":"in the air","counter:times":Int(3)}}'
+    # A block entity the mod asks for before it ticks, blocks it sets, replaces and takes away itself (the same notes in a NeoForge
+    # server: essais' explore Piles), items used by their own code and the block's, and a slot of more than a stack.
+    says "$BR/ran.txt" 'pile: {"horizon:slots":Byte(1),notes:"north 7 again true; built true true true [made level cleared invalidated:false]; there 40; replaced true true true [onRemove:pump,false,true removed:false invalidated:true after:true]; taken true true true true",ticks:Int(5)}'
+    says "$BR/ran.txt" 'tally first, crouching: 3 nothing changed'
+    says "$BR/ran.txt" 'tally first: 0 nothing changed'
+    says "$BR/ran.txt" 'tally on a counter: 1 0={count:Int(2),id:"counter:tally"}, told bar {"text":"now 12"}'
+    says "$BR/ran.txt" 'the last one: 1 0=nothing, told bar {"text":"now 17"}'
+    says "$BR/ran.txt" 'tally on the pile: 0 nothing changed'
+    says "$BR/ran.txt" 'tally in the air: 2 0={count:Int(5),id:"counter:tally"}'
+    says "$BR/ran.txt" 'nothing on the pile: 4 nothing changed'
+    says "$BR/ran.txt" 'diamonds on the pile: 1 0=nothing'
+    says "$BR/ran.txt" 'nuggets on the pile: 2 nothing changed'
+    says "$BR/ran.txt" 'diamonds on the pile, crouching: 3 nothing changed'
+    says "$BR/ran.txt" 'the pile holds 192, Horizon'\''s slot {count:Int(63),id:"minecraft:diamond"}'
+    says "$BR/ran.txt" 'one taken: 191, {count:Int(63),id:"minecraft:diamond"}'
+    says "$BR/ran.txt" 'one put in: 192, {count:Int(63),id:"minecraft:diamond"}, sent back 1; as it is: sent back 0'
+    says "$BR/ran.txt" 'made again, one taken: 191, {count:Int(63),id:"minecraft:diamond"}'
+    says "$BR/ran.txt" 'the counter beside it: Some(Long(17))'
+    says "$BR/ran.txt" 'written: counter:counter'
+    # A crafting recipe of a kind of the mod's own (KitRecipe), its ingredients a tag of the world's: matched as the game matches a shaped one, its result its Java's.
+    says "$BR/ran.txt" 'a kit: {components:{"counter:start":{note:"from a kit",seconds:42L}},count:Int(2),id:"counter:counter"}, 0 left'
+    says "$BR/ran.txt" 'a kit again: {components:{"counter:start":{note:"from a kit",seconds:42L}},count:Int(2),id:"counter:counter"}, 0 left'
+    says "$BR/ran.txt" 'a kit mirrored, at the grid'\''s end: {components:{"counter:start":{note:"from a kit",seconds:42L}},count:Int(2),id:"counter:counter"}, 0 left'
+    says "$BR/ran.txt" 'a kit of a counter that starts from nothing: {count:Int(2),id:"counter:counter"}, 0 left'
+    says "$BR/ran.txt" 'a kit upside down: nothing'
+    says "$BR/ran.txt" 'one nugget short: nothing'
+    says "$BR/ran.txt" 'a recipe that can'\''t be read: nothing'
     # The bridge's words: Counter's listener whose lambda refuses (Counter.chance), passed by; the stack whose start its
     # codec refuses, as the game says it reading such a stack (ItemStack.parse); the call made while it waited; the server ticks' two of one class whose
     # order is unknown, and its listener asking for the overworld, each said once; the recipe its serializer refuses and
-    # the item its data map names that isn't there, each time they are read, as the game says them, and how many recipes were read. Nothing else.
+    # the item its data map names that isn't there, each time they are read, as the game says them, how many recipes were read, and the crafting recipe that can't be. Nothing else.
     SAID="[WARN] ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: a lambda's method isn't translated: com.example.counter.Counter.chance(Lnet/neoforged/neoforge/event/ModifyDefaultComponentsEvent;)V (horizon-port-neoforge)
 [ERROR] Tried to load invalid item: 'seconds below 0: -5 missed input: {\"counter:start\":{seconds:-5L}}'
-[counter] Horizon called the mod's Java while it was answering it: that call isn't run
 [WARN] ServerTickEvent.Pre: passed by, the others ran: two @SubscribeEvent methods of com.example.counter.ServerTicks\$Twins listen to net.neoforged.neoforge.event.tick.ServerTickEvent\$Pre at NORMAL: NeoForge calls them in the order getDeclaredMethods gives, which isn't known (horizon-port-neoforge)
-[WARN] ServerTickEvent.Post: passed by, the others ran: the listener com.example.counter.ServerTicks.late refused: net.minecraft.server.MinecraftServer.overworld isn't modelled (horizon-port-neoforge)
+[counter] Horizon called the mod's Java while it was answering it: that call isn't run
+[WARN] ServerTickEvent.Post: passed by, the others ran: the listener com.example.counter.ServerTicks.late refused: net.minecraft.server.MinecraftServer.getAllLevels isn't modelled (horizon-port-neoforge)
 [ERROR] Parsing error loading recipe counter:broken: Value 0 outside of range [1:1000]
 [ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist
 [WARN] 4 of 5 recipes read
-[ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist"
+[ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist
+[ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist
+[ERROR] Parsing error loading a recipe of counter:kit: Pattern references symbol 'n' but it's not defined in the key ({\"pattern\":[\"nn\"],\"key\":{},\"result\":{\"id\":\"counter:counter\"}})"
     if [ "$(cat "$BR/said.txt")" = "$SAID" ]; then
       echo "  ok: the bridge said those alone"
     else

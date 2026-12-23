@@ -126,6 +126,8 @@ final class MachinesTest {
             files.put("data/m/tags/m/slurry/dirty.json", "{\"values\":[\"#m:missing\"]}");
             files.put("data/m/tags/m/dye/red.json", "{\"values\":[],\"remove\":[\"m:pink\"]}");
             files.put("data/m/tags/item/ingots.json", "{\"values\":[\"m:ingot\"]}");
+            files.put("data/m/tags/data_component_type/kept/all.json", "{\"values\":[\"m:energy\",\"#m:kept/more\"]}");
+            files.put("data/m/tags/data_component_type/kept/more.json", "{\"values\":[\"minecraft:damage\"]}");
             files.put("data/m/tags/worldgen/biome/hot.json", "{\"values\":[\"m:lava\"]}");
             // Its data maps: one on several lines, one with a comment (NeoForge's reader takes none), NeoForge's own.
             files.put("data/m/data_maps/item/worth.json", "{\n  \"values\": {\r\n\t\"m:ingot\": 1.50\n  }\n}\n");
@@ -139,8 +141,8 @@ final class MachinesTest {
             }
             c.same("the recipe files: the game's and the mod's own, one that replaces the game's counted once", JarData.GAME_RECIPES + 2, JarData.recipeFiles(made, null));
             Map<String, Map<String, List<String>>> own = JarData.ownTags(made, List.of("m"));
-            c.same("its own registries' tags, a tag in one replaced by its members, each once; the registries with what isn't known left out",
-                    "{m:gas={c:deep/noble=[], m:light=[m:helium, m:hydrogen, m:neon], m:lighter=[m:hydrogen, m:neon]}}", own.toString());
+            c.same("its own registries' tags, a tag in one replaced by its members, each once, and those of the game's registries that have none but the mod's; the registries with what isn't known left out",
+                    "{block_entity_type={}, data_component_type={m:kept/all=[m:energy, minecraft:damage], m:kept/more=[minecraft:damage]}, m:gas={c:deep/noble=[], m:light=[m:helium, m:hydrogen, m:neon], m:lighter=[m:hydrogen, m:neon]}, mob_effect={}}", own.toString());
             Map<String, String> data = Machines.given(Map.of("own_tags", own, "recipe_files", 1292));
             c.same("handed over as the stand-ins read them", "c:deep/noble=;m:light=m:helium,m:hydrogen,m:neon;m:lighter=m:hydrogen,m:neon", data.get("tags_m:gas"));
             c.same("with the number of recipe files", "1292", data.get("recipe_files"));

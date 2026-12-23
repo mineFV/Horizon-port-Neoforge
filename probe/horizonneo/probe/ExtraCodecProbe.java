@@ -90,6 +90,43 @@ final class ExtraCodecProbe {
         p("extra codec alternative write", () -> written(alternative, 2) + " " + written(alternative, -2) + " " + written(mapAlternative, 2) + " " + written(mapAlternative, -2));
         p("extra codec always write", () -> written(always, 2) + " " + written(always, 4) + " " + written(always, 0));
         p("extra codec dispatch write", () -> written(dispatch, Either.left("qq")) + " " + written(dispatch, Either.right(2)) + " " + written(dispatch, Either.right(0)));
+        strict();
+    }
+
+    static String strictly(com.mojang.serialization.DataResult<?> r) {
+        return r.result() + " " + r.error().map(e -> e.message() + " partial " + e.partialValue()) + " " + r.lifecycle();
+    }
+
+    /** ExtraCodecs.strictUnboundedMap: what it reads, its errors, what it writes. */
+    static void strict() {
+        Codec<String> key = Codec.STRING.validate(s -> s.length() > 3 ? com.mojang.serialization.DataResult.error(() -> "long key " + s) : com.mojang.serialization.DataResult.success(s));
+        var map = net.minecraft.util.ExtraCodecs.strictUnboundedMap(key, Codec.INT);
+        p("text", () -> map + " " + map.equals(net.minecraft.util.ExtraCodecs.strictUnboundedMap(key, Codec.INT)) + " " + (map.keyCodec() == key) + (map.elementCodec() == Codec.INT));
+        for (String s : new String[] {"{}", "{\"a\":1,\"b\":2}", "{\"a\":1,\"b\":\"x\"}", "{\"a\":\"x\",\"b\":\"y\"}", "{\"long\":1,\"b\":2}", "{\"long\":\"x\"}", "{\"b\":2,\"long\":1,\"c\":\"z\"}", "[]", "\"x\"", "null", "{\"c\":3,\"a\":1,\"b\":2}"}) {
+            p("strict map " + s, () -> strictly(map.parse(JsonOps.INSTANCE, JsonParser.parseString(s))) + " | " + strictly(map.decode(JsonOps.INSTANCE, JsonParser.parseString(s))));
+        }
+        p("strict map nbt", () -> {
+            net.minecraft.nbt.CompoundTag c = new net.minecraft.nbt.CompoundTag();
+            c.putInt("a", 5);
+            c.putInt("b", 6);
+            return strictly(map.parse(net.minecraft.nbt.NbtOps.INSTANCE, c)) + " | " + strictly(map.parse(net.minecraft.nbt.NbtOps.INSTANCE, net.minecraft.nbt.StringTag.valueOf("x")));
+        });
+        p("strict map written", () -> {
+            java.util.Map<String, Integer> m = new java.util.LinkedHashMap<>();
+            m.put("b", 2);
+            m.put("a", 1);
+            java.util.Map<String, Integer> wrong = new java.util.LinkedHashMap<>(m);
+            wrong.put("long", 3);
+            return strictly(map.encodeStart(JsonOps.INSTANCE, m)) + " | " + strictly(map.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, m)) + " | " + strictly(map.encodeStart(JsonOps.INSTANCE, wrong)) + " | " + strictly(map.encodeStart(JsonOps.INSTANCE, java.util.Map.of())) + " | " + strictly(map.encode(m, JsonOps.INSTANCE, JsonParser.parseString("{\"z\":0}")));
+        });
+        p("strict map partial", () -> {
+            var partial = net.minecraft.util.ExtraCodecs.strictUnboundedMap(key, Codec.INT.listOf());
+            return strictly(partial.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"a\":[1,\"x\",2]}")));
+        });
+        p("strict map stable", () -> {
+            var stable = net.minecraft.util.ExtraCodecs.strictUnboundedMap(key, Codec.INT.stable());
+            return strictly(stable.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"a\":1}"))) + strictly(stable.stable().parse(JsonOps.INSTANCE, JsonParser.parseString("{\"a\":1}")));
+        });
     }
 
     static <A> String written(MapCodec<A> map, A value) {

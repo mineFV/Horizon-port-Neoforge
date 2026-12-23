@@ -39,6 +39,7 @@ public class InteractionResultHolder<T> {
     }
 
     public static <T> InteractionResultHolder<T> sidedSuccess(T object, boolean isClientSide) {
+        net.minecraft.world.level.block.entity.HorizonBridge.sided();
         return isClientSide ? success(object) : consume(object);
     }
 }

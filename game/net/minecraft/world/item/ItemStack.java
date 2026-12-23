@@ -215,6 +215,14 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
         return isEmpty() ? EMPTY : new ItemStack(item, count, components.copy());
     }
 
+    /** A copy of it, itself emptied. */
+    public ItemStack copyAndClear() {
+        if (isEmpty()) return EMPTY;
+        ItemStack copy = copy();
+        setCount(0);
+        return copy;
+    }
+
     public ItemStack copyWithCount(int n) {
         if (isEmpty()) return EMPTY;
         ItemStack c = copy();

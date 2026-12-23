@@ -45,7 +45,7 @@ public final class HorizonWorld {
 
     /**
      * An item of Horizon's game: the id of the block it places ("-" for none), how many ticks it burns in a furnace (0
-     * for no fuel), then its components as `dump` gives the game's (HorizonRegistries.given), "other" when it has one of
+     * for no fuel), what it leaves in a crafting grid ("-" for nothing), then its components as `dump` gives the game's (HorizonRegistries.given), "other" when it has one of
      * `types` (component types' ids, commas between) that isn't among those, spaces between; null when no world answers.
      */
     public static String item(String id, String types) {
@@ -99,7 +99,7 @@ public final class HorizonWorld {
 
     /** Level.removeBlock, Horizon's own: the block gone, its fluid left; false where nothing changed. */
     public static boolean removeBlock(BlockPos pos, boolean moving) {
-        return did("removeblock " + at(pos) + " " + moving);
+        return gone(pos, did("removeblock " + at(pos) + " " + moving), moving);
     }
 
     /**
@@ -111,12 +111,17 @@ public final class HorizonWorld {
             BlockState state = blockState(pos);
             if (!state.getBlock().horizonOther() && state.hasBlockEntity()) throw new UnsupportedOperationException(state + " broken by the mod itself, with its drops, isn't modelled (horizon-port-neoforge)");
         }
-        return did("destroyblock " + at(pos) + " " + drop);
+        return gone(pos, did("destroyblock " + at(pos) + " " + drop), false);
     }
 
     /** The blocks around a position told that `block` changed there, but for the one beside a face (`except`, null for none): Horizon's own. */
     public static void neighbours(BlockPos pos, Block block, net.minecraft.core.Direction except) {
         did("neighbours " + at(pos) + " " + block.horizonId() + (except == null ? "" : " " + except.getSerializedName()));
+    }
+
+    /** The game's block at a position told that `block` beside it changed ("neighbour x y z block": Horizon's own, Level.neighborChanged's). */
+    public static void neighbour(BlockPos pos, Block block) {
+        did("neighbour " + at(pos) + " " + block.horizonId());
     }
 
     /** Whether any of the blocks around powers the one there (SignalGetter.hasNeighborSignal, Horizon's own). */
@@ -127,6 +132,13 @@ public final class HorizonWorld {
     /** The strongest power that reaches the block there from those around (SignalGetter.getBestNeighborSignal, Horizon's own). */
     public static int signal(BlockPos pos) {
         String answer = ask("signal " + at(pos));
+        if (answer == null) throw new IllegalStateException("no world answers for the redstone at " + pos);
+        return Integer.parseInt(answer);
+    }
+
+    /** The power the block there gives that way ("signalto", "directsignal": Horizon's own). */
+    static int signal(String kind, BlockPos pos, net.minecraft.core.Direction direction) {
+        String answer = ask(kind + " " + at(pos) + " " + direction.getSerializedName());
         if (answer == null) throw new IllegalStateException("no world answers for the redstone at " + pos);
         return Integer.parseInt(answer);
     }
@@ -377,6 +389,12 @@ public final class HorizonWorld {
      * false where Horizon sets none (the same state, a chunk that isn't loaded).
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
+    /** What was just done took a block of the mod's from there ("gone"): it and its block entity are told at once, as a level tells them. */
+    private static boolean gone(BlockPos pos, boolean done, boolean moved) {
+        if (done && "true".equals(ask("gone " + at(pos)))) net.minecraft.world.level.block.entity.HorizonBridge.removed(pos.getX(), pos.getY(), pos.getZ(), moved);
+        return done;
+    }
+
     public static boolean setBlock(BlockPos pos, BlockState state, int flags) {
         String answer = ask("block " + at(pos));
         if (answer == null) return false;
@@ -385,7 +403,7 @@ public final class HorizonWorld {
         Block block = state.getBlock();
         if (block.horizonId() == null) return false;
         String whole = "setblock " + at(pos) + " " + net.minecraft.world.level.block.HorizonGameBlocks.text(state) + " " + flags;
-        if (!block.horizonId().toString().equals(id)) return did(whole);
+        if (!block.horizonId().toString().equals(id)) return gone(pos, did(whole), false);
         boolean changed = false;
         for (java.util.Map.Entry<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> e : state.getValues().entrySet()) {
             net.minecraft.world.level.block.state.properties.Property p = e.getKey();

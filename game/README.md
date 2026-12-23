@@ -969,13 +969,59 @@ HorizonMekanism.fluidLooks, its listener stopping at its armour first), the atla
 
 A machine's owner (2026-12-22): a UUID is saved as its four ints, or read as its text where a codec allows both (UUIDUtil,
 observed: ExtraCodecProbe); without it, a machine placed by a player lost all that its broken item keeps, as soon as machines
-were told who placed them. The name of a player whom Horizon has told of is known (UsernameCache), until the game quits.
+were told who placed them. The name of a player whom Horizon has told of is known (UsernameCache, the server's GameProfileCache),
+and kept with the world (HorizonBridge.savedData, "horizon:names"): a world's machines are made again before their owner
+joins, and Mekanism asks their name (2026-12-23: every machine with an owner stopped for good once the game was started
+again). A name asked of no one known is none; the game asks the authentication service, which isn't asked here.
 
 A broken block's item (2026-12-22): Horizon rolls the block's loot table, where `copy_components` finds nothing on a mod's
 block entity; HorizonBridge.packed gives what the table copies of it, as the game's function takes it (the block entity's
 collectComponents, those the table includes, over the item's own; the name with copy_name), and the package puts it on
 the drop (SdkRust's `broken` and `block_drops`, for the blocks Drops found in the tables). Observed on each of Mekanism's
 blocks broken by a level, a player and an explosion alike (essais' explore Broken).
+
+A block entity is there as soon as it is asked for (2026-12-23): where a level keeps none and the block is one of the
+mod's with a block entity, Level.getBlockEntity has Horizon's side make the one its world has there ("find": bridge.rs, from
+what the world saves of it, or empty for a block just set), and keeps it; so one that never ticks (a bounding block, a
+multiblock's casing) is found, a neighbour before its first tick, and a machine a tier is installed on at once after
+Level.setBlock. Each is told it is loaded at the server's next tick. What the mod's own call takes from the world (setBlock,
+removeBlock, destroyBlock) is told its block and block entity then and there ("gone"), as a level does. Counter's pile notes
+the same in a NeoForge server (essais' explore Piles). One that doesn't tick is saved at its chunk's turn, every hundred ticks.
+
+What a player uses (2026-12-23): HorizonBridge.usedItem runs a block's answer to what is used on it (BlockState.useItemOn), an
+item's before the block (onItemUseFirst), on it (useOn) and in the air (use), for the items whose class says something of its
+own (sdk/item_looks.json, `uses`). The player is given as Horizon has them: where they are, how they look, their eyes, the
+41 slots of their inventory; what the Java changed of those is written back. Their attributes are asked ("attribute", by the
+name 26.3 gives each), a stack they throw, a line they are told, a statistic and the trigger of an item used on a block are
+Horizon's; the menu of their inventory is there for what asks which is open, its slots left out; the game's other triggers
+refuse but one of a mod's item in use, which no advancement of the game's hears. Observed: InventoryProbe. 26 items used on each
+of Mekanism's 143 ticking blocks (essais/harness/uses.py): as in NeoForge, in what each comes to, in what it changes of the
+player's and in what the machine saves after all of them, but for the lasers, the charge pad and the chunk loader, whose ticks refuse.
+
+A slot of Horizon's holds one stack at most (2026-12-23): a bin's shows one, less an item while the bin takes one more, so that
+a hopper finds room there (HorizonBridge.slotItem); what changes in Horizon's slot is then done to the bin's (slotChanged).
+Before, a bin of more than 99 items threw at each tick.
+
+The mod's own crafting recipes (2026-12-23; net/minecraft/world/item/crafting): a shaped recipe and its pattern (what its file
+may hold, its errors, blank rows and columns cut off, matched as it is or mirrored), a recipe worked out in code
+(SimpleCraftingRecipeSerializer), ExtraCodecs.strictUnboundedMap, observed in a server (ShapedProbe, ExtraCodecProbe). Horizon
+keeps each recipe of a crafting kind of the mod's as its file is, and asks HorizonCrafting what a grid gives by it: Mekanism's
+mek_data (85 recipes: energy cubes, tanks, bins, tools, whose result keeps the energy, the items, the chemicals of what it is made
+of), its bins' and its configuration card's. 599 grids, plain, charged, mirrored, at the grid's end, one short: all as in
+NeoForge (essais/harness/crafts.py).
+
+A line through a shape (VoxelShape.clip, AABB.clip), after Horizon's horizon_core::geometry (MIT): 46 500 lines through 31 shapes
+as in a server (ShapeProbe). The redstone a block gives another is Horizon's ("signalto", "directsignal"); a block passes the power
+around it on when it conducts redstone (IBlockExtension.shouldCheckWeakPower: all 26 684 states of the game's, observed).
+CompoundTag.CODEC and NbtOps.convertTo: CompoundCodecProbe. What the game's items can do (ItemAbility: an axe strips) is a table,
+observed (HorizonAbilities).
+
+The server's life and what a world keeps (2026-12-23): NeoForge's events of a server that starts and stops, its level's load and
+unload, in their order (essais' explore Lifecycles); a level's saved data (DimensionDataStorage, SavedData) and what is
+attached to it (AttachmentHolder), read when the world opens and given back changed (HorizonBridge.serverStarted, savedData):
+the package keeps them as an attachment of the Overworld's. Another world opened in the same game starts from nothing of the one
+before (serverStopped). What is attached to a player is kept there too, and follows them as NeoForge has it when they die or
+leave the End (HorizonPlayer.cloned; essais' explore PlayerData); to a chunk or a block entity, not yet: it refuses.
 
 What isn't here, and what it costs: BlockPos's getCenter, betweenClosed and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),

@@ -31,4 +31,47 @@ public class ExtraCodecs {
     public static <A> Codec<Optional<A>> optionalEmptyMap(Codec<A> codec) {
         return new com.mojang.serialization.HorizonCodecs.OptionalEmptyMap<>(codec);
     }
+
+    /** A map read whole or not at all (StrictUnboundedMapCodec). */
+    public static <K, V> StrictUnboundedMapCodec<K, V> strictUnboundedMap(Codec<K> key, Codec<V> value) {
+        return new StrictUnboundedMapCodec<>(key, value);
+    }
+
+    /**
+     * The stand-in for the game's ExtraCodecs.StrictUnboundedMapCodec: a map of keys and values of two codecs, in the map's order, which its
+     * first entry that can't be read refuses, with no partial value. Observed (probe/ExtraCodecProbe.java): the key's error as it is, the
+     * value's after "Map entry 'key' : ", or when neither can be read the value's then the key's.
+     */
+    public record StrictUnboundedMapCodec<K, V>(Codec<K> keyCodec, Codec<V> elementCodec) implements Codec<java.util.Map<K, V>>, com.mojang.serialization.codecs.BaseMapCodec<K, V> {
+        @Override
+        public <T> com.mojang.serialization.DataResult<java.util.Map<K, V>> decode(com.mojang.serialization.DynamicOps<T> ops, com.mojang.serialization.MapLike<T> input) {
+            java.util.Map<K, V> read = new java.util.LinkedHashMap<>();
+            for (com.mojang.datafixers.util.Pair<T, T> entry : input.entries().toList()) {
+                com.mojang.serialization.DataResult<K> key = keyCodec.parse(ops, entry.getFirst());
+                com.mojang.serialization.DataResult<V> value = elementCodec.parse(ops, entry.getSecond());
+                if (key.isError() || value.isError()) {
+                    String why = !value.isError() ? key.error().get().message() : !key.isError() ? "Map entry '" + key.result().get() + "' : " + value.error().get().message()
+                            : value.error().get().message() + "; " + key.error().get().message();
+                    return com.mojang.serialization.DataResult.error(() -> why);
+                }
+                read.put(key.result().get(), value.result().get());
+            }
+            return com.mojang.serialization.DataResult.success(com.google.common.collect.ImmutableMap.copyOf(read));
+        }
+
+        @Override
+        public <T> com.mojang.serialization.DataResult<com.mojang.datafixers.util.Pair<java.util.Map<K, V>, T>> decode(com.mojang.serialization.DynamicOps<T> ops, T input) {
+            return ops.getMap(input).setLifecycle(com.mojang.serialization.Lifecycle.stable()).flatMap(map -> decode(ops, map)).map(read -> com.mojang.datafixers.util.Pair.of(read, input));
+        }
+
+        @Override
+        public <T> com.mojang.serialization.DataResult<T> encode(java.util.Map<K, V> input, com.mojang.serialization.DynamicOps<T> ops, T prefix) {
+            return encode(input, ops, ops.mapBuilder()).build(prefix);
+        }
+
+        @Override
+        public String toString() {
+            return "StrictUnboundedMapCodec[" + keyCodec + " -> " + elementCodec + "]";
+        }
+    }
 }

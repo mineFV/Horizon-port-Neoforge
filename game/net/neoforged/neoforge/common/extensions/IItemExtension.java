@@ -10,6 +10,21 @@ import net.minecraft.world.item.ItemStack;
 public interface IItemExtension {
     boolean isRepairable(ItemStack stack);
 
+    /** Observed (probe/InventoryProbe.java): nothing before the block it is used on. */
+    default net.minecraft.world.InteractionResult onItemUseFirst(ItemStack stack, net.minecraft.world.item.context.UseOnContext context) {
+        return net.minecraft.world.InteractionResult.PASS;
+    }
+
+    /** Observed: what an item of the game's can do (HorizonAbilities); nothing, for one that says nothing of its own. */
+    default boolean canPerformAction(ItemStack stack, net.neoforged.neoforge.common.ItemAbility itemAbility) {
+        return net.neoforged.neoforge.common.HorizonAbilities.can(stack.getItem(), itemAbility);
+    }
+
+    /** Observed: a block isn't used by one who crouches with it in hand. */
+    default boolean doesSneakBypassUse(ItemStack stack, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player) {
+        return false;
+    }
+
     default int getMaxStackSize(ItemStack stack) {
         return stack.getOrDefault(DataComponents.MAX_STACK_SIZE, 1);
     }

@@ -164,6 +164,23 @@ final class BlockItemProbe {
                 net.minecraft.core.BlockPos neighbor) {
             NEIGHBORED.add("change " + level + " " + pos + " " + (state == defaultBlockState()) + " " + neighbor);
         }
+
+        @Override
+        protected int getSignal(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction direction) {
+            NEIGHBORED.add("signal at " + pos + " " + direction);
+            return 7 + direction.ordinal();
+        }
+
+        @Override
+        protected boolean isSignalSource(net.minecraft.world.level.block.state.BlockState state) {
+            return true;
+        }
+
+        @Override
+        public boolean getWeakChanges(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos) {
+            NEIGHBORED.add("weak " + level + " " + pos + " " + (state == defaultBlockState()));
+            return pos != null;
+        }
     });
     /** Blocks with a block entity, for their removal (RemovalProbe): one keeping the game's part, one noting what it is told. */
     static final DeferredBlock<Block> GOING = BLOCKS.register("going", () -> new RemovalProbe.Going(BlockBehaviour.Properties.of(), false));
@@ -213,6 +230,8 @@ final class BlockItemProbe {
         }
         clones();
         neighbours();
+        weakly();
+        signals();
         events();
         progress();
         aliases();
@@ -381,6 +400,34 @@ final class BlockItemProbe {
             NEIGHBOR.get().defaultBlockState().onNeighborChange(null, at, from);
             WITH.get().defaultBlockState().onNeighborChange(null, from, at);
             return NEIGHBORED;
+        });
+    }
+
+    /** Whether a change is heard through a solid block (NeoForge's getWeakChanges): a block of the mod's, its own, the game's, each asked with nothing around. */
+    static void weakly() {
+        p("block weak changes", () -> {
+            NEIGHBORED.clear();
+            net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(1, 2, 3);
+            java.util.List<String> yes = new java.util.ArrayList<>();
+            for (String id : "stone air comparator repeater furnace crafting_table cobblestone".split(" ")) {
+                net.minecraft.world.level.block.state.BlockState there = BuiltInRegistries.BLOCK.get(ResourceLocation.withDefaultNamespace(id)).defaultBlockState();
+                if (there.getWeakChanges(null, at)) yes.add(id);
+            }
+            return yes + " " + WITH.get().getWeakChanges(WITH.get().defaultBlockState(), null, at) + " " + NEIGHBOR.get().defaultBlockState().getWeakChanges(null, at) + " " + NEIGHBOR.get().getWeakChanges(null, null, null) + " " + NEIGHBORED;
+        });
+    }
+
+    /** The redstone a state gives each way, and whether it is a source: its block's, a block's own, the game's (none), air's. */
+    static void signals() {
+        p("block signals", () -> {
+            NEIGHBORED.clear();
+            net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(1, 2, 3);
+            java.util.List<Object> all = new java.util.ArrayList<>();
+            for (Block block : java.util.List.of(WITH.get(), NEIGHBOR.get(), BuiltInRegistries.BLOCK.get(ResourceLocation.withDefaultNamespace("air")))) {
+                all.add(block.defaultBlockState().isSignalSource());
+                for (net.minecraft.core.Direction way : net.minecraft.core.Direction.values()) all.add(block.defaultBlockState().getSignal(null, at, way));
+            }
+            return all + " " + NEIGHBORED;
         });
     }
 

@@ -247,7 +247,9 @@ final class SdkPack {
         out.println("  " + types.size() + " block entity type" + (types.size() == 1 ? "" : "s") + " declared, " + ticking + " ticked by the mod's own Java, translated"
                 + (leftOut.isEmpty() ? "" : "; " + leftOut.size() + " left out (src/types.rs says why)") + "; " + (resources.size() + content2.rewritten().size()) + " content files.");
         for (SdkRust.LeftOut l : leftOut) out.println("  note: " + l.id() + " left out: " + l.why() + ".");
-        out.println("  " + content2.serializers().size() + " recipe serializer" + (content2.serializers().size() == 1 ? "" : "s") + " of the mod's registered raw (their recipes kept as JSON for the mod).");
+        long crafting = content2.serializers().stream().filter(s -> s.type().equals(CRAFTING)).count(), raw = content2.serializers().size() - crafting;
+        out.println("  " + raw + " recipe serializer" + (raw == 1 ? "" : "s") + " of the mod's registered raw (their recipes kept as JSON for the mod)"
+                + (crafting == 0 ? "" : "; " + crafting + " crafting kind" + (crafting == 1 ? "" : "s") + " of its own, whose recipes its Java crafts") + ".");
         content2.lacking().forEach((what, files) -> out.println("  note: " + files.size() + " content file" + (files.size() == 1 ? "" : "s") + ": " + what + " (README.md lists them)."));
         content2.leftOut().forEach((reason, files) -> out.println("  note: " + files.size() + " content file" + (files.size() == 1 ? "" : "s") + " left out: " + reason + " (README.md lists them)."));
         if (tags.loader() > 0) out.println("  Tags: " + tags.loader() + " of NeoForge's convention tags, as its own files and the mod's fill them" + (tags.dropped().isEmpty() ? "" : "; " + tags.dropped().size()
@@ -527,15 +529,26 @@ final class SdkPack {
     static final String BAR = "(Lnet/minecraft/world/item/ItemStack;)Z";
     static final String TOOLTIP = "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/Item$TooltipContext;Ljava/util/List;Lnet/minecraft/world/item/TooltipFlag;)V";
 
-    /** The mod's items whose own code draws their bar (`bars`), and their tooltip's own lines (`tooltips`). */
-    record ItemLooks(List<String> bars, List<String> tooltips) {
+    /** What an item of the mod's overrides to be used: on a block, in the air, before the block, and by one who crouches; each a bit of ItemLooks.uses. */
+    static final List<String[]> USES = List.of(
+            new String[] {"useOn", "(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;"},
+            new String[] {"use", "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;"},
+            new String[] {"onItemUseFirst", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;"},
+            new String[] {"doesSneakBypassUse", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;)Z"});
+
+    /** The mod's items whose own code draws their bar (`bars`), their tooltip's own lines (`tooltips`), or says what using them does (`uses`, USES' bits). */
+    record ItemLooks(List<String> bars, List<String> tooltips, Map<String, Integer> uses) {
         static final ItemLooks NONE = new ItemLooks(List.of(), List.of());
+
+        ItemLooks(List<String> bars, List<String> tooltips) {
+            this(bars, tooltips, Map.of());
+        }
     }
 
     /**
      * Writes sdk/item_looks.json from the facts (each item's class, as NeoForge made it) and the jar's classes: the items
-     * of the mod's namespaces whose class, or a class of the jar above it, declares isBarVisible (its bar) or
-     * appendHoverText (its tooltip's own lines), not abstract; the game's own are Horizon's.
+     * of the mod's namespaces whose class, or a class of the jar above it, declares isBarVisible (its bar),
+     * appendHoverText (its tooltip's own lines) or one of USES, not abstract; the game's own are Horizon's.
      */
     static void writeItemLooks(Path folder, Path facts, Map<String, ClassData> classes) throws IOException {
         Map<String, Object> items;
@@ -545,17 +558,22 @@ final class SdkPack {
             throw new IOException(facts + " can't be read: " + e.getMessage());
         }
         List<String> bars = new ArrayList<>(), tooltips = new ArrayList<>();
+        Map<String, Object> uses = new TreeMap<>();
         for (Map.Entry<String, Object> e : new TreeMap<>(items).entrySet()) {
             if (namespace(e.getKey()).equals("minecraft") || !(e.getValue() instanceof Map<?, ?>)) continue;
             String cls = Json.text(Json.object(e.getValue()), "class");
             if (cls == null) continue;
             if (declares(classes, cls.replace('.', '/'), "isBarVisible", BAR)) bars.add(e.getKey());
             if (declares(classes, cls.replace('.', '/'), "appendHoverText", TOOLTIP)) tooltips.add(e.getKey());
+            int used = 0;
+            for (int i = 0; i < USES.size(); i++) if (declares(classes, cls.replace('.', '/'), USES.get(i)[0], USES.get(i)[1])) used |= 1 << i;
+            if (used != 0) uses.put(e.getKey(), used);
         }
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("schema", 1);
         root.put("bars", bars);
         root.put("tooltips", tooltips);
+        root.put("uses", uses);
         Files.writeString(folder.resolve(ITEM_LOOKS), Json.write(root) + "\n", StandardCharsets.UTF_8);
     }
 
@@ -577,7 +595,11 @@ final class SdkPack {
             List<String> bars = new ArrayList<>(), tooltips = new ArrayList<>();
             for (Object o : Json.array(root.get("bars"))) if (o instanceof String i && known.contains(i)) bars.add(i);
             for (Object o : Json.array(root.get("tooltips"))) if (o instanceof String i && known.contains(i)) tooltips.add(i);
-            return new ItemLooks(bars, tooltips);
+            Map<String, Integer> uses = new TreeMap<>();
+            Json.object(root.get("uses")).forEach((item, bits) -> {
+                if (bits instanceof Number n && known.contains(item)) uses.put(item, n.intValue());
+            });
+            return new ItemLooks(bars, tooltips, uses);
         } catch (Json.Invalid e) {
             throw new IOException(file + " can't be read: " + e.getMessage());
         }
@@ -613,6 +635,9 @@ final class SdkPack {
         return new ArrayList<>(out);
     }
 
+    /** The game's type of a recipe matched against a crafting grid. */
+    static final String CRAFTING = "minecraft:crafting";
+
     /** Each serializer's recipe type, from sdk/recipes.json; none when `port` had no facts. */
     static Map<String, String> recipeTypes(Path file) throws IOException {
         Map<String, String> out = new TreeMap<>();
@@ -638,11 +663,11 @@ final class SdkPack {
      * What of the content the game takes from a mod, as far as it is known: the game refuses a recipe whose serializer
      * no one registered, and stops (observed on 2b77287, 2026-12-02). Kept: assets/, and of data/ the declarations
      * (horizon/), tags, damage types, loot tables naming the game's types only, and recipes of the game's serializers
-     * or of the mod's whose recipe type is the mod's (registered raw). A loot table that names nothing of the mod's but loot
+     * or of the mod's whose recipe type is the mod's (registered raw) or the game's crafting (its Java crafts them). A loot table that names nothing of the mod's but loot
      * functions is written without them (Mekanism's personal chest's: the chest drops, its contents apart), a block left
      * without one dropping nothing. Its features and NeoForge's biome modifiers, those whose types are the game's or known (Worldgen).
      * Left out, with why: recipes of the mod's
-     * serializers whose type is the game's (a crafting kind of the mod's own, not ported), the data maps of the mod's types,
+     * serializers whose type is another of the game's (a smelting kind of the mod's own, not ported), the data maps of the mod's types,
      * which its Java is given (HorizonDataMaps), and every other kind of data (the rest of worldgen, advancements, NeoForge's own
      * data maps, other mods' data...), whose types only NeoForge or the mod registers.
      */
@@ -689,7 +714,8 @@ final class SdkPack {
                     if (namespace(serializer).equals("minecraft")) yield null;
                     String type = recipeTypes.get(serializer);
                     if (type == null) yield "recipes of " + serializer + ", whose recipe type the facts don't give";
-                    if (!owned.contains(namespace(type))) yield "recipes of " + serializer + ", whose type is " + type + ": a crafting kind of the mod's own, not ported";
+                    // A crafting kind of the mod's own: its Java says what a grid gives by it (SdkRust, Crafting).
+                    if (!owned.contains(namespace(type)) && !type.equals(CRAFTING)) yield "recipes of " + serializer + ", whose type is " + type + ": a kind of the mod's own for a type of the game's, not ported";
                     used.put(serializer, type);
                     yield null;
                 }

@@ -45,6 +45,74 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
         throw new UnsupportedOperationException("whether an entity crouches isn't modelled (horizon-port-neoforge)");
     }
 
+    // ---- where it is and looks: a player's, as Horizon tells it (HorizonPlayer) ----
+
+    public net.minecraft.world.phys.Vec3 position() {
+        throw new UnsupportedOperationException("where an entity is isn't modelled (horizon-port-neoforge)");
+    }
+
+    public final double getX() {
+        return position().x();
+    }
+
+    public double getY() {
+        return position().y();
+    }
+
+    public final double getZ() {
+        return position().z();
+    }
+
+    public net.minecraft.core.BlockPos blockPosition() {
+        return net.minecraft.core.BlockPos.containing(position());
+    }
+
+    public float getYRot() {
+        throw new UnsupportedOperationException("where an entity looks isn't modelled (horizon-port-neoforge)");
+    }
+
+    public float getXRot() {
+        throw new UnsupportedOperationException("where an entity looks isn't modelled (horizon-port-neoforge)");
+    }
+
+    /** How high its eyes are above its feet: a player's, as Horizon tells it (HorizonPlayer). */
+    public final float getEyeHeight() {
+        return horizonEyes();
+    }
+
+    protected float horizonEyes() {
+        throw new UnsupportedOperationException("how high an entity's eyes are isn't modelled (horizon-port-neoforge)");
+    }
+
+    public double getEyeY() {
+        return position().y() + getEyeHeight();
+    }
+
+    public final net.minecraft.world.phys.Vec3 getEyePosition() {
+        return new net.minecraft.world.phys.Vec3(getX(), getEyeY(), getZ());
+    }
+
+    /** Where it looks, of a length of 1: from its two angles, through the game's sine table (observed: probe/InventoryProbe.java). */
+    public final net.minecraft.world.phys.Vec3 calculateViewVector(float xRot, float yRot) {
+        float down = xRot * (float) (Math.PI / 180), round = -yRot * (float) (Math.PI / 180), level = net.minecraft.util.Mth.cos(down);
+        return new net.minecraft.world.phys.Vec3(net.minecraft.util.Mth.sin(round) * level, -net.minecraft.util.Mth.sin(down), net.minecraft.util.Mth.cos(round) * level);
+    }
+
+    public net.minecraft.world.phys.Vec3 getLookAngle() {
+        return calculateViewVector(getXRot(), getYRot());
+    }
+
+    /** Between two ticks its angles are its last ones' too, which aren't modelled: where it looks at the tick alone. */
+    public final net.minecraft.world.phys.Vec3 getViewVector(float partialTicks) {
+        if (partialTicks != 1.0F) throw new UnsupportedOperationException("where an entity looks between two ticks isn't modelled (horizon-port-neoforge)");
+        return calculateViewVector(getXRot(), getYRot());
+    }
+
+    /** The one of the four it faces most. */
+    public net.minecraft.core.Direction getDirection() {
+        return net.minecraft.core.Direction.fromYRot(getYRot());
+    }
+
     public boolean isSpectator() {
         return false;
     }

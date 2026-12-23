@@ -7,8 +7,8 @@ import net.minecraft.world.phys.AABB;
  * The stand-in for the game's VoxelShape: a grid of cells over exact coordinates, each full or not, its class the
  * game's (CubeVoxelShape over a cube's grid, ArrayVoxelShape else). After Horizon's horizon_core::geometry::shape
  * (MIT, tested against vanilla there): its grid, discrete bounds, joins (Shapes), optimize and the greedy boxes
- * forAllBoxes and toAabbs give. Observed in a server (`standins`, probe/ShapeProbe.java). Not here: getFaceShape and
- * clip (they refuse), the edges, collide, closestPointTo, singleEncompassing, getCoords.
+ * forAllBoxes and toAabbs give, a line through it. Observed in a server (`standins`, probe/ShapeProbe.java). Not here: getFaceShape
+ * (it refuses), the edges, collide, closestPointTo, singleEncompassing, getCoords.
  */
 public abstract class VoxelShape {
     /** The boundaries along each axis: a grid of (length - 1) cells. */
@@ -196,9 +196,32 @@ public abstract class VoxelShape {
         throw new UnsupportedOperationException("a voxel shape's face isn't modelled (horizon-port-neoforge)");
     }
 
-    /** Refused: tracing a line through a shape isn't modelled. */
+    /** The cell along an axis a coordinate is in: -1 before the first, their number past the last. */
+    protected int findIndex(Direction.Axis axis, double position) {
+        int i = axis.ordinal();
+        int start = 0, end = coords[i].length;
+        while (start < end) {
+            int middle = (start + end) / 2;
+            if (position < coords[i][middle]) end = middle;
+            else start = middle + 1;
+        }
+        return start - 1;
+    }
+
+    /**
+     * Where a line first meets it, it being at that position; null when it doesn't. One that starts in it (a thousandth of its length on)
+     * meets it there, on the face it comes from.
+     */
     public net.minecraft.world.phys.BlockHitResult clip(net.minecraft.world.phys.Vec3 from, net.minecraft.world.phys.Vec3 to, net.minecraft.core.BlockPos pos) {
-        throw new UnsupportedOperationException("tracing a line through a voxel shape isn't modelled (horizon-port-neoforge)");
+        if (isEmpty()) return null;
+        net.minecraft.world.phys.Vec3 along = to.subtract(from);
+        if (along.lengthSqr() < 1.0E-7) return null;
+        net.minecraft.world.phys.Vec3 on = from.add(along.scale(0.001));
+        int x = findIndex(Direction.Axis.X, on.x() - pos.getX()), y = findIndex(Direction.Axis.Y, on.y() - pos.getY()), z = findIndex(Direction.Axis.Z, on.z() - pos.getZ());
+        if (x >= 0 && y >= 0 && z >= 0 && x < sizes[0] && y < sizes[1] && z < sizes[2] && full(cells, (x * sizes[1] + y) * sizes[2] + z)) {
+            return new net.minecraft.world.phys.BlockHitResult(on, Direction.getNearest((float) along.x(), (float) along.y(), (float) along.z()).getOpposite(), pos, true);
+        }
+        return AABB.clip(toAabbs(), from, to, pos);
     }
 
     /** Observed: "EMPTY", or its bounds. */

@@ -1,12 +1,10 @@
 package net.minecraft.advancements.critereon;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class UsingItemTrigger extends net.minecraft.advancements.critereon.SimpleCriterionTrigger {
-    public UsingItemTrigger() {
-        super();
-        throw net.minecraft.HorizonRefused.of("net.minecraft.advancements.critereon.UsingItemTrigger.<init>");
-    }
-    public void trigger(net.minecraft.server.level.ServerPlayer p0, net.minecraft.world.item.ItemStack p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.advancements.critereon.UsingItemTrigger.trigger");
+/** The stand-in for the game's UsingItemTrigger: an item in use. The game's advancements that hear it each name an item of the game's (its spyglass): one of a mod's is heard by none of them. */
+public class UsingItemTrigger extends SimpleCriterionTrigger {
+    public UsingItemTrigger() {}
+
+    public void trigger(net.minecraft.server.level.ServerPlayer player, net.minecraft.world.item.ItemStack item) {
+        if (item.getItem().horizonId().getNamespace().equals("minecraft")) throw new UnsupportedOperationException("Horizon has no way for a mod to say an item of the game's is in use (horizon-port-neoforge)");
     }
 }

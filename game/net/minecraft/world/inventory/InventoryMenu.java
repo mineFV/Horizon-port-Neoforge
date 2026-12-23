@@ -4,7 +4,8 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * The stand-in for the game's InventoryMenu: the pictures of its empty slots, which other menus' slots show too, and its slots'
- * numbers (observed, MenuProbe). The menu itself, the player's own, is Horizon's: making one refuses.
+ * numbers (observed, MenuProbe). The menu itself, the player's own, is Horizon's, which keeps its slots and shows them: there is one
+ * for each player, for what asks which menu they have open, its slots left out.
  */
 public class InventoryMenu extends RecipeBookMenu {
     public static final int CONTAINER_ID = 0;
@@ -27,8 +28,11 @@ public class InventoryMenu extends RecipeBookMenu {
     public static final ResourceLocation EMPTY_ARMOR_SLOT_BOOTS = ResourceLocation.withDefaultNamespace("item/empty_armor_slot_boots");
     public static final ResourceLocation EMPTY_ARMOR_SLOT_SHIELD = ResourceLocation.withDefaultNamespace("item/empty_armor_slot_shield");
 
-    private InventoryMenu() {
-        super();
+    public final boolean active;
+
+    public InventoryMenu(net.minecraft.world.entity.player.Inventory playerInventory, boolean active, net.minecraft.world.entity.player.Player owner) {
+        super(null, CONTAINER_ID);
+        this.active = active;
     }
 
     public static boolean isHotbarSlot(int index) {
@@ -37,7 +41,7 @@ public class InventoryMenu extends RecipeBookMenu {
 
     @Override
     public boolean stillValid(net.minecraft.world.entity.player.Player player) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.InventoryMenu.stillValid");
+        return true;
     }
 
     @Override

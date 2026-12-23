@@ -101,12 +101,7 @@ public final class HorizonGameBlocks {
         making = said == null ? List.of() : properties(said);
         try {
             boolean logged = said == null ? waterlogged.contains(id) : making.contains(WATERLOGGED);
-            Block made = logged ? new Logged() : GIVES.contains(id) ? new Giving() : TAKES.contains(id) ? new Taking() : new Block(BlockBehaviour.Properties.of()) {
-                @Override
-                protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-                    add(builder);
-                }
-            };
+            Block made = logged ? new Logged() : GIVES.contains(id) ? new Giving() : TAKES.contains(id) ? new Taking() : new Theirs();
             if (said != null) settle(made, said);
             made.horizonUnstated = said == null;
             if (said != null) HorizonRegistries.metBlock(id);
@@ -315,9 +310,9 @@ public final class HorizonGameBlocks {
         throw new UnsupportedOperationException(fluid.getType() + " put into " + state + " isn't modelled: its next step can't be scheduled (horizon-port-neoforge)");
     }
 
-    /** One that may be waterlogged. */
-    static final class Logged extends Block implements BucketPickup, LiquidBlockContainer {
-        Logged() {
+    /** One of the game's: what it does when a block beside it changes is Horizon's to run. */
+    static class Theirs extends Block {
+        Theirs() {
             super(BlockBehaviour.Properties.of());
         }
 
@@ -326,6 +321,34 @@ public final class HorizonGameBlocks {
             add(builder);
         }
 
+        private boolean is(String id) {
+            return id.equals(String.valueOf(horizonId()));
+        }
+
+        /** Told of a block beside it, as the level tells it (Level.neighborChanged): the state is the one there, which a mod has just read. */
+        @Override
+        protected void neighborChanged(BlockState state, net.minecraft.world.level.Level level, BlockPos pos, Block neighborBlock, BlockPos neighborPos, boolean movedByPiston) {
+            if (level == null || is("minecraft:air")) return;
+            if (movedByPiston) throw new UnsupportedOperationException(state + " told of a block a piston moved isn't modelled (horizon-port-neoforge)");
+            HorizonWorld.neighbour(pos, neighborBlock);
+        }
+
+        /** Observed on every state (essais' explore WeakChanges): a comparator alone hears a change through a solid block. */
+        @Override
+        public boolean getWeakChanges(BlockState state, net.minecraft.world.level.LevelReader level, BlockPos pos) {
+            return is("minecraft:comparator");
+        }
+
+        /** Observed (essais' explore WeakChanges2): a comparator hears of one at its own height as of a block beside it that changed, wherever it is; the others don't. */
+        @Override
+        public void onNeighborChange(BlockState state, net.minecraft.world.level.LevelReader level, BlockPos pos, BlockPos neighbor) {
+            if (!is("minecraft:comparator") || pos.getY() != neighbor.getY() || !(level instanceof net.minecraft.world.level.Level world)) return;
+            neighborChanged(state, world, pos, world.getBlockState(neighbor).getBlock(), neighbor, false);
+        }
+    }
+
+    /** One that may be waterlogged. */
+    static final class Logged extends Theirs implements BucketPickup, LiquidBlockContainer {
         @Override
         public ItemStack pickupBlock(Player player, LevelAccessor level, BlockPos pos, BlockState state) {
             return taken(player, level, pos, state);
@@ -348,16 +371,7 @@ public final class HorizonGameBlocks {
     }
 
     /** One a bucket takes whole: water, lava, a bubble column, powder snow. */
-    static final class Giving extends Block implements BucketPickup {
-        Giving() {
-            super(BlockBehaviour.Properties.of());
-        }
-
-        @Override
-        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-            add(builder);
-        }
-
+    static final class Giving extends Theirs implements BucketPickup {
         @Override
         public ItemStack pickupBlock(Player player, LevelAccessor level, BlockPos pos, BlockState state) {
             return taken(player, level, pos, state);
@@ -371,16 +385,7 @@ public final class HorizonGameBlocks {
     }
 
     /** One that grows in water: it takes no fluid (observed). */
-    static final class Taking extends Block implements LiquidBlockContainer {
-        Taking() {
-            super(BlockBehaviour.Properties.of());
-        }
-
-        @Override
-        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-            add(builder);
-        }
-
+    static final class Taking extends Theirs implements LiquidBlockContainer {
         @Override
         public boolean canPlaceLiquid(Player player, BlockGetter level, BlockPos pos, BlockState state, Fluid fluid) {
             return false;

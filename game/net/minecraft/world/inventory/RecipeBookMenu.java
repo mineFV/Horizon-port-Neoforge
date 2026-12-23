@@ -1,12 +1,11 @@
 package net.minecraft.world.inventory;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/** The stand-in for the game's RecipeBookMenu, for a player's own menu to have its superclass; its recipe book isn't modelled. */
 public abstract class RecipeBookMenu extends net.minecraft.world.inventory.AbstractContainerMenu {
-    protected RecipeBookMenu() {
-        super(null, 0);
-        // no constructor of the superclass to call
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.RecipeBookMenu.<init>");
+    public RecipeBookMenu(MenuType<?> menuType, int containerId) {
+        super(menuType, containerId);
     }
+
     public net.minecraft.world.item.ItemStack quickMoveStack(net.minecraft.world.entity.player.Player p0, int p1) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.RecipeBookMenu.quickMoveStack");
     }

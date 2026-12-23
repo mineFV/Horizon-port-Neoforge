@@ -99,6 +99,16 @@ public class CounterBlockEntity extends BlockEntity implements IItemHandlerModif
         }
     }
 
+    /** Seconds added by something else (TallyItem, PileBlockEntity). */
+    void add(int more) {
+        seconds += more;
+        setChanged();
+    }
+
+    long seconds() {
+        return seconds;
+    }
+
     /** One item from the first slot to the second, when the second has room for it. */
     private void moveOne() {
         if (slots[0].isEmpty()) return;

@@ -19,6 +19,18 @@ public class BlockEntityType<T extends BlockEntity> {
         return factory.create(pos, state);
     }
 
+    private net.minecraft.core.Holder.Reference<BlockEntityType<?>> holder;
+
+    /** Its holder in its registry, one object, by the id it is registered under. */
+    public net.minecraft.core.Holder.Reference<BlockEntityType<?>> builtInRegistryHolder() {
+        if (holder == null) {
+            net.minecraft.resources.ResourceLocation id = net.neoforged.neoforge.registries.HorizonRegistries.idOf(this);
+            if (id == null) throw new IllegalStateException("this block entity type isn't registered");
+            holder = net.neoforged.neoforge.registries.HorizonRegistries.holder(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BLOCK_ENTITY_TYPE, id), this);
+        }
+        return holder;
+    }
+
     public Set<Block> getValidBlocks() {
         return validBlocks;
     }

@@ -7,6 +7,8 @@ package net.minecraft.server.level;
 public final class PlayerMap {
     public PlayerMap() {}
     public java.util.Set<ServerPlayer> getAllPlayers() {
+        // Asked to tell them of something: what Horizon's clients draw comes from the block entities' compounds.
+        net.minecraft.world.level.block.entity.HorizonBridge.telling();
         return java.util.Set.of();
     }
 }

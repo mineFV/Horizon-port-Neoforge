@@ -17,6 +17,40 @@ public class ServerLevel extends Level implements WorldGenLevel {
         return chunkSource;
     }
 
+    /** What is attached to it is saved with its world (HorizonBridge.savedData). */
+    @Override
+    protected boolean horizonKeeps() {
+        return true;
+    }
+
+    /** Not the game's: what was attached to it in the world opened now (HorizonBridge.serverStarted). */
+    public void horizonAttached(net.minecraft.nbt.CompoundTag tag) {
+        deserializeAttachments(net.minecraft.core.HorizonAccess.INSTANCE, tag);
+    }
+
+    private net.minecraft.world.level.storage.DimensionDataStorage dataStorage = new net.minecraft.world.level.storage.DimensionDataStorage(null, null, net.minecraft.core.HorizonAccess.INSTANCE);
+
+    /** Its saved data, one storage for the level (observed). */
+    public net.minecraft.world.level.storage.DimensionDataStorage getDataStorage() {
+        return dataStorage;
+    }
+
+    /** Not the game's: its world is gone (HorizonBridge.serverStopped), and with it what was asked of it. */
+    public void horizonGone() {
+        blockEvents.clear();
+        synchronized (this) {
+            capabilityListeners.clear();
+        }
+        horizonForgetChunks();
+        horizonDetached();
+        dataStorage = new net.minecraft.world.level.storage.DimensionDataStorage(null, null, net.minecraft.core.HorizonAccess.INSTANCE);
+    }
+
+    /** Not the game's: another world's, the server starting (HorizonBridge.serverStarted). */
+    public void horizonDataStorage(net.minecraft.world.level.storage.DimensionDataStorage storage) {
+        dataStorage = storage;
+    }
+
     /** The server it is of: Horizon's (HorizonServer), the one there is, before its first tick too, as in the game. */
     @Override
     public net.minecraft.server.MinecraftServer getServer() {

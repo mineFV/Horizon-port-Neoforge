@@ -18,7 +18,7 @@ public abstract class MinecraftServer extends net.minecraft.util.thread.Reentran
     public net.minecraft.server.ServerAdvancementManager getAdvancements() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getAdvancements");
     }
-    public java.lang.Iterable getAllLevels() {
+    public java.lang.Iterable<net.minecraft.server.level.ServerLevel> getAllLevels() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getAllLevels");
     }
     public net.minecraft.world.level.GameRules getGameRules() {
@@ -30,9 +30,12 @@ public abstract class MinecraftServer extends net.minecraft.util.thread.Reentran
     public net.minecraft.server.players.PlayerList getPlayerList() {
         return playerList;
     }
+    private final net.minecraft.server.players.GameProfileCache profileCache = net.minecraft.server.players.GameProfileCache.horizon();
+
     public net.minecraft.server.players.GameProfileCache getProfileCache() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getProfileCache");
+        return profileCache;
     }
+
     /** Its recipe manager, another each time its data was read (HorizonServer.recipes). */
     public net.minecraft.world.item.crafting.RecipeManager getRecipeManager() {
         return HorizonServer.recipes();
@@ -43,8 +46,12 @@ public abstract class MinecraftServer extends net.minecraft.util.thread.Reentran
     public boolean isLevelEnabled(net.minecraft.world.level.Level p0) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.isLevelEnabled");
     }
-    public net.minecraft.server.level.ServerLevel overworld() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.overworld");
+    /**
+     * The one level the Java has (HorizonBridge.level), which stands for the one Horizon ticks the mod's block entities in: what a mod
+     * keeps for the whole server is kept there (getDataStorage), whichever that is.
+     */
+    public final net.minecraft.server.level.ServerLevel overworld() {
+        return net.minecraft.world.level.block.entity.HorizonBridge.serverLevel();
     }
     /** Observed: one object, its levels' too (HorizonAccess). */
     public net.minecraft.core.RegistryAccess.Frozen registryAccess() {

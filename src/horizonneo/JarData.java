@@ -63,22 +63,30 @@ final class JarData {
         }
     }
 
+    /** Registries of the game's that neither its own data files nor NeoForge's give a tag (counted in 1.21.1's and 21.1.266's jars, 2026-12-23): the mod's are all there are. */
+    static final List<String> UNTAGGED = List.of("block_entity_type", "data_component_type", "mob_effect");
+
     /**
      * The tags the jar's files give the registries of those namespaces (data/NAMESPACE/tags/REGISTRY'S NAMESPACE/ITS
-     * NAME/), by registry then tag: what each holds, in its files' order, a tag in it ("#a:b") replaced by what that one
+     * NAME/) and those of UNTAGGED, each there even without one, by registry then tag: what each holds, in its files' order, a tag in it ("#a:b") replaced by what that one
      * holds, each once. A registry one of whose files isn't of that plain form (another file it refers to missing, values
      * it removes) is left out: its tags aren't known, and asking them says so.
      */
     static Map<String, Map<String, List<String>>> ownTags(Path jar, Collection<String> namespaces) throws IOException {
         Map<String, Map<String, List<Object>>> files = new TreeMap<>();
         Set<String> unknown = new TreeSet<>();
+        for (String registry : UNTAGGED) files.put(registry, new TreeMap<>());
         try (ZipFile zip = new ZipFile(jar.toFile())) {
             Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry e = entries.nextElement();
-                String[] parts = e.getName().split("/", 6);
-                if (parts.length != 6 || !parts[0].equals("data") || !parts[2].equals("tags") || !namespaces.contains(parts[3]) || !parts[5].endsWith(".json")) continue;
-                String registry = parts[3] + ":" + parts[4], tag = parts[1] + ":" + parts[5].substring(0, parts[5].length() - 5);
+                String[] parts = e.getName().split("/", 5);
+                if (parts.length != 5 || !parts[0].equals("data") || !parts[2].equals("tags") || !parts[4].endsWith(".json")) continue;
+                int slash = parts[4].indexOf('/');
+                boolean own = namespaces.contains(parts[3]) && slash > 0;
+                if (!own && !UNTAGGED.contains(parts[3])) continue;
+                String registry = own ? parts[3] + ":" + parts[4].substring(0, slash) : parts[3];
+                String tag = parts[1] + ":" + parts[4].substring(own ? slash + 1 : 0, parts[4].length() - 5);
                 Map<String, Object> file;
                 try {
                     file = Json.object(Json.parse(new String(ModJar.read(zip, e, MAX_TAG), StandardCharsets.UTF_8)));

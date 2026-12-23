@@ -57,9 +57,8 @@ public abstract class AbstractContainerMenu {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.AbstractContainerMenu.removeSlotListener");
     }
 
-    public void sendAllDataToRemote() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.AbstractContainerMenu.sendAllDataToRemote");
-    }
+    /** All it holds, sent again to its player's client: Horizon sends its own menu's, and a screen of the mod's is over this very one. */
+    public void sendAllDataToRemote() {}
 
     public void broadcastChanges() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.AbstractContainerMenu.broadcastChanges");

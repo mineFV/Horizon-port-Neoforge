@@ -230,12 +230,12 @@ public interface DynamicOps<T> {
         return t -> decoder.parse(this, t);
     }
 
-    /** Converting between two kinds of ops isn't modelled: refused. */
+    /** As DataFixerUpper has them (MIT): each element, each key and value, made again by the other ops (observed: probe/CompoundCodecProbe.java). */
     default <U> U convertList(DynamicOps<U> outOps, T input) {
-        throw new UnsupportedOperationException("converting between two ops isn't modelled (horizon-port-neoforge)");
+        return outOps.createList(getStream(input).result().orElse(Stream.empty()).map(e -> convertTo(outOps, e)));
     }
 
     default <U> U convertMap(DynamicOps<U> outOps, T input) {
-        throw new UnsupportedOperationException("converting between two ops isn't modelled (horizon-port-neoforge)");
+        return outOps.createMap(getMapValues(input).result().orElse(Stream.empty()).map(e -> Pair.of(convertTo(outOps, e.getFirst()), convertTo(outOps, e.getSecond()))));
     }
 }

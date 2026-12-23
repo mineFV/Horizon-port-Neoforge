@@ -16,5 +16,8 @@ public final class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DialBlockEntity>> DIAL =
             TYPES.register("dial", () -> BlockEntityType.Builder.of(DialBlockEntity::new, ModBlocks.DIAL.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PileBlockEntity>> PILE =
+            TYPES.register("pile", () -> BlockEntityType.Builder.of(PileBlockEntity::new, ModBlocks.PILE.get()).build(null));
+
     private ModBlockEntities() {}
 }

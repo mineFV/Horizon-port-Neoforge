@@ -12,5 +12,7 @@ public final class ModBlocks {
     public static final DeferredBlock<PumpBlock> PUMP = BLOCKS.register("pump", () -> new PumpBlock(BlockBehaviour.Properties.of()));
     public static final DeferredBlock<DialBlock> DIAL = BLOCKS.register("dial", () -> new DialBlock(BlockBehaviour.Properties.of()));
 
+    public static final DeferredBlock<PileBlock> PILE = BLOCKS.register("pile", () -> new PileBlock(BlockBehaviour.Properties.of()));
+
     private ModBlocks() {}
 }

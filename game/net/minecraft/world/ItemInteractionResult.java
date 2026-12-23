@@ -17,6 +17,7 @@ public enum ItemInteractionResult {
     }
 
     public static ItemInteractionResult sidedSuccess(boolean isClientSide) {
+        net.minecraft.world.level.block.entity.HorizonBridge.sided();
         return isClientSide ? SUCCESS : CONSUME;
     }
 
