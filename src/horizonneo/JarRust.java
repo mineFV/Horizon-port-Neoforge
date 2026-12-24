@@ -1164,7 +1164,8 @@ final class JarRust {
         static final Set<String> CLASS_NATIVES = Set.of("jnative_object_get_class", "jnative_class_name", "jnative_class_simple_name",
                 "jnative_class_canonical_name", "jnative_class_instance", "jnative_class_assignable", "jnative_class_flags", "jnative_class_super",
                 "jnative_class_enum_values", "jnative_class_primitive", "jnative_system_arraycopy", "jnative_class_component",
-                "jnative_horizon_event_type", "jnative_horizon_subscriber", "jnative_horizon_subscriber_event", "jnative_horizon_bus_subscriber_type");
+                "jnative_horizon_event_type", "jnative_horizon_subscriber", "jnative_horizon_subscriber_event", "jnative_horizon_bus_subscriber_type",
+                "jnative_member_owner", "jnative_member_type", "jnative_member_named");
 
         /** The class objects' tables, over every type with an id and their supertypes (each given an id here). */
         String classTables() {
@@ -1510,10 +1511,16 @@ final class JarRust {
             // which give ids to supertypes, which jclass_name then names.
             String subscribers = natives.stream().anyMatch(n -> n.startsWith("jnative_horizon_subscriber") || n.startsWith("jnative_horizon_bus_subscriber"))
                     ? subscriberTables() : "";
+            // So do the members found by their names.
+            String members = natives.stream().anyMatch(n -> n.startsWith("jnative_member") || n.startsWith("jnative_scanned")) ? Reflection.tables(world, world.reflection(), id -> {
+                ClassData.Method m = world.declared(id.owner(), id.name(), id.descriptor());
+                return m.isStatic() || (m.access() & 0x0002) != 0 ? functions.get(id) : dispatcher(id.owner(), id.name(), id.descriptor());
+            }, c -> world.initOrder(c).stream().anyMatch(up -> world.declared(up, "<clinit>", "()V") != null) && !world.initLeaves(c) ? init(c) : null) : "";
             String classes = natives.stream().anyMatch(CLASS_NATIVES::contains) ? classTables() : "";
             StringBuilder b = new StringBuilder("\n// ---- the runtime's exceptions and texts, from the library model ----\n");
             b.append(classes);
             b.append(subscribers);
+            b.append(members);
             if (natives.stream().anyMatch(n -> n.startsWith("jnative_class_service"))) b.append(serviceTables());
             StringBuilder layouts = new StringBuilder();
             for (Map.Entry<String, String> e : Library.THROWN.entrySet()) {
@@ -1675,15 +1682,31 @@ final class JarRust {
                         x
                     }
 
-                    /// An exception as a line: its class, and its message when it has one.
+                    /// An exception as a line: its class, and its message when it has one; then what brought it about, and what that.
                     #[allow(dead_code)]
                     pub fn jdescribe(e: &Ref) -> String {
-                        let Some(o) = e else { return "null".to_string() };
-                        let message = jlock(&o.slots).get(JMESSAGE).cloned();
-                        match message {
-                            Some(Value::A(Some(m))) => format!("{}: {}", jclass_name(o.class), jstring_text(&Some(m))),
-                            _ => jclass_name(o.class).to_string(),
+                        let (mut said, mut now) = (String::new(), e.clone());
+                        for _ in 0..8 {
+                            let Some(o) = now else { break };
+                            let (message, cause) = {
+                                let slots = jlock(&o.slots);
+                                (slots.get(JMESSAGE).cloned(), slots.get(JCAUSE).cloned())
+                            };
+                            if !said.is_empty() {
+                                said.push_str(", caused by ");
+                            }
+                            said.push_str(jclass_name(o.class));
+                            if let Some(Value::A(Some(m))) = message {
+                                said.push_str(": ");
+                                said.push_str(&jstring_text(&Some(m)));
+                            }
+                            // An exception with none is its own.
+                            now = match cause {
+                                Some(Value::A(Some(c))) if !std::sync::Arc::ptr_eq(&c, &o) => Some(c),
+                                _ => None,
+                            };
                         }
+                        if said.is_empty() { "null".to_string() } else { said }
                     }
                     """.formatted(errorTest));
             return b.toString();
@@ -2027,7 +2050,8 @@ final class JarRust {
          * adapter does: widened, boxed, unboxed (cast into the box first when it isn't one), or cast. The check
          * (`MethodRust.adaptNeeds`) made sure each is possible and translated.
          */
-        String adapt(String e, String from, String to) {
+        @Override
+        public String adapt(String e, String from, String to) {
             boolean pf = MethodRust.primitive(from), pt = MethodRust.primitive(to);
             if (pf && pt) return from.equals(to) ? e : "(" + e + " as " + MethodRust.rust(to) + ")";
             if (!pf && !pt) {
@@ -2732,18 +2756,21 @@ final class JarRust {
             }
 
             /// A class's initialization (JVMS 5.5): once; the thread that runs it may come back to it, the others wait.
-            /// A class whose initializer threw is erroneous: using it again throws NoClassDefFoundError.
+            /// A class whose initializer threw is erroneous: using it again throws NoClassDefFoundError, caused by an ExceptionInInitializerError that says
+            /// what it threw (observed on Java 21 and 25).
             pub struct JInit {
                 /// Whether it was initialized, seen without the lock: nearly every use of a class finds it so.
                 ready: std::sync::atomic::AtomicBool,
                 state: Mutex<(u8, Option<std::thread::ThreadId>)>,
                 done: Condvar,
+                /// What its initializer threw, as the JVM keeps it for those who use the class again.
+                why: Mutex<String>,
             }
 
             #[allow(dead_code)]
             impl JInit {
                 pub const fn new() -> JInit {
-                    JInit { ready: std::sync::atomic::AtomicBool::new(false), state: Mutex::new((0, None)), done: Condvar::new() }
+                    JInit { ready: std::sync::atomic::AtomicBool::new(false), state: Mutex::new((0, None)), done: Condvar::new(), why: Mutex::new(String::new()) }
                 }
             }
 
@@ -2761,7 +2788,13 @@ final class JarRust {
                 loop {
                     match *s {
                         (2, _) => return Ok(()),
-                        (3, _) => return Err(jexception(JID_NO_CLASS, Some(&format!("Could not initialize class {}", name)))),
+                        (3, _) => {
+                            let e = jexception(JID_NO_CLASS, Some(&format!("Could not initialize class {}", name)));
+                            let first = jexception(JID_INITIALIZER, Some(jlock(&i.why).as_str()));
+                            jset(&first, JCAUSE, Value::A(None));
+                            jset(&e, JCAUSE, Value::A(first));
+                            return Err(e);
+                        }
                         (1, Some(t)) if t == me => return Ok(()),
                         (1, _) => {
                             let away = JRunning::away();
@@ -2774,6 +2807,13 @@ final class JarRust {
                 *s = (1, Some(me));
                 drop(s);
                 let result = run();
+                if let Err(Some(e)) = &result {
+                    let message = match jlock(&e.slots).get(JMESSAGE) {
+                        Some(Value::A(Some(m))) => format!(": {}", jstring_text(&Some(m.clone()))),
+                        _ => String::new(),
+                    };
+                    *jlock(&i.why) = format!("Exception {}{} [in thread \\"{}\\"]", jclass_name(e.class), message, std::thread::current().name().unwrap_or("main"));
+                }
                 *jlock(&i.state) = (if result.is_ok() { 2 } else { 3 }, None);
                 i.ready.store(result.is_ok(), Ordering::Release);
                 i.done.notify_all();

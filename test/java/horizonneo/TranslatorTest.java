@@ -70,7 +70,7 @@ final class TranslatorTest {
         c.same("Math.sin as StrictMath's: fdlibm", "jfd_sin($0)", MethodRust.library(new MethodRust.Call("java/lang/Math", "sin", "(D)D")));
         c.same("StrictMath.pow: fdlibm", "jfd_pow($0, $1)", MethodRust.library(new MethodRust.Call("java/lang/StrictMath", "pow", "(DD)D")));
         c.same("Math.log10 as StrictMath's too", "jfd_log10($0)", MethodRust.library(new MethodRust.Call("java/lang/Math", "log10", "(D)D")));
-        c.same("Math.random has no exact counterpart: none", null, MethodRust.library(new MethodRust.Call("java/lang/Math", "random", "()D")));
+        c.same("Math.random: the next of a java.util.Random of its own", "jmath_random()", MethodRust.library(new MethodRust.Call("java/lang/Math", "random", "()D")));
         c.same("each fdlibm helper calls the module's function", "fn jfd_hypot(a: f64, b: f64) -> f64 {\n    jfdlibm::hypot(a, b)\n}", MethodRust.HELPERS.get("jfd_hypot"));
         c.same("the helpers that call fdlibm need its module", true, MethodRust.needsFdlibm(java.util.List.of("jcmp_i64", "jfd_cos")));
         c.same("the others don't", false, MethodRust.needsFdlibm(java.util.List.of("jcmp_i64", "jround_f64")));

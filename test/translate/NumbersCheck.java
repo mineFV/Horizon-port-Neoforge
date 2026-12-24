@@ -204,12 +204,24 @@ public final class NumbersCheck {
             p("extras", n, () -> Gathered.extras(n));
             p("splits", n, () -> Gathered.splits(n));
         }
-        for (int n = 0; n <= 8; n++) {
+        for (int n = 0; n <= 15; n++) {
             int which = n;
             p("odds", n, () -> {
                 try {
                     return com.example.numbers.Odds.odds(which);
                 } catch (CloneNotSupportedException e) {
+                    return e.toString();
+                }
+            });
+        }
+        for (int n = 0; n <= 8; n++) {
+            int which = n;
+            p("named", n, () -> {
+                try {
+                    return com.example.numbers.Named.named(which);
+                } catch (RuntimeException | Error e) {
+                    throw e;
+                } catch (Throwable e) {
                     return e.toString();
                 }
             });

@@ -160,7 +160,7 @@ public final class Texts {
         try {
             s += " | again " + Breaks.VALUE;
         } catch (NoClassDefFoundError e) {
-            s += " | again: " + e.getMessage();
+            s += " | again: " + e.getMessage() + " <- " + e.getCause() + " <- " + e.getCause().getCause();
         }
         return s + " | fragile " + Fragile.VALUE;
     }

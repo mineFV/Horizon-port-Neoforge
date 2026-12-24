@@ -31,11 +31,11 @@ final class StandIns {
             "probe/horizonneo/probe/IdProbe.java", "probe/horizonneo/probe/MthProbe.java",
             "probe/horizonneo/probe/VecProbe.java",
             "probe/horizonneo/probe/EquipProbe.java", "probe/horizonneo/probe/InteractionProbe.java", "probe/horizonneo/probe/EitherProbe.java", "probe/horizonneo/probe/MenuSlotProbe.java",
-            "probe/horizonneo/probe/RegistryProbe.java", "probe/horizonneo/probe/ComponentProbe.java", "probe/horizonneo/probe/CapabilityProbe.java", "probe/horizonneo/probe/GearProbe.java", "probe/horizonneo/probe/ToolProbe.java", "probe/horizonneo/probe/ModFluidProbe.java", "probe/horizonneo/probe/BucketProbe.java", "probe/horizonneo/probe/TextProbe.java", "probe/horizonneo/probe/TextCodecProbe.java", "probe/horizonneo/probe/TagProbe.java", "probe/horizonneo/probe/LogProbe.java", "probe/horizonneo/probe/CodecProbe.java", "probe/horizonneo/probe/CodecRunProbe.java", "probe/horizonneo/probe/JsonProbe.java", "probe/horizonneo/probe/BuiltInProbe.java", "probe/horizonneo/probe/ConfigProbe.java", "probe/horizonneo/probe/ConfigFiles.java", "probe/horizonneo/probe/ColorProbe.java", "probe/horizonneo/probe/ArithProbe.java", "probe/horizonneo/probe/NameProbe.java", "probe/horizonneo/probe/FastutilProbe.java", "probe/horizonneo/probe/FastutilMoreProbe.java", "probe/horizonneo/probe/GuavaProbe.java", "probe/horizonneo/probe/BiMapProbe.java", "probe/horizonneo/probe/BoxProbe.java", "probe/horizonneo/probe/RandomProbe.java", "probe/horizonneo/probe/ShapeProbe.java", "probe/horizonneo/probe/ChunkProbe.java", "probe/horizonneo/probe/FluidTypeProbe.java", "probe/horizonneo/probe/EntityTypeProbe.java", "probe/horizonneo/probe/EntityProbe.java", "probe/horizonneo/probe/EntityKindProbe.java", "probe/horizonneo/probe/MatcherProbe.java", "probe/horizonneo/probe/EnchantProbe.java", "probe/horizonneo/probe/EffectProbe.java", "probe/horizonneo/probe/PlacingProbe.java", "probe/horizonneo/probe/FuelProbe.java", "probe/horizonneo/probe/DataMapProbe.java", "probe/horizonneo/probe/BlockItemProbe.java", "probe/horizonneo/probe/RemovalProbe.java", "probe/horizonneo/probe/CompoundCodecProbe.java", "probe/horizonneo/probe/ShapedProbe.java", "probe/horizonneo/probe/InventoryProbe.java", "probe/horizonneo/probe/SavedDataProbe.java", "probe/horizonneo/probe/IntrusiveProbe.java", "probe/horizonneo/probe/AttributeProbe.java", "probe/horizonneo/probe/ArmorProbe.java",
+            "probe/horizonneo/probe/RegistryProbe.java", "probe/horizonneo/probe/SaysProbe.java", "probe/horizonneo/probe/StreamCodecProbe.java", "probe/horizonneo/probe/TabsProbe.java", "probe/horizonneo/probe/ComponentProbe.java", "probe/horizonneo/probe/CapabilityProbe.java", "probe/horizonneo/probe/GearProbe.java", "probe/horizonneo/probe/ToolProbe.java", "probe/horizonneo/probe/ModFluidProbe.java", "probe/horizonneo/probe/BucketProbe.java", "probe/horizonneo/probe/TextProbe.java", "probe/horizonneo/probe/TextCodecProbe.java", "probe/horizonneo/probe/TagProbe.java", "probe/horizonneo/probe/LogProbe.java", "probe/horizonneo/probe/CodecProbe.java", "probe/horizonneo/probe/CodecRunProbe.java", "probe/horizonneo/probe/JsonProbe.java", "probe/horizonneo/probe/BuiltInProbe.java", "probe/horizonneo/probe/ConfigProbe.java", "probe/horizonneo/probe/ConfigFiles.java", "probe/horizonneo/probe/ColorProbe.java", "probe/horizonneo/probe/ArithProbe.java", "probe/horizonneo/probe/NameProbe.java", "probe/horizonneo/probe/FastutilProbe.java", "probe/horizonneo/probe/FastutilMoreProbe.java", "probe/horizonneo/probe/GuavaProbe.java", "probe/horizonneo/probe/BiMapProbe.java", "probe/horizonneo/probe/BoxProbe.java", "probe/horizonneo/probe/RandomProbe.java", "probe/horizonneo/probe/ShapeProbe.java", "probe/horizonneo/probe/ChunkProbe.java", "probe/horizonneo/probe/FluidTypeProbe.java", "probe/horizonneo/probe/EntityTypeProbe.java", "probe/horizonneo/probe/EntityProbe.java", "probe/horizonneo/probe/EntityKindProbe.java", "probe/horizonneo/probe/MatcherProbe.java", "probe/horizonneo/probe/EnchantProbe.java", "probe/horizonneo/probe/EffectProbe.java", "probe/horizonneo/probe/PlacingProbe.java", "probe/horizonneo/probe/OwnEntityProbe.java", "probe/horizonneo/probe/ShownProbe.java", "probe/horizonneo/probe/FuelProbe.java", "probe/horizonneo/probe/DataMapProbe.java", "probe/horizonneo/probe/BlockItemProbe.java", "probe/horizonneo/probe/RemovalProbe.java", "probe/horizonneo/probe/CompoundCodecProbe.java", "probe/horizonneo/probe/ShapedProbe.java", "probe/horizonneo/probe/InventoryProbe.java", "probe/horizonneo/probe/SavedDataProbe.java", "probe/horizonneo/probe/IntrusiveProbe.java", "probe/horizonneo/probe/AttributeProbe.java", "probe/horizonneo/probe/ArmorProbe.java",
             "probe/horizonneo/probe/ModProbe.java",
             "probe/horizonneo/probe/ItemProbe.java", "probe/horizonneo/probe/AbsentProbe.java", "probe/horizonneo/probe/RegisterProbe.java", "probe/horizonneo/probe/ListProbe.java",
             "probe/horizonneo/probe/IntListProbe.java", "probe/horizonneo/probe/DoubleListProbe.java", "probe/horizonneo/probe/LongListProbe.java",
-            "probe/horizonneo/probe/PrimitiveMapsProbe.java", "probe/horizonneo/probe/IntArraySetProbe.java", "probe/horizonneo/probe/ObjectSetsProbe.java", "probe/horizonneo/probe/CustomMapProbe.java", "probe/horizonneo/probe/SortedMapProbe.java", "probe/horizonneo/probe/LightProbe.java", "probe/horizonneo/probe/TicketProbe.java", "probe/horizonneo/probe/CraftingProbe.java", "probe/horizonneo/probe/LinkedSetProbe.java", "probe/horizonneo/probe/Object2IntProbe.java", "probe/horizonneo/probe/Object2LongProbe.java",
+            "probe/horizonneo/probe/PrimitiveMapsProbe.java", "probe/horizonneo/probe/IntArraySetProbe.java", "probe/horizonneo/probe/ObjectSetsProbe.java", "probe/horizonneo/probe/CustomMapProbe.java", "probe/horizonneo/probe/SortedMapProbe.java", "probe/horizonneo/probe/LightProbe.java", "probe/horizonneo/probe/TicketProbe.java", "probe/horizonneo/probe/CauldronProbe.java", "probe/horizonneo/probe/VirtualsProbe.java", "probe/horizonneo/probe/CommandProbe.java", "probe/horizonneo/probe/PlaceCodecProbe.java", "probe/horizonneo/probe/ToolStateProbe.java", "probe/horizonneo/probe/CraftingProbe.java", "probe/horizonneo/probe/LinkedSetProbe.java", "probe/horizonneo/probe/Object2IntProbe.java", "probe/horizonneo/probe/Object2LongProbe.java",
             "probe/horizonneo/probe/ValueProbe.java", "probe/horizonneo/probe/AbilityProbe.java",
             "probe/horizonneo/probe/OpsProbe.java", "probe/horizonneo/probe/SetupProbe.java", "probe/horizonneo/probe/StackCodecProbe.java",
             "probe/horizonneo/probe/RefusedProbe.java",
@@ -44,7 +44,8 @@ final class StandIns {
             "probe/horizonneo/probe/BiomeProbe.java", "probe/horizonneo/probe/SkyProbe.java",
             "probe/horizonneo/probe/ExtraCodecProbe.java", "probe/horizonneo/probe/RegistryCodecProbe.java", "probe/horizonneo/probe/IngredientProbe.java",
             "probe/horizonneo/probe/RecipeProbe.java",
-            "probe/horizonneo/probe/GameBlocksProbe.java", "probe/horizonneo/probe/MenuProbe.java", "probe/horizonneo/probe/ClickProbe.java");
+            "probe/horizonneo/probe/GameBlocksProbe.java", "probe/horizonneo/probe/MenuProbe.java", "probe/horizonneo/probe/ClickProbe.java",
+            "probe/horizonneo/probe/StationProbe.java");
 
     /**
      * Classes of the probe deleted once it is compiled (AbsentProbe): what naming a class that isn't there does, and
@@ -54,10 +55,12 @@ final class StandIns {
             "horizonneo/probe/HorizonProbeAbsentBase.class");
 
     /** The client's probe: its questions, then the canvas that says what the game's classes draw, and the one for the stand-ins. */
-    static final String CLIENT_PROBE = "probe/client/horizonneo/probe/ClientProbe.java";
-    static final List<String> CLIENT_REAL = List.of("probe/client/real/net/minecraft/client/gui/HorizonCanvas.java", "probe/client/real/org/lwjgl/opengl/GL11.java", "probe/client/real/org/lwjgl/glfw/GLFW.java");
+    static final List<String> CLIENT_PROBE = List.of("probe/client/horizonneo/probe/ClientProbe.java", "probe/client/horizonneo/probe/DrawProbe.java",
+            "probe/client/horizonneo/probe/ModelProbe.java");
+    static final List<String> CLIENT_REAL = List.of("probe/client/real/net/minecraft/client/gui/HorizonCanvas.java", "probe/client/real/net/minecraft/client/renderer/texture/HorizonFiles.java",
+            "probe/client/real/org/lwjgl/opengl/GL11.java", "probe/client/real/org/lwjgl/glfw/GLFW.java");
     static final List<String> CLIENT_OURS = List.of("probe/client/ours/net/minecraft/client/gui/HorizonCanvas.java", "probe/client/ours/net/minecraft/client/gui/HorizonPieces.java",
-            "probe/client/ours/net/minecraft/world/level/HorizonAsk.java", "probe/natives/HorizonLog.java");
+            "probe/client/ours/net/minecraft/client/renderer/texture/HorizonFiles.java", "probe/client/ours/net/minecraft/world/level/HorizonAsk.java", "probe/natives/HorizonLog.java");
 
     /** Natives of the stand-ins' that the translation writes in Rust, as the JVM running the probe is given them. */
     static final List<String> NATIVES = List.of("probe/natives/HorizonLog.java", "probe/natives/HorizonAsk.java");
@@ -181,8 +184,11 @@ final class StandIns {
 
     /** The client's probe on the client's classes and on the stand-ins, compared: how many answers differ (1 when it couldn't run). */
     private static int client(List<Path> jars, Path modelDir, Path work, PrintStream out) throws IOException {
-        String cp = String.join(java.io.File.pathSeparator, jars.stream().map(p -> p.toAbsolutePath().toString()).toList());
-        List<String> real = new ArrayList<>(List.of(CLIENT_PROBE)), ours = new ArrayList<>(List.of(CLIENT_PROBE));
+        // The client's own code counts on what NeoForge opens of it as it loads it.
+        Path opened = work.resolve("opened");
+        AccessOpener.open(jars, opened);
+        String cp = opened.toAbsolutePath() + java.io.File.pathSeparator + String.join(java.io.File.pathSeparator, jars.stream().map(p -> p.toAbsolutePath().toString()).toList());
+        List<String> real = new ArrayList<>(CLIENT_PROBE), ours = new ArrayList<>(CLIENT_PROBE);
         real.addAll(CLIENT_REAL);
         ours.addAll(CLIENT_OURS);
         // Java 24 warns of the Unsafe that makes the client's objects without starting it, and refuses it later on.
@@ -197,8 +203,8 @@ final class StandIns {
             out.println("problem: the client's probe doesn't run against the stand-ins: " + mine.problem());
             return 1;
         }
-        // The game's own log goes to the same place: the probe's lines are "question: answer", its are "[time] ...".
-        List<String> said = game.lines().stream().filter(l -> !l.startsWith("[")).toList();
+        // The game's own log goes to the same place: the probe's lines are "question: answer", its are "[time] ..." and what was thrown.
+        List<String> said = game.lines().stream().filter(l -> !l.matches("(\\[|\\t|java\\.|Caused by: ).*")).toList();
         int differ = 0;
         for (int i = 0; i < Math.max(said.size(), mine.lines().size()); i++) {
             String g = i < said.size() ? said.get(i) : "(nothing)", o = i < mine.lines().size() ? mine.lines().get(i) : "(nothing)";
@@ -240,7 +246,7 @@ final class StandIns {
     static final String SERVER_MOD = "probe/server/horizonneo/probe/InServer.java", SERVER_TOML = "probe/server/META-INF/neoforge.mods.toml";
 
     /** The probe mod's recipes (RecipeProbe), under data/horizonprobe/recipe/. */
-    static final List<String> RECIPES = List.of("grind/coal", "grind/coal_again", "grind/compound", "grind/condition_fails", "grind/condition_holds", "grind/no_count", "grind/no_input", "grind/none", "grind/refused", "grind/unknown_item", "grind/woods", "order/a", "order/bb", "order/ccc", "order/d", "order/ee", "order/fff", "order/g", "order/hh", "other/no_type", "other/unknown_type", "smelt/dirt", "smelt/empty", "smelt/none", "smelt/woods");
+    static final List<String> RECIPES = List.of("craft/bucket", "craft/less", "craft/one", "craft/shaped", "craft/twice", "grind/coal", "grind/coal_again", "grind/compound", "grind/condition_fails", "grind/condition_holds", "grind/no_count", "grind/no_input", "grind/none", "grind/refused", "grind/unknown_item", "grind/woods", "order/a", "order/bb", "order/ccc", "order/d", "order/ee", "order/fff", "order/g", "order/hh", "other/no_type", "other/unknown_type", "smelt/dirt", "smelt/empty", "smelt/none", "smelt/woods");
 
     /** The probe mod's data maps (DataMapProbe), under data/horizonprobe/data_maps/: each a type's file, right or wrong. */
     static final List<String> DATA_MAPS = List.of("item/after", "item/bad_id", "item/bad_value", "item/broken", "item/comment", "item/either", "item/empty_values", "item/extra_key", "item/lenient", "item/long_form", "item/named",

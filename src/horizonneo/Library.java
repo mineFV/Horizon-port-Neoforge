@@ -37,9 +37,9 @@ final class Library {
      * This tool's glue for one mod's own API (game/.../HorizonMekanism, compiled against apis/, which build.sh leaves
      * out of the model), with the classes of that API it names.
      */
-    static final Map<String, List<String>> GLUE = Map.of("net/minecraft/world/level/block/entity/HorizonMekanism",
-            List.of("mekanism/api/inventory/IMekanismInventory", "mekanism/api/inventory/IInventorySlot", "mekanism/api/energy/IStrictEnergyHandler",
-                    "mekanism/common/MekanismLang", "mekanism/common/util/text/EnergyDisplay"));
+    private static final List<String> MEKANISM = List.of("mekanism/api/inventory/IMekanismInventory", "mekanism/api/inventory/IInventorySlot", "mekanism/api/energy/IStrictEnergyHandler",
+            "mekanism/common/MekanismLang", "mekanism/common/util/text/EnergyDisplay");
+    static final Map<String, List<String>> GLUE = Map.of("net/minecraft/world/level/block/entity/HorizonMekanism", MEKANISM, "net/minecraft/world/level/block/entity/HorizonTracked", MEKANISM);
 
     /** The model to translate `jar` with: without the glue for a mod's API that the jar doesn't have, which it would name. */
     static Map<String, ClassData> glue(Map<String, ClassData> model, Map<String, ClassData> jar) {
@@ -121,6 +121,175 @@ final class Library {
                     fn jnative_horizon_ask(question: Ref) -> JR<Ref> {
                         let units = jstring_units(&question)?;
                         Ok(JWORLD.get().and_then(|ask| ask(&units)).map(|answer| jstring_of(&answer)).unwrap_or(None))
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.count()I", new Native("jnative_member_count", """
+                    /// JarMembers.count: how many of the jar's members are found by their names (Reflection).
+                    #[allow(dead_code)]
+                    fn jnative_member_count() -> JR<i32> {
+                        Ok(JMEMBERS.len() as i32)
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.owner(I)Ljava/lang/Class;", new Native("jnative_member_owner", """
+                    /// JarMembers.owner.
+                    #[allow(dead_code)]
+                    fn jnative_member_owner(i: i32) -> JR<Ref> {
+                        Ok(jclass_object(JMEMBERS[i as usize].0))
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.name(I)Ljava/lang/String;", new Native("jnative_member_name", """
+                    /// JarMembers.name.
+                    #[allow(dead_code)]
+                    fn jnative_member_name(i: i32) -> JR<Ref> {
+                        Ok(jstring(JMEMBERS[i as usize].1))
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.access(I)I", new Native("jnative_member_access", """
+                    /// JarMembers.access.
+                    #[allow(dead_code)]
+                    fn jnative_member_access(i: i32) -> JR<i32> {
+                        Ok(JMEMBERS[i as usize].2)
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.type(II)Ljava/lang/Class;", new Native("jnative_member_type", """
+                    /// JarMembers.type: a field's (-1), what a method gives (-1) and takes (from 0); null past them.
+                    #[allow(dead_code)]
+                    fn jnative_member_type(i: i32, which: i32) -> JR<Ref> {
+                        Ok(jmember_types(i).get((which + 1) as usize).map_or(None, |t| jclass_object(*t)))
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.named(Ljava/lang/String;)Ljava/lang/Class;", new Native("jnative_member_named", """
+                    /// JarMembers.named: Class.forName's, among the classes the table has.
+                    #[allow(dead_code)]
+                    fn jnative_member_named(name: Ref) -> JR<Ref> {
+                        let c = jclass_named(&String::from_utf16_lossy(&jstring_units(&name)?))?;
+                        Ok(if c == 0 { None } else { jclass_object(c) })
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.getI(ILjava/lang/Object;)I", new Native("jnative_member_get_i", """
+                    /// JarMembers.getI: a field read.
+                    #[allow(dead_code)]
+                    fn jnative_member_get_i(i: i32, of: Ref) -> JR<i32> {
+                        jget_i(&of, jmember_slot(i)?)
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.putI(ILjava/lang/Object;I)V", new Native("jnative_member_put_i", """
+                    /// JarMembers.putI: a field written.
+                    #[allow(dead_code)]
+                    fn jnative_member_put_i(i: i32, of: Ref, value: i32) -> JR<()> {
+                        jput(&of, jmember_slot(i)?, Value::I(value))
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.getJ(ILjava/lang/Object;)J", new Native("jnative_member_get_j", """
+                    /// JarMembers.getJ: a field read.
+                    #[allow(dead_code)]
+                    fn jnative_member_get_j(i: i32, of: Ref) -> JR<i64> {
+                        jget_j(&of, jmember_slot(i)?)
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.putJ(ILjava/lang/Object;J)V", new Native("jnative_member_put_j", """
+                    /// JarMembers.putJ: a field written.
+                    #[allow(dead_code)]
+                    fn jnative_member_put_j(i: i32, of: Ref, value: i64) -> JR<()> {
+                        jput(&of, jmember_slot(i)?, Value::J(value))
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.getF(ILjava/lang/Object;)F", new Native("jnative_member_get_f", """
+                    /// JarMembers.getF: a field read.
+                    #[allow(dead_code)]
+                    fn jnative_member_get_f(i: i32, of: Ref) -> JR<f32> {
+                        jget_f(&of, jmember_slot(i)?)
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.putF(ILjava/lang/Object;F)V", new Native("jnative_member_put_f", """
+                    /// JarMembers.putF: a field written.
+                    #[allow(dead_code)]
+                    fn jnative_member_put_f(i: i32, of: Ref, value: f32) -> JR<()> {
+                        jput(&of, jmember_slot(i)?, Value::F(value))
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.getD(ILjava/lang/Object;)D", new Native("jnative_member_get_d", """
+                    /// JarMembers.getD: a field read.
+                    #[allow(dead_code)]
+                    fn jnative_member_get_d(i: i32, of: Ref) -> JR<f64> {
+                        jget_d(&of, jmember_slot(i)?)
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.putD(ILjava/lang/Object;D)V", new Native("jnative_member_put_d", """
+                    /// JarMembers.putD: a field written.
+                    #[allow(dead_code)]
+                    fn jnative_member_put_d(i: i32, of: Ref, value: f64) -> JR<()> {
+                        jput(&of, jmember_slot(i)?, Value::D(value))
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.getA(ILjava/lang/Object;)Ljava/lang/Object;", new Native("jnative_member_get_a", """
+                    /// JarMembers.getA: a field read.
+                    #[allow(dead_code)]
+                    fn jnative_member_get_a(i: i32, of: Ref) -> JR<Ref> {
+                        jget_a(&of, jmember_slot(i)?)
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.putA(ILjava/lang/Object;Ljava/lang/Object;)V", new Native("jnative_member_put_a", """
+                    /// JarMembers.putA: a field written.
+                    #[allow(dead_code)]
+                    fn jnative_member_put_a(i: i32, of: Ref, value: Ref) -> JR<()> {
+                        jput(&of, jmember_slot(i)?, Value::A(value))
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.callV(ILjava/lang/Object;Ljava/lang/Object;IJFD)V", new Native("jnative_member_call_v", """
+                    /// JarMembers.callV: a method called.
+                    #[allow(dead_code)]
+                    fn jnative_member_call_v(i: i32, on: Ref, a: Ref, n: i32, l: i64, f: f32, d: f64) -> JR<()> {
+                        jmember_call_v(i, on, a, n, l, f, d)
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.callI(ILjava/lang/Object;Ljava/lang/Object;IJFD)I", new Native("jnative_member_call_i", """
+                    /// JarMembers.callI: a method called.
+                    #[allow(dead_code)]
+                    fn jnative_member_call_i(i: i32, on: Ref, a: Ref, n: i32, l: i64, f: f32, d: f64) -> JR<i32> {
+                        jmember_call_i(i, on, a, n, l, f, d)
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.callJ(ILjava/lang/Object;Ljava/lang/Object;IJFD)J", new Native("jnative_member_call_j", """
+                    /// JarMembers.callJ: a method called.
+                    #[allow(dead_code)]
+                    fn jnative_member_call_j(i: i32, on: Ref, a: Ref, n: i32, l: i64, f: f32, d: f64) -> JR<i64> {
+                        jmember_call_j(i, on, a, n, l, f, d)
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.callF(ILjava/lang/Object;Ljava/lang/Object;IJFD)F", new Native("jnative_member_call_f", """
+                    /// JarMembers.callF: a method called.
+                    #[allow(dead_code)]
+                    fn jnative_member_call_f(i: i32, on: Ref, a: Ref, n: i32, l: i64, f: f32, d: f64) -> JR<f32> {
+                        jmember_call_f(i, on, a, n, l, f, d)
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.callD(ILjava/lang/Object;Ljava/lang/Object;IJFD)D", new Native("jnative_member_call_d", """
+                    /// JarMembers.callD: a method called.
+                    #[allow(dead_code)]
+                    fn jnative_member_call_d(i: i32, on: Ref, a: Ref, n: i32, l: i64, f: f32, d: f64) -> JR<f64> {
+                        jmember_call_d(i, on, a, n, l, f, d)
+                    }
+                    """)),
+            Map.entry("java/lang/reflect/JarMembers.callA(ILjava/lang/Object;Ljava/lang/Object;IJFD)Ljava/lang/Object;", new Native("jnative_member_call_a", """
+                    /// JarMembers.callA: a method called.
+                    #[allow(dead_code)]
+                    fn jnative_member_call_a(i: i32, on: Ref, a: Ref, n: i32, l: i64, f: f32, d: f64) -> JR<Ref> {
+                        jmember_call_a(i, on, a, n, l, f, d)
+                    }
+                    """)),
+            Map.entry("net/neoforged/neoforgespi/language/HorizonScan.count()I", new Native("jnative_scanned_count", """
+                    /// HorizonScan.count: how many annotations of those the mod looks for its jar has (Reflection).
+                    #[allow(dead_code)]
+                    fn jnative_scanned_count() -> JR<i32> {
+                        Ok(JSCANNED.len() as i32)
+                    }
+                    """)),
+            Map.entry("net/neoforged/neoforgespi/language/HorizonScan.text(I)Ljava/lang/String;", new Native("jnative_scanned_text", """
+                    /// HorizonScan.text: one of them (Reflection.text).
+                    #[allow(dead_code)]
+                    fn jnative_scanned_text(i: i32) -> JR<Ref> {
+                        Ok(jstring(JSCANNED[i as usize]))
                     }
                     """)),
             Map.entry("net/minecraft/world/level/HorizonAsk.tag(Ljava/lang/String;)Lnet/minecraft/nbt/Tag;", new Native("jnative_horizon_tag", """
@@ -554,6 +723,30 @@ final class Library {
                         let path = jstring_text(&path);
                         let meta = if no_follow { std::fs::symlink_metadata(&path) } else { std::fs::metadata(&path) };
                         Ok(meta.map(|m| m.is_dir()).unwrap_or(false))
+                    }
+                    """)),
+            Map.entry("java/io/PrintStream.jWrite(ZLjava/lang/String;)V", new Native("jnative_print", """
+                    /// System.out's and System.err's texts.
+                    #[allow(dead_code)]
+                    fn jnative_print(errors: bool, text: Ref) -> JR<()> {
+                        let text = jstring_text(&text);
+                        if errors {
+                            eprint!("{}", text);
+                        } else {
+                            print!("{}", text);
+                        }
+                        Ok(())
+                    }
+                    """)),
+            Map.entry("java/nio/file/Files.jRead(Ljava/lang/String;)Ljava/lang/String;", new Native("jnative_files_read", """
+                    /// A text file's whole text after "="; null when it isn't there; why it couldn't be read after "!".
+                    #[allow(dead_code)]
+                    fn jnative_files_read(path: Ref) -> JR<Ref> {
+                        Ok(match std::fs::read_to_string(jstring_text(&path)) {
+                            Ok(text) => jstring(&format!("={}", text)),
+                            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                            Err(e) => jstring(&format!("!{}", e)),
+                        })
                     }
                     """)),
             Map.entry("java/nio/file/Files.jCreateDirectories(Ljava/lang/String;)Ljava/lang/String;", new Native("jnative_files_create_directories", """

@@ -79,6 +79,9 @@ final class MethodRust {
 
         int id(String type);
 
+        /** A value of a descriptor's type, as a function takes it, made one of another's: boxed, unboxed or cast (adaptNeeds). */
+        String adapt(String e, String from, String to);
+
         String lambdaNew(String key);
 
         /** A text constant: the function that gives its interned String. */
@@ -101,6 +104,8 @@ final class MethodRust {
     static Check check(String owner, ClassData.Method m, ClassData.Pool pool, JavaWorld world, List<String> all) {
         List<Need> needs = new ArrayList<>();
         if (m.body() == null) return new Check("it has no body", needs);
+        // One of a class that can't be loaded never runs (Writer.write).
+        if (world.absentSupertype(owner) != null) return new Check(null, needs);
         for (ClassData.Handler h : m.body().handlers()) {
             // One that isn't there can't be thrown, and the class that catches it never links: none of its methods runs (JavaWorld.unlinkable).
             if (h.type() == null || world.absent(h.type())) continue;
@@ -124,7 +129,6 @@ final class MethodRust {
         String split = owner.equals(STRING) ? null : splitWhy(code, m.body().handlers(), pool);
         if (split != null) return new Check(split, needs);
         String first = null;
-        // What runs only on a client's side is never reached: the translation's levels are all a server's.
         Set<Integer> absent = absentAt(code, pool, world);
         if (world.refuseWhenRun && all == null) return refusingWhenRun(owner, code, pool, world, absent, m.body().handlers(), needs);
         boolean[] live = live(code, sides(code, m.body().handlers(), pool, world), absent, m.body().handlers());
@@ -177,14 +181,14 @@ final class MethodRust {
             DIST = "net/neoforged/api/distmarker/Dist";
 
     /**
-     * The branches whose way is known because the translation runs on the server's side, by the jump's pc: whether it
-     * is taken. FMLEnvironment.dist is DEDICATED_SERVER, and every level the translation sees is a server's (the
-     * stand-ins' Level): a jump on `level.isClientSide`, on `isClientSide()` (when no class of the jar declares its own,
-     * so the call reaches the stand-ins'), or on `FMLEnvironment.dist.isClient()` or `isDedicatedServer()`, just
-     * before it, goes one way. The test still runs (a null level still throws); what only the other way reaches isn't.
+     * The branches taken to go a dedicated server's way, by the jump's pc: whether it is taken. A translation may run in a player's game, whose client is there (HorizonDist, the stand-ins'
+     * ClientLevel), but where a method that can't be translated whole isn't at all (without JavaWorld.refuseWhenRun), what it does on a client alone isn't to
+     * cost what it does on a server: there a jump on `FMLEnvironment.dist.isClient()` or `isDedicatedServer()`, just before it, on `level.isClientSide`, or on `isClientSide()` (when no class of the jar
+     * declares its own, so the call reaches the stand-ins') goes one way. The test still runs (a null level still throws); what only the other way reaches isn't.
      */
     static Map<Integer, Boolean> sides(List<Insn> code, List<ClassData.Handler> handlers, ClassData.Pool pool, JavaWorld world) {
         Map<Integer, Boolean> out = new HashMap<>();
+        if (world.refuseWhenRun) return out;
         Set<Integer> targets = null;
         for (int k = 1; k < code.size(); k++) {
             Insn i = code.get(k);
@@ -254,6 +258,11 @@ final class MethodRust {
      * when the mod runs, can't be loaded, or that a dedicated server won't load; null for any other.
      */
     static String absentClass(Insn i, ClassData.Pool pool, JavaWorld world) {
+        if (i.op() == INVOKEDYNAMIC) {
+            // Its call site is made of what it names: the first that isn't there or can't be loaded throws (observed on Java 21 and 25).
+            for (String n : pool.named(i.index())) if (world.absent(n) || world.absentSupertype(n) != null) return n;
+            return null;
+        }
         String c = resolved(i, pool);
         if (c == null) return null;
         while (c.startsWith("[")) c = c.substring(1);
@@ -276,7 +285,7 @@ final class MethodRust {
         if (world.clientMarked(c)) return "Err(jexception(JID_RUNTIME, Some(" + rustText("Attempted to load class " + c + " for invalid dist DEDICATED_SERVER") + ")))";
         String missing = world.absentSupertype(c) != null ? world.absentSupertype(c) : world.unlinkable(c);
         if (missing != null) return "Err(jno_class(" + rustText(missing) + ", " + rustText(missing.replace('/', '.')) + "))";
-        return "Err(jno_class(" + rustText(resolved(i, pool)) + ", " + rustText(c.replace('/', '.')) + "))";
+        return "Err(jno_class(" + rustText(i.op() == INVOKEDYNAMIC ? c : resolved(i, pool)) + ", " + rustText(c.replace('/', '.')) + "))";
     }
 
     /** Which instructions run, from the first, a known jump going its one way; a handler runs when what it covers does. */
@@ -365,6 +374,14 @@ final class MethodRust {
         return (single || escaped) && (ch < Character.MIN_HIGH_SURROGATE || ch > Character.MAX_LOW_SURROGATE);
     }
 
+    static final String MEMBERS = "java/lang/reflect/JarMembers", HANDLE = "java/lang/invoke/MethodHandle", HANDLE_CALL = "([Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String OBJECTS = "[Ljava/lang/Object;", OBJECT_TYPE = "Ljava/lang/Object;";
+
+    /** A call of a method handle: of the types its own descriptor says, the values handed in an array, in their boxes (the model's MethodHandle.jInvoke). */
+    private static boolean handleCall(String[] t) {
+        return t[0].equals(HANDLE) && (t[1].equals("invokeExact") || t[1].equals("invoke")) && !t[2].equals(HANDLE_CALL);
+    }
+
     /** What one instruction needs, added to needs; why it can't be translated, else null. */
     private static String need(String owner, Insn i, ClassData.Pool pool, JavaWorld world, List<Need> needs) {
         int op = i.op();
@@ -393,6 +410,11 @@ final class MethodRust {
                 String[] t = pool.member(i.index());
                 if (where(t[0], world) != null) return "it reads or writes a field of " + where(t[0], world) + ": " + t[0].replace('/', '.') + "." + t[1];
                 JavaWorld.FieldAt f = world.field(t[0], t[1], t[2], false);
+                String[] method = world.standsFor(t[0], t[1], t[2], i.op() == GETFIELD);
+                if (method != null) {
+                    needs.add(new Need("dispatch", null, t[0], method[0], method[1]));
+                    return null;
+                }
                 return f.why() == null ? null : "it uses " + f.why();
             }
             case INVOKESTATIC -> {
@@ -400,6 +422,10 @@ final class MethodRust {
                 Call call = new Call(t[0], t[1], t[2]);
                 // Class.getEnumConstants: every enum whose class object there may be has its values() translated.
                 if (t[0].equals(CLASS) && t[1].equals("jEnumValues")) needs.add(new Need("enums", null, null, null, null));
+                // java.lang.reflect: the classes of what its members hold, whose constants an enum's may be asked.
+                if (t[0].equals(MEMBERS)) {
+                    for (Reflection.Found f : world.reflection().members) for (String d : f.types()) if (d.length() > 1) needs.add(new Need("class", null, JavaWorld.type(d), null, null));
+                }
                 // ServiceLoader: the providers of every service whose class object there may be, made there (JarRust).
                 if (t[0].equals(CLASS) && t[1].equals("jServiceNew")) needs.add(new Need("services", null, null, null, null));
                 if (library(call) != null) return null;
@@ -434,6 +460,18 @@ final class MethodRust {
             }
             case INVOKEVIRTUAL, INVOKEINTERFACE -> {
                 String[] t = pool.member(i.index());
+                if (handleCall(t)) {
+                    needs.add(new Need("new", null, OBJECTS, null, null));
+                    for (String p : ClassData.parameters(t[2])) {
+                        String why = adaptNeeds(p, OBJECT_TYPE, world, needs);
+                        if (why != null) return "a method handle called: it " + why;
+                    }
+                    String r = ClassData.returns(t[2]);
+                    String why = r.equals("V") ? null : adaptNeeds(OBJECT_TYPE, r, world, needs);
+                    if (why != null) return "a method handle called: it " + why;
+                    needs.add(new Need("dispatch", null, HANDLE, "jInvoke", HANDLE_CALL));
+                    return null;
+                }
                 if (where(t[0], world) != null) return "it calls " + where(t[0], world) + ": " + display(new Call(t[0], t[1], t[2]));
                 ClassData.Method declared = world.declared(t[0], t[1], t[2]);
                 if (declared != null && (declared.access() & 0x0002) != 0) {
@@ -1085,6 +1123,7 @@ final class MethodRust {
             case "exp(D)D" -> "jfd_exp($0)";
             case "log(D)D" -> "jfd_log($0)";
             case "log10(D)D" -> "jfd_log10($0)";
+            case "random()D" -> "jmath_random()";
             case "cbrt(D)D" -> "jfd_cbrt($0)";
             case "sinh(D)D" -> "jfd_sinh($0)";
             case "cosh(D)D" -> "jfd_cosh($0)";
@@ -1133,6 +1172,11 @@ final class MethodRust {
             Map.entry("jfloor_mod_i32", "fn jfloor_mod_i32(a: i32, b: i32) -> JR<i32> {\n    let m = jrem_i32(a, b)?;\n    Ok(if m != 0 && ((m ^ b) < 0) { m + b } else { m })\n}"),
             Map.entry("jclamp_i32", "fn jclamp_i32(a: i64, min: i32, max: i32) -> JR<i32> {\n    if min > max { Err(jexception(JID_ILLEGAL_ARGUMENT, Some(&format!(\"{} > {}\", min, max)))) } else { Ok(a.clamp(min as i64, max as i64) as i32) }\n}"),
             Map.entry("jclamp_i64", "fn jclamp_i64(a: i64, min: i64, max: i64) -> JR<i64> {\n    if min > max { Err(jexception(JID_ILLEGAL_ARGUMENT, Some(&format!(\"{} > {}\", min, max)))) } else { Ok(a.clamp(min, max)) }\n}"),
+            Map.entry("jmath_random", "/// Math.random: the next double of a java.util.Random made at its first use, its seed the clock's, by Random's specification.\n"
+                    + "fn jmath_random() -> f64 {\n    static SEED: Mutex<Option<u64>> = Mutex::new(None);\n    let mut kept = jlock(&SEED);\n"
+                    + "    let mut seed = kept.unwrap_or_else(|| (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64) ^ 0x5DEECE66D) & 0xFFFF_FFFF_FFFF);\n"
+                    + "    let mut next = |bits: u32| {\n        seed = seed.wrapping_mul(0x5DEECE66D).wrapping_add(0xB) & 0xFFFF_FFFF_FFFF;\n        seed >> (48 - bits)\n    };\n"
+                    + "    let high = next(26);\n    let value = ((high << 27) + next(27)) as f64 / (1u64 << 53) as f64;\n    *kept = Some(seed);\n    value\n}"),
             Map.entry("jto_radians", "fn jto_radians(a: f64) -> f64 {\n    a * 0.017453292519943295\n}"),
             Map.entry("jto_degrees", "fn jto_degrees(a: f64) -> f64 {\n    a * 57.29577951308232\n}"),
             Map.entry("jexact_i32", "fn jexact_i32(r: Option<i32>) -> JR<i32> {\n    r.ok_or_else(|| jexception(JID_ARITHMETIC, Some(\"integer overflow\")))\n}"),
@@ -1212,6 +1256,25 @@ final class MethodRust {
         return new Done(out.toString(), Set.of());
     }
 
+    /**
+     * A method of a class that can't be loaded, a supertype of it not being there (JavaWorld.absentSupertype): nothing calls it, each instruction
+     * naming the class throwing before (absentAt). Called all the same, it throws what loading its class throws.
+     */
+    private static Done unloaded(String owner, ClassData.Method m, String function, String missing) {
+        List<String> params = new ArrayList<>();
+        if (!m.isStatic()) params.add("L" + owner + ";");
+        params.addAll(ClassData.parameters(m.descriptor()));
+        StringBuilder out = new StringBuilder();
+        out.append("/// `").append(owner.replace('/', '.')).append('.').append(m.name()).append(m.descriptor()).append("`, of a class that can't be loaded: ").append(missing.replace('/', '.')).append(" isn't there.\n");
+        out.append("#[allow(non_snake_case, unused_variables)]\n");
+        out.append("pub fn ").append(function).append('(');
+        for (int k = 0; k < params.size(); k++) out.append(k == 0 ? "" : ", ").append('p').append(k).append(": ").append(rust(params.get(k)));
+        String r = ClassData.returns(m.descriptor());
+        out.append(") -> JR<").append(r.equals("V") ? "()" : rust(r)).append("> {\n");
+        out.append("    Err(jno_class(").append(rustText(missing)).append(", ").append(rustText(missing.replace('/', '.'))).append("))\n}\n");
+        return new Done(out.toString(), Set.of());
+    }
+
     private static final class Writer {
         final String owner;
         final ClassData.Method m;
@@ -1243,6 +1306,8 @@ final class MethodRust {
         }
 
         Done write() {
+            String missing = world.absentSupertype(owner);
+            if (missing != null) return unloaded(owner, m, function, missing);
             // Parameters: their slots and kinds; `this` first in an instance method.
             List<String> params = new ArrayList<>();
             if (!m.isStatic()) params.add("L" + owner + ";");
@@ -1606,11 +1671,25 @@ final class MethodRust {
                 } else if (op == GETFIELD) {
                     String[] t = pool.member(i.index());
                     JavaWorld.FieldAt f = world.field(t[0], t[1], t[2], false);
+                    String[] reads = world.standsFor(t[0], t[1], t[2], true);
+                    if (reads != null) {
+                        String of = val(stack.removeLast());
+                        settle();
+                        pushTemp(JavaWorld.kind(t[2]), from(t[2], names.dispatcher(t[0], reads[0], reads[1]) + "(" + of + ")?"));
+                        return false;
+                    }
                     V o = stack.removeLast();
                     pushTemp(f.kind(), read("jget", f.kind()) + "(" + ref(o) + ", " + f.slot() + ")?");
                 } else if (op == PUTFIELD) {
                     String[] t = pool.member(i.index());
                     JavaWorld.FieldAt f = world.field(t[0], t[1], t[2], false);
+                    String[] told = world.standsFor(t[0], t[1], t[2], false);
+                    if (told != null) {
+                        String given = to(t[2], val(stack.removeLast())), to = val(stack.removeLast());
+                        settle();
+                        lines.add(names.dispatcher(t[0], told[0], told[1]) + "(" + to + ", " + given + ")?;");
+                        return false;
+                    }
                     V v = stack.removeLast(), o = stack.removeLast();
                     String value = val(v), object = ref(o);
                     settle();
@@ -1769,6 +1848,15 @@ final class MethodRust {
                 String r = ClassData.returns(call.descriptor());
                 String lib = op == INVOKESTATIC ? library(call) : null;
                 String expr;
+                if (op == INVOKEVIRTUAL && handleCall(t)) {
+                    settle();
+                    StringBuilder b = new StringBuilder("{ let given = jnewarray(" + names.id(OBJECTS) + ", b'A', " + args.length + ")?; ");
+                    for (int k = 0; k < args.length; k++) b.append("jset(&given, ").append(k).append(", Value::A(").append(names.adapt(to(params.get(k), args[k]), params.get(k), OBJECT_TYPE)).append(")); ");
+                    String called = names.dispatcher(HANDLE, "jInvoke", HANDLE_CALL) + "(" + receiver + ", given)?";
+                    if (r.equals("V")) lines.add(b + called + "; }");
+                    else pushTemp(JavaWorld.kind(r), from(r, b + names.adapt(called, OBJECT_TYPE, r) + " }"));
+                    return;
+                }
                 if (lib != null) {
                     expr = lib;
                     for (int k = 0; k < args.length; k++) expr = expr.replace("$" + k, !simpleText(args[k]) ? "(" + args[k] + ")" : args[k]);

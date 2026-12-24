@@ -203,6 +203,26 @@ final class JavaWorld {
         return new FieldAt(null, 0, ' ', descriptor, null, "a field it can't find: " + owner.replace('/', '.') + "." + name);
     }
 
+    /**
+     * The method of a stand-in's that gives a field of the game's class it doesn't keep (`horizonField_` and the field's name): what Horizon says each
+     * time it is read (how a player is turned, how hard a block of the game's is); or that is told what is written to it (`horizonPut_`). null for a
+     * field that is there, or that has none.
+     */
+    String[] standsFor(String owner, String name, String descriptor, boolean read) {
+        if (jar.contains(owner) || field(owner, name, descriptor, false).why() == null) return null;
+        String[] method = read ? new String[] {"horizonField_" + name, "()" + descriptor} : new String[] {"horizonPut_" + name, "(" + descriptor + ")V"};
+        for (String c = owner; c != null && classes.containsKey(c); c = classes.get(c).superName) if (declared(c, method[0], method[1]) != null) return method;
+        return null;
+    }
+
+    private Reflection reflection;
+
+    /** The members of the jar's classes its code finds by their names, and its scanned annotations. */
+    Reflection reflection() {
+        if (reflection == null) reflection = Reflection.of(this);
+        return reflection;
+    }
+
     /** A class's static fields, in slot order. */
     List<ClassData.Field> statics(String name) {
         List<ClassData.Field> out = new ArrayList<>();

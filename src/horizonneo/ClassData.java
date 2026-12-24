@@ -106,6 +106,12 @@ final class ClassData {
 
         /** An invokedynamic's bootstrap method (owner, name) and its static arguments as `constant` reads them. */
         Bootstrap bootstrap(int index);
+
+        /**
+         * The classes an invokedynamic names, internal names, in the order the JVM resolves them (observed on Java 21 and 25): its descriptor's,
+         * the values given then what it makes, then each static argument's: a class, a method type's, a method handle's owner and types.
+         */
+        List<String> named(int index);
     }
 
     /** An invokedynamic's bootstrap: the method's class and name, and its static arguments (null for those `constant` doesn't read). */
@@ -645,6 +651,42 @@ final class ClassData {
             // Handle kind 8 is REF_newInvokeSpecial: a constructor reference.
             Lambda how = new Lambda(functionalInterface, utf(first[bootstrap[3]]), parameters(site), first[bootstrap[2]] == 8);
             return new Op(Kind.LAMBDA, target[0], target[1], target[2], how);
+        }
+
+        private static void types(String descriptor, List<String> out) {
+            for (int i = 0; i < descriptor.length(); i++) {
+                if (descriptor.charAt(i) != 'L') continue;
+                int end = descriptor.indexOf(';', i);
+                out.add(descriptor.substring(i + 1, end));
+                i = end;
+            }
+        }
+
+        @Override
+        public List<String> named(int index) {
+            List<String> out = new ArrayList<>();
+            types(dynamic(index)[1], out);
+            if (first[index] >= bootstraps.size()) throw new Malformed("an invokedynamic names a bootstrap method the class doesn't have");
+            int[] bootstrap = bootstraps.get(first[index]);
+            for (int k = 1; k < bootstrap.length; k++) {
+                int c = bootstrap[k];
+                switch (tag[c]) {
+                    case 7 -> {
+                        String name = utf(first[c]);
+                        if (name.startsWith("[")) types(name, out);
+                        else out.add(name);
+                    }
+                    case 15 -> {
+                        String[] target = member(second[c]);
+                        if (!target[0].startsWith("[")) out.add(target[0]);
+                        types(target[2], out);
+                    }
+                    case 16 -> types(utf(first[c]), out);
+                    default -> {
+                    }
+                }
+            }
+            return out;
         }
 
         @Override

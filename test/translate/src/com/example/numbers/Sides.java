@@ -28,7 +28,7 @@ public final class Sides {
     }
 
     public static String server() {
-        return side(new ServerLevel());
+        return side(new ServerLevel("minecraft:overworld"));
     }
 
     public static String none() {

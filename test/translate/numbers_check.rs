@@ -299,8 +299,11 @@ fn main() {
         p("extras", n.to_string(), text(gathered__extras(n)));
         p("splits", n.to_string(), text(gathered__splits(n)));
     }
-    for n in 0..9 {
+    for n in 0..16 {
         p("odds", n.to_string(), text(odds__odds(n)));
+    }
+    for n in 0..9 {
+        p("named", n.to_string(), text(named__named(n)));
     }
     for d0 in doubles() {
         p("doubleText", d(d0), text(texts__double_text(d0)));

@@ -187,6 +187,47 @@ public final class Guarded {
         return new Caught();
     }
 
+    static Object reference() {
+        java.util.function.Supplier<Object> made = Gadget::value;
+        return "made " + made.get();
+    }
+
+    static Object madeReference() {
+        java.util.function.Supplier<Object> made = Gadget::new;
+        return "made " + made.get();
+    }
+
+    static Object lambdaOf() {
+        java.util.function.Function<Gadget, Object> made = g -> "x";
+        return "made " + made;
+    }
+
+    static Object lambdaGiven() {
+        Gadget given = (Gadget) nothing();
+        java.util.function.Supplier<Object> made = () -> given;
+        return "made " + made;
+    }
+
+    static Object lambdaGiving() {
+        java.util.function.Function<String, Gadget> made = t -> null;
+        return "made " + made;
+    }
+
+    static Object lambdaFace() {
+        com.othermod.Face made = () -> 4;
+        return "made " + made;
+    }
+
+    static Object adapterReference() {
+        java.util.function.Supplier<Object> made = Adapter::value;
+        return "made " + made;
+    }
+
+    static Object joined() {
+        Gadget given = (Gadget) nothing();
+        return "joined " + given;
+    }
+
     static String show(int k) {
         try {
             Object v = switch (k) {
@@ -228,6 +269,14 @@ public final class Guarded {
                 case 35 -> catcherTest();
                 case 36 -> caughtCall();
                 case 37 -> caughtMake();
+                case 38 -> reference();
+                case 39 -> madeReference();
+                case 40 -> lambdaOf();
+                case 41 -> lambdaGiven();
+                case 42 -> lambdaGiving();
+                case 43 -> lambdaFace();
+                case 44 -> adapterReference();
+                case 45 -> joined();
                 default -> mixedMake();
             };
             return "gives " + v;
@@ -242,7 +291,8 @@ public final class Guarded {
     public static String all() {
         String[] names = {"call", "make", "read", "write", "field", "array", "arrays", "constant", "arrayConstant", "castNull", "testNull", "cast", "test", "guarded", "caught",
             "adapterCall", "adapterMake", "adapterRead", "adapterArray", "adapterConstant", "adapterCastNull", "adapterTestNull", "adapterCast", "adapterTest", "adaptedMake",
-            "adapterGuarded", "adapterArrayConstant", "catcherCall", "catcherMake", "catcherRead", "catcherWrite", "catcherFixed", "catcherArray", "catcherConstant", "catcherCastNull", "catcherTest", "caughtCall", "caughtMake", "mixedMake"};
+            "adapterGuarded", "adapterArrayConstant", "catcherCall", "catcherMake", "catcherRead", "catcherWrite", "catcherFixed", "catcherArray", "catcherConstant", "catcherCastNull", "catcherTest", "caughtCall", "caughtMake", "reference", "madeReference",
+            "lambdaOf", "lambdaGiven", "lambdaGiving", "lambdaFace", "adapterReference", "joined", "mixedMake"};
         StringBuilder b = new StringBuilder();
         for (int k = 0; k < names.length; k++) b.append(names[k]).append(" -> ").append(show(k)).append('\n');
         b.append("call again -> ").append(show(0)).append('\n');
