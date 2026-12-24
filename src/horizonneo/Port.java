@@ -111,9 +111,14 @@ final class Port {
             if (o.facts() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeBlockItems(bundle.resolve(Machines.SDK_FOLDER), o.facts());
             // Its items whose own code draws their bar or their tooltip's lines (pack --sdk asks the Java for them).
             if (o.facts() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeItemLooks(bundle.resolve(Machines.SDK_FOLDER), o.facts(), JarRust.classes(jar));
+            // What of its items a template can't say: what burns, elytras (pack --sdk): from the facts and the machines file.
+            if (o.facts() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) ItemContent.write(bundle.resolve(Machines.SDK_FOLDER), o.facts(), machines, JarRust.classes(jar));
             // Its creative tabs, as NeoForge built them (the machines file).
             if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeCreativeTabs(bundle.resolve(Machines.SDK_FOLDER), machines);
             // Its data component types, which the package registers with Horizon (pack --sdk; the machines file).
+            if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) Entities.write(bundle.resolve(Machines.SDK_FOLDER), machines);
+            // Its own fluids, with NeoForge's pictures that go with them (the machines file, the server's jars).
+            if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) Fluids.write(bundle.resolve(Machines.SDK_FOLDER), machines, o.server());
             if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeComponentTypes(bundle.resolve(Machines.SDK_FOLDER), machines);
             // The tags the mod finds in a server that its files don't give: NeoForge's, and the game's of then (the server's jars).
             if (o.server() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) ServerTags.write(bundle.resolve(Machines.SDK_FOLDER), jar.path(), o.server());

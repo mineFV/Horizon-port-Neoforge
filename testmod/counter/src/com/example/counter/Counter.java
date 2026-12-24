@@ -2,6 +2,9 @@ package com.example.counter;
 
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -13,6 +16,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
@@ -53,12 +57,15 @@ public final class Counter {
         ModComponents.TYPES.register(bus);
         Tallied.TYPES.register(bus);
         DialMenu.TYPES.register(bus);
+        Beings.TYPES.register(bus);
+        bus.addListener(Beings::attributes);
         Counting.TYPES.register(bus);
         Counting.SERIALIZERS.register(bus);
         bus.addListener(Counter::capabilities);
         bus.addListener(EventPriority.LOWEST, RegisterEvent.class, Counter::registered);
         bus.addListener(Counter::chance);
         bus.addListener(Counter::defaults);
+        bus.addListener(Counter::tabs);
         // Objects listening on the game's bus: one registered twice and one equal to it count once; one taken away again
         // never listens.
         ServerTicks.Watcher watcher = new ServerTicks.Watcher("watcher");
@@ -112,11 +119,20 @@ public final class Counter {
     }
 
     /**
-     * A listener the translation can't run (Math.random isn't modelled: its seed is the clock's), before the next one:
+     * A listener the translation can't run (a process of the system's isn't modelled), before the next one:
      * the bridge passes it by and the next still runs.
      */
     private static void chance(ModifyDefaultComponentsEvent event) {
-        if (Math.random() < 0) throw new IllegalStateException("never");
+        if (ProcessHandle.current().pid() < 0) throw new IllegalStateException("never");
+    }
+
+    /** The counter in the game's ingredients, plain, then started: Horizon lists them there (HorizonBridge.tabContents). */
+    private static void tabs(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() != CreativeModeTabs.INGREDIENTS) return;
+        event.accept(ModItems.COUNTER.get());
+        ItemStack started = new ItemStack(ModItems.COUNTER.get());
+        started.set(ModComponents.START.get(), new ModComponents.Start(event.hasPermissions() ? 7L : 5L, "in a tab"));
+        event.accept(started, CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
     }
 
     /** The counter's item uncommon by default, once the capabilities were registered: its bar's colour says so (CounterItem). */

@@ -27,6 +27,9 @@ final class BridgeRust {
             new String[] {"container", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lnet/neoforged/bus/api/IEventBus;)Lnet/neoforged/fml/ModContainer;"},
             new String[] {"known", "(Ljava/lang/String;Ljava/lang/String;)V"},
             new String[] {"capabilities", "(Lnet/neoforged/bus/api/IEventBus;Z)V"},
+            new String[] {"here", "(Ljava/lang/String;)V"},
+            new String[] {"dist", "(Z)V"},
+            new String[] {"to", "(Ljava/lang/String;)V"},
             new String[] {"serverTick", "(ZZ)V"},
             new String[] {"levelTick", "(Z)V"},
             new String[] {"turnEnded", "()V"},
@@ -116,13 +119,19 @@ final class BridgeRust {
     /** HorizonMekanism's method for how its fluids look, asked before a frame of its screens when the translation has it. */
     static final String[] GLUE_FLUIDS = {"glueFluidLooks", "fluidLooks", "()V"};
 
+    /** HorizonMekanism's method for a machine's tick on the client, called for those near the player when the translation has it. */
+    static final String[] GLUE_TICK = {"glueClientTick", "clientTick", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)V"};
+
+    /** And what its client is given of what its server sends. */
+    static final String[] GLUE_CLIENT = {"glueClient", "client", "()V"};
+
     /**
      * HorizonBridge's methods for the mod's items' looks, called when the translation has them, by the placeholder each
      * fills: without one, the module gives none of what it answers.
      */
     static final List<String[]> LOOKS = List.of(
             new String[] {"itemBar", "(Lnet/minecraft/nbt/CompoundTag;)J"},
-            new String[] {"itemTooltip", "(Lnet/minecraft/nbt/CompoundTag;)Ljava/lang/String;"});
+            new String[] {"itemTooltipOver", "(Lnet/minecraft/nbt/CompoundTag;Z)Ljava/lang/String;"});
 
     /**
      * HorizonBridge's methods for the mod's own screens and for a machine used, called when the translation has them all, by the
@@ -142,6 +151,50 @@ final class BridgeRust {
     static final List<String[]> USES = List.of(new String[][] {
             {"usedItem", "(ILnet/minecraft/nbt/CompoundTag;IIIDDDIZ)Lnet/minecraft/nbt/CompoundTag;"}});
 
+    /** HorizonBridge's methods for what else one does with an item of the mod's, called when the translation has them all. */
+    static final List<String[]> CARRIED = List.of(
+            new String[] {"stackSays", "(ILnet/minecraft/nbt/CompoundTag;Ljava/lang/String;)I"},
+            new String[] {"itemDoes", "(IJJLjava/lang/String;IIILjava/lang/String;III)I"},
+            new String[] {"slotNow", "(JJLjava/lang/String;I)Lnet/minecraft/nbt/CompoundTag;"},
+            new String[] {"attributes", "(Lnet/minecraft/nbt/CompoundTag;Ljava/lang/String;)Ljava/lang/String;"},
+            new String[] {"enchantments", "(Lnet/minecraft/nbt/CompoundTag;)Ljava/lang/String;"},
+            new String[] {"dispensed", "()Ljava/lang/String;"},
+            new String[] {"dispense", "(Lnet/minecraft/nbt/CompoundTag;III)Lnet/minecraft/nbt/CompoundTag;"},
+            new String[] {"breaking", "(JJLjava/lang/String;III)F"},
+            new String[] {"commands", "()Ljava/lang/String;"},
+            new String[] {"heard", "()Ljava/lang/String;"},
+            new String[] {"event", "(Ljava/lang/String;Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/nbt/CompoundTag;"},
+            new String[] {"menusOpened", "()Ljava/lang/String;"},
+            new String[] {"menuLayout", "(JJ)Ljava/lang/String;"},
+            new String[] {"menuClick", "(JJIIILnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/nbt/CompoundTag;"},
+            new String[] {"menuShown", "(JJZ)Lnet/minecraft/nbt/CompoundTag;"},
+            new String[] {"entityInteracts", "(ILnet/minecraft/nbt/CompoundTag;DDD)Lnet/minecraft/nbt/CompoundTag;"},
+            new String[] {"itemDrawn", "(Lnet/minecraft/nbt/CompoundTag;Ljava/lang/String;I)Z"},
+            new String[] {"itemNumbers", "(Lnet/minecraft/nbt/CompoundTag;ZZII)Ljava/lang/String;"},
+            new String[] {"ticketControllers", "()Ljava/lang/String;"},
+            new String[] {"validateTickets", "(Ljava/lang/String;Ljava/lang/String;)V"},
+            new String[] {"command", "(JJLjava/lang/String;IDDDLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;"});
+
+    /** HorizonBridge's methods for the entities of the mod's own types, called when the translation has them all: without them, none ticks. */
+    static final List<String[]> ENTITIES = List.of(
+            new String[] {"entityTick", "(I)Lnet/minecraft/nbt/CompoundTag;"},
+            new String[] {"entityLeft", "(I)V"},
+            new String[] {"entitySaves", "()Lnet/minecraft/nbt/CompoundTag;"});
+
+    /** HorizonBridge's methods for what the mod's own renderers draw in the world, called when the translation has them all: without them, nothing of it is drawn. */
+    static final List<String[]> DRAWS = List.of(
+            new String[] {"clientLoad", "()Ljava/lang/String;"},
+            new String[] {"clientFrame", "(JJDDDFFFI)V"},
+            new String[] {"clientBlock", "(Lnet/minecraft/world/level/block/entity/BlockEntity;FI)Z"},
+            new String[] {"clientAnimate", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)V"},
+            new String[] {"clientEntity", "(IFFI)Z"},
+            new String[] {"clientStages", "(F)Z"},
+            new String[] {"clientKeys", "()Ljava/lang/String;"},
+            new String[] {"clientLayers", "()Ljava/lang/String;"},
+            new String[] {"clientWorn", "(JJZF)Ljava/lang/String;"},
+            new String[] {"clientHud", "(JJIIFIII)V"},
+            new String[] {"clientKeysNow", "(JJLjava/lang/String;)V"});
+
     /**
      * The function each needed method is in the translation, and each of the glue's it has; null (with `missing`
      * filled) when a needed one isn't translated.
@@ -158,11 +211,11 @@ final class BridgeRust {
             String f = translation.functions().get(new JarRust.Id(MEKANISM, g[1], g[2]));
             if (f != null) out.put(g[0], f);
         }
-        for (String[] g : List.of(GLUE_TEXT, GLUE_FLUIDS)) {
+        for (String[] g : List.of(GLUE_TEXT, GLUE_FLUIDS, GLUE_TICK, GLUE_CLIENT)) {
             String found = translation.functions().get(new JarRust.Id(MEKANISM, g[1], g[2]));
             if (found != null) out.put(g[0], found);
         }
-        for (List<String[]> optional : List.of(LOOKS, SCREENS, USES)) {
+        for (List<String[]> optional : List.of(LOOKS, SCREENS, USES, CARRIED, ENTITIES, DRAWS)) {
             for (String[] l : optional) {
                 String f = translation.functions().get(new JarRust.Id(BRIDGE, l[0], l[1]));
                 if (f != null) out.put(l[0], f);
@@ -210,18 +263,341 @@ final class BridgeRust {
                     let _ = tag;
                     Ok(None)
                 }""";
-        String tooltip = f.containsKey("itemTooltip") ? """
+        String tooltip = f.containsKey("itemTooltipOver") ? """
                 /// The mod's item's own lines in a stack's tooltip (its Java's form: HorizonBridge.itemTooltip), one a line.
-                fn item_tooltip_of(tag: j::Ref) -> j::JR<Option<String>> {
-                    let text = {itemTooltip}(tag)?;
+                fn item_tooltip_of(tag: j::Ref, advanced: bool) -> j::JR<Option<String>> {
+                    let text = {itemTooltipOver}(tag, advanced)?;
                     Ok(j::jbridge_units(&text).map(|u| String::from_utf16_lossy(&u)))
                 }""" : """
                 /// An item's tooltip lines: none known (the translation has no HorizonBridge.itemTooltip).
-                fn item_tooltip_of(tag: j::Ref) -> j::JR<Option<String>> {
+                fn item_tooltip_of(tag: j::Ref, _: bool) -> j::JR<Option<String>> {
                     let _ = tag;
                     Ok(None)
                 }""";
         return bar + "\n\n" + tooltip;
+    }
+
+    /** How the module has the mod's Java tick the entities of its own types, when the translation has it (`f`); else they do nothing. */
+    static String entities(Map<String, String> f) {
+        return ENTITIES.stream().allMatch(s -> f.containsKey(s[0])) ? """
+                fn entity_tick_of(entity: i32) -> j::JR<j::Ref> {
+                    {entityTick}(entity)
+                }
+
+                fn entity_left_of(entity: i32) -> j::JR<()> {
+                    {entityLeft}(entity)
+                }
+
+                fn entity_saves_of() -> j::JR<j::Ref> {
+                    {entitySaves}()
+                }""" : """
+                // The translation hasn't what the entities of the mod's own types need: they do nothing.
+                fn entity_tick_of(_: i32) -> j::JR<j::Ref> {
+                    Ok(None)
+                }
+
+                fn entity_left_of(_: i32) -> j::JR<()> {
+                    Ok(())
+                }
+
+                fn entity_saves_of() -> j::JR<j::Ref> {
+                    Ok(None)
+                }""";
+    }
+
+    /** How the module has the mod's own renderers draw the world, when the translation has them (`f`); else they draw nothing. */
+    static String draws(Map<String, String> f) {
+        return (DRAWS.stream().allMatch(s -> f.containsKey(s[0])) ? """
+                fn client_load_of() -> j::JR<Option<String>> {
+                    {CLIENT_GLUE}let text = {clientLoad}()?;
+                    Ok(j::jbridge_units(&text).map(|u| String::from_utf16_lossy(&u)))
+                }
+
+                fn client_frame_of(player: u128, eye: [f64; 3], turned: [f32; 2], partial: f32, ticks: i32) -> j::JR<()> {
+                    let (most, least) = halves(player);
+                    {clientFrame}(most, least, eye[0], eye[1], eye[2], turned[0], turned[1], partial, ticks)
+                }
+
+                fn client_block_of(object: j::Ref, partial: f32, light: i32) -> j::JR<bool> {
+                    {clientBlock}(object, partial, light)
+                }
+
+                fn client_animate_of(object: j::Ref) -> j::JR<()> {
+                    {clientAnimate}(object)
+                }
+
+                fn client_entity_of(entity: i32, turned: f32, partial: f32, light: i32) -> j::JR<bool> {
+                    {clientEntity}(entity, turned, partial, light)
+                }
+
+                fn client_worn_of(player: u128, slim: bool, partial: f32) -> j::JR<Option<String>> {
+                    let told = {clientWorn}((player >> 64) as i64, player as i64, slim, partial)?;
+                    Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
+                }
+
+                fn client_layers_of() -> j::JR<Option<String>> {
+                    let told = {clientLayers}()?;
+                    Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
+                }
+
+                fn client_hud_of(player: u128, [width, height]: [i32; 2], partial: f32, [left, right, message]: [i32; 3]) -> j::JR<()> {
+                    {clientHud}((player >> 64) as i64, player as i64, width, height, partial, left, right, message)
+                }
+
+                fn client_stages_of(partial: f32) -> j::JR<bool> {
+                    {clientStages}(partial)
+                }
+
+                fn client_keys_of() -> j::JR<Option<String>> {
+                    let text = {clientKeys}()?;
+                    Ok(j::jbridge_units(&text).map(|u| String::from_utf16_lossy(&u)))
+                }
+
+                fn client_keys_now_of(player: u128, told: &str) -> j::JR<()> {
+                    let (most, least) = halves(player);
+                    {clientKeysNow}(most, least, text(told))
+                }""".replace("{CLIENT_GLUE}", f.containsKey(GLUE_CLIENT[0]) ? "{" + GLUE_CLIENT[0] + "}()?;\n    " : "") : """
+                // The translation hasn't what the mod's own renderers need: they draw nothing in the world.
+                fn client_load_of() -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn client_frame_of(_: u128, _: [f64; 3], _: [f32; 2], _: f32, _: i32) -> j::JR<()> {
+                    Ok(())
+                }
+
+                fn client_block_of(_: j::Ref, _: f32, _: i32) -> j::JR<bool> {
+                    Ok(false)
+                }
+
+                fn client_animate_of(_: j::Ref) -> j::JR<()> {
+                    Ok(())
+                }
+
+                fn client_entity_of(_: i32, _: f32, _: f32, _: i32) -> j::JR<bool> {
+                    Ok(false)
+                }
+
+                fn client_worn_of(_: u128, _: bool, _: f32) -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn client_layers_of() -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn client_hud_of(_: u128, _: [i32; 2], _: f32, _: [i32; 3]) -> j::JR<()> {
+                    Ok(())
+                }
+
+                fn client_stages_of(_: f32) -> j::JR<bool> {
+                    Ok(false)
+                }
+
+                fn client_keys_of() -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn client_keys_now_of(_: u128, _: &str) -> j::JR<()> {
+                    Ok(())
+                }""") + "\n\n" + (f.containsKey(GLUE_TICK[0]) ? """
+                /// A machine's tick on the client (HorizonMekanism.clientTick).
+                fn client_tick_of(object: j::Ref) -> j::JR<()> {
+                    {glueClientTick}(object)
+                }""" : """
+                /// A block entity's tick on the client: none known (the translation has no glue for the mod's).
+                fn client_tick_of(_: j::Ref) -> j::JR<()> {
+                    Ok(())
+                }""");
+    }
+
+    /** How the module has the mod's Java say what else one does with an item of its, when the translation has it (`f`); else it says nothing of it. */
+    static String carried(Map<String, String> f) {
+        return CARRIED.stream().allMatch(s -> f.containsKey(s[0])) ? """
+                fn stack_says_of(what: i32, stack: j::Ref, about: &str) -> j::JR<Option<i32>> {
+                    Ok(Some({stackSays}(what, stack, text(about))?))
+                }
+
+                fn item_does_of(what: i32, player: &Player, slot: i32, number: i32, entity: i32, state: &str, at: [i32; 3]) -> j::JR<i32> {
+                    let (most, least) = halves(player.0);
+                    {itemDoes}(what, most, least, text(&player.1), slot, number, entity, text(state), at[0], at[1], at[2])
+                }
+
+                fn slot_now_of(player: &Player, slot: i32) -> j::JR<j::Ref> {
+                    let (most, least) = halves(player.0);
+                    {slotNow}(most, least, text(&player.1), slot)
+                }
+
+                fn attributes_of(stack: j::Ref, given: &str) -> j::JR<Option<String>> {
+                    let told = {attributes}(stack, text(given))?;
+                    Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
+                }
+
+                fn enchantments_of(stack: j::Ref) -> j::JR<Option<String>> {
+                    let told = {enchantments}(stack)?;
+                    Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
+                }
+
+                fn dispensed_of() -> j::JR<Option<String>> {
+                    let told = {dispensed}()?;
+                    Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
+                }
+
+                fn dispense_of(stack: j::Ref, at: [i32; 3]) -> j::JR<j::Ref> {
+                    {dispense}(stack, at[0], at[1], at[2])
+                }
+
+                fn breaking_of(player: &Player, at: [i32; 3]) -> j::JR<f32> {
+                    let (most, least) = halves(player.0);
+                    {breaking}(most, least, text(&player.1), at[0], at[1], at[2])
+                }
+
+                fn item_drawn_of(tag: j::Ref, item: &str, height: i32) -> j::JR<bool> {
+                    {itemDrawn}(tag, text(item), height)
+                }
+
+                fn item_numbers_of(tag: j::Ref, owner: (bool, bool, i32), seed: i32) -> j::JR<Option<String>> {
+                    let told = {itemNumbers}(tag, owner.0, owner.1, owner.2, seed)?;
+                    Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
+                }
+
+                fn menus_opened_of() -> j::JR<Option<String>> {
+                    let told = {menusOpened}()?;
+                    Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
+                }
+
+                fn menu_layout_of(player: u128) -> j::JR<Option<String>> {
+                    let (most, least) = halves(player);
+                    let told = {menuLayout}(most, least)?;
+                    Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
+                }
+
+                fn menu_click_of(player: u128, slot: i32, how: [i32; 2], carried: j::Ref) -> j::JR<j::Ref> {
+                    let (most, least) = halves(player);
+                    {menuClick}(most, least, slot, how[0], how[1], carried)
+                }
+
+                fn menu_shown_of(player: u128, check: bool) -> j::JR<j::Ref> {
+                    let (most, least) = halves(player);
+                    {menuShown}(most, least, check)
+                }
+
+                fn entity_interacts_of(number: i32, who: j::Ref, at: [f64; 3]) -> j::JR<j::Ref> {
+                    {entityInteracts}(number, who, at[0], at[1], at[2])
+                }
+
+                fn heard_of() -> j::JR<Option<String>> {
+                    let told = {heard}()?;
+                    Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
+                }
+
+                fn event_of(name: &str, about: j::Ref) -> j::JR<j::Ref> {
+                    {event}(text(name), about)
+                }
+
+                fn commands_of() -> j::JR<Option<String>> {
+                    let told = {commands}()?;
+                    Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
+                }
+
+                fn ticket_controllers_of() -> j::JR<Option<String>> {
+                    let told = {ticketControllers}()?;
+                    Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
+                }
+
+                fn validate_tickets_of(controller: &str, tickets: &str) -> j::JR<()> {
+                    {validateTickets}(text(controller), text(tickets))
+                }
+
+                fn command_of(player: &Player, allowed: i32, at: [f64; 3], words: &str, given: &str) -> j::JR<Option<String>> {
+                    let (most, least) = halves(player.0);
+                    let why = {command}(most, least, text(&player.1), allowed, at[0], at[1], at[2], text(words), text(given))?;
+                    Ok(j::jbridge_units(&why).map(|u| String::from_utf16_lossy(&u)))
+                }""" : """
+                // The translation hasn't what is done with an item of the mod's: its Java says nothing of it.
+                fn stack_says_of(_: i32, _: j::Ref, _: &str) -> j::JR<Option<i32>> {
+                    Ok(None)
+                }
+
+                fn item_does_of(_: i32, _: &Player, _: i32, _: i32, _: i32, _: &str, _: [i32; 3]) -> j::JR<i32> {
+                    Ok(0)
+                }
+
+                fn slot_now_of(_: &Player, _: i32) -> j::JR<j::Ref> {
+                    Ok(None)
+                }
+
+                fn attributes_of(_: j::Ref, _: &str) -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn enchantments_of(_: j::Ref) -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn dispensed_of() -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn dispense_of(_: j::Ref, _: [i32; 3]) -> j::JR<j::Ref> {
+                    Ok(None)
+                }
+
+                fn breaking_of(_: &Player, _: [i32; 3]) -> j::JR<f32> {
+                    Ok(1.0)
+                }
+
+                fn item_drawn_of(_: j::Ref, _: &str, _: i32) -> j::JR<bool> {
+                    Ok(false)
+                }
+
+                fn item_numbers_of(_: j::Ref, _: (bool, bool, i32), _: i32) -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn menus_opened_of() -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn menu_layout_of(_: u128) -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn menu_click_of(_: u128, _: i32, _: [i32; 2], _: j::Ref) -> j::JR<j::Ref> {
+                    Ok(None)
+                }
+
+                fn menu_shown_of(_: u128, _: bool) -> j::JR<j::Ref> {
+                    Ok(None)
+                }
+
+                fn entity_interacts_of(_: i32, _: j::Ref, _: [f64; 3]) -> j::JR<j::Ref> {
+                    Ok(None)
+                }
+
+                fn heard_of() -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn event_of(_: &str, _: j::Ref) -> j::JR<j::Ref> {
+                    Ok(None)
+                }
+
+                fn commands_of() -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn ticket_controllers_of() -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn validate_tickets_of(_: &str, _: &str) -> j::JR<()> {
+                    Ok(())
+                }
+
+                fn command_of(_: &Player, _: i32, _: [f64; 3], _: &str, _: &str) -> j::JR<Option<String>> {
+                    Ok(None)
+                }""";
     }
 
     /** How the module has the mod's Java say what an item used does, when the translation has it (`f`); else it says nothing of it. */
@@ -394,13 +770,278 @@ final class BridgeRust {
             if (given.length() > 0) given.append("\n    ");
             given.append("{known}(text(").append(Machines.rust(e.getKey())).append("), text(").append(Machines.rust(e.getValue())).append(")).map_err(|e| j::jdescribe(&e))?;");
         }
-        String t = TEMPLATE.replace("{SAVES}", SAVES).replace("{CRAFTS}", CRAFTS).replace("{FOUND}", FOUND).replace("{THREADS}", THREADS).replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{SCREENS}", screens(f) + "\n\n" + uses(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
+        String t = TEMPLATE.replace("{SAVES}", SAVES).replace("{CRAFTS}", CRAFTS).replace("{FOUND}", FOUND).replace("{LEVELED}", LEVELED).replace("{ENTITIES}", entities(f)).replace("{THREADS}", THREADS).replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{SCREENS}", screens(f) + "\n\n" + uses(f)).replace("{CARRIED}", CARRYING + carried(f)).replace("{DRAWS}", DRAWN + draws(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
                 .replace("{MOD_ID_TEXT}", Machines.rust(info.id())).replace("{MOD_VERSION_TEXT}", Machines.rust(info.version()))
                 .replace("{MOD_NAME_TEXT}", Machines.rust(info.name()));
         for (Map.Entry<String, String> e : f.entrySet()) t = t.replace("{" + e.getKey() + "}", "j::" + e.getValue());
         // Last, so that nothing in it is taken for a placeholder.
         return t.replace("{NBT}", nbt);
     }
+
+    /** The part of the module that has the mod's own renderers draw the world (draws.rs), apart too. */
+    static final String DRAWN = """
+            // ---- what the mod's own renderers draw in the world ----
+
+            /// A piece of what a renderer of the mod's drew (HorizonPainter): `kind` 20 corners (`text` their texture, or "atlas" and a
+            /// sprite's name for each four; `places` x, y, z, u, v for each; `numbers` how they are drawn, then a colour and a light for
+            /// each), 21 a stack under a matrix (`text` how it is shown; its light, its seed), 22 a text under a matrix (`places` where;
+            /// its colour, its flags, what is behind it, its light), 23 how far what is drawn goes (`places`).
+            #[derive(Clone, Debug)]
+            pub struct Painted {
+                pub kind: i32,
+                pub text: String,
+                pub stack: Option<Compound>,
+                pub matrix: Vec<f32>,
+                pub places: Vec<f32>,
+                pub numbers: Vec<i32>,
+            }
+
+            /// An entity of the mod's own that is in view: Horizon's number, how it is turned, its light.
+            #[derive(Clone, Copy, Debug)]
+            pub struct Seen {
+                pub entity: u32,
+                pub turned: f32,
+                pub light: u32,
+            }
+
+            /// What a frame of the world has of the mod's: each block entity asked for (from its block's corner), each entity (from its
+            /// place), and the rest, from the eye: its particles, what it draws once each part of the world is.
+            #[derive(Default)]
+            pub struct Scene {
+                pub blocks: Vec<([i32; 3], Vec<Painted>)>,
+                pub entities: Vec<(u32, Vec<Painted>)>,
+                pub rest: Vec<Painted>,
+            }
+
+            /// How many times each thing that couldn't be drawn stopped: after twenty, it isn't asked for any more.
+            static STOPPED: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
+
+            fn stopped(what: &str, e: &j::Ref) {
+                j::jdrawn();
+                *lock(&STOPPED).entry(what.to_string()).or_default() += 1;
+                said(format!("{}: left out, the mod's Java stopped: {}", what, j::jdescribe(e)));
+            }
+
+            fn gives_up(what: &str) -> bool {
+                lock(&STOPPED).get(what).is_some_and(|n| *n >= 20)
+            }
+
+            /// The mod's client side made ready to draw the world, once (HorizonBridge.clientLoad): the block entity types it draws, each
+            /// with how many blocks away it still is. None when the mod's Java isn't there; empty when it draws none.
+            pub fn client_load(world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<BTreeMap<String, f32>> {
+                run(|| {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(2);
+                    let told = match client_load_of() {
+                        Ok(told) => told.unwrap_or_default(),
+                        Err(e) => {
+                            said(format!("the mod's client side couldn't be loaded, it draws nothing in the world: {}", j::jdescribe(&e)));
+                            String::new()
+                        }
+                    };
+                    // What it made as it loaded stays: its models, its renderers.
+                    j::jsettle();
+                    Some(told.lines().filter_map(|line| line.rsplit_once(' ')).filter_map(|(id, far)| Some((id.to_string(), far.parse().ok()?))).collect())
+                }, world).flatten()
+            }
+
+            /// The mod's keys, as its Java names them (HorizonClient.keys), a line each.
+            pub fn keys() -> Vec<String> {
+                let told = run(|| {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(2);
+                    match client_keys_of() {
+                        Ok(told) => told,
+                        Err(e) => {
+                            said(format!("the mod's keys couldn't be asked: {}", j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, &mut |_| None);
+                told.flatten().unwrap_or_default().lines().map(str::to_string).collect()
+            }
+
+            /// What the mod draws over the world (HorizonClient.layers): a line each, its name, "above" or "below", and what (nothing: all of it).
+            pub fn layers() -> Vec<String> {
+                let told = run(|| {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(2);
+                    match client_layers_of() {
+                        Ok(told) => told,
+                        Err(e) => {
+                            said(format!("what the mod draws over the world couldn't be asked: {}", j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, &mut |_| None);
+                told.flatten().unwrap_or_default().lines().map(str::to_string).collect()
+            }
+
+            /// What the mod draws over the body of `player`, whose client it is (HorizonWorn): the parts of their own it hides under it, and what it draws, that of each part by itself, far from
+            /// the others', and of their arms as they see them, which it draws itself as said. None when it adds nothing.
+            #[allow(clippy::type_complexity)]
+            pub fn worn(player: u128, slim: bool, partial: f32, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<(Vec<String>, Vec<String>, Vec<Painted>)> {
+                run(move || {
+                    let what = "what the mod draws over a player";
+                    if LOADED.is_err() || gives_up(what) {
+                        return None;
+                    }
+                    let _side = Side::enter(2);
+                    j::jdrawn();
+                    match client_worn_of(player, slim, partial) {
+                        Ok(hidden) => {
+                            let drawn = painted();
+                            let hidden = hidden?;
+                            let (hidden, arms) = hidden.split_once(';').unwrap_or((&hidden, ""));
+                            let names = |all: &str| all.split(',').filter(|part| !part.is_empty()).map(str::to_string).collect::<Vec<_>>();
+                            Some((names(hidden), names(arms), drawn))
+                        }
+                        Err(e) => {
+                            stopped(what, &e);
+                            None
+                        }
+                    }
+                }, world)
+                .flatten()
+            }
+
+            /// All of it as it is now on `player`'s client, each by its name (HorizonClient.hud): the window that large, how high what is over the hotbar comes on its left and on its
+            /// right, for how many ticks more the line over it shows.
+            pub fn hud(player: u128, size: [i32; 2], partial: f32, over: [i32; 3], world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Vec<(String, Vec<Drawn>)> {
+                let drawn = run(move || {
+                    let what = "what the mod draws over the world";
+                    if LOADED.is_err() || gives_up(what) {
+                        return Vec::new();
+                    }
+                    let _side = Side::enter(2);
+                    j::jdrawn();
+                    if let Err(e) = client_hud_of(player, size, partial, over) {
+                        stopped(what, &e);
+                    }
+                    let mut layers: Vec<(String, Vec<j::JDraw>)> = Vec::new();
+                    for d in j::jdrawn() {
+                        if d.kind == 11 {
+                            layers.push((d.text.as_ref().map(|t| String::from_utf16_lossy(t)).unwrap_or_default(), Vec::new()));
+                        } else if let Some(layer) = layers.last_mut() {
+                            layer.1.push(d);
+                        }
+                    }
+                    layers
+                        .into_iter()
+                        .map(|(name, drawn)| {
+                            let (mut under, over) = ordered(drawn);
+                            under.extend(over);
+                            (name, under)
+                        })
+                        .collect()
+                }, world);
+                drawn.unwrap_or_default()
+            }
+
+            /// What became of them on `player`'s client (HorizonClient.keysNow).
+            pub fn keys_now(player: u128, told: String, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                run(move || {
+                    let _side = Side::enter(2);
+                    if let Err(e) = client_keys_now_of(player, &told) {
+                        said(format!("what one of the mod's keys does stopped in its Java: {}", j::jdescribe(&e)));
+                    }
+                }, world);
+            }
+
+            /// A frame of the world begins, seen from `eye` by `player`, turned so (degrees: about the vertical, then up or down), `partial` of a tick after
+            /// the last, `ticks` of the client's after the last frame: what the mod's own renderers draw of those block entities (with
+            /// the light at each, as the game says one) and entities, and what it draws by itself.
+            #[allow(clippy::too_many_arguments)]
+            pub fn world_frame(player: u128, eye: [f64; 3], turned: [f32; 2], partial: f32, ticks: i32, blocks: BTreeMap<[i32; 3], u32>, entities: Vec<Seen>,
+                world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Scene> {
+                run(move || scene(player, eye, turned, partial, ticks, blocks, entities), world).flatten()
+            }
+
+            /// How far from the eye the mod's block entities do what they do on a client, in blocks: as far as their sounds are heard, and more.
+            const NEAR: f64 = 64.0;
+
+            #[allow(clippy::too_many_arguments)]
+            fn scene(player: u128, eye: [f64; 3], turned: [f32; 2], partial: f32, ticks: i32, blocks: BTreeMap<[i32; 3], u32>, entities: Vec<Seen>) -> Option<Scene> {
+                if LOADED.is_err() {
+                    return None;
+                }
+                let _side = Side::enter(2);
+                let here = HERE.with(|h| h.get());
+                j::jdrawn();
+                if let Err(e) = client_frame_of(player, eye, turned, partial, ticks) {
+                    stopped("a frame of the world", &e);
+                }
+                if ticks > 0 {
+                    let far = |pos: &At| (0..3).map(|k| (f64::from(pos[k]) + 0.5 - eye[k]).powi(2)).sum::<f64>();
+                    let mut near: Vec<_> = {
+                        let kept = lock(&KEPT);
+                        kept.iter().filter(|(pos, k)| pos[3] == here && k.loaded && far(pos) < NEAR * NEAR).map(|(pos, k)| (*pos, k.id.clone(), k.object.clone())).collect()
+                    };
+                    near.sort_by_key(|n| n.0);
+                    for (_, id, object) in near {
+                        let what = format!("{id} (what it does on a client)");
+                        for _ in 0..ticks.min(5) {
+                            if gives_up(&what) {
+                                break;
+                            }
+                            if let Err(e) = client_tick_of(object.clone()).and_then(|()| client_animate_of(object.clone())) {
+                                stopped(&what, &e);
+                            }
+                        }
+                    }
+                }
+                let mut scene = Scene::default();
+                let objects: Vec<_> = {
+                    let kept = lock(&KEPT);
+                    blocks.into_iter().filter_map(|(pos, light)| kept.get(&[pos[0], pos[1], pos[2], here]).filter(|k| k.loaded).map(|k| (pos, k.id.clone(), k.object.clone(), light))).collect()
+                };
+                for (pos, id, object, light) in objects {
+                    if gives_up(&id) {
+                        continue;
+                    }
+                    match client_block_of(object, partial, light as i32) {
+                        Ok(_) => scene.blocks.push((pos, painted())),
+                        Err(e) => stopped(&id, &e),
+                    }
+                }
+                for seen in entities {
+                    match client_entity_of(seen.entity as i32, seen.turned, partial, seen.light as i32) {
+                        Ok(_) => scene.entities.push((seen.entity, painted())),
+                        Err(e) => stopped("an entity of the mod's", &e),
+                    }
+                }
+                if !gives_up("what the mod draws by itself in the world") {
+                    match client_stages_of(partial) {
+                        Ok(_) => scene.rest = painted(),
+                        Err(e) => stopped("what the mod draws by itself in the world", &e),
+                    }
+                }
+                Some(scene)
+            }
+
+            /// What was drawn since it was last asked, in its order.
+            fn painted() -> Vec<Painted> {
+                j::jdrawn()
+                    .into_iter()
+                    .filter(|d| (20..=24).contains(&d.kind))
+                    .map(|d| Painted {
+                        kind: d.kind,
+                        text: d.text.as_ref().map(|t| String::from_utf16_lossy(t)).unwrap_or_default(),
+                        stack: if d.kind == 21 { from_java(&d.stack).ok().and_then(|t| if let Tag::Compound(c) = t { Some(c) } else { None }) } else { None },
+                        matrix: d.matrix,
+                        places: d.places,
+                        numbers: d.numbers,
+                    })
+                    .collect()
+            }
+
+            """;
 
     /** The part of the module that saves block entities and what the world keeps of the mod's, apart: a constant of Java's holds 65535 bytes. */
     static final String SAVES = """
@@ -421,18 +1062,19 @@ final class BridgeRust {
             /// What a block entity's Java is now, for Horizon's compound of it at `pos`: that compound as written last, whose keys go,
             /// and the one to put in its place.
             pub struct Write {
-                pub pos: [i32; 3],
+                pub pos: At,
                 pub id: String,
                 pub before: Compound,
                 pub after: Compound,
             }
 
-            /// What a server's tick, or its stopping, leaves to write: block entities' compounds, and what the world keeps of the
-            /// mod's (None: as it was).
+            /// What a server's tick, or its stopping, leaves to write: block entities' compounds, what the world keeps of the
+            /// mod's (None: as it was), and as it stops what the mod's own entities save of themselves, by their numbers.
             #[derive(Default)]
             pub struct Ended {
                 pub writes: Vec<Write>,
                 pub world: Option<Compound>,
+                pub entities: Vec<(u32, Compound)>,
             }
 
             /// A block entity whose chunk went while it ticked: its id, its compound as the chunk was saved with it, and its Java's
@@ -443,7 +1085,7 @@ final class BridgeRust {
                 after: Compound,
             }
 
-            static LATE: LazyLock<Mutex<BTreeMap<[i32; 3], Late>>> = LazyLock::new(|| Mutex::new(BTreeMap::new()));
+            static LATE: LazyLock<Mutex<BTreeMap<At, Late>>> = LazyLock::new(|| Mutex::new(BTreeMap::new()));
 
             /// The mod's saved data (SavedData) as the world keeps it, by name; and whether that, or what is late, changed since it
             /// was last written.
@@ -451,7 +1093,7 @@ final class BridgeRust {
 
             /// Its Java's compound when its chunk went, if it comes back as that chunk was saved; one placed there since, or
             /// anything else, isn't it.
-            fn take_late(id: &str, pos: [i32; 3], nbt: &Compound, placed: bool) -> Option<Compound> {
+            fn take_late(id: &str, pos: At, nbt: &Compound, placed: bool) -> Option<Compound> {
                 let late = lock(&LATE).remove(&pos)?;
                 lock(&DATA).1 = true;
                 (!placed && late.id == id && &late.before == nbt).then_some(late.after)
@@ -465,7 +1107,7 @@ final class BridgeRust {
 
             /// Its Java saved, as the game saves a block entity: `k.next`, when that isn't what Horizon has. Its items are
             /// Horizon's slots: what the mod saves of them stays out of its compound.
-            fn save_here(pos: [i32; 3], k: &mut Kept) {
+            fn save_here(pos: At, k: &mut Kept) {
                 (k.unsaved, k.new) = (false, false);
                 let mut saved = match {save}(k.object.clone()).and_then(|tag| from_java(&tag)) {
                     Ok(Tag::Compound(c)) => c,
@@ -491,18 +1133,18 @@ final class BridgeRust {
             }
 
             /// What is saved of it and not in Horizon's compound yet, to write there now.
-            fn write_now(pos: [i32; 3], k: &mut Kept) -> Option<Write> {
+            fn write_now(pos: At, k: &mut Kept) -> Option<Write> {
                 let after = k.next.take()?;
                 let before = std::mem::replace(&mut k.saved, after.clone());
                 Some(Write { pos, id: k.id.clone(), before, after })
             }
 
             /// The end of a server's tick, after the mods heard of it: the block entities whose turn it is saved (`stopping`: all).
-            fn save_due(kept: &mut HashMap<[i32; 3], Kept>, stopping: bool) -> Vec<Write> {
+            fn save_due(kept: &mut HashMap<At, Kept>, stopping: bool) -> Vec<Write> {
                 let now = TICKS.load(Ordering::Relaxed);
                 // The mod asked whom to tell of something: what clients draw may have changed.
                 let told = {told}().unwrap_or(true);
-                let mut due: Vec<[i32; 3]> = kept
+                let mut due: Vec<At> = kept
                     .iter()
                     .filter(|(pos, k)| {
                         let turn = (now + (pos[0] >> 4).wrapping_mul(31).wrapping_add(pos[2] >> 4).rem_euclid(SAVE_EVERY as i32) as u64) % SAVE_EVERY == 0;
@@ -543,21 +1185,21 @@ final class BridgeRust {
                 let mut late = Compound::new();
                 for (pos, l) in lock(&LATE).iter() {
                     let one = [("id", Tag::String(JavaString::from(l.id.as_str()))), ("before", Tag::Compound(l.before.clone())), ("after", Tag::Compound(l.after.clone()))];
-                    late.insert(JavaString::from(format!("{} {} {}", pos[0], pos[1], pos[2]).as_str()), Tag::Compound(one.into_iter().map(|(k, v)| (JavaString::from(k), v)).collect()));
+                    late.insert(JavaString::from(format!("{} {} {} {}", pos[0], pos[1], pos[2], dimension(pos[3])).as_str()), Tag::Compound(one.into_iter().map(|(k, v)| (JavaString::from(k), v)).collect()));
                 }
                 let whole = [("data", Tag::Compound(data.0.clone())), ("late", Tag::Compound(late))];
                 Some(whole.into_iter().map(|(k, v)| (JavaString::from(k), v)).collect())
             }
 
             /// The block entity at `pos` saved now, whatever its turn, and what is left to write: for who reads its compound at once.
-            pub fn settled(pos: [i32; 3], world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Write> {
+            pub fn settled(pos: At, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Write> {
                 let settled = move || {
                     let mut kept = lock(&KEPT);
                     let k = kept.get_mut(&pos)?;
                     save_here(pos, k);
                     write_now(pos, k)
                 };
-                run(settled, world).flatten()
+                run_at(pos[3], settled, world).flatten()
             }
 
             /// Horizon's server has opened its world, `kept` what that keeps of the mod's (Ended.world, None: nothing yet): the
@@ -579,13 +1221,16 @@ final class BridgeRust {
                     let mut waiting = lock(&LATE);
                     waiting.clear();
                     for (place, one) in &late {
-                        let at: Vec<i32> = String::from_utf16_lossy(&place.0).split(' ').filter_map(|n| n.parse().ok()).collect();
+                        let place = String::from_utf16_lossy(&place.0);
+                        let at: Vec<i32> = place.split(' ').filter_map(|n| n.parse().ok()).collect();
+                        // One kept before the levels were told apart is the overworld's.
+                        let level = place.split(' ').nth(3).unwrap_or("minecraft:overworld");
                         let Tag::Compound(one) = one else {
                             continue;
                         };
                         let of = |name: &str| one.get(&JavaString::from(name)).cloned();
                         if let (&[x, y, z], Some(Tag::String(id)), Some(Tag::Compound(before)), Some(Tag::Compound(after))) = (at.as_slice(), of("id"), of("before"), of("after")) {
-                            waiting.insert([x, y, z], Late { id: String::from_utf16_lossy(&id.0), before, after });
+                            waiting.insert(self::at(level, [x, y, z]), Late { id: String::from_utf16_lossy(&id.0), before, after });
                         }
                     }
                     drop(waiting);
@@ -611,14 +1256,16 @@ final class BridgeRust {
                         said(format!("the server's stopping stopped in the mod's Java: {}", j::jdescribe(&e)));
                     }
                     let writes = save_due(&mut kept, true);
-                    let mut places: Vec<[i32; 3]> = kept.drain().map(|(pos, _)| pos).collect();
+                    let entities = entity_saves();
+                    let mut places: Vec<At> = kept.drain().map(|(pos, _)| pos).collect();
                     places.sort();
-                    for [x, y, z] in places {
+                    for [x, y, z, level] in places {
+                        let _there = There::enter(level);
                         if let Err(e) = {unloaded}(x, y, z) {
                             said(format!("the block entity at {:?}: its chunk's unloading stopped in the mod's Java: {}", [x, y, z], j::jdescribe(&e)));
                         }
                     }
-                    Ended { writes, world: world_changed() }
+                    Ended { writes, world: world_changed(), entities }
                 };
                 run(stopping, world).unwrap_or_default()
             }
@@ -637,6 +1284,7 @@ final class BridgeRust {
                     lock(&PLACED).clear();
                     lock(&HAPPENED).clear();
                     lock(&PACKED).clear();
+                    lock(&LEFT).clear();
                     lock(&LATE).clear();
                     *lock(&DATA) = (Compound::new(), false);
                 };
@@ -645,11 +1293,106 @@ final class BridgeRust {
                 *lock(&ASIDE) = None;
             }""";
 
+    /** Where the block entities are: each in its level, which the Java is told. Apart from TEMPLATE, for a constant's size. */
+    private static final String LEVELED = """
+            /// Where a block entity is: its position, then its level's number here (LEVELS).
+            pub type At = [i32; 4];
+
+            /// The dimensions of the levels met so far, each one's number its place.
+            static LEVELS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+            fn number(dimension: &str) -> i32 {
+                let mut all = lock(&LEVELS);
+                let known = all.iter().position(|d| d == dimension);
+                known.unwrap_or_else(|| {
+                    all.push(dimension.to_string());
+                    all.len() - 1
+                }) as i32
+            }
+
+            pub fn at(dimension: &str, [x, y, z]: [i32; 3]) -> At {
+                [x, y, z, number(dimension)]
+            }
+
+            /// The dimension of a level by its number.
+            pub fn dimension(number: i32) -> String {
+                usize::try_from(number).ok().and_then(|n| lock(&LEVELS).get(n).cloned()).unwrap_or_default()
+            }
+
+            /// The block entity the Java keeps at that position, whatever the level: where a menu's slot isn't told which.
+            pub fn somewhere([x, y, z]: [i32; 3]) -> Option<At> {
+                let many = lock(&LEVELS).len() as i32;
+                let kept = lock(&KEPT);
+                (0..many).map(|level| [x, y, z, level]).find(|at| kept.contains_key(at))
+            }
+
+            thread_local! {
+                /// On the Java thread: the number of the level the world of what runs answers of, and of the one the Java was last told it is about (HorizonBridge.here, to).
+                static HERE: std::cell::Cell<i32> = const { std::cell::Cell::new(-1) };
+                static NOW: std::cell::Cell<i32> = const { std::cell::Cell::new(-1) };
+            }
+
+            /// A turn whose world answers of that level; the one before again once it is over.
+            struct Here(i32);
+
+            impl Here {
+                fn enter(level: i32) -> Here {
+                    let before = HERE.with(|h| h.get());
+                    Here::set(level);
+                    Here(before)
+                }
+
+                fn set(level: i32) {
+                    if level < 0 || HERE.with(|h| h.get()) == level && NOW.with(|n| n.get()) == level {
+                        return;
+                    }
+                    if let Err(e) = {here}(text(&dimension(level))) {
+                        said(format!("the level {} couldn't be told the mod's Java: {}", dimension(level), j::jdescribe(&e)));
+                    }
+                    HERE.with(|h| h.set(level));
+                    NOW.with(|n| n.set(level));
+                }
+            }
+
+            impl Drop for Here {
+                fn drop(&mut self) {
+                    Here::set(self.0);
+                }
+            }
+
+            /// While it lasts, what the Java is told of is in that position's level, whichever its world answers of.
+            struct There(i32);
+
+            impl There {
+                fn enter(level: i32) -> There {
+                    let before = NOW.with(|n| n.get());
+                    There::set(level);
+                    There(before)
+                }
+
+                fn set(level: i32) {
+                    if level < 0 || NOW.with(|n| n.get()) == level {
+                        return;
+                    }
+                    if let Err(e) = {to}(text(&dimension(level))) {
+                        said(format!("the level {} couldn't be told the mod's Java: {}", dimension(level), j::jdescribe(&e)));
+                    }
+                    NOW.with(|n| n.set(level));
+                }
+            }
+
+            impl Drop for There {
+                fn drop(&mut self) {
+                    There::set(self.0);
+                }
+            }
+            """;
+
     /** The block entities the Java asks the world for or takes from it itself, and what happens to players. Apart from TEMPLATE, for a constant's size. */
     private static final String FOUND = """
             /// The block entities the Java made in its turn, between two ticks of theirs (find), and those it let go itself (gone:
             /// None), in order: kept, or not, once it can be written down (adopt).
-            static MADE: LazyLock<Mutex<Vec<([i32; 3], Option<Kept>)>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+            static MADE: LazyLock<Mutex<Vec<(At, Option<Kept>)>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
             /// What the ticking thread found where it was asked ("found x y z"): the block there, its block entity's type and compound.
             static FOUND: Mutex<Option<(String, String, Compound)>> = Mutex::new(None);
@@ -671,10 +1414,71 @@ final class BridgeRust {
                 *lock(&FOUND) = Some((block, id, nbt));
             }
 
+            // ---- the entities of the mod's own types: their bodies are Horizon's, their Java ticks them (HorizonEntities)
+
+            /// Those Horizon's level has no more since the Java's last turn, by their numbers.
+            static LEFT: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+            /// Horizon's level has that one no more: killed, taken away, its chunk unloaded. Its Java is told at its next turn.
+            pub fn entity_left(entity: u32) {
+                lock(&LEFT).push(entity);
+            }
+
+            fn entities_left() {
+                for entity in std::mem::take(&mut *lock(&LEFT)) {
+                    if let Err(e) = entity_left_of(entity as i32) {
+                        said(format!("an entity of the mod's went, which stopped in its Java: {}", j::jdescribe(&e)));
+                    }
+                }
+            }
+
+            /// A tick of one of them, by Horizon's number, on the server's thread: its Java's own. What it saves of itself, now and then and when
+            /// that changed.
+            pub fn entity_tick(entity: u32, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Compound> {
+                run(move || {
+                    if let Err(e) = &*LOADED {
+                        said(format!("the mod couldn't be loaded: {}", e));
+                        return None;
+                    }
+                    let _side = Side::enter(1);
+                    entities_left();
+                    match entity_tick_of(entity as i32).and_then(|saved| if saved.is_none() { Ok(Tag::End) } else { from_java(&saved) }) {
+                        Ok(Tag::Compound(saved)) => Some(saved),
+                        Ok(_) => None,
+                        Err(e) => {
+                            said(format!("an entity of the mod's stopped ticking in its Java: {}", j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, world)
+                .flatten()
+            }
+
+            /// What each of them there saves of itself, when that changed since it was last written.
+            fn entity_saves() -> Vec<(u32, Compound)> {
+                entities_left();
+                match entity_saves_of().and_then(|saved| if saved.is_none() { Ok(Tag::End) } else { from_java(&saved) }) {
+                    Ok(Tag::Compound(all)) => all
+                        .into_iter()
+                        .filter_map(|(entity, saved)| match saved {
+                            Tag::Compound(saved) => Some((String::from_utf16_lossy(&entity.0).parse().ok()?, saved)),
+                            _ => None,
+                        })
+                        .collect(),
+                    Ok(_) => Vec::new(),
+                    Err(e) => {
+                        said(format!("what the mod's entities save stopped in its Java: {}", j::jdescribe(&e)));
+                        Vec::new()
+                    }
+                }
+            }
+
+            {ENTITIES}
+
             /// Level.getBlockEntity where the Java keeps none yet: the one Horizon's world has there, made now, as a server makes it
             /// with its chunk or as its block is set. Its next tick goes on from it, when it has one.
-            fn find(pos: [i32; 3]) -> bool {
-                let question: Vec<u16> = format!("found {} {} {}", pos[0], pos[1], pos[2]).encode_utf16().collect();
+            fn find(pos: At) -> bool {
+                let question: Vec<u16> = format!("{}found {} {} {}", named(pos[3]), pos[0], pos[1], pos[2]).encode_utf16().collect();
                 if ask(&question).is_none() {
                     return false;
                 }
@@ -700,7 +1504,7 @@ final class BridgeRust {
 
             /// Whether what the Java just asked of the world removed the block at `pos`: it tells its block and block entity itself, then
             /// and there, as a level does (HorizonWorld.gone), and not at its next turn.
-            fn gone(pos: [i32; 3]) -> bool {
+            fn gone(pos: At) -> bool {
                 let mut all = lock(&HAPPENED);
                 let before = all.len();
                 all.retain(|(at, what)| *at != pos || !matches!(what, Happened::Removed(_)));
@@ -715,7 +1519,7 @@ final class BridgeRust {
                 gone
             }
 
-            fn adopt(kept: &mut HashMap<[i32; 3], Kept>) {
+            fn adopt(kept: &mut HashMap<At, Kept>) {
                 for (pos, made) in std::mem::take(&mut *lock(&MADE)) {
                     match made {
                         Some(k) => kept.insert(pos, k),
@@ -742,9 +1546,12 @@ final class BridgeRust {
             /// (run_within): what Horizon calls back in the middle of it (the harm the Java does is about to be done), run there and
             /// then, as Java runs a listener within the call that brings it about.
             enum Reply {
-                Answer(Option<Vec<u16>>),
+                Answer(Answered),
                 Run(Job),
             }
+
+            /// An answer: what is said, and the tag handed with it (hand).
+            pub type Answered = (Option<Vec<u16>>, Option<Tag>);
 
             struct Thread {
                 jobs: Sender<Job>,
@@ -762,6 +1569,25 @@ final class BridgeRust {
                 static ASKING: RefCell<Option<(Sender<Told>, Receiver<Reply>)>> = const { RefCell::new(None) };
                 /// On the Java thread, while a block entity ticks: the questions whose answers came with it.
                 static KNOWN: RefCell<Vec<(Vec<u16>, Vec<u16>)>> = const { RefCell::new(Vec::new()) };
+                /// On a thread of Horizon's, the tag it answers a question with (hand); on one of the Java's, the tag it was last answered with. Each its own: a client and its server answer at once.
+                static HANDED: RefCell<Option<Tag>> = const { RefCell::new(None) };
+            }
+
+            /// The level a question names when it isn't about the one the world answers of ("in id question"), and the question.
+            fn within(question: &[u16]) -> (Option<i32>, &[u16]) {
+                let space = u16::from(b' ');
+                if question.len() < 4 || question[..3] != [u16::from(b'i'), u16::from(b'n'), space] {
+                    return (None, question);
+                }
+                match question[3..].iter().position(|u| *u == space) {
+                    Some(end) => (Some(number(&String::from_utf16_lossy(&question[3..3 + end]))), &question[4 + end..]),
+                    None => (None, question),
+                }
+            }
+
+            /// What a question about that level begins with, when the world answers of another.
+            fn named(level: i32) -> String {
+                if level < 0 || level == HERE.with(|h| h.get()) { String::new() } else { format!("in {} ", dimension(level)) }
             }
 
             /// The position a question of that kind is about.
@@ -775,12 +1601,15 @@ final class BridgeRust {
             /// HorizonAsk.ask's answer (j::JWORLD): asked of the ticking thread; None on any other thread. Two are answered here, with
             /// it: a block entity not kept yet, made now ("find x y z"), and whether what was just asked removed a block ("gone x y z").
             fn ask(question: &[u16]) -> Option<Vec<u16>> {
+                handed();
                 let said = |yes: bool| Some(yes.to_string().encode_utf16().collect());
-                if let Some(pos) = place(question, "find ") {
-                    return said(find(pos));
+                let (level, rest) = within(question);
+                let there = |[x, y, z]: [i32; 3]| [x, y, z, level.unwrap_or_else(|| HERE.with(|h| h.get()))];
+                if let Some(pos) = place(rest, "find ") {
+                    return said(find(there(pos)));
                 }
-                if let Some(pos) = place(question, "gone ") {
-                    return said(gone(pos));
+                if let Some(pos) = place(rest, "gone ") {
+                    return said(gone(there(pos)));
                 }
                 let known = KNOWN.with(|k| {
                     let mut k = k.borrow_mut();
@@ -803,14 +1632,27 @@ final class BridgeRust {
                     told.send(Told::Ask(question.to_vec())).ok()?;
                     loop {
                         match next(answers, 100)? {
-                            Reply::Answer(answer) => return answer,
+                            Reply::Answer(answer) => return told_with(answer),
                             Reply::Run(job) => told.send(Told::Done(job())).ok()?,
                         }
                     }
                 })
             }
 
-            type Aside = (Vec<u16>, Sender<Option<Vec<u16>>>);
+            /// On the Java's side: an answer's words, the tag that came with it kept for ask_tag.
+            fn told_with((said, tag): Answered) -> Option<Vec<u16>> {
+                HANDED.with(|h| *h.borrow_mut() = tag);
+                said
+            }
+
+            /// On Horizon's: the world's answer to a question, with the tag handed.
+            fn answered(world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>, question: &[u16]) -> Answered {
+                handed();
+                let said = world(question);
+                (said, handed())
+            }
+
+            type Aside = (Vec<u16>, Sender<Answered>);
 
             /// What a thread the mod's Java started asks of the world (Mekanism's digital miner looks for its ores on one): answered as the server ticks
             /// (asides), which holds the world; None once no server ticks.
@@ -819,7 +1661,21 @@ final class BridgeRust {
             fn aside(question: &[u16]) -> Option<Vec<u16>> {
                 let (answer, answered) = channel();
                 lock(&ASIDE).as_mut()?.push((question.to_vec(), answer));
-                answered.recv().ok()?
+                told_with(answered.recv().ok()?)
+            }
+
+            /// From a thread of Horizon's that has no server's world: what the server's answers at its next tick, or while it waits for its turn (asides, serve). None when it doesn't within a tenth of a
+            /// second (the game is paused): then nothing is asked for half a second.
+            pub fn elsewhere(question: &[u16]) -> Option<Answered> {
+                static PAUSED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+                if lock(&PAUSED).is_some_and(|at| at.elapsed().as_millis() < 500) {
+                    return None;
+                }
+                let (answer, answered) = channel();
+                lock(&ASIDE).as_mut()?.push((question.to_vec(), answer));
+                let said = answered.recv_timeout(std::time::Duration::from_millis(100)).ok();
+                *lock(&PAUSED) = if said.is_none() { Some(std::time::Instant::now()) } else { None };
+                said
             }
 
             /// Answers what the Java's other threads ask, on the thread that ticks: the next question of a thread that got its answer is waited for a
@@ -827,11 +1683,12 @@ final class BridgeRust {
             pub fn asides(world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
                 let began = std::time::Instant::now();
                 let mut heard = None;
+                SERVES.with(|s| s.set(true));
                 loop {
                     let asked = std::mem::take(lock(&ASIDE).get_or_insert_with(Vec::new));
                     if !asked.is_empty() {
                         for (question, answer) in asked {
-                            let _ = answer.send(world(&question));
+                            let _ = answer.send(answered(world, &question));
                         }
                         heard = Some(std::time::Instant::now());
                     }
@@ -842,11 +1699,82 @@ final class BridgeRust {
                 }
             }
 
-            /// A tag the ticking thread answers a question with (hand): what HorizonAsk.tag asks.
-            static HANDED: Mutex<Option<Tag>> = Mutex::new(None);
+            thread_local! {
+                /// Whether this is the thread that ticks (asides).
+                static SERVES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+            }
 
+            /// Whether a question is about the game's data, which any of Horizon's threads can answer, and not about its world.
+            fn of_data(question: &[u16]) -> bool {
+                let text = String::from_utf16_lossy(&question[..question.len().min(16)]);
+                let kind = text.split(' ').next().unwrap_or("");
+                ["tag", "tagnames", "entries", "registered", "recipes", "items", "blocks", "item", "repairs", "solidrender", "states", "stateinfo", "blocksound", "food", "text", "resource", "intag"].contains(&kind)
+            }
+
+            /// Answers what the Java's other threads ask while this one waits for its Java thread, which may itself wait for one of those: a monitor that
+            /// one holds as it asks. All of it on the thread that ticks, in a call that has a world; what is the game's data on another.
+            fn serve(world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                let serves = SERVES.with(|s| s.get());
+                let asked: Vec<Aside> = {
+                    let mut all = lock(&ASIDE);
+                    let Some(all) = all.as_mut().filter(|a| !a.is_empty()) else {
+                        return;
+                    };
+                    let (now, later) = std::mem::take(all).into_iter().partition(|a| serves || of_data(&a.0));
+                    *all = later;
+                    now
+                };
+                let time: Vec<u16> = "time".encode_utf16().collect();
+                let whole = serves && !asked.is_empty() && world(&time).is_some();
+                for (question, answer) in asked {
+                    match answered(world, &question) {
+                        (None, _) if !whole => lock(&ASIDE).get_or_insert_with(Vec::new).push((question, answer)),
+                        said => {
+                            let _ = answer.send(said);
+                        }
+                    }
+                }
+            }
+
+            /// This thread's turn to have the mod's Java run: what its other threads ask is answered meanwhile.
+            fn turn(world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> MutexGuard<'static, ()> {
+                loop {
+                    match TURN.try_lock() {
+                        Ok(turn) => return turn,
+                        Err(TryLockError::Poisoned(e)) => return e.into_inner(),
+                        Err(TryLockError::WouldBlock) => {
+                            serve(world);
+                            std::thread::sleep(std::time::Duration::from_micros(50));
+                        }
+                    }
+                }
+            }
+
+            /// What the Java thread says next, as `next`; past a little while, what the others ask is answered meanwhile.
+            fn hear(from: &Receiver<Told>, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Told> {
+                let until = std::time::Instant::now() + std::time::Duration::from_micros(200);
+                loop {
+                    for _ in 0..50 {
+                        match from.try_recv() {
+                            Ok(t) => return Some(t),
+                            Err(TryRecvError::Disconnected) => return None,
+                            Err(TryRecvError::Empty) => std::hint::spin_loop(),
+                        }
+                    }
+                    if std::time::Instant::now() < until {
+                        continue;
+                    }
+                    match from.recv_timeout(std::time::Duration::from_millis(1)) {
+                        Ok(t) => return Some(t),
+                        Err(RecvTimeoutError::Disconnected) => return None,
+                        Err(RecvTimeoutError::Timeout) => serve(world),
+                    }
+                }
+            }
+
+            /// A tag a thread of Horizon's answers a question with: what HorizonAsk.tag asks.
             pub fn hand(tag: Tag) {
-                *lock(&HANDED) = Some(tag);
+                HANDED.with(|h| *h.borrow_mut() = Some(tag));
             }
 
             /// HorizonAsk.tag's answer (j::JTAGS): as ask, the tag handed with it as the mod's.
@@ -854,8 +1782,7 @@ final class BridgeRust {
                 if ask(question).is_none() {
                     return Ok(None);
                 }
-                let handed = lock(&HANDED).take();
-                handed.map_or(Ok(None), |tag| to_java(&tag))
+                handed().map_or(Ok(None), |tag| to_java(&tag))
             }
 
             /// What the other thread gives next, None once it is gone: looked for during some microseconds before sleeping. Each
@@ -910,6 +1837,422 @@ final class BridgeRust {
                     .ok()?;
                 Some(Thread { jobs, told: Mutex::new(told), answers })
             }
+            """;
+
+    /** What one does with an item of the mod's, as Horizon calls it. Apart from TEMPLATE, for a constant's size. */
+    private static final String CARRYING = """
+            // ---- the mod's items, carried, used, hit and dug with (HorizonBridge.itemDoes)
+
+            /// What a player does with a stack of the mod's: `what` of HorizonBridge.itemDoes', the slot it is in, what it is told besides.
+            pub struct Does {
+                pub what: i32,
+                pub slot: i32,
+                pub number: i32,
+                pub entity: i32,
+                pub state: String,
+                pub at: [i32; 3],
+            }
+
+            /// Its own code does it, on the server's thread. What came of it, and with `after` the stack left in that slot, saved. In the middle of an answer too: what
+            /// the Java does to one it hits may bring it about.
+            pub fn item_does(player: Player, does: Does, after: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<(i32, Option<Compound>)> {
+                run_within(move || {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(1);
+                    let told = match item_does_of(does.what, &player, does.slot, does.number, does.entity, &does.state, does.at) {
+                        Ok(told) => told,
+                        Err(e) => {
+                            said(format!("an item of the mod's in {}'s slot {} (HorizonBridge.itemDoes {}) stopped in its Java: {}", player.1, does.slot, does.what, j::jdescribe(&e)));
+                            return None;
+                        }
+                    };
+                    let left = if after { slot_now_of(&player, does.slot).ok().and_then(|tag| if tag.is_none() { None } else { from_java(&tag).ok() }) } else { None };
+                    Some((told, left.and_then(|tag| if let Tag::Compound(saved) = tag { Some(saved) } else { None })))
+                }, world)
+                .flatten()
+            }
+
+            /// What is asked of a stack of the mod's alone (HorizonBridge.stackSays).
+            pub fn stack_says(what: i32, stack: &Compound, about: &str, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<i32> {
+                let (stack, about) = (stack.clone(), about.to_string());
+                run_within(move || {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    match to_java(&Tag::Compound(stack.clone())).and_then(|tag| stack_says_of(what, tag, &about)) {
+                        Ok(told) => told,
+                        Err(e) => {
+                            said(format!("{}: what is asked of it (HorizonBridge.stackSays {}) stopped in its Java: {}", item_id(&stack), what, j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, world)
+                .flatten()
+            }
+
+            /// The mod's items a dispenser does something of the mod's with (HorizonBridge.dispensed): asked as the package registers.
+            pub fn dispensed() -> Vec<String> {
+                let told = run(|| if LOADED.is_err() { None } else { dispensed_of().ok().flatten() }, &mut |_| None);
+                told.flatten().unwrap_or_default().lines().map(str::to_string).collect()
+            }
+
+            /// A dispenser at `at` is about to give `stack`: what the mod does with it: what is left in its slot (None: nothing) and the sound it makes. None: Horizon's own goes on.
+            pub fn dispense(stack: &Compound, at: [i32; 3], world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<(Option<Compound>, i32)> {
+                let stack = stack.clone();
+                run(move || {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(1);
+                    let done = to_java(&Tag::Compound(stack.clone())).and_then(|tag| dispense_of(tag, at)).and_then(|done| if done.is_none() { Ok(Tag::End) } else { from_java(&done) });
+                    let done = match done {
+                        Ok(Tag::Compound(done)) => done,
+                        Ok(_) => return None,
+                        Err(e) => {
+                            said(format!("a dispenser's {} stopped in its Java, Horizon's own goes on: {}", item_id(&stack), j::jdescribe(&e)));
+                            return None;
+                        }
+                    };
+                    let left = match done.get(&JavaString::from("left")) {
+                        Some(Tag::Compound(left)) if !left.is_empty() => Some(left.clone()),
+                        _ => None,
+                    };
+                    let event = if let Some(Tag::Int(event)) = done.get(&JavaString::from("event")) { *event } else { 0 };
+                    Some((left, event))
+                }, world)
+                .flatten()
+            }
+
+            /// The mod's ticket controllers: each's id, whether it validates its tickets (HorizonTickets.controllers).
+            pub fn ticket_controllers() -> Vec<(String, bool)> {
+                let told = run(|| if LOADED.is_err() { None } else { ticket_controllers_of().ok().flatten() }, &mut |_| None);
+                told.flatten().unwrap_or_default().lines().filter_map(|line| line.split_once(' ')).map(|(id, validates)| (id.to_string(), validates == "true")).collect()
+            }
+
+            /// The tickets of one of them a level has loaded, a line each ("owner x z ticking"): the mod validates them.
+            pub fn validate_tickets(controller: &str, tickets: String, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                let controller = controller.to_string();
+                run(move || {
+                    let _side = Side::enter(1);
+                    if let Err(e) = validate_tickets_of(&controller, &tickets) {
+                        said(format!("the tickets of {} couldn't be validated: {}", controller, j::jdescribe(&e)));
+                    }
+                }, world);
+            }
+
+            /// What the mod's own renderer of items draws of a stack; without one, of `item`'s own, with so much water in it (HorizonBridge.itemDrawn).
+            pub fn item_drawn(stack: Option<&Compound>, item: &str, height: i32, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Vec<Painted> {
+                let (stack, item) = (stack.cloned(), item.to_string());
+                let drawn = run(move || {
+                    if LOADED.is_err() {
+                        return Vec::new();
+                    }
+                    let _side = Side::enter(2);
+                    j::jdrawn();
+                    let what = if item.is_empty() { stack.as_ref().map(item_id).unwrap_or_default() } else { item.clone() };
+                    match to_java(&Tag::Compound(stack.unwrap_or_default())).and_then(|tag| item_drawn_of(tag, &item, height)) {
+                        Ok(_) => painted(),
+                        Err(e) => {
+                            j::jdrawn();
+                            said(format!("{what}: what its renderer draws stopped in the mod's Java: {}", j::jdescribe(&e)));
+                            Vec::new()
+                        }
+                    }
+                }, world);
+                drawn.unwrap_or_default()
+            }
+
+            /// The numbers the model of a stack changes by, by their names; `owner`: whether this client's player holds it, uses it, and for how long still.
+            pub fn item_numbers(stack: &Compound, owner: (bool, bool, i32), seed: i32, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Vec<(String, f32)> {
+                let stack = stack.clone();
+                let told = run(move || {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(2);
+                    match to_java(&Tag::Compound(stack.clone())).and_then(|tag| item_numbers_of(tag, owner, seed)) {
+                        Ok(told) => told,
+                        Err(e) => {
+                            said(format!("{}: the numbers its model changes by stopped in the mod's Java: {}", item_id(&stack), j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, world);
+                told.flatten().unwrap_or_default().lines().filter_map(|line| line.split_once(' ')).filter_map(|(name, n)| Some((name.to_string(), n.parse().ok()?))).collect()
+            }
+
+            /// The players whose menu the mod's Java opened since this was last asked, but by a use Horizon was answered (HorizonBridge.menusOpened).
+            pub fn menus_opened() -> Vec<u128> {
+                let told = run(|| {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(1);
+                    menus_opened_of().ok().flatten()
+                }, &mut |_| None);
+                let number = |n: &str| n.parse::<i64>().ok().map(|n| u128::from(n as u64));
+                told.flatten().unwrap_or_default().lines().filter_map(|line| line.split_once(' ')).filter_map(|(most, least)| Some(number(most)? << 64 | number(least)?)).collect()
+            }
+
+            /// How the menu a player has open is laid out (HorizonBridge.menuLayout): its title (JSON), its type, how large its screen is, where its own slots and the player's first row are.
+            pub struct Layout {
+                pub title: String,
+                pub kind: String,
+                pub size: [i32; 2],
+                pub own: Vec<[i32; 2]>,
+                pub rows: Option<[i32; 2]>,
+            }
+
+            pub fn menu_layout(player: u128, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Layout> {
+                let told = run(move || {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(1);
+                    match menu_layout_of(player) {
+                        Ok(told) => told,
+                        Err(e) => {
+                            said(format!("how a menu is laid out couldn't be asked: {}", j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, world);
+                let told = told.flatten()?;
+                let mut lines = told.split('\\n');
+                let pair = |text: &str, by: char| -> Option<[i32; 2]> {
+                    let (x, y) = text.split_once(by)?;
+                    Some([x.parse().ok()?, y.parse().ok()?])
+                };
+                let (title, own, rows, kind, size) = (lines.next()?, lines.next()?, lines.next()?, lines.next()?, lines.next()?);
+                let size = pair(size, ' ').filter(|s| s[0] > 0).unwrap_or([176, 166]);
+                Some(Layout { title: title.to_string(), kind: kind.to_string(), size, own: own.split(' ').filter_map(|p| pair(p, ',')).collect(), rows: pair(rows, ',') })
+            }
+
+            /// `player` clicked in their menu (HorizonBridge.menuClick), `how`: the button, the kind of click. What is on their cursor then; None when nothing was done.
+            pub fn menu_click(player: u128, slot: i32, how: [i32; 2], carried: Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Compound> {
+                run(move || {
+                    let _side = Side::enter(1);
+                    let done = to_java(&Tag::Compound(carried)).and_then(|carried| menu_click_of(player, slot, how, carried)).and_then(|done| if done.is_none() { Ok(Tag::End) } else { from_java(&done) });
+                    match done {
+                        Ok(Tag::Compound(mut done)) => match done.remove(&JavaString::from("carried")) {
+                            Some(Tag::Compound(carried)) => Some(carried),
+                            _ => Some(Compound::new()),
+                        },
+                        Ok(_) => None,
+                        Err(e) => {
+                            said(format!("a click in a menu stopped in the mod's Java: {}", j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, world)
+                .flatten()
+            }
+
+            /// What the own slots of `player`'s menu hold, in their order; None when it is to be closed (looked at when `check`), or none is open.
+            pub fn menu_shown(player: u128, check: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Vec<Compound>> {
+                run(move || {
+                    let _side = Side::enter(1);
+                    match menu_shown_of(player, check).and_then(|done| if done.is_none() { Ok(Tag::End) } else { from_java(&done) }) {
+                        Ok(Tag::Compound(mut done)) => {
+                            if done.get(&JavaString::from("closes")).is_some() {
+                                return None;
+                            }
+                            match done.remove(&JavaString::from("own")) {
+                                Some(Tag::List(all)) => Some(all.into_iter().map(|t| if let Tag::Compound(c) = t { c } else { Compound::new() }).collect()),
+                                _ => Some(Vec::new()),
+                            }
+                        }
+                        Ok(_) => None,
+                        Err(e) => {
+                            said(format!("what a menu's slots hold couldn't be asked: {}", j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, world)
+                .flatten()
+            }
+
+            /// `who` right-clicked one of the mod's own entities, at `at` from its feet (HorizonBridge.entityInteracts): as InteractionResult's (used_item), and whether a menu is open now.
+            pub fn entity_interacts(number: i32, who: Compound, at: [f64; 3], world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<(i32, bool)> {
+                run(move || {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(1);
+                    let done = to_java(&Tag::Compound(who)).and_then(|who| entity_interacts_of(number, who, at)).and_then(|done| if done.is_none() { Ok(Tag::End) } else { from_java(&done) });
+                    match done {
+                        Ok(Tag::Compound(done)) => {
+                            let number = |key: &str| if let Some(Tag::Int(n)) = done.get(&JavaString::from(key)) { *n } else { 0 };
+                            Some((number("result"), number("opened") & 2 != 0))
+                        }
+                        Ok(_) => None,
+                        Err(e) => {
+                            said(format!("an entity of the mod's right-clicked stopped in its Java: {}", j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, world)
+                .flatten()
+            }
+
+            /// The game's events one of the mod's listeners hears (HorizonEvents), by their names there; None when its Java can't say.
+            pub fn heard() -> Option<BTreeSet<String>> {
+                run(|| if LOADED.is_err() { None } else { heard_of().ok().flatten() }, &mut |_| None).flatten().map(|all| all.split(',').filter(|n| !n.is_empty()).map(str::to_string).collect())
+            }
+
+            /// One of them happens, on the server: what the listeners make of it; None when that couldn't be told.
+            pub fn event(name: &str, about: Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Compound> {
+                event_on(1, name, about, world)
+            }
+
+            /// As `event`, of a player's client.
+            pub fn client_event(name: &str, about: Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Compound> {
+                event_on(2, name, about, world)
+            }
+
+            fn event_on(side: i32, name: &str, about: Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Compound> {
+                let name = name.to_string();
+                // In the middle of an answer too: what the Java does (it hurts one, sends one elsewhere) may bring it about.
+                run_within(move || {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(side);
+                    match to_java(&Tag::Compound(about)).and_then(|about| event_of(&name, about)).and_then(|done| if done.is_none() { Ok(Tag::End) } else { from_java(&done) }) {
+                        Ok(Tag::Compound(done)) => Some(done),
+                        Ok(_) => None,
+                        Err(e) => {
+                            said(format!("the event {name} stopped in the mod's Java: {}", j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, world)
+                .flatten()
+            }
+
+            /// What the mod draws over a stack's icon (HorizonClient.decorate), from its corner.
+            pub fn decorations(stack: Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Vec<Drawn> {
+                run(move || {
+                    let what = "what the mod draws over an item";
+                    if LOADED.is_err() || gives_up(what) {
+                        return Vec::new();
+                    }
+                    let _side = Side::enter(2);
+                    j::jdrawn();
+                    let about: Compound = [("stack".into(), Tag::Compound(stack))].into_iter().collect();
+                    if let Err(e) = to_java(&Tag::Compound(about)).and_then(|about| event_of("icon_drawn", about)) {
+                        stopped(what, &e);
+                    }
+                    let (mut under, over) = ordered(j::jdrawn());
+                    under.extend(over);
+                    under
+                }, world)
+                .unwrap_or_default()
+            }
+
+            /// The tag last handed with an answer and not taken yet (hand): none is left.
+            pub fn handed() -> Option<Tag> {
+                HANDED.with(|h| h.borrow_mut().take())
+            }
+
+            /// Whether a question is of the game's data (of_data).
+            pub fn of_data_text(question: &str) -> bool {
+                of_data(&question.encode_utf16().take(16).collect::<Vec<_>>())
+            }
+
+            /// The mod's commands, as Horizon's dispatcher takes them (HorizonCommands.usages): each usage after the level it asks for.
+            pub fn commands(world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Vec<(u8, String)> {
+                let told = run(|| {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(1);
+                    match commands_of() {
+                        Ok(told) => told,
+                        Err(e) => {
+                            said(format!("the mod's commands couldn't be asked: {}", j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, world);
+                let told = told.flatten().unwrap_or_default();
+                told.lines().filter_map(|line| line.split_once(' ')).filter_map(|(level, usage)| Some((level.parse().ok()?, usage.to_string()))).collect()
+            }
+
+            /// One of them run by `player` (an empty name: no player), who may do so much, from there: `words` those of it, `given` its arguments (HorizonCommands.run). Why it failed,
+            /// as a text in the game's JSON; empty when it did not.
+            pub fn command(player: Player, allowed: i32, at: [f64; 3], words: String, given: String, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> String {
+                run(move || {
+                    let _side = Side::enter(1);
+                    match command_of(&player, allowed, at, &words, &given) {
+                        Ok(why) => why.unwrap_or_default(),
+                        Err(e) => {
+                            let why = format!("the command {} stopped in the mod's Java: {}", words, j::jdescribe(&e));
+                            said(why.clone());
+                            format!("{{\\"text\\":{:?},\\"color\\":\\"red\\"}}", why)
+                        }
+                    }
+                }, world)
+                .unwrap_or_default()
+            }
+
+            /// How fast `player` breaks the mod's block at `at` beside what Horizon has of it (HorizonBridge.breaking).
+            pub fn breaking(player: Player, at: [i32; 3], side: i32, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<f32> {
+                run(move || {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(side);
+                    match breaking_of(&player, at) {
+                        Ok(share) => Some(share),
+                        Err(e) => {
+                            said(format!("how fast {} breaks the block at {:?} stopped in the mod's Java: {}", player.1, at, j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, world)
+                .flatten()
+            }
+
+            /// The enchantments a stack of the mod's has, those its item gives it by itself too, with their levels (HorizonBridge.enchantments); None when they couldn't be told.
+            pub fn enchantments(stack: &Compound) -> Option<Vec<(String, u32)>> {
+                let stack = stack.clone();
+                let told = run_within(move || {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    match to_java(&Tag::Compound(stack.clone())).and_then(enchantments_of) {
+                        Ok(told) => told,
+                        Err(e) => {
+                            said(format!("{}: its enchantments stopped in its Java: {}", item_id(&stack), j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, &mut |_| None)
+                .flatten()?;
+                Some(told.lines().filter_map(|line| line.split_once(' ')).filter_map(|(id, level)| Some((id.to_string(), level.parse().ok()?))).collect())
+            }
+
+            /// What a stack of the mod's changes of whoever has it, as the mod's listeners leave it (HorizonBridge.attributes): None when they leave it as it was.
+            pub fn attributes(stack: &Compound, given: &str) -> Option<String> {
+                let (stack, given) = (stack.clone(), given.to_string());
+                run_within(move || {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    match to_java(&Tag::Compound(stack.clone())).and_then(|tag| attributes_of(tag, &given)) {
+                        Ok(told) => told,
+                        Err(e) => {
+                            said(format!("{}: what it changes of whoever has it stopped in its Java: {}", item_id(&stack), j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, &mut |_| None)
+                .flatten()
+            }
+
             """;
 
     /** The crafting recipes of the mod's own kinds, asked by Horizon's grids. Apart from TEMPLATE: a Java constant is at most 65535 bytes. */
@@ -986,8 +2329,8 @@ final class BridgeRust {
             use std::cell::RefCell;
             use std::collections::{BTreeMap, BTreeSet, HashMap};
             use std::sync::atomic::{AtomicU64, Ordering};
-            use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
-            use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+            use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
+            use std::sync::{Arc, LazyLock, Mutex, MutexGuard, TryLockError};
 
             {NBT}
 
@@ -1030,7 +2373,9 @@ final class BridgeRust {
                 pub energy: Option<(i64, i64)>,
             }
 
-            static KEPT: LazyLock<Mutex<HashMap<[i32; 3], Kept>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+            {LEVELED}
+
+            static KEPT: LazyLock<Mutex<HashMap<At, Kept>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
             static SAID: LazyLock<Mutex<BTreeSet<String>>> = LazyLock::new(|| Mutex::new(BTreeSet::new()));
 
             fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -1054,9 +2399,13 @@ final class BridgeRust {
             /// wired): else its configs are loaded as new ones, each value its default, with the mod.
             const CONFIG_FILES: bool = {CONFIG_FILES};
 
+            /// Whether this process is a player's game, its server in it, not a dedicated server's: said before the mod loads (lib.rs, register).
+            pub static ON_CLIENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
             static LOADED: LazyLock<Result<(), String>> = LazyLock::new(|| {
                 // NeoForge loads a mod on its loading threads: the client's side, as EffectiveSide.get says there.
                 let _side = Side::enter(2);
+                {dist}(ON_CLIENT.load(std::sync::atomic::Ordering::Relaxed)).map_err(|e| j::jdescribe(&e))?;
                 {GIVEN}
                 let bus = {bus}().map_err(|e| j::jdescribe(&e))?;
                 let container = {container}(text({MOD_ID_TEXT}), text({MOD_VERSION_TEXT}), text({MOD_NAME_TEXT}), bus.clone()).map_err(|e| j::jdescribe(&e))?;
@@ -1088,7 +2437,7 @@ final class BridgeRust {
             /// One server tick of the block entity `id` at `pos`, which block `block` makes, saved as `nbt`: the compound
             /// to save in its place when the mod changed it. `world` answers what the mod's Java asks of the world.
             #[allow(dead_code)]
-            pub fn tick(block: &str, id: &str, pos: [i32; 3], nbt: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Compound> {
+            pub fn tick(block: &str, id: &str, pos: At, nbt: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Compound> {
                 tick_slots(block, id, pos, nbt, Vec::new(), false, false, world).nbt
             }
 
@@ -1096,7 +2445,7 @@ final class BridgeRust {
             /// None: empty; none when its block has no container): those changed there since they last agreed with the
             /// Java's go to the Java before it ticks, and those it changed come back in what is returned. `energy`:
             /// whether to read its energy too; `drawn`: whether Horizon's clients draw it from its compound.
-            pub fn tick_slots(block: &str, id: &str, pos: [i32; 3], nbt: &Compound, items: Vec<Option<Compound>>, energy: bool, drawn: bool,
+            pub fn tick_slots(block: &str, id: &str, pos: At, nbt: &Compound, items: Vec<Option<Compound>>, energy: bool, drawn: bool,
                 world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Ticked {
                 let given = Given { block: block.to_string(), id: id.to_string(), nbt: nbt.clone(), items };
                 tick_with(pos, Some(given), energy, drawn, world).unwrap_or_default()
@@ -1104,7 +2453,7 @@ final class BridgeRust {
 
             /// As tick_slots, for a block entity which Horizon holds as its last tick here left it, its slots too (they are
             /// `slots`, and the caller has seen that none changed): nothing of it is copied. None, and nothing ran, when it isn't so.
-            pub fn tick_again(id: &str, pos: [i32; 3], nbt: &Compound, slots: usize, energy: bool, drawn: bool,
+            pub fn tick_again(id: &str, pos: At, nbt: &Compound, slots: usize, energy: bool, drawn: bool,
                 world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Ticked> {
                 let as_left = lock(&KEPT).get(&pos).is_some_and(|k| k.loaded && k.slots == slots && k.id == id && &k.saved == nbt);
                 if as_left { tick_with(pos, None, energy, drawn, world) } else { None }
@@ -1118,7 +2467,7 @@ final class BridgeRust {
                 items: Vec<Option<Compound>>,
             }
 
-            fn tick_with(pos: [i32; 3], given: Option<Given>, energy: bool, drawn: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Ticked> {
+            fn tick_with(pos: At, given: Option<Given>, energy: bool, drawn: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Ticked> {
                 // What nearly every tick asks, asked here, on the thread that answers.
                 let known: Vec<(Vec<u16>, Vec<u16>)> = ["time".to_string(), format!("block {} {} {}", pos[0], pos[1], pos[2])]
                     .iter()
@@ -1134,12 +2483,12 @@ final class BridgeRust {
                     KNOWN.with(|k| k.borrow_mut().clear());
                     ticked
                 };
-                run(tick, world).flatten()
+                run_at(pos[3], tick, world).flatten()
             }
 
             /// Horizon's item slots of the block entity at `pos`, once the Java's changes were written there, each in
             /// Horizon's own form: what the next tick compares Horizon's slots with.
-            pub fn wrote(pos: [i32; 3], items: &[(usize, Option<Compound>)]) {
+            pub fn wrote(pos: At, items: &[(usize, Option<Compound>)]) {
                 let mut kept = lock(&KEPT);
                 if let Some(k) = kept.get_mut(&pos) {
                     for (i, item) in items {
@@ -1155,12 +2504,12 @@ final class BridgeRust {
 
             /// The stacks the blocks at these places were just placed from (each Horizon's own form of a saved stack), and who
             /// placed them: the mod's block entity there takes its stack's components at its next tick, made anew.
-            static PLACED: LazyLock<Mutex<HashMap<[i32; 3], (Compound, Option<Player>)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+            static PLACED: LazyLock<Mutex<HashMap<At, (Compound, Option<Player>)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
             /// The block at `pos` was placed by `player` from `stack` (Horizon's own form of a saved stack): its block entity,
             /// made anew at its next tick, takes the stack's components before it ticks, then its block is told, as the game's
             /// BlockItem.place does once the block is set (applyComponentsFromItemStack, setChanged, Block.setPlacedBy).
-            pub fn placed(pos: [i32; 3], stack: Compound, player: Option<Player>) {
+            pub fn placed(pos: At, stack: Compound, player: Option<Player>) {
                 lock(&PLACED).insert(pos, (stack, player));
             }
 
@@ -1178,12 +2527,12 @@ final class BridgeRust {
 
             /// What happened since the Java's last turn, in order: told at its next one, before anything else (tell). Never
             /// waited for, Horizon may say so in the middle of a tick.
-            static HAPPENED: LazyLock<Mutex<Vec<([i32; 3], Happened)>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+            static HAPPENED: LazyLock<Mutex<Vec<(At, Happened)>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
             /// The block of the mod's block entity at `pos` was removed from Horizon's world (broken, replaced; `moved`: pushed
             /// by a piston): at the Java's next turn its block and its block entity are told, as the game tells them, and one
             /// placed there again is made anew.
-            pub fn removed(pos: [i32; 3], moved: bool) {
+            pub fn removed(pos: At, moved: bool) {
                 lock(&PLACED).remove(&pos);
                 lock(&HAPPENED).push((pos, Happened::Removed(moved)));
             }
@@ -1191,19 +2540,19 @@ final class BridgeRust {
             /// The block at `from`, beside the mod's block entity at `pos`, changed, and says so to its neighbours (`block`: the
             /// block that changed): its block is told at the Java's next turn (HorizonBridge.besideChanged: a machine looks at
             /// its redstone, a cable at that side, a multiblock at its shape).
-            pub fn beside(pos: [i32; 3], block: String, from: [i32; 3], moved: bool) {
+            pub fn beside(pos: At, block: String, from: [i32; 3], moved: bool) {
                 lock(&HAPPENED).push((pos, Happened::Beside(block, from, moved)));
             }
 
             /// The chunk of the mod's block entity at `pos` was unloaded: it is told so at the Java's next turn, and made again
             /// from its saved compound once the chunk is back.
-            pub fn unloaded(pos: [i32; 3]) {
+            pub fn unloaded(pos: At) {
                 lock(&HAPPENED).push((pos, Happened::Unloaded));
             }
 
             /// What the items of the blocks being broken take of their block entity (broken), by position, until they drop
             /// (packed) or the server ticks again.
-            static PACKED: LazyLock<Mutex<HashMap<[i32; 3], Compound>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+            static PACKED: LazyLock<Mutex<HashMap<At, Compound>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
             /// The block `block` at `pos` is being broken, and the item its loot table gives, `item`, takes of its block
             /// entity (`id`) what the table copies, `copies` (HorizonBridge.packed): the mod's Java gives it, from the block
@@ -1212,10 +2561,10 @@ final class BridgeRust {
             /// items the drop holds, which are to be, or they would spill besides. The others (what the Java can't read, or
             /// what the table doesn't copy) stay there and spill. `items` None: they spill already, and the drop holds none.
             /// None when the Java couldn't tell: nothing is kept for the drop.
-            pub fn broken(block: &str, id: &str, pos: [i32; 3], nbt: &Compound, items: Option<Vec<Option<Compound>>>, item: &str, copies: &str,
+            pub fn broken(block: &str, id: &str, pos: At, nbt: &Compound, items: Option<Vec<Option<Compound>>>, item: &str, copies: &str,
                 world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Vec<usize>> {
                 let (block, id, nbt, item, copies) = (block.to_string(), id.to_string(), nbt.clone(), item.to_string(), copies.to_string());
-                run(move || match broken_here(&block, &id, pos, &nbt, items.as_deref(), &item, &copies) {
+                run_at(pos[3], move || match broken_here(&block, &id, pos, &nbt, items.as_deref(), &item, &copies) {
                     Ok(taken) => taken,
                     Err(e) => {
                         said(format!("{} at {:?} was broken: what its item takes of it couldn't be read: {}", id, pos, j::jdescribe(&e)));
@@ -1225,11 +2574,11 @@ final class BridgeRust {
             }
 
             /// The components the drop of the block broken at `pos` takes (broken), once: None when its Java gave none.
-            pub fn packed(pos: [i32; 3]) -> Option<Compound> {
+            pub fn packed(pos: At) -> Option<Compound> {
                 lock(&PACKED).remove(&pos)
             }
 
-            fn broken_here(block: &str, id: &str, pos: [i32; 3], nbt: &Compound, items: Option<&[Option<Compound>]>, item: &str, copies: &str) -> j::JR<Option<Vec<usize>>> {
+            fn broken_here(block: &str, id: &str, pos: At, nbt: &Compound, items: Option<&[Option<Compound>]>, item: &str, copies: &str) -> j::JR<Option<Vec<usize>>> {
                 if let Err(e) = &*LOADED {
                     said(format!("the mod couldn't be loaded: {}", e));
                     return Ok(None);
@@ -1326,7 +2675,7 @@ final class BridgeRust {
                     TICKS.fetch_add(1, Ordering::Relaxed);
                     lock(&PACKED).clear();
                     // Those made since the last tick, by what asked for them (find): told they are loaded before any ticks, as a level does.
-                    let mut fresh: Vec<[i32; 3]> = kept.iter().filter(|(_, k)| !k.loaded).map(|(pos, _)| *pos).collect();
+                    let mut fresh: Vec<At> = kept.iter().filter(|(_, k)| !k.loaded).map(|(pos, _)| *pos).collect();
                     fresh.sort();
                     for pos in fresh {
                         load(&mut kept, pos);
@@ -1340,8 +2689,10 @@ final class BridgeRust {
                     return Ended::default();
                 }
                 let writes = save_due(&mut lock(&KEPT), false);
-                Ended { writes, world: if TICKS.load(Ordering::Relaxed) % SAVE_EVERY == 0 { world_changed() } else { None } }
+                Ended { writes, world: if TICKS.load(Ordering::Relaxed) % SAVE_EVERY == 0 { world_changed() } else { None }, entities: Vec::new() }
             }
+
+            {CARRIED}
 
             /// A level of Horizon's ticks: before it does (`post` false: NeoForge's LevelTickEvent.Pre) or after (.Post), the
             /// mod's listeners on the game's bus run (HorizonBridge.levelTick), `world` answering what they ask of that level.
@@ -1391,9 +2742,9 @@ final class BridgeRust {
             /// How many of the stack saved as `stack` the item slot `slot` of the block entity at `pos` takes, as the
             /// mod's menu asks its slot: 0 for none; `world` answers what the Java asks (a tag's items). None when no block
             /// entity is kept there or the mod's API gives no answer. What the Java can't answer it takes none of.
-            pub fn takes(pos: [i32; 3], slot: usize, stack: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<u32> {
+            pub fn takes(pos: At, slot: usize, stack: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<u32> {
                 let stack = stack.clone();
-                run(move || takes_here(pos, slot, &stack), world).flatten()
+                run_at(pos[3], move || takes_here(pos, slot, &stack), world).flatten()
             }
 
             /// The bar the mod's item draws under the stack saved as `stack` (Horizon's own form), as its Java gives it
@@ -1423,17 +2774,17 @@ final class BridgeRust {
             /// game's JSON text form, as its Java adds them (Item.appendHoverText, which the item overrides); `world`
             /// answers what the Java asks. Lines its code added before it threw are kept, and what it threw is said once.
             /// None when its Java couldn't give them.
-            pub fn item_tooltip(stack: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Vec<String>> {
+            pub fn item_tooltip(stack: &Compound, advanced: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Vec<String>> {
                 let stack = stack.clone();
-                run(move || item_tooltip_here(&stack), world).flatten()
+                run(move || item_tooltip_here(&stack, advanced), world).flatten()
             }
 
-            fn item_tooltip_here(stack: &Compound) -> Option<Vec<String>> {
+            fn item_tooltip_here(stack: &Compound, advanced: bool) -> Option<Vec<String>> {
                 if LOADED.is_err() {
                     return None;
                 }
                 let tag = to_java(&Tag::Compound(stack.clone())).ok()?;
-                let text = match item_tooltip_of(tag) {
+                let text = match item_tooltip_of(tag, advanced) {
                     Ok(text) => text?,
                     Err(e) => {
                         said(format!("{}: its tooltip couldn't be made: {}", item_id(stack), j::jdescribe(&e)));
@@ -1476,12 +2827,12 @@ final class BridgeRust {
             /// whether the mod has a screen of its own for it, how large (0 by 0: not known).
             /// None when no block entity is kept there or its Java couldn't say (said once): Horizon then does as it knows.
             #[allow(clippy::too_many_arguments)]
-            pub fn used(pos: [i32; 3], player: Player, flags: i32, main: Compound, off: Compound, hit: [f64; 3], face: i32,
+            pub fn used(pos: At, player: Player, flags: i32, main: Compound, off: Compound, hit: [f64; 3], face: i32,
                 world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<(bool, bool, Option<[i32; 2]>)> {
-                run(move || used_here(pos, &player, flags, main, off, hit, face), world).flatten()
+                run_at(pos[3], move || used_here(pos, &player, flags, main, off, hit, face), world).flatten()
             }
 
-            fn used_here(pos: [i32; 3], player: &Player, flags: i32, main: Compound, off: Compound, hit: [f64; 3], face: i32) -> Option<(bool, bool, Option<[i32; 2]>)> {
+            fn used_here(pos: At, player: &Player, flags: i32, main: Compound, off: Compound, hit: [f64; 3], face: i32) -> Option<(bool, bool, Option<[i32; 2]>)> {
                 if LOADED.is_err() {
                     return None;
                 }
@@ -1507,6 +2858,8 @@ final class BridgeRust {
                 pub result: i32,
                 pub opened: Option<Option<[i32; 2]>>,
                 pub changed: Vec<(u32, Option<Compound>)>,
+                /// Its block goes there, in that state (`result` 5).
+                pub places: Option<([i32; 3], String)>,
             }
 
             /// A player uses what a hand holds, on the block at `at` or in the air, as `how` says, `who` them as they are with all they have (both
@@ -1540,7 +2893,11 @@ final class BridgeRust {
                         _ => Vec::new(),
                     };
                     let opened = (opened & 2 != 0).then(|| (opened & 4 != 0).then(|| size_of(player).unwrap_or_default()));
-                    Some(UsedItem { result, opened, changed })
+                    let places = match done.get(&JavaString::from("state")) {
+                        Some(Tag::String(state)) => Some((["px", "py", "pz"].map(|k| number(&done, k)), String::from_utf16_lossy(&state.0))),
+                        _ => None,
+                    };
+                    Some(UsedItem { result, opened, changed, places })
                 }, world)
                 .flatten()
             }
@@ -1603,6 +2960,8 @@ final class BridgeRust {
             pub enum Piece {
                 /// A rectangle (x0, y0, x1, y1), from one colour at its top to another at its bottom.
                 Fill([f32; 4], u32, u32),
+                /// Quads of any slant, each its corners in order and its colour.
+                Quads(Vec<([[f32; 2]; 4], u32)>),
                 /// A texture's part, `mod:path.png` as the mod names it: where, then which (u0, v0, u1, v1, from 0 to 1).
                 Texture(String, [f32; 4], [f32; 4], u32),
                 /// A part of a sprite of the blocks' atlas (a fluid's), as the texture's.
@@ -1688,6 +3047,8 @@ final class BridgeRust {
                 }, world).unwrap_or(false)
             }
 
+            {DRAWS}
+
             /// Horizon closed the screen.
             pub fn screen_closed(world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
                 *lock(&UNDRAWN) = false;
@@ -1700,36 +3061,6 @@ final class BridgeRust {
                         said(format!("closing the mod's screen stopped in its Java: {}", j::jdescribe(&e)));
                     }
                 }, world);
-            }
-
-            /// A quad of any slant as rectangles half a pixel high, each as wide as it is there: Horizon's interface draws nothing turned.
-            fn bands(corners: [[f32; 2]; 4]) -> Vec<[f32; 4]> {
-                const HIGH: f32 = 0.5;
-                let (top, bottom) = corners.iter().fold((f32::MAX, f32::MIN), |(t, b), c| (t.min(c[1]), b.max(c[1])));
-                let mut out = Vec::new();
-                let mut y = (top / HIGH).floor() * HIGH;
-                // A screen is at most some thousands of pixels high: what is further isn't drawn.
-                while y < bottom && out.len() < 4096 {
-                    let (above, below) = (y.max(top), (y + HIGH).min(bottom));
-                    let (mut left, mut right) = (f32::MAX, f32::MIN);
-                    for i in 0..4 {
-                        let ([x0, y0], [x1, y1]) = (corners[i], corners[(i + 1) % 4]);
-                        for at in [above, below] {
-                            if (y0 - at) * (y1 - at) <= 0.0 && y0 != y1 {
-                                let x = x0 + (x1 - x0) * (at - y0) / (y1 - y0);
-                                (left, right) = (left.min(x), right.max(x));
-                            }
-                        }
-                        if y0 >= above && y0 <= below {
-                            (left, right) = (left.min(x0), right.max(x0));
-                        }
-                    }
-                    if left < right {
-                        out.push([left, above, right, below]);
-                    }
-                    y += HIGH;
-                }
-                out
             }
 
             /// What was drawn before the slots and after them, each from the furthest to the nearest (its depth, kept in the order
@@ -1757,16 +3088,30 @@ final class BridgeRust {
                     let Some(&[sx, turned, turned_too, sy, x, y, z]) = d.matrix.first_chunk::<7>() else {
                         continue;
                     };
-                    if turned != 0.0 || turned_too != 0.0 {
-                        said("a piece of the mod's screen is turned: not drawn".to_string());
+                    let slants = turned.abs() > 1.0e-4 || turned_too.abs() > 1.0e-4;
+                    // A rectangle and quads can be; of the rest, a texture came as quads (HorizonDrawing.turned).
+                    if slants && d.kind != 0 && d.kind != 10 {
+                        said(format!("a piece of the mod's screen is turned (HorizonDrawing's kind {}): not drawn", d.kind));
                         continue;
                     }
+                    let quad = |c: [[f32; 2]; 4], color: u32| (if slants { c.map(|[a, b]| [sx * a + turned_too * b, turned * a + sy * b]) } else { c }, color);
                     let place = |i: usize| d.places.get(i).copied().unwrap_or(0.0);
                     let color = |i: usize| d.numbers.get(i).copied().unwrap_or(-1) as u32;
                     let text = || d.text.as_ref().map(|t| String::from_utf16_lossy(t)).unwrap_or_default();
                     let rect = [place(0), place(1), place(2), place(3)];
                     let of = [place(5), place(6), place(7), place(8)];
                     let (depth, what) = match d.kind {
+                        0 if slants => {
+                            let [x0, y0, x1, y1] = rect;
+                            // One going from a colour to another is as many bands of one.
+                            let bands = if color(0) == color(1) { 1 } else { 16 };
+                            let part = |i: usize| y0 + (y1 - y0) * i as f32 / bands as f32;
+                            let mixed = |i: usize| (0..4).map(|k| 8 * k).fold(0, |all, k| {
+                                let [from, to] = [color(0), color(1)].map(|c| f64::from(c >> k & 255));
+                                all | (((from + (to - from) * (i as f64 + 0.5) / bands as f64).round() as u32) << k)
+                            });
+                            (z + place(4), Piece::Quads((0..bands).map(|i| quad([[x0, part(i)], [x1, part(i)], [x1, part(i + 1)], [x0, part(i + 1)]], mixed(i))).collect()))
+                        }
                         0 => (z + place(4), Piece::Fill(rect, color(0), color(1))),
                         1 => (z + place(4), Piece::Texture(text(), rect, of, color(0))),
                         2 => (z, Piece::Text(text(), [rect[0], rect[1]], color(0), color(1) == 1)),
@@ -1780,20 +3125,13 @@ final class BridgeRust {
                         4 => (z + 400.0, Piece::Tooltip(text().lines().map(str::to_string).collect(), [rect[0], rect[1]], [color(0) as i32, color(1) as i32])),
                         7 => (z + place(4), Piece::Sprite(text(), rect, color(0))),
                         9 => (z + place(4), Piece::Atlas(text(), rect, of, color(0))),
-                        10 => {
-                            let depth = z + place(8);
-                            nearest = nearest.max(depth);
-                            let corners = [0, 2, 4, 6].map(|i| [place(i), place(i + 1)]);
-                            for rect in bands(corners) {
-                                parts[part].push((depth, Drawn { scale: [sx, sy], at: [x, y], clip: clips.last().copied(), what: Piece::Fill(rect, color(0), color(0)) }));
-                            }
-                            continue;
-                        }
+                        10 => (z, Piece::Quads(d.places.chunks_exact(8).enumerate().map(|(i, c)| quad([[c[0], c[1]], [c[2], c[3]], [c[4], c[5]], [c[6], c[7]]], color(i))).collect())),
                         _ => continue,
                     };
                     let depth = if d.kind == 0 && d.numbers.get(2) == Some(&1) { depth.max(nearest) } else { depth };
                     nearest = nearest.max(depth);
-                    parts[part].push((depth, Drawn { scale: [sx, sy], at: [x, y], clip: clips.last().copied(), what }));
+                    let scale = if slants { [1.0, 1.0] } else { [sx, sy] };
+                    parts[part].push((depth, Drawn { scale, at: [x, y], clip: clips.last().copied(), what }));
                 }
                 let [mut under, mut over] = parts;
                 under.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -1822,7 +3160,7 @@ final class BridgeRust {
                 }
             }
 
-            fn takes_here(pos: [i32; 3], slot: usize, stack: &Compound) -> Option<u32> {
+            fn takes_here(pos: At, slot: usize, stack: &Compound) -> Option<u32> {
                 if LOADED.is_err() {
                     return None;
                 }
@@ -1968,17 +3306,42 @@ final class BridgeRust {
 
             /// `job` on the mod's Java thread, `world` answering what it asks: its result, or None when the thread stopped, or
             /// when this thread already waits for it (Horizon calling back in the middle of an answer), what it runs keeping block entities.
+            /// Whether this thread is answering a question of the Java's now: what Horizon calls back in the middle of it can't ask the Java anything.
+            pub fn waiting() -> bool {
+                WAITING.with(|w| w.get())
+            }
+
             fn run<R: Send + 'static>(job: impl FnOnce() -> R + Send + 'static, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<R> {
+                let here = answers_of(world);
+                run_at(here, job, world)
+            }
+
+            /// As run, of a world known to answer of that level.
+            fn run_at<R: Send + 'static>(here: i32, job: impl FnOnce() -> R + Send + 'static, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<R> {
                 if WAITING.with(|w| w.get()) {
                     said("Horizon called the mod's Java while it was answering it: that call isn't run".to_string());
                     return None;
                 }
-                run_within(job, world)
+                run_in(here, job, world)
+            }
+
+            /// The level a world answers of: what it says of its dimension.
+            fn answers_of(world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> i32 {
+                static DIMENSION: LazyLock<Vec<u16>> = LazyLock::new(|| "dimension".encode_utf16().collect());
+                let said = world(&DIMENSION);
+                handed();
+                said.map_or(-1, |d| number(&String::from_utf16_lossy(&d)))
             }
 
             /// As run, in the middle of an answer too: the Java thread runs it there and then (Reply::Run). It may ask of the world, not
             /// take the block entities kept (KEPT), which what it is in the middle of may hold.
             fn run_within<R: Send + 'static>(job: impl FnOnce() -> R + Send + 'static, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<R> {
+                let here = answers_of(world);
+                run_in(here, job, world)
+            }
+
+            /// As run_within, of a world known to answer of that level.
+            fn run_in<R: Send + 'static>(here: i32, job: impl FnOnce() -> R + Send + 'static, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<R> {
                 struct Waiting(bool);
                 impl Drop for Waiting {
                     fn drop(&mut self) {
@@ -1986,7 +3349,7 @@ final class BridgeRust {
                     }
                 }
                 let within = Waiting(WAITING.with(|w| w.replace(true)));
-                let _turn = if within.0 { None } else { Some(lock(&TURN)) };
+                let _turn = if within.0 { None } else { Some(turn(world)) };
                 let thread = {
                     let mut thread = lock(&THREAD);
                     if thread.is_none() {
@@ -1994,7 +3357,15 @@ final class BridgeRust {
                     }
                     thread.clone()
                 };
-                let job: Job = Box::new(move || Box::new(job()) as Box<dyn std::any::Any + Send>);
+                let nested = within.0;
+                let job: Job = Box::new(move || {
+                    if nested {
+                        let _here = Here::enter(here);
+                        return Box::new(job()) as Box<dyn std::any::Any + Send>;
+                    }
+                    Here::set(here);
+                    Box::new(job()) as Box<dyn std::any::Any + Send>
+                });
                 let result = thread.ok_or(()).and_then(|t| {
                     let sent = if within.0 { t.answers.send(Reply::Run(job)).is_ok() } else { t.jobs.send(job).is_ok() };
                     if !sent {
@@ -2002,9 +3373,9 @@ final class BridgeRust {
                     }
                     loop {
                         // Not held while it is answered: what it is answered with may run another within.
-                        let said = next(&lock(&t.told), 200);
+                        let said = hear(&lock(&t.told), world);
                         match said {
-                            Some(Told::Ask(question)) => t.answers.send(Reply::Answer(world(&question))).map_err(|_| ())?,
+                            Some(Told::Ask(question)) => t.answers.send(Reply::Answer(answered(world, &question))).map_err(|_| ())?,
                             Some(Told::Done(done)) => return Ok(done),
                             None => return Err(()),
                         }
@@ -2022,7 +3393,7 @@ final class BridgeRust {
 
             /// The tick itself, on the Java thread. `given` None: the block entity is as its last tick left it; None comes back when that
             /// isn't enough, its block entity let go since or placed anew.
-            fn tick_here(pos: [i32; 3], given: Option<&Given>, energy: bool, drawn: bool) -> Option<Ticked> {
+            fn tick_here(pos: At, given: Option<&Given>, energy: bool, drawn: bool) -> Option<Ticked> {
                 let mut out = Ticked::default();
                 if let Err(e) = &*LOADED {
                     said(format!("the mod couldn't be loaded: {}", e));
@@ -2123,8 +3494,9 @@ final class BridgeRust {
             /// removed goes (HorizonBridge.removed: the block's onRemove, then its setRemoved, as the game runs them; a cable
             /// leaves its network), and so does one whose chunk was unloaded (HorizonBridge.unloaded: onChunkUnloaded, then
             /// setRemoved); one beside a block that changed is told by its block (HorizonBridge.besideChanged).
-            fn tell(kept: &mut HashMap<[i32; 3], Kept>) {
+            fn tell(kept: &mut HashMap<At, Kept>) {
                 adopt(kept);
+                entities_left();
                 for (player, what) in std::mem::take(&mut *lock(&PLAYERS)) {
                     let (most, least) = ((player >> 64) as i64, player as i64);
                     let told = match what {
@@ -2137,7 +3509,8 @@ final class BridgeRust {
                 }
                 let all = std::mem::take(&mut *lock(&HAPPENED));
                 for (pos, what) in all {
-                    let [x, y, z] = pos;
+                    let [x, y, z, level] = pos;
+                    let _there = There::enter(level);
                     match (&what, kept.get_mut(&pos)) {
                         // Its chunk was saved before it went: what its Java is since is kept for when it comes back.
                         (Happened::Unloaded, Some(k)) => {
@@ -2155,6 +3528,8 @@ final class BridgeRust {
                         _ => {}
                     }
                     let id = match (&what, kept.get(&pos)) {
+                        // A block hears what changes beside it whether or not its block entity was made yet.
+                        (Happened::Beside(..), None) => "a block of the mod's".to_string(),
                         (_, None) => continue,
                         (Happened::Beside(..), Some(k)) => k.id.clone(),
                         (_, Some(_)) => kept.remove(&pos).map(|k| k.id).unwrap_or_default(),
@@ -2173,10 +3548,11 @@ final class BridgeRust {
 
             /// The block entity kept at `pos`, if any, let go here and in its level (HorizonBridge.forget): another is made.
             /// The block entity kept there told it is loaded, and its ticker asked for; let go when it can't be.
-            fn load(kept: &mut HashMap<[i32; 3], Kept>, pos: [i32; 3]) -> bool {
+            fn load(kept: &mut HashMap<At, Kept>, pos: At) -> bool {
                 let Some(k) = kept.get_mut(&pos) else {
                     return false;
                 };
+                let _there = There::enter(pos[3]);
                 match {onLoad}(k.object.clone()).and_then(|()| {ticker}(k.object.clone())) {
                     Ok(ticker) => {
                         k.ticker = ticker;
@@ -2191,8 +3567,9 @@ final class BridgeRust {
                 }
             }
 
-            fn forget(kept: &mut HashMap<[i32; 3], Kept>, pos: [i32; 3]) {
+            fn forget(kept: &mut HashMap<At, Kept>, pos: At) {
                 if kept.remove(&pos).is_some() {
+                    let _there = There::enter(pos[3]);
                     if let Err(e) = {forget}(pos[0], pos[1], pos[2]) {
                         said(format!("the block entity at {:?} couldn't be let go in its level: {}", pos, j::jdescribe(&e)));
                     }
@@ -2203,7 +3580,8 @@ final class BridgeRust {
             /// anything (with its id and position, as the game's saved one has them), then in its level, which finds it there
             /// from now on; the stack its block was just placed from gives it its components (`placed`), what it can't take
             /// said. Its first tick tells it that it is loaded (tick_here).
-            fn make(block: &str, id: &str, pos: [i32; 3], nbt: &Compound, placed: Option<&(Compound, Option<Player>)>) -> j::JR<Option<Kept>> {
+            fn make(block: &str, id: &str, pos: At, nbt: &Compound, placed: Option<&(Compound, Option<Player>)>) -> j::JR<Option<Kept>> {
+                let _there = There::enter(pos[3]);
                 let mut loaded = None;
                 if !nbt.is_empty() {
                     let mut whole = nbt.clone();

@@ -10,8 +10,8 @@ final class EntitiesRust {
     static final String FILE = "src/entities.rs";
 
     /** Apart, for a constant's size (65535 bytes at most). */
-    static String text() {
-        return ANSWERS + FACTS + RAYS;
+    static String text(String mod) {
+        return String.join("", ANSWERS, FACTS, RAYS).replace("{MOD}", mod);
     }
 
     private static final String ANSWERS = """
@@ -19,9 +19,21 @@ final class EntitiesRust {
             //! wear, what harms them; of its players besides; what a ray meets, what a block drops. Numbers that aren't whole go as their bits.
             use crate::bridge;
             use mod_api::{
-                ActiveEffect, AttributeModifier, AttributeOperation, BlockFace, BlockKey, BlockShapeKind, BlockState, ClipBlock, ClipFluid, Compound,
-                EntityRef, EntityUuid, EquipmentSlot, ExplosionInteraction, ExplosionSettings, GameRuleValue, Hand, HostBlockStates, Identifier, ItemStack, LevelRef,
-                MobCategory, ModifierLifetime, PackType, PlayerRef, ServerHost, SoundSource, StatType, SupportType, Tag,
+                ActiveEffect, AttachmentCodec, AttachmentType, AttributeModifier, AttributeOperation, BlockFace, BlockKey,
+                BlockShapeKind, BlockState, ClipBlock, ClipFluid, Compound, EntityRef, EntityUuid, EquipmentSlot, ExplosionInteraction,
+                ExplosionSettings, CriterionContext, CriterionTest, CriterionTestError, GameRuleValue, Hand, Holder, Host, HostBlockStates, Identifier, ItemStack, LevelRef, MobCategory,
+                MobRef, ModifierLifetime, PackType, PathType, PlayerRef, Registrar, ServerHost, SoundSource, StatType, SupportType,
+                Tag, TicketController, TicketOwner,
+            };
+
+            /// What the Java of one of the mod's own entities saves of itself (HorizonEntities.tick), saved with it in Horizon's world.
+            pub static OWN_SAVED: AttachmentType<Compound> = AttachmentType {
+                namespace: "{MOD}",
+                name: "java_entity",
+                default: Compound::new,
+                codec: Some(AttachmentCodec { encode: |kept| Ok(kept.clone()), decode: |kept| Ok(kept.clone()) }),
+                copy_on_death: false,
+                sync: false,
             };
 
             /// A question's answer: a text, or none for what isn't asked here (Err) and what can't be told (Ok(None)).
@@ -111,6 +123,25 @@ final class EntitiesRust {
                         [who, n, item] => set_slot(host, who, n, item),
                         _ => None,
                     },
+                    // The conditions of a player's open criteria of a trigger, a line each; those of these conditions passed; those an item passes.
+                    "criteria" => match texts(2).as_slice() {
+                        [who, trigger] => {
+                            let all = std::sync::Arc::new(Test::Told(std::sync::Mutex::new(Vec::new())));
+                            fires(host, who, trigger, all.clone()).map(|_| match &*all {
+                                Test::Told(all) => all.lock().unwrap_or_else(|e| e.into_inner()).join("\\n"),
+                                _ => String::new(),
+                            })
+                        }
+                        _ => None,
+                    },
+                    "grant" => match texts(3).as_slice() {
+                        [who, trigger, all] => fires(host, who, trigger, std::sync::Arc::new(Test::These(all.split('\\n').map(str::to_string).collect()))).map(|done| done.to_string()),
+                        _ => None,
+                    },
+                    "grantitem" => match texts(4).as_slice() {
+                        [who, trigger, key, item] => stack(&*host, item).flatten().and_then(|item| fires(host, who, trigger, std::sync::Arc::new(Test::Item(key.to_string(), item)))).map(|done| done.to_string()),
+                        _ => None,
+                    },
                     "setitem" => match texts(2).as_slice() {
                         [which, item] => set_item(host, which, item),
                         _ => None,
@@ -175,13 +206,233 @@ final class EntitiesRust {
                 Some("tag".to_string())
             }
 
+            /// The controllers the mod's chunk tickets are held under (HorizonTickets): each's id in the mod's Java, whether it validates them.
+            static CONTROLLERS: std::sync::OnceLock<Vec<(String, bool, TicketController)>> = std::sync::OnceLock::new();
+            /// The one of those kept for some ticks alone (HorizonTickets.REGION).
+            const REGION: &str = "horizon_region";
+            /// Whose tickets the mod hasn't validated yet, by level and controller: a machine whose chunk isn't there yet. A level not looked at yet has none here.
+            static UNSEEN: std::sync::Mutex<std::collections::BTreeMap<(String, String), Vec<TicketOwner>>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+            pub fn register_tickets(registrar: &mut dyn Registrar) {
+                let mut own = bridge::ticket_controllers();
+                own.push((REGION.to_string(), false));
+                let own = own.into_iter().map(|(id, validates)| {
+                    let controller = registrar.register_ticket_controller(&id, validates);
+                    (id, validates, controller)
+                });
+                let _ = CONTROLLERS.set(own.collect());
+            }
+
+            fn controller_of(id: &str) -> Option<TicketController> {
+                CONTROLLERS.get()?.iter().find(|c| c.0 == id).map(|c| c.2)
+            }
+
+            /// "b1,2,3", a block; "e" and a UUID, an entity.
+            fn owner_of(text: &str) -> Option<TicketOwner> {
+                if let Some(at) = text.strip_prefix('b') {
+                    let mut at = at.split(',').map(|n| n.parse::<i32>());
+                    return Some(TicketOwner::Block([at.next()?.ok()?, at.next()?.ok()?, at.next()?.ok()?]));
+                }
+                u128::from_str_radix(&text.strip_prefix('e')?.replace('-', ""), 16).ok().map(TicketOwner::Entity)
+            }
+
+            fn owner_text(owner: &TicketOwner) -> String {
+                match owner {
+                    TicketOwner::Block(at) => format!("b{},{},{}", at[0], at[1], at[2]),
+                    TicketOwner::Entity(id) => {
+                        let id = format!("{id:032x}");
+                        format!("e{}-{}-{}-{}-{}", &id[..8], &id[8..12], &id[12..16], &id[16..20], &id[20..])
+                    }
+                }
+            }
+
+            fn force(host: &mut dyn ServerHost, level: Option<LevelRef>, controller: &str, owner: &str, at: [&str; 2], add: bool, ticking: bool) -> Option<bool> {
+                let (controller, owner) = (controller_of(controller)?, owner_of(owner)?);
+                let chunk = level?.chunk_ref(&*host, [at[0].parse().ok()?, at[1].parse().ok()?])?;
+                Some(chunk.set_mod_forced(host, controller, owner, add, ticking))
+            }
+
+            fn release(host: &mut dyn ServerHost, level: LevelRef, controller: TicketController, whose: impl Fn(&TicketOwner) -> bool) {
+                for (held, at, ticking) in level.mod_forced_chunks(&*host, controller).unwrap_or_default() {
+                    if whose(&held) && let Some(chunk) = level.chunk_ref(&*host, at) {
+                        chunk.set_mod_forced(host, controller, held, false, ticking);
+                    }
+                }
+            }
+
+            /// The tickets a level has loaded that the mod is to validate now: NeoForge asks it before the level's first tick, each owner's chunk loaded as
+            /// it is looked at; here each owner's as its chunk is there, before it ticks. Those kept for some ticks alone when the world was last closed go.
+            pub fn unseen_tickets(host: &mut dyn ServerHost, level: LevelRef, dimension: &str) -> Vec<(&'static str, String)> {
+                let mut out = Vec::new();
+                for (id, validates, controller) in CONTROLLERS.get().into_iter().flatten() {
+                    let key = (dimension.to_string(), id.clone());
+                    let known = UNSEEN.lock().unwrap_or_else(|e| e.into_inner()).get(&key).cloned();
+                    let owners = match known {
+                        Some(owners) if owners.is_empty() => continue,
+                        Some(owners) => owners,
+                        None if id == REGION => {
+                            release(host, level, *controller, |_| true);
+                            Vec::new()
+                        }
+                        None if !validates => Vec::new(),
+                        None => {
+                            let mut owners: Vec<TicketOwner> = Vec::new();
+                            for (owner, _, _) in level.mod_forced_chunks(&*host, *controller).unwrap_or_default() {
+                                if !owners.contains(&owner) {
+                                    owners.push(owner);
+                                }
+                            }
+                            owners
+                        }
+                    };
+                    let (now, later): (Vec<_>, Vec<_>) = owners.into_iter().partition(|owner| match owner {
+                        TicketOwner::Block(at) => level.chunk_ref(&*host, [at[0] >> 4, at[2] >> 4]).is_some_and(|c| c.loaded(&*host)),
+                        TicketOwner::Entity(_) => true,
+                    });
+                    UNSEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(key, later);
+                    if now.is_empty() {
+                        continue;
+                    }
+                    let mut tickets = String::new();
+                    for (owner, at, ticking) in level.mod_forced_chunks(&*host, *controller).unwrap_or_default() {
+                        if now.contains(&owner) {
+                            tickets.push_str(&format!("{} {} {} {}\\n", owner_text(&owner), at[0], at[1], ticking));
+                        }
+                    }
+                    out.push((id.as_str(), tickets));
+                }
+                out
+            }
+
+            /// The server has stopped: the next one's levels are looked at again.
+            pub fn tickets_gone() {
+                UNSEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            }
+
+            /// Why a command of the mod's failed, told who ran it: a player in their chat, else the server's log.
+            pub fn command_fails(host: &mut dyn ServerHost, json: &str) {
+                let Ok(Some(text)) = host.text_from_json(json) else {
+                    return;
+                };
+                match host.players().acting_player() {
+                    Some(player) => {
+                        let _ = player.tell(host, text);
+                    }
+                    None => bridge::said(format!("a command failed: {json}")),
+                }
+            }
+
+            /// A block's position in a question.
+            fn place(x: &str, y: &str, z: &str) -> Option<[i32; 3]> {
+                Some([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])
+            }
+
+            /// How many ticks a second the world goes by (/tick rate), its bits.
+            pub static TICK_RATE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x41A0_0000);
+
+            /// Whether the mod's Java begins an item's use now (its own say: living_entity_use_item_start).
+            pub static USING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+            /// The players whose main hand is the left one, as their clients said (client_information_updated).
+            static LEFT_HANDED: std::sync::Mutex<Vec<u128>> = std::sync::Mutex::new(Vec::new());
+
+            pub fn main_hand(player: u128, left: bool) {
+                let mut all = LEFT_HANDED.lock().unwrap_or_else(|e| e.into_inner());
+                all.retain(|p| *p != player);
+                if left {
+                    all.push(player);
+                }
+            }
+
+            /// How a player's open criteria of a trigger are tested: told, none passing; those of these conditions; or those an item passes, under that key of theirs.
+            enum Test {
+                Told(std::sync::Mutex<Vec<String>>),
+                These(Vec<String>),
+                Item(String, ItemStack),
+            }
+
+            impl CriterionTest for Test {
+                fn test(&self, open: &dyn CriterionContext) -> Result<bool, CriterionTestError> {
+                    Ok(match self {
+                        Test::Told(all) => {
+                            all.lock().unwrap_or_else(|e| e.into_inner()).push(open.conditions_json());
+                            false
+                        }
+                        Test::These(all) => all.contains(&open.conditions_json()),
+                        Test::Item(key, stack) => open.item(key, stack),
+                    })
+                }
+            }
+
+            /// Fires a trigger for a player: false when they can't be reached.
+            fn fires(host: &mut dyn ServerHost, who: &str, trigger: &str, test: std::sync::Arc<Test>) -> Option<bool> {
+                let trigger = Identifier::parse(trigger).ok()?;
+                Some(player(&mut *host, who)?.trigger_criterion(host, &trigger, test).is_ok())
+            }
+
             fn plain(host: &mut dyn ServerHost, level: Option<LevelRef>, what: &str, words: &[&str]) -> Told {
                 Ok(match (what, words) {
+                    ("mainarm", [key]) => player(host, key).map(|p| {
+                        let left = LEFT_HANDED.lock().unwrap_or_else(|e| e.into_inner()).contains(&p.uuid());
+                        if left { "left" } else { "right" }.to_string()
+                    }),
+                    ("lefthanded", [key]) => named(host, key).map(|e| (host.mob(e).and_then(|m| m.left_handed(&*host)) == Some(true)).to_string()),
+                    ("highestfluid", [key]) => named(host, key).map(|e| e.fluid_heights(&*host).and_then(|all| all.into_iter().next()).map_or("-".to_string(), |(id, _)| id)),
+                    ("advancement", [id]) => Some(Identifier::parse(id).ok().and_then(|id| host.advancement(&id)).is_some().to_string()),
+                    ("advancementdone", [key, id]) => player(host, key).and_then(|p| {
+                        let line = format!("execute if entity @a[name={},advancements={{{id}=true}}]", p.name(&*host)?);
+                        Some(host.commands().run_command_with_output(&line).success.to_string())
+                    }),
+                    ("commandsays", json) => Some(host.text_from_json(&json.join(" ")).ok().flatten().is_some_and(|text| host.commands().feedback(text).is_ok()).to_string()),
+                    ("commandfails", json) => {
+                        command_fails(host, &json.join(" "));
+                        Some("true".to_string())
+                    }
+                    ("forcechunk", [controller, owner, x, z, add, ticking]) => force(host, level, controller, owner, [x, z], *add == "true", *ticking == "true").map(|changed| changed.to_string()),
+                    ("releasechunks", [controller, owner]) => controller_of(controller).zip(owner_of(owner)).zip(level).map(|((controller, owner), level)| {
+                        release(host, level, controller, |held| *held == owner);
+                        "true".to_string()
+                    }),
+                    ("haslevel", [id]) => Some(host.level(id).is_some().to_string()),
+                    ("seed", []) => level.and_then(|l| l.seed(&*host)).map(|s| s.to_string()),
+                    ("blockupdated", [x, y, z]) => level.zip(place(x, y, z)).map(|(l, at)| l.send_block_updated(&mut *host, at).to_string()),
+                    ("ticksblocks", [x, y, z]) => level.zip(place(x, y, z)).map(|(l, at)| (l.should_tick_blocks_at(&*host, at) == Some(true)).to_string()),
+                    ("setweather", [clear, weather, rains, thunders]) => {
+                        let ticks = |t: &str| t.parse::<i32>().unwrap_or(0);
+                        level.map(|l| l.set_weather(&mut *host, ticks(clear), ticks(weather), *rains == "true", *thunders == "true").to_string())
+                    }
+                    ("flow", [x, y, z]) => level.zip(place(x, y, z)).map(|(l, at)| l.fluid_tick(&mut *host, at).to_string()),
+                    ("teleportlevel", [key, to, x, y, z, yaw, pitch]) => named(host, key).and_then(|e| {
+                        let turned = [yaw.parse().ok()?, pitch.parse().ok()?];
+                        Some(e.teleport_to_level(&mut *host, to, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], Some(turned)).to_string())
+                    }),
+                    ("setname", [key, name @ ..]) => named(host, key).map(|e| {
+                        let name = if name.is_empty() { None } else { host.text_from_json(&name.join(" ")).ok().flatten() };
+                        e.set_custom_name(&mut *host, name).unwrap_or(false).to_string()
+                    }),
+                    ("showname", [key, shown]) => named(host, key).map(|e| e.set_custom_name_visible(&mut *host, *shown == "true").to_string()),
+                    ("glidingticks", [key]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| l.gliding_ticks(&*host)).map(|t| t.to_string()),
+                    ("permission", [key]) => player(host, key).and_then(|p| p.permission_level(&*host)).map(|l| l.to_string()),
+                    ("awardrecipes", [key, ids @ ..]) => player(host, key).and_then(|p| p.award_recipes(&mut *host, ids)).map(|n| n.to_string()),
+                    ("sendparticles", [x, y, z, count, dx, dy, dz, speed, kind @ ..]) => {
+                        let number = |t: &str| t.parse::<f64>().ok();
+                        let mut sent = || {
+                            let options = crate::draws::particle(kind)?;
+                            let (at, spread) = ([number(x)?, number(y)?, number(z)?], [number(dx)?, number(dy)?, number(dz)?]);
+                            Some(level?.send_particles(&mut *host, &options, None, at, spread, number(speed)?, count.parse().ok()?))
+                        };
+                        Some(sent().unwrap_or(false).to_string())
+                    }
                     // ---- who is there
                     ("entity", [key]) => Some(named(host, key).and_then(|e| facts(host, e)).unwrap_or_else(|| "-".to_string())),
                     ("entitymore", [key]) => Some(named(host, key).and_then(|e| more(host, e)).unwrap_or_else(|| "-".to_string())),
                     ("entityname", [key]) => Some(named(host, key).and_then(|e| name(host, e)).unwrap_or_else(|| "-".to_string())),
                     ("entitiesin", [x0, y0, z0, x1, y1, z1]) => entities_in(host, level, [x0, y0, z0], [x1, y1, z1]),
+                    ("online", _) => {
+                        let all = host.players().server_players();
+                        Some(lines(host, all.into_iter().map(|p| p.entity()).collect()))
+                    }
+                    ("tickrate", []) => Some(f32::from_bits(TICK_RATE.load(std::sync::atomic::Ordering::Relaxed)).to_string()),
                     ("players", _) => level.and_then(|l| l.online_players(&*host)).map(|all| lines(host, all.into_iter().map(|p| p.entity()).collect())),
                     ("entitytype", [id]) => entity_type(host, level, id),
                     ("riders", [key]) => named(host, key).and_then(|e| e.passengers(&*host)).map(|all| lines(host, all)),
@@ -209,8 +460,63 @@ final class EntitiesRust {
                     ("unride", [key]) => named(host, key).map(|e| e.stop_riding(&mut *host).to_string()),
                     ("immune", [key, kind]) => named(host, key).map(|e| immune(host, e, kind).to_string()),
                     ("hurt", [key, kind, amount, by, direct]) => hurt(host, key, kind, amount, by, direct),
+                    ("summon", all) => level.and_then(|l| l.dimension().id(&*host)).map(|dimension| {
+                        let line = format!("execute in {dimension} run summon {}", all.join(" "));
+                        host.commands().run_command_with_output(&line).success.to_string()
+                    }),
                     ("lightning", [x, y, z, only]) => level.and_then(|l| Some(l.strike_lightning(&mut *host, [real(x)?, real(y)?, real(z)?], *only == "true").to_string())),
+                    // ---- the mod's own: made there, moved and meant by its Java
+                    ("addown", [kind, most, least, x, y, z, yaw, pitch, mx, my, mz]) => add_own(host, level, kind, [most, least], [x, y, z], [yaw, pitch], [mx, my, mz]),
+                    ("moveown", [key, x, y, z, yaw, pitch, mx, my, mz]) => named(host, key).and_then(|e| {
+                        let turned = Some([yaw.parse().ok()?, pitch.parse().ok()?]);
+                        let moved = e.teleport_to(&mut *host, [real(x)?, real(y)?, real(z)?], turned);
+                        e.set_velocity(&mut *host, [real(mx)?, real(my)?, real(mz)?]);
+                        Some(moved.to_string())
+                    }),
+                    ("ownsaved", [key]) => named(host, key).and_then(|e| {
+                        let saved = match OWN_SAVED.get_existing(host.attachments(), Holder::Entity(e.id())) {
+                            Ok(saved) => saved.unwrap_or_default(),
+                            Err(e) => {
+                                bridge::said(format!("what an entity of the mod's was saved with can't be read: {e:?}"));
+                                Compound::new()
+                            }
+                        };
+                        bridge::hand(Tag::Compound(saved));
+                        Some("tag".to_string())
+                    }),
+                    ("nogoals", [key]) => mob(host, key).map(|m| {
+                        let kinds = |all: Option<Vec<mod_api::MobGoalEntry>>| all.unwrap_or_default().into_iter().map(|g| g.id).collect::<std::collections::BTreeSet<_>>();
+                        for id in kinds(m.goals(&*host)) {
+                            m.remove_goal(&mut *host, id);
+                        }
+                        for id in kinds(m.target_goals(&*host)) {
+                            m.remove_target_goal(&mut *host, id);
+                        }
+                        "true".to_string()
+                    }),
+                    ("navmalus", [key, kind, malus]) => mob(host, key).and_then(|m| Some(m.set_pathfinding_malus(&mut *host, path_type(kind)?, malus.parse().ok()?).to_string())),
+                    ("navfloat", [key, can]) => mob(host, key).map(|m| m.set_can_float(&mut *host, *can == "true").to_string()),
+                    ("navto", [key, x, y, z, speed]) => mob(host, key).and_then(|m| Some(m.move_to(&mut *host, [real(x)?, real(y)?, real(z)?], real(speed)?).to_string())),
+                    ("navdone", [key]) => mob(host, key).and_then(|m| m.is_done(&*host)).map(|done| done.to_string()),
+                    ("navstop", [key]) => mob(host, key).map(|m| m.stop(&mut *host).to_string()),
+                    ("lookat", [key, x, y, z]) => mob(host, key).and_then(|m| Some(m.look_at(&mut *host, [real(x)?, real(y)?, real(z)?]).to_string())),
+                    ("jump", [key]) => mob(host, key).map(|m| m.jump(&mut *host).to_string()),
+                    ("floats", [key]) => named(host, key).map(|e| {
+                        // Horizon's own FloatGoal: in lava, or in water higher than what one jumps from (its eyes' height, when below 0.4: none).
+                        let jumps = if e.eye_height(&*host).unwrap_or(1.0) < 0.4 { 0.0 } else { 0.4 };
+                        let deep = e.fluid_heights(&*host).unwrap_or_default().iter().any(|(fluid, high)| fluid == "minecraft:water" && *high > jumps);
+                        (deep || e.is_in_lava(&*host) == Some(true)).to_string()
+                    }),
+                    ("loots", [key]) => mob(host, key).and_then(|m| m.can_pick_up_loot(&*host)).map(|yes| yes.to_string()),
+                    ("persists", [key]) => mob(host, key).map(|m| m.set_persistence_required(&mut *host).to_string()),
+                    ("climbing", [key]) => named(host, key).and_then(|e| host.living(e)).map(|l| l.is_climbing(&*host).unwrap_or(false).to_string()),
+                    ("sees", [key, other]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| {
+                        let whom = named(host, other)?;
+                        l.has_line_of_sight(&*host, whom).map(|sees| sees.to_string())
+                    }),
                     // ---- the living
+                    ("shearable", [key]) => sheared(host, key, false),
+                    ("shear", [key, ..]) => sheared(host, key, true),
                     ("equipment", [key, worn]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| {
                         let there = l.equipment(&*host, slot(worn)?);
                         hand_stack(host, there)
@@ -219,7 +525,12 @@ final class EntitiesRust {
                         None => "-".to_string(),
                         Some(hand) => format!("{} {}", if matches!(hand, Hand::Off) { "off_hand" } else { "main_hand" }, l.item_use_remaining(&*host).unwrap_or(0)),
                     }),
-                    ("use", [key, which]) => named(host, key).and_then(|e| host.living(e)).map(|l| l.start_using_item(&mut *host, hand(which)).to_string()),
+                    ("use", [key, which]) => named(host, key).and_then(|e| host.living(e)).map(|l| {
+                        USING.store(true, std::sync::atomic::Ordering::Relaxed);
+                        let began = l.start_using_item(&mut *host, hand(which));
+                        USING.store(false, std::sync::atomic::Ordering::Relaxed);
+                        began.to_string()
+                    }),
                     ("release", [key]) => named(host, key).and_then(|e| host.living(e)).map(|l| l.release_using_item(&mut *host).to_string()),
                     ("swing", [key, which, itself]) => named(host, key).and_then(|e| host.living(e)).map(|l| l.swing(&mut *host, hand(which), *itself == "true").to_string()),
                     ("health", [key, amount]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| Some(l.set_health(&mut *host, small(amount)?).to_string())),
@@ -294,6 +605,8 @@ final class EntitiesRust {
                         Some("tag".to_string())
                     }),
                     ("fed", [key]) => player(host, key).and_then(|p| p.food(&*host)).map(|f| format!("{} {} {}", f.level, f.saturation.to_bits() as i32, f.exhaustion.to_bits() as i32)),
+                    ("levels", [key]) => player(host, key).and_then(|p| p.experience(&*host)).map(|e| e.level.to_string()),
+                    ("givelevels", [key, n]) => player(host, key).and_then(|p| Some(p.give_levels(&mut *host, n.parse().ok()?).to_string())),
                     ("feed", [key, how, amount @ ..]) => player(host, key).and_then(|p| feed(host, p, how, amount)).map(|done| done.to_string()),
                     ("cooldown", [key, item]) => player(host, key).and_then(|p| {
                         let group = host.item_cooldown_group(&ItemStack::of(host.item_key(&Identifier::parse(item).ok()?)?));
@@ -323,7 +636,7 @@ final class EntitiesRust {
                     ("sectionempty", [x, y, z]) => level.and_then(|l| Some(section_empty(host, l, whole([x, y, z])?).to_string())),
                     ("shape", [x, y, z, how, state]) => level.and_then(|l| {
                         let kind = if *how == "collision" { BlockShapeKind::Collision } else { BlockShapeKind::Outline };
-                        let boxes = l.block_shape(&*host, host.block_state_id(state)?, whole([x, y, z])?, kind)?;
+                        let boxes = l.block_shape(&*host, host.block_state_id(&crate::ours(state))?, whole([x, y, z])?, kind)?;
                         Some(boxes.iter().map(|b| b.map(|v| v.to_string()).join(" ")).collect::<Vec<_>>().join(";"))
                     }),
                     ("sturdy", [x, y, z, face]) => level.and_then(|l| {
@@ -337,9 +650,9 @@ final class EntitiesRust {
                         };
                         l.block_face_sturdy(&*host, whole([x, y, z])?, face, SupportType::Full).map(|b| b.to_string())
                     }),
-                    ("inborder", [x, z]) => level.and_then(|l| l.world_border(&*host)).and_then(|[cx, cz, wide, _]| {
-                        let within = |v: f64, middle: f64| v >= middle - wide / 2.0 && v < middle + wide / 2.0;
-                        Some((within(real(x)?, cx) && within(real(z)?, cz)).to_string())
+                    ("inborder", [x, z]) => level.and_then(|l| l.world_border(&*host)).and_then(|[x0, z0, x1, z1]| {
+                        let (x, z) = (real(x)?, real(z)?);
+                        Some((x >= x0 && x < x1 && z >= z0 && z < z1).to_string())
                     }),
                     ("explode", [x, y, z, about @ ..]) => level.and_then(|l| explode(host, l, None, [x, y, z], about)),
                     ("explodeblock", [bx, by, bz, x, y, z, about @ ..]) => level.and_then(|l| explode(host, l, Some(whole([bx, by, bz])?), [x, y, z], about)),
@@ -359,6 +672,59 @@ final class EntitiesRust {
                         host.registry_entry(&registry, id).and_then(|e| host.registry_entry_in_tag(&e, tag)).map(|b| b.to_string())
                     }
                     _ => return Err(()),
+                })
+            }
+
+            fn mob(host: &dyn ServerHost, key: &str) -> Option<MobRef> {
+                host.mob(named(host, key)?)
+            }
+
+            /// One of the mod's own, made in Horizon's world as its Java made it: its UUID, where it is, how it is turned and goes. Its number, "-" when it
+            /// can't be there.
+            fn add_own(host: &mut dyn ServerHost, level: Option<LevelRef>, kind: &str, uuid: [&str; 2], at: [&str; 3], turn: [&str; 2], motion: [&str; 3]) -> Option<String> {
+                let (most, least) = (uuid[0].parse::<i64>().ok()?, uuid[1].parse::<i64>().ok()?);
+                let turn = [turn[0].parse::<f32>().ok()?, turn[1].parse::<f32>().ok()?];
+                let motion = [real(motion[0])?, real(motion[1])?, real(motion[2])?];
+                let mut all = Compound::new();
+                all.insert("UUID".into(), Tag::IntArray(vec![(most >> 32) as i32, most as i32, (least >> 32) as i32, least as i32].into()));
+                all.insert("Rotation".into(), Tag::List(turn.map(|v| Tag::Float(v.to_bits())).into()));
+                all.insert("Motion".into(), Tag::List(motion.map(|v| Tag::Double(v.to_bits())).into()));
+                let dimension = level?.dimension().id(&*host)?;
+                let made = host.summon(&dimension, kind, [real(at[0])?, real(at[1])?, real(at[2])?], all);
+                Some(made.map_or_else(|| "-".to_string(), |id| id.to_string()))
+            }
+
+            /// What a step of a mob's way is, by 1.21.1's name for it, as Horizon (Minecraft 26.3) names it: the same list in the same order, some
+            /// named anew, one more at its end.
+            fn path_type(name: &str) -> Option<PathType> {
+                Some(match name {
+                    "BLOCKED" => PathType::Blocked,
+                    "OPEN" => PathType::Open,
+                    "WALKABLE" => PathType::Walkable,
+                    "WALKABLE_DOOR" => PathType::WalkableDoor,
+                    "TRAPDOOR" => PathType::Trapdoor,
+                    "POWDER_SNOW" => PathType::PowderSnow,
+                    "FENCE" => PathType::Fence,
+                    "LAVA" => PathType::Lava,
+                    "WATER" => PathType::Water,
+                    "WATER_BORDER" => PathType::WaterBorder,
+                    "RAIL" => PathType::Rail,
+                    "UNPASSABLE_RAIL" => PathType::UnpassableRail,
+                    "DANGER_FIRE" => PathType::FireInNeighbor,
+                    "DAMAGE_FIRE" => PathType::Fire,
+                    "DANGER_OTHER" => PathType::DamagingInNeighbor,
+                    "DAMAGE_OTHER" => PathType::Damaging,
+                    "DOOR_OPEN" => PathType::DoorOpen,
+                    "DOOR_WOOD_CLOSED" => PathType::DoorWoodClosed,
+                    "DOOR_IRON_CLOSED" => PathType::DoorIronClosed,
+                    "BREACH" => PathType::Breach,
+                    "LEAVES" => PathType::Leaves,
+                    "STICKY_HONEY" => PathType::StickyHoney,
+                    "COCOA" => PathType::Cocoa,
+                    "DAMAGE_CAUTIOUS" => PathType::DamageCautious,
+                    "DANGER_TRAPDOOR" => PathType::OnTopOfTrapdoor,
+                    "DANGER_POWDER_SNOW" => PathType::OnTopOfPowderSnow,
+                    _ => return None,
                 })
             }
 
@@ -519,10 +885,15 @@ final class EntitiesRust {
             fn facts(host: &mut dyn ServerHost, entity: EntityRef) -> Option<String> {
                 // Its UUID is given it here when it has none yet, as it would be saved with.
                 let uuid = entity.uuid(&mut *host)?;
-                let host: &dyn ServerHost = &*host;
+                let player = entity_player(&*host, entity);
+                let thrown = host.projectile(entity).is_some();
+                facts_of(&*host, entity, uuid, player, thrown)
+            }
+
+            /// As facts, on either side: `player` when it is one's, `thrown` when it is a projectile.
+            pub fn facts_of(host: &dyn Host, entity: EntityRef, uuid: u128, player: Option<PlayerRef>, thrown: bool) -> Option<String> {
                 let kind = entity.kind(host)?.id(host);
                 let living = host.living(entity);
-                let player = entity_player(host, entity);
                 let mut is = String::from("_");
                 let mut say = |letter: char, yes: Option<bool>| {
                     if yes == Some(true) {
@@ -534,7 +905,7 @@ final class EntitiesRust {
                 say('L', Some(living.is_some()));
                 say('M', Some(host.mob(entity).is_some()));
                 say('I', Some(host.item_entity(entity).is_some()));
-                say('J', Some(host.projectile(entity).is_some()));
+                say('J', Some(thrown));
                 say('D', Some(part));
                 say('A', Some(living.map_or(true, |l| l.alive(host) != Some(false))));
                 say('S', entity.spectator(host));
@@ -560,14 +931,75 @@ final class EntitiesRust {
                 }
                 say('f', player.and_then(|p| p.is_fake(host)));
                 let at = entity.position(host)?;
-                let [low, high] = entity.bounding_box(host)?;
+                // Horizon keeps no box of some: as wide and high as they are, around where they stand.
+                let around = || {
+                    let [wide, high] = entity.dimensions(host).unwrap_or([0.0, 0.0]);
+                    [[at[0] - wide / 2.0, at[1], at[2] - wide / 2.0], [at[0] + wide / 2.0, at[1] + high, at[2] + wide / 2.0]]
+                };
+                let [low, high] = entity.bounding_box(host).unwrap_or_else(around);
                 let numbers: Vec<String> = at.iter().chain(&low).chain(&high).map(|v| bits(*v).to_string()).collect();
-                Some(format!("{} {kind} {} {} {is} {}", entity.id(), (uuid >> 64) as i64, uuid as i64, numbers.join(" ")))
+                let dimension = entity.level(host).and_then(|l| l.dimension().id(host)).map(|d| format!(" {d}")).unwrap_or_default();
+                Some(format!("{} {kind} {} {} {is} {}{dimension}", entity.id(), (uuid >> 64) as i64, uuid as i64, numbers.join(" ")))
             }
 
             fn entity_player(host: &dyn ServerHost, entity: EntityRef) -> Option<PlayerRef> {
                 let level = entity.level(host)?;
                 level.online_players(host)?.into_iter().find(|p| p.entity() == entity)
+            }
+
+            const DYES: [&str; 16] = ["white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"];
+
+            /// Whether shears cut anything of an entity now ("shearable"), or that cut ("shear"): its sound, what falls of it handed to who asks, what it is without; as Horizon's own do
+            /// (its dispenser.rs, shear_entity, MIT), for the four kinds of 1.21.1's: a sheep, a bogged, a snow golem, a mooshroom, which is a cow then.
+            fn sheared(host: &mut dyn ServerHost, key: &str, cuts: bool) -> Option<String> {
+                let entity = named(host, key)?;
+                let kind = entity.kind(&*host)?.id(&*host);
+                let living = host.living(entity)?;
+                let (lives, grown) = (living.alive(&*host) != Some(false), living.baby(&*host) != Some(true));
+                let mut saved = entity.nbt(&mut *host)?;
+                let byte = |name: &str| match saved.get(&name.into()) {
+                    Some(Tag::Byte(n)) => *n,
+                    _ => 0,
+                };
+                let (may, table, sound, then) = match kind.as_str() {
+                    "minecraft:sheep" => (byte("Sheared") == 0 && grown, format!("sheep/{}", DYES[(byte("Color") & 15) as usize]), "sheep", Some(("Sheared", 1))),
+                    "minecraft:bogged" => (byte("sheared") == 0, "bogged".to_string(), "bogged", Some(("sheared", 1))),
+                    "minecraft:snow_golem" => (byte("Pumpkin") != 0, "snow_golem".to_string(), "snow_golem", Some(("Pumpkin", 0))),
+                    "minecraft:mooshroom" => {
+                        let brown = matches!(saved.get(&"Type".into()), Some(Tag::String(t)) if t.to_string_lossy() == "brown");
+                        (grown, format!("mooshroom/{}", if brown { "brown" } else { "red" }), "mooshroom", None)
+                    }
+                    _ => (false, String::new(), "", None),
+                };
+                if !cuts {
+                    return Some((may && lives).to_string());
+                }
+                let mut dropped = Vec::new();
+                if may && lives {
+                    let (level, at) = (entity.level(&*host)?, entity.position(&*host)?);
+                    let shears = ItemStack::of(host.item_key(&Identifier::parse("minecraft:shears").ok()?)?);
+                    entity.play_sound(&mut *host, &format!("minecraft:entity.{sound}.shear"), 1.0, 1.0);
+                    dropped = level.roll_loot(&mut *host, &format!("minecraft:shearing/{table}"), at, Some(&shears), Some(entity)).ok().flatten().unwrap_or_default();
+                    match then {
+                        Some((name, now)) => {
+                            entity.merge_nbt(&mut *host, Compound::from([(name.into(), Tag::Byte(now))]));
+                        }
+                        None => {
+                            // Another entity takes its place, as it stands.
+                            for own in ["Type", "UUID", "stew_effects"] {
+                                saved.remove(&own.into());
+                            }
+                            let dimension = level.dimension().id(&*host)?;
+                            if host.summon(&dimension, "minecraft:cow", at, saved).is_none() {
+                                dropped.clear();
+                            } else {
+                                entity.discard(&mut *host);
+                            }
+                        }
+                    }
+                }
+                bridge::hand(Tag::List(dropped.iter().filter_map(|s| s.to_nbt(&*host)).map(Tag::Compound).collect()));
+                Some("tag".to_string())
             }
 
             /// Its name ("entityname"): "1" when it was given one (a player's is theirs), "0" when it is its type's; then its plain text.
@@ -578,7 +1010,7 @@ final class EntitiesRust {
             }
 
             /// The rest of what one is ("entitymore"), as HorizonFacts reads it.
-            fn more(host: &dyn ServerHost, entity: EntityRef) -> Option<String> {
+            pub fn more(host: &dyn Host, entity: EntityRef) -> Option<String> {
                 let living = host.living(entity);
                 let [vx, vy, vz] = entity.velocity(host).unwrap_or_default().map(bits);
                 let [yaw, pitch] = entity.rotation(host).unwrap_or_default().map(|a| a.to_bits() as i32);
@@ -645,7 +1077,7 @@ final class EntitiesRust {
                     });
                     rows.push((which, 1));
                 }
-                let names: Vec<String> = states.into_iter().map(|s| host.block_state_string(s)).collect::<Option<_>>()?;
+                let names: Vec<String> = states.into_iter().map(|s| host.block_state_string(s).map(crate::without_arms)).collect::<Option<_>>()?;
                 let rows: Vec<String> = rows.iter().map(|(which, many)| format!("{many}:{which}")).collect();
                 Some(format!("{}|{}", names.join(";"), rows.join(",")))
             }
@@ -796,7 +1228,7 @@ final class EntitiesRust {
             /// The number of a state among all the game has (Block.BLOCK_STATE_REGISTRY's): its blocks' states one after another, in the order they are registered.
             fn number_of(host: &dyn ServerHost, state: &str) -> Option<i32> {
                 static FIRST: std::sync::OnceLock<std::collections::HashMap<BlockKey, u32>> = std::sync::OnceLock::new();
-                let state = host.block_state_id(state)?;
+                let state = host.block_state_id(&crate::ours(state))?;
                 let first = FIRST.get_or_init(|| {
                     let states = host.block_states();
                     let mut next = 0;

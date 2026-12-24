@@ -155,12 +155,15 @@ final class Menus {
         if (n < 1 && !own) return "its block entity has no item handler slots with no side";
         if (n > 256) return "its container would have " + n + " slots: Horizon's menus have 256 at most";
         boolean shown = false;
+        java.util.Set<Long> there = new java.util.HashSet<>();
         for (Object s : Json.array(menu.get("slots"))) {
             Map<String, Object> slot = Json.object(s);
             if (!(slot.get("handler") instanceof Number)) continue;
             shown = true;
             int x = number(slot, "x"), y = number(slot, "y");
             if (x < 0 || y < 0) return "its slot at " + x + " " + y + " is outside its screen";
+            // Slots of the mod's own windows (Mekanism's QIO dashboard, its crafting ones), which its screen lays out and its menu alone moves stacks in and out of.
+            if (!there.add((long) x << 32 | y)) return "its slots at " + x + " " + y + " are on top of one another: the mod's own menu is open over none of Horizon's";
         }
         if (!shown && !own) return "none of its menu's slots shows one of its item handler's";
         Map<Integer, int[]> player = playerSlots(menu);

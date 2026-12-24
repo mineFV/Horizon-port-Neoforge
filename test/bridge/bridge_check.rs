@@ -7,8 +7,20 @@ mod java {
     include!(concat!(env!("TRANSLATED_DIR"), "/translated.rs"));
 }
 
+// What only the package's other modules call isn't called here (the package itself is checked against Horizon's API).
+#[allow(dead_code)]
 mod bridge {
     include!(concat!(env!("TRANSLATED_DIR"), "/bridge.rs"));
+}
+
+/// A position of the overworld's, as the bridge has them: with the level's number.
+fn o(pos: [i32; 3]) -> bridge::At {
+    bridge::at("minecraft:overworld", pos)
+}
+
+/// Without it.
+fn here(pos: bridge::At) -> [i32; 3] {
+    [pos[0], pos[1], pos[2]]
 }
 
 fn shown(c: &Compound) -> String {
@@ -27,6 +39,10 @@ fn text(c: &Compound) -> String {
             Tag::Compound(inner) => text(inner),
             Tag::Long(n) => format!("{n}L"),
             Tag::String(s) => format!("{:?}", String::from_utf16_lossy(&s.0)),
+            Tag::List(all) if all.iter().all(|one| matches!(one, Tag::Compound(_))) => {
+                let each = all.iter().map(|one| match one { Tag::Compound(c) => text(c), _ => String::new() });
+                format!("[{}]", each.collect::<Vec<_>>().join(","))
+            }
             other => format!("{other:?}"),
         };
         if key.contains(':') { format!("{key:?}:{value}") } else { format!("{key}:{value}") }
@@ -108,9 +124,34 @@ fn pumped(words: &[&str], question: &str) -> Option<String> {
     })
 }
 
+/// A question without the level it is about, which one says first of another than the one it runs in, and any that a thread of the mod's asks
+/// ("in minecraft:overworld block 1 2 3"): this world is one.
+fn bare(question: &[u16]) -> String {
+    let asked = String::from_utf16_lossy(question);
+    match asked.strip_prefix("in ").and_then(|of| of.split_once(' ')) {
+        Some((_, rest)) => rest.to_string(),
+        None => asked,
+    }
+}
+
+/// The level the world answers of.
+static LEVEL: std::sync::Mutex<&str> = std::sync::Mutex::new("minecraft:overworld");
+
+/// BRIDGE_ASKED=1: what it has no answer for is said, for whoever adds a question; 2: every question, with its answer.
 fn world(question: &[u16]) -> Option<Vec<u16>> {
+    let answer = world_says(question);
+    let says = std::env::var("BRIDGE_ASKED").unwrap_or_default();
+    if answer.is_none() && !says.is_empty() {
+        eprintln!("not answered: {}", String::from_utf16_lossy(question));
+    } else if says == "2" {
+        eprintln!("asked: {} -> {}", String::from_utf16_lossy(question), String::from_utf16_lossy(answer.as_deref().unwrap_or_default()));
+    }
+    answer
+}
+
+fn world_says(question: &[u16]) -> Option<Vec<u16>> {
     ASKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let q = String::from_utf16_lossy(question);
+    let q = bare(question);
     let words: Vec<&str> = q.split(' ').collect();
     let mut lit = LIT.lock().unwrap();
     let lit = lit.get_or_insert_with(std::collections::HashMap::new);
@@ -120,11 +161,21 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
     if !matches!(words[0], "time" | "block") && CALLS_BACK.swap(false, std::sync::atomic::Ordering::Relaxed) {
         println!("called back while it waits: {:?}", bridge::item_bar(&Compound::new(), &mut |_| None));
     }
+    if let Some(answer) = yard(&words, &q) {
+        return Some(answer.encode_utf16().collect());
+    }
     if let Some(answer) = herd(&words, &q) {
         return Some(answer.encode_utf16().collect());
     }
     let answer = match words.as_slice() {
         [what, "1008", y, z, rest @ ..] => piles(what, place("1008", y, z)?, rest)?,
+        // No player but the one a use names, two levels; no enchantment, nothing looked at.
+        ["entries", "enchantment"] => String::new(),
+        ["crosshair"] => "-".to_string(),
+        ["abilities", _] => "false false false false true".to_string(),
+        ["online", ..] => String::new(),
+        ["levels"] => "minecraft:overworld,minecraft:the_nether".to_string(),
+        ["haslevel", of] => matches!(*of, "minecraft:overworld" | "minecraft:the_nether").to_string(),
         ["tell", _, words @ ..] => {
             TOLD.lock().unwrap().push(words.join(" "));
             "true".to_string()
@@ -201,7 +252,7 @@ fn world(question: &[u16]) -> Option<Vec<u16>> {
         // The server's tick has time; its view distance is 10 chunks.
         ["hastime"] => "true".to_string(),
         ["viewdistance"] => "10".to_string(),
-        ["dimension"] => "minecraft:the_nether".to_string(),
+        ["dimension"] => LEVEL.lock().unwrap().to_string(),
         ["section" | "sectionempty", ..] => section(&words, &q)?,
         ["tag" | "registered" | "recipes" | "items" | "item", ..] => data(&words)?,
         _ => return None,
@@ -220,6 +271,81 @@ fn section(words: &[&str], question: &str) -> Option<String> {
         (_, 16) => "minecraft:stone;minecraft:lever[face=floor,facing=east,powered=true]|4000:0,1:1,95:0".to_string(),
         (_, 32) => "minecraft:stone;minecraft:air|256:0,3840:1".to_string(),
         _ => "-".to_string(),
+    })
+}
+
+/// The mod's own entities as entities.rs has them, by number: their type, UUID, place, motion and what is saved of them; and what is done to them.
+struct Being {
+    kind: String,
+    uuid: (i64, i64),
+    at: [f64; 3],
+    motion: [f64; 3],
+    saved: Compound,
+}
+static YARD: std::sync::Mutex<std::collections::BTreeMap<u32, Being>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+static YARD_TOLD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn yard(words: &[&str], question: &str) -> Option<String> {
+    let mut all = YARD.lock().unwrap();
+    let bits = |v: &f64| (v.to_bits() as i64).to_string();
+    let number = |v: &str| v.parse::<f64>().unwrap();
+    if let ["addown", kind, most, least, x, y, z, _, _, mx, my, mz] = words {
+        let id = 60 + all.len() as u32;
+        let being = Being {
+            kind: kind.to_string(),
+            uuid: (most.parse().unwrap(), least.parse().unwrap()),
+            at: [number(x), number(y), number(z)],
+            motion: [number(mx), number(my), number(mz)],
+            saved: Compound::new(),
+        };
+        YARD_TOLD.lock().unwrap().push(format!("addown {kind} at {:?} going {:?}", being.at, being.motion));
+        all.insert(id, being);
+        return Some(id.to_string());
+    }
+    // Of a place, not of one of them.
+    if matches!(words[0], "block" | "blockentity" | "found" | "loaded" | "isloaded" | "bounds" | "set" | "setblock" | "removeblock" | "destroyblock" | "neighbours" | "neighbour" | "outputsignal" | "section" | "sectionempty" | "powered" | "signal") {
+        return None;
+    }
+    let id: u32 = words.get(1)?.parse().ok()?;
+    if id < 50 {
+        return None;
+    }
+    let Some(being) = all.get_mut(&id) else {
+        return Some("-".to_string());
+    };
+    Some(match words {
+        ["entity", _] => {
+            let lives = being.kind == "counter:helper";
+            let [x, y, z] = being.at;
+            let half = if lives { 0.25 } else { 0.125 };
+            let numbers: Vec<String> = [x, y, z, x - half, y, z - half, x + half, y + 2.0 * half, z + half].iter().map(bits).collect();
+            format!("{id} {} {} {} {} {}", being.kind, being.uuid.0, being.uuid.1, if lives { "_LMAG" } else { "_A" }, numbers.join(" "))
+        }
+        ["entitymore", _] => format!("{} 0 0 0 0 0 -1 300 300 5 {} {} 0 neutral", being.motion.iter().map(bits).collect::<Vec<_>>().join(" "), 3f32.to_bits() as i32, 3f32.to_bits() as i32),
+        ["ownsaved", _] => {
+            bridge::hand(Tag::Compound(being.saved.clone()));
+            "tag".to_string()
+        }
+        ["moveown", _, x, y, z, _, _, mx, my, mz] => {
+            being.at = [number(x), number(y), number(z)];
+            being.motion = [number(mx), number(my), number(mz)];
+            YARD_TOLD.lock().unwrap().push(format!("moveown {id} at {:?} going {:?}", being.at, being.motion));
+            "true".to_string()
+        }
+        ["discard", _] => {
+            YARD_TOLD.lock().unwrap().push(question.to_string());
+            all.remove(&id);
+            // As Horizon may tell of it in the middle of the answer.
+            bridge::entity_left(id);
+            "true".to_string()
+        }
+        ["navdone", _] => (YARD_TOLD.lock().unwrap().iter().filter(|t| t.starts_with("navto")).count() != 1).to_string(),
+        ["floats", _] => "false".to_string(),
+        ["nogoals" | "navfloat" | "navmalus" | "navto" | "navstop" | "lookat" | "jump", ..] => {
+            YARD_TOLD.lock().unwrap().push(question.to_string());
+            "true".to_string()
+        }
+        _ => return None,
     })
 }
 
@@ -259,8 +385,9 @@ fn herd(words: &[&str], question: &str) -> Option<String> {
         ["entitiesin", ..] => ["7", "8", "9", "10"].map(one).join("\n"),
         ["entity", key] => one(key),
         ["entityname", "10"] => "1 Drover".to_string(),
+        ["entityname", _] => "-".to_string(),
         // Its motion, its angles, its eyes (as bits), its fire, its air, its age, its health.
-        ["entitymore", _] => format!("0 0 0 0 0 0 0 0 -1 300 300 5 {} {} 0 neutral", 17.5f32.to_bits() as i32, 20f32.to_bits() as i32),
+        ["entitymore", _] => format!("0 0 0 0 0 {} {} 0 -1 300 300 5 {} {} 0 neutral", 45f32.to_bits() as i32, 30f32.to_bits() as i32, 17.5f32.to_bits() as i32, 20f32.to_bits() as i32),
         ["itementity", "7"] => "3 40".to_string(),
         ["itemstack", "7"] => handed(stack("counter:counter", 3)),
         ["itemstack", "11"] => handed(stack("counter:counter", 2)),
@@ -299,7 +426,7 @@ fn piles(what: &str, at: (i32, i32, i32), rest: &[&str]) -> Option<String> {
         let was = there.as_ref().map_or("minecraft:air".to_string(), |t| block(&t.0));
         if state == "minecraft:air" { all.remove(&at) } else { all.insert(at, (state.to_string(), Compound::new())) };
         if was.starts_with("counter:") && was != block(state) {
-            bridge::removed([at.0, at.1, at.2], false);
+            bridge::removed(o([at.0, at.1, at.2]), false);
         }
         "true".to_string()
     };
@@ -339,6 +466,7 @@ fn data(words: &[&str]) -> Option<String> {
         ["tag", "item", "counter:counted"] => if first { "minecraft:diamond" } else { "minecraft:copper_nugget" }.to_string(),
         ["tag", "item", _] => String::new(),
         ["registered", "item", id] => (*id != "counter:counter").to_string(),
+        ["recipes", "minecraft:crafting"] => String::new(),
         ["recipes", "counter:counting"] if first => concat!(
             "counter:nugget\n{\"type\":\"counter:counting\",\"input\":{\"item\":\"minecraft:copper_nugget\"},\"seconds\":2}\n",
             "counter:tagged\n{\"type\":\"counter:counting\",\"input\":{\"tag\":\"counter:counted\"},\"seconds\":3}\n",
@@ -365,6 +493,15 @@ fn letters(json: &str) -> String {
 /// The clicks the screen sent its menu's server, by their numbers.
 static CLICKED: std::sync::Mutex<Vec<i32>> = std::sync::Mutex::new(Vec::new());
 
+/// How many particles of the game's the mod made on its client.
+static SMOKED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// A piece of what the mod's own renderers draw in the world, in one line.
+fn painted(p: &bridge::Painted) -> String {
+    let short = |v: &[f32]| v.iter().map(|x| format!("{:.3}", x + 0.0)).collect::<Vec<_>>().join(" ");
+    format!("{} {:?} stack {:?} under {} at {} with {:x?}", p.kind, p.text, p.stack.as_ref().map(text), short(&p.matrix), short(&p.places), p.numbers)
+}
+
 /// What Horizon's client answers of a screen's texts (each letter 6 wide, a text cut in no lines), its keyboard and its
 /// sounds; the world the rest.
 fn client(question: &[u16]) -> Option<Vec<u16>> {
@@ -374,8 +511,15 @@ fn client(question: &[u16]) -> Option<Vec<u16>> {
         "textwidth" => (6 * letters(about).chars().count()).to_string(),
         "textsplit" => about.split_once(' ')?.1.to_string(),
         "bidi" | "keydown" => "false".to_string(),
-        "playsound" => {
+        "soundstart" => {
             println!("dial: a sound: {about}");
+            "1".to_string()
+        }
+        "soundstate" => "over".to_string(),
+        "entity" => format!("7 minecraft:player {} {} _PLAG {}", (0x41c82c87_7afb_4024_ba57_13d2c99cae77_u128 >> 64) as i64, 0x41c82c87_7afb_4024_ba57_13d2c99cae77_u128 as i64,
+            [60.5, 61.0, 60.5, 60.2, 61.0, 60.2, 60.8, 62.8, 60.8].map(|v: f64| (v.to_bits() as i64).to_string()).join(" ")),
+        "particle" => {
+            SMOKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             "true".to_string()
         }
         "menubutton" => {
@@ -392,6 +536,7 @@ fn drawn(d: &bridge::Drawn) -> String {
     use bridge::Piece::*;
     let what = match &d.what {
         Fill(r, a, b) => format!("fill {r:?} {a:08x} {b:08x}"),
+        Quads(all) => format!("quads {}", all.iter().map(|(at, c)| format!("{at:?} {c:08x}")).collect::<Vec<_>>().join(", ")),
         Texture(t, r, uv, c) => format!("texture {t} {r:?} of {uv:?} {c:08x}"),
         Atlas(t, r, uv, c) => format!("atlas {t} {r:?} of {uv:?} {c:08x}"),
         Sprite(t, r, c) => format!("sprite {t} {r:?} {c:08x}"),
@@ -403,6 +548,30 @@ fn drawn(d: &bridge::Drawn) -> String {
     format!("{what}{scale}{at}{}", d.clip.map_or(String::new(), |c| format!(" cut to {c:?}")))
 }
 
+/// The mod's own entities (Beings): the spark it added falls by its own tick until it goes; one saved with a life goes on from it; a helper means
+/// what its goals say, its body the world's.
+fn beings() {
+    let told = |what: &str| {
+        let all: Vec<String> = std::mem::take(&mut *YARD_TOLD.lock().unwrap());
+        println!("beings, {what}: {}", all.join("; "));
+    };
+    told("added");
+    YARD.lock().unwrap().insert(51, Being { kind: "counter:spark".to_string(), uuid: (0, 51), at: [1.0, 50.0, 1.0], motion: [0.0; 3], saved: Compound::from([("life".into(), Tag::Int(2))]) });
+    YARD.lock().unwrap().insert(52, Being { kind: "counter:helper".to_string(), uuid: (0, 52), at: [4.5, 50.0, 4.5], motion: [0.0; 3], saved: Compound::new() });
+    let shown = |saved: Option<Compound>| saved.map_or("nothing".to_string(), |c| text(&c));
+    for (what, id) in [("the added one", 60), ("one that had two ticks", 51)] {
+        for _ in 0..5 {
+            let saved = shown(bridge::entity_tick(id, &mut world));
+            told(&format!("{what} ticks, saves {saved}"));
+        }
+    }
+    for _ in 0..6 {
+        let saved = shown(bridge::entity_tick(52, &mut world));
+        told(&format!("the helper ticks, saves {saved}"));
+    }
+    println!("beings there: {:?}", YARD.lock().unwrap().keys().collect::<Vec<_>>());
+}
+
 /// A tick, with the compound Horizon would have were it saved at once: the bridge saves a chunk's block entities now and
 /// then (the last part of this test).
 fn tick(block: &str, id: &str, at: [i32; 3], nbt: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Compound> {
@@ -411,7 +580,7 @@ fn tick(block: &str, id: &str, at: [i32; 3], nbt: &Compound, world: &mut dyn FnM
 
 fn tick_slots(block: &str, id: &str, at: [i32; 3], nbt: &Compound, items: Vec<Option<Compound>>, energy: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> bridge::Ticked {
     let mut ticked = as_the_package(block, id, at, nbt, items, energy, world);
-    if let Some(write) = bridge::settled(at, world) {
+    if let Some(write) = bridge::settled(o(at), world) {
         ticked.nbt = Some(written(ticked.nbt.as_ref().unwrap_or(nbt), &write));
     }
     ticked
@@ -421,11 +590,11 @@ fn tick_slots(block: &str, id: &str, at: [i32; 3], nbt: &Compound, items: Vec<Op
 /// its compound is too (tick_again); how many were, and how many turned out not to be.
 fn as_the_package(block: &str, id: &str, at: [i32; 3], nbt: &Compound, items: Vec<Option<Compound>>, energy: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> bridge::Ticked {
     let as_left = items.is_empty() || LEFT.lock().unwrap().get(&at) == Some(&items);
-    let again = if as_left { bridge::tick_again(id, at, nbt, items.len(), energy, false, world) } else { None };
+    let again = if as_left { bridge::tick_again(id, o(at), nbt, items.len(), energy, false, world) } else { None };
     if as_left {
         AS_LEFT.lock().unwrap()[again.is_none() as usize] += 1;
     }
-    let ticked = again.unwrap_or_else(|| bridge::tick_slots(block, id, at, nbt, items.clone(), energy, false, world));
+    let ticked = again.unwrap_or_else(|| bridge::tick_slots(block, id, o(at), nbt, items.clone(), energy, false, world));
     let mut after = items;
     for (i, item) in &ticked.items {
         after[*i] = item.clone();
@@ -527,7 +696,7 @@ fn main() {
         for (i, item) in &ticked.items {
             items[*i] = item.clone();
         }
-        bridge::wrote([7, 8, 9], &ticked.items);
+        bridge::wrote(o([7, 8, 9]), &ticked.items);
         if !ticked.items.is_empty() {
             println!("slots at {}: {}", t, ticked.items.iter().map(|(i, item)| format!("{}={}", i, item.as_ref().map_or("none".to_string(), shown))).collect::<Vec<_>>().join(" "));
         }
@@ -555,12 +724,12 @@ fn main() {
         for (i, item) in &ticked.items {
             items[*i] = item.clone();
         }
-        bridge::wrote([27, 8, 9], &ticked.items);
+        bridge::wrote(o([27, 8, 9]), &ticked.items);
     }
     println!("carried: {}", items.iter().map(|i| i.as_ref().map_or("none".to_string(), |c| format!("{:?} {}", c.get(&JavaString::from("count")),
         c.get(&JavaString::from("components")) == named.get(&JavaString::from("components"))))).collect::<Vec<_>>().join(", "));
     // What its slots take: no answer without the glue for a mod's own API (Mekanism's alone has one).
-    println!("takes: {:?}", bridge::takes([7, 8, 9], 0, &stone(1), &mut world));
+    println!("takes: {:?}", bridge::takes(o([7, 8, 9]), 0, &stone(1), &mut world));
     // Placed from a stack whose component says where to start: its Java takes it before its first tick, as the game's
     // BlockItem.place gives a stack's components, read by the mod's own codec (translated); a value the codec refuses
     // is left out of the stack, and the counter starts afresh.
@@ -575,7 +744,7 @@ fn main() {
         stack
     };
     for (at, seconds) in [([10, 11, 12], 100), ([13, 14, 15], -5)] {
-        bridge::placed(at, placed(seconds), None);
+        bridge::placed(o(at), placed(seconds), None);
         let mut nbt = Compound::new();
         ticks(at, 1, &mut nbt);
         println!("placed {}: {}", seconds, shown(&nbt));
@@ -597,7 +766,7 @@ fn main() {
     };
     println!("item bar, started at 100: {:?}; at 5: {:?}; without a start: {:?}", bridge::item_bar(&item(Some(100)), &mut world), bridge::item_bar(&item(Some(5)), &mut world),
         bridge::item_bar(&item(None), &mut world));
-    for line in bridge::item_tooltip(&item(Some(100)), &mut world).unwrap_or_default() {
+    for line in bridge::item_tooltip(&item(Some(100)), false, &mut world).unwrap_or_default() {
         println!("item tooltip: {}", line);
     }
     // Neighbours: a Pusher below a Counter that ticked once, with five diamonds in its first slot, finds it as
@@ -621,7 +790,7 @@ fn main() {
         look(what, &mut pusher);
     }
     NEIGHBOUR.store(1, std::sync::atomic::Ordering::Relaxed);
-    bridge::removed(above, false);
+    bridge::removed(o(above), false);
     look("the counter removed", &mut pusher);
     NEIGHBOUR.store(0, std::sync::atomic::Ordering::Relaxed);
     tick("counter:counter", "counter:counter", above, &Compound::new(), &mut world);
@@ -678,7 +847,7 @@ fn main() {
     goings("another beside it");
     let mut full = Compound::new();
     let filled = |nbt: &mut Compound| {
-        bridge::placed(GOING, placed(100), player.clone());
+        bridge::placed(o(GOING), placed(100), player.clone());
         *nbt = Compound::new();
         let items = vec![Some(stone(3)), Some(stone(1))];
         if let Some(next) = tick_slots("counter:counter", "counter:counter", GOING, nbt, items, false, &mut world).nbt {
@@ -686,51 +855,51 @@ fn main() {
         }
     };
     let broken = |nbt: &Compound, items: Option<Vec<Option<Compound>>>| {
-        let taken = bridge::broken("counter:counter", "counter:counter", GOING, nbt, items, "counter:counter", "counter:start", &mut world);
-        println!("broken: slots in its item {:?}; it takes {}; again {:?}", taken, bridge::packed(GOING).as_ref().map_or("none".to_string(), text), bridge::packed(GOING));
+        let taken = bridge::broken("counter:counter", "counter:counter", o(GOING), nbt, items, "counter:counter", "counter:start", &mut world);
+        println!("broken: slots in its item {:?}; it takes {}; again {:?}", taken, bridge::packed(o(GOING)).as_ref().map_or("none".to_string(), text), bridge::packed(o(GOING)));
     };
     filled(&mut full);
     goings("placed");
     broken(&full, Some(vec![Some(stone(3)), Some(stone(1))]));
     goings("being broken");
     there(nothing);
-    bridge::removed(GOING, false);
+    bridge::removed(o(GOING), false);
     goings("broken");
     there("counter:counter[lit=false]");
     filled(&mut full);
     goings("placed again");
     broken(&full, None);
     there("minecraft:stone");
-    bridge::removed(GOING, false);
+    bridge::removed(o(GOING), false);
     goings("replaced by stone, its slots spilt");
     there("counter:counter[lit=false]");
-    bridge::placed(GOING, placed(100), player.clone());
+    bridge::placed(o(GOING), placed(100), player.clone());
     broken(&Compound::new(), Some(vec![None, None]));
     there(nothing);
-    bridge::removed(GOING, false);
+    bridge::removed(o(GOING), false);
     goings("placed and broken at once");
     there("counter:counter[lit=false]");
     filled(&mut full);
     goings("placed once more");
     // The blocks beside it change, as the level tells it: a stone set there, a redstone block above, taken away, a lever's.
-    bridge::beside(GOING, nothing.to_string(), [1001, 100, 1000], false);
+    bridge::beside(o(GOING), nothing.to_string(), [1001, 100, 1000], false);
     goings("a stone beside it");
     POWER.store(15, std::sync::atomic::Ordering::Relaxed);
-    bridge::beside(GOING, nothing.to_string(), [1000, 101, 1000], false);
+    bridge::beside(o(GOING), nothing.to_string(), [1000, 101, 1000], false);
     goings("a redstone block above it");
     POWER.store(0, std::sync::atomic::Ordering::Relaxed);
-    bridge::beside(GOING, "minecraft:redstone_block".to_string(), [1000, 101, 1000], false);
+    bridge::beside(o(GOING), "minecraft:redstone_block".to_string(), [1000, 101, 1000], false);
     goings("that taken away");
-    bridge::beside(GOING, "minecraft:lever".to_string(), [1000, 100, 999], false);
+    bridge::beside(o(GOING), "minecraft:lever".to_string(), [1000, 100, 999], false);
     // One whose block entity isn't made (a block that doesn't tick, or hasn't yet): nothing to tell.
-    bridge::beside([1000, 100, 2000], nothing.to_string(), [1000, 100, 2001], false);
+    bridge::beside(o([1000, 100, 2000]), nothing.to_string(), [1000, 100, 2001], false);
     goings("the north told it too, as a lever");
-    bridge::unloaded(GOING);
+    bridge::unloaded(o(GOING));
     goings("its chunk unloaded");
     tick_slots("counter:counter", "counter:counter", GOING, &full, vec![None, None], false, &mut world);
     goings("its chunk back");
     there("counter:pusher");
-    bridge::removed(GOING, true);
+    bridge::removed(o(GOING), true);
     goings("replaced by a pusher, as if pushed");
     // One the bridge doesn't keep (a block that doesn't tick), broken: made from its save.
     there("counter:counter[lit=false]");
@@ -765,6 +934,7 @@ fn main() {
     for done in HERD.lock().unwrap().iter() {
         println!("herd   {done}");
     }
+    beings();
     // A counter whose thread looks through a chunk (Searcher) while the server ticks on: what that asks is answered as each tick ends,
     // a chunk's blocks sixteen high at a time.
     bridge::asides(&mut world);
@@ -774,7 +944,7 @@ fn main() {
     let mut done = false;
     for _ in 0..20000 {
         bridge::asides(&mut |question: &[u16]| {
-            done |= String::from_utf16_lossy(question) == "loaded 2 1";
+            done |= bare(question) == "loaded 2 1";
             world(question)
         });
         if done {
@@ -791,6 +961,14 @@ fn main() {
     };
     println!("searched: {looked}");
     println!("sections asked: {}", SECTIONS.lock().unwrap().join(", "));
+    // One that needs what a thread of its own holds while that asks the world.
+    let mut held = Compound::new();
+    ticks([1014, 100, 1000], 1, &mut held);
+    let held = match held.get(&JavaString::from("goings")) {
+        Some(Tag::String(text)) => String::from_utf16_lossy(&text.0).split("held: ").nth(1).unwrap_or("none").to_string(),
+        other => format!("{other:?}"),
+    };
+    println!("held: {held}");
     // A block with a menu and a screen of its own, opened by its own code (DialBlock): used crouching, nothing; used, its
     // menu open and its screen drawn, its frame split where the slots go, each part from the furthest to the nearest. The mouse over its
     // button, then its gauge: a tooltip; pressed, the button sends its server a message, handled at the server's next
@@ -806,7 +984,7 @@ fn main() {
         println!("dial, {}: {}", what, text(&turned));
     };
     save("made");
-    let used = |flags: i32| bridge::used(dial, (who, "Turner".to_string()), flags, Compound::new(), Compound::new(), [60.5, 62.0, 62.5], 1, &mut world);
+    let used = |flags: i32| bridge::used(o(dial), (who, "Turner".to_string()), flags, Compound::new(), Compound::new(), [60.5, 62.0, 62.5], 1, &mut world);
     println!("dial used crouching: {:?}; used: {:?}", used(1), used(0));
     let frame = |what: &str, mouse: [i32; 2], ticks: i32| match bridge::screen(who, [320, 240], mouse, 0.5, ticks, 0, Compound::new(), &mut client) {
         None => println!("dial, {what}: no screen"),
@@ -859,6 +1037,32 @@ fn main() {
     }
     println!("dial, a menu's own button: {:?}", bridge::menu_clicked(who, 7, Compound::new(), &mut world).is_none());
     bridge::screen_closed(&mut client);
+    // Drawn in the world by the mod's own renderer: its client side loaded once, then two frames, a tick of the client's between them; what it draws by
+    // itself from the eye; an entity no one knows. Near it, its block smokes by chance: over many ticks, about as often as the game would.
+    println!("drawn: the mod's client side: {:?}", bridge::client_load(&mut client));
+    for (what, ticks) in [("a frame", 0), ("the next", 1)] {
+        let of = std::collections::BTreeMap::from([(dial, 0xF00070), ([1, 2, 3], 0)]);
+        let seen = vec![bridge::Seen { entity: 7, turned: 0.0, light: 0xF000F0 }];
+        match bridge::world_frame(who, [60.5, 64.0, 58.0], [0.0, 10.0], 0.5, ticks, of, seen, &mut client) {
+            None => println!("drawn: {what}: nothing"),
+            Some(scene) => {
+                for (pos, pieces) in &scene.blocks {
+                    pieces.iter().for_each(|p| println!("drawn: {what}: {pos:?} {}", painted(p)));
+                }
+                println!("drawn: {what}: {} entities", scene.entities.len());
+                scene.rest.iter().for_each(|p| println!("drawn: {what}: by itself {}", painted(p)));
+            }
+        }
+    }
+    SMOKED.store(0, std::sync::atomic::Ordering::Relaxed);
+    for _ in 0..400 {
+        bridge::world_frame(who, [60.5, 64.0, 58.0], [0.0, 10.0], 0.5, 5, Default::default(), Vec::new(), &mut client);
+    }
+    let smoked = SMOKED.load(std::sync::atomic::Ordering::Relaxed);
+    println!("drawn: it smoked as often as it should: {}", (250..450).contains(&smoked));
+    if !(250..450).contains(&smoked) {
+        eprintln!("the dial smoked {smoked} times in 2000 ticks");
+    }
     bridge::menu_closed(who, &mut world);
     save("closed");
     frame("after", [5, 5], 0);
@@ -876,8 +1080,10 @@ fn main() {
     for read in [1, 2] {
         DATA.store(read, std::sync::atomic::Ordering::Relaxed);
         bridge::data_loaded(read == 2, &mut world);
+        *LEVEL.lock().unwrap() = "minecraft:the_nether";
         bridge::level_tick(false, &mut world);
         bridge::level_tick(true, &mut world);
+        *LEVEL.lock().unwrap() = "minecraft:overworld";
     }
     let mut after = Compound::new();
     ticks([43, 44, 45], 1, &mut after);
@@ -887,9 +1093,40 @@ fn main() {
     };
     println!("data: {}", data);
     println!("asked of the data: {}", DATA_ASKED.lock().unwrap().join("; "));
+    // What the mod adds to two of the game's creative tabs, and to the first as an operator sees it.
+    for (tab, permissions) in [("minecraft:ingredients", 0), ("minecraft:combat", 0), ("minecraft:ingredients", 1)] {
+        let about = Compound::from([("tab".into(), Tag::String(tab.into())), ("permissions".into(), Tag::Byte(permissions))]);
+        println!("a tab: {tab} {}", bridge::client_event("creative_tab", about, &mut world).map_or("nothing".to_string(), |done| text(&done)));
+    }
+    twice();
     saved();
     built();
     crafted();
+}
+
+/// Two counters at one position of two levels, ticked in turn: each has its own ticks, and the one whose chunk goes leaves the other.
+fn twice() {
+    const AT: [i32; 3] = [5, 70, 200];
+    let mut saved = [Compound::new(), Compound::new()];
+    let mut turn = |level: usize| {
+        let dimension = ["minecraft:overworld", "minecraft:the_nether"][level];
+        *LEVEL.lock().unwrap() = dimension;
+        let at = bridge::at(dimension, AT);
+        let done = bridge::tick_slots("counter:counter", "counter:counter", at, &saved[level], Vec::new(), false, false, &mut world);
+        if let Some(next) = done.nbt {
+            saved[level] = next;
+        }
+        if let Some(write) = bridge::settled(at, &mut world) {
+            saved[level] = written(&saved[level], &write);
+        }
+        *LEVEL.lock().unwrap() = "minecraft:overworld";
+        count(&saved[level])
+    };
+    let first = [turn(0), turn(1), turn(0), turn(0), turn(1)];
+    bridge::unloaded(bridge::at("minecraft:the_nether", AT));
+    println!("at one place of two levels: {first:?}, one gone {:?}", [turn(0), turn(1), turn(0)]);
+    bridge::unloaded(bridge::at("minecraft:overworld", AT));
+    bridge::unloaded(bridge::at("minecraft:the_nether", AT));
 }
 
 /// A crafting recipe of a kind of the mod's own (KitRecipe): what grids give by it, two of its ingredients the items of a tag of the world's, and
@@ -947,6 +1184,14 @@ fn used(what: &str, how: i32, at: [i32; 3], crouching: bool, items: &[(i32, &str
     }
 }
 
+/// A menu an item opens, over no block: how it is laid out, what clicks do in it, that it closes once its item isn't held.
+fn padded() {
+    let who = (5u128 << 64) | 6;
+    used("the pad in the air", 3, PILE, false, &[(0, "counter:pad", 1), (9, "counter:tally", 5), (10, "counter:counter", 3)]);
+    let laid = bridge::menu_layout(who, &mut world);
+    println!("its menu: {}", laid.map_or("none".to_string(), |l| format!("{} of {} at {:?}, the inventory at {:?}, {:?} large", l.title, l.kind, l.own, l.rows, l.size)));
+}
+
 /// A block entity the mod asks for before it ticks, blocks it sets, replaces and takes away itself, their block entities at once
 /// (NeoForge gives the same notes: essais' explore Piles); items used, by their own code and the block's; and a slot holding more than a
 /// stack, of which Horizon has one stack, the changes made there made to the whole.
@@ -966,7 +1211,7 @@ fn built() {
             *slot = item.clone();
         }
         if !done.items.is_empty() {
-            bridge::wrote(PILE, &done.items);
+            bridge::wrote(o(PILE), &done.items);
         }
         done.items.len()
     };
@@ -981,6 +1226,7 @@ fn built() {
     used("the last one", 2, counter, false, &[(0, "counter:tally", 1)]);
     used("tally on the pile", 2, PILE, false, &[(0, "counter:tally", 3)]);
     used("tally in the air", 3, PILE, false, &[(0, "counter:tally", 3)]);
+    padded();
     used("nothing on the pile", 0, PILE, false, &[]);
     for _ in 0..3 {
         used("diamonds on the pile", 0, PILE, false, &[(0, "minecraft:diamond", 64)]);
@@ -998,13 +1244,13 @@ fn built() {
     slot = Some(stack("minecraft:diamond", 64));
     let sent = turn(&mut nbt, &mut slot);
     println!("one put in: {}, {}, sent back {sent}; as it is: sent back {}", many(&nbt), shown(&slot), turn(&mut nbt, &mut slot));
-    bridge::unloaded(PILE);
+    bridge::unloaded(o(PILE));
     slot = Some(stack("minecraft:diamond", 62));
     turn(&mut nbt, &mut slot);
     println!("made again, one taken: {}, {}", many(&nbt), shown(&slot));
     // The counter beside it was kept, though it never ticks here: its seconds are written when the server stops.
     let ended = bridge::server_stopping(&mut world);
-    let seconds = ended.writes.iter().find(|w| w.pos == counter).and_then(|w| w.after.get(&JavaString::from("seconds")).cloned());
+    let seconds = ended.writes.iter().find(|w| w.pos == o(counter)).and_then(|w| w.after.get(&JavaString::from("seconds")).cloned());
     println!("the counter beside it: {seconds:?}");
     println!("written: {}", ended.writes.iter().map(|w| w.id.as_str()).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", "));
 }
@@ -1059,12 +1305,12 @@ fn saved() {
         let ended = bridge::server_tick(true, true, &mut world);
         // Those of the test's other parts, ticked no more, are written too.
         for write in &ended.writes {
-            let Some(before) = compounds.get(&write.pos) else {
+            let Some(before) = compounds.get(&here(write.pos)) else {
                 continue;
             };
             let next = written(before, write);
             said.push(format!("={} {}", write.pos[0], count(&next)));
-            compounds.insert(write.pos, next);
+            compounds.insert(here(write.pos), next);
         }
         if ended.world.is_some() {
             *kept = ended.world;
@@ -1086,7 +1332,7 @@ fn saved() {
     println!("no longer ticked: {:?}", whole(&mut compounds, &mut kept, &[A, FAR]).map(|(_, s)| s.split(", ").filter(|one| one.contains('=')).collect::<Vec<_>>().join(", ")));
     // The far one's chunk goes, saved with a compound from before: what it was is kept with the world, and it goes on from there.
     let before = count(&compounds[&FAR]);
-    bridge::unloaded(FAR);
+    bridge::unloaded(o(FAR));
     kept = None;
     let mut waited = 0;
     while kept.is_none() && waited < 200 {
@@ -1113,14 +1359,15 @@ fn saved() {
     // The server stops: every one as it is now, and what the world keeps of the mod's.
     whole(&mut compounds, &mut kept, &[A, FAR]);
     let ended = bridge::server_stopping(&mut world);
+    println!("beings as it stops: {}", ended.entities.iter().map(|(id, saved)| format!("{id} {}", text(saved))).collect::<Vec<_>>().join(", "));
     for write in &ended.writes {
-        compounds.insert(write.pos, written(&compounds.get(&write.pos).cloned().unwrap_or_default(), write));
+        compounds.insert(here(write.pos), written(&compounds.get(&here(write.pos)).cloned().unwrap_or_default(), write));
     }
     println!("the server stops: {}, {} and {} ticks", count(&compounds[&A]), count(&compounds[&B]), count(&compounds[&FAR]));
     let world_kept = ended.world.or(kept);
     println!("the world keeps: {}; {} late", text(&part(&world_kept, "data")), part(&world_kept, "late").len());
     for write in ended.writes {
-        if write.pos == [0, 64, 101] {
+        if here(write.pos) == [0, 64, 101] {
             bridge::late(write);
         }
     }

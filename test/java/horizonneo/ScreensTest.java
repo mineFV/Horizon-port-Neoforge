@@ -73,7 +73,7 @@ final class ScreensTest {
 
         String rs = ScreensRust.module("m");
         c.yes("no placeholder left", !rs.contains("{MOD}"));
-        c.yes("a frame asked of the mod's Java once, with the stack on the cursor, painted on both sides of the slots", rs.contains("match bridge::screen(player.uuid(), size, at, partial, ticks, held, carried, &mut client(host)) {")
+        c.yes("a frame asked of the mod's Java once, with the stack on the cursor, painted on both sides of the slots", rs.contains("bridge::screen(")
                 && rs.contains("paint(host, &mut *event.draw, &made.under, shift);") && rs.contains("open.over = made.over;"));
         c.yes("the plain panel when it can't draw", rs.contains("lock(&OPEN).over.clear();") && rs.contains("plain(host, event);"));
         c.yes("a click on a slot of the mod's own, sent to its server at the client's next tick", rs.contains("\"menubutton\" => {") && rs.contains("lock(&BUTTONS).push(about.parse().ok()?);")

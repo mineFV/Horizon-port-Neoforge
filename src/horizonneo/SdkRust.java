@@ -16,7 +16,17 @@ final class SdkRust {
     private SdkRust() {}
 
     /** The package's sources, by their path in it. */
-    static final String LIB = "src/lib.rs", BRIDGE = "src/bridge.rs", TYPES = "src/types.rs", JAVA = "src/java.rs";
+    static final String LIB = "src/lib.rs", BRIDGE = "src/bridge.rs", TYPES = "src/types.rs", JAVA = "src/java.rs", LEVEL_DAT = "src/leveldat.rs";
+
+    /** `leveldat.rs`, which build.sh puts beside this class. */
+    static String levelDat() {
+        try (java.io.InputStream in = SdkRust.class.getResourceAsStream("leveldat.rs")) {
+            if (in == null) throw new IllegalStateException("the tool was built without its level.dat's reader (build.sh copies leveldat.rs)");
+            return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
 
     /** One block entity type: its id, the blocks that make it, the block the mod's Java makes it with when it ticks (null: it doesn't tick here). */
     record Type(String id, List<String> blocks, String ticker) {}
@@ -170,9 +180,23 @@ final class SdkRust {
         b.append("];\n\n");
         b.append("/// The mod's items whose own code says what using them does, by what their class overrides: 1, on a block (Item.useOn); 2, in the\n");
         b.append("/// air (use); 4, on a block before it (NeoForge's onItemUseFirst); 8, that a block is used by one who crouches with it\n");
-        b.append("/// (doesSneakBypassUse).\n");
-        b.append("pub const USED_ITEMS: &[(&str, u8)] = &[\n");
+        b.append("/// (doesSneakBypassUse); 16 and 32, for how long and how (getUseDuration, getUseAnimation); 64, each tick of it (onUseTick); 128, let go (releaseUsing);\n");
+        b.append("/// 256, at its end (finishUsingItem); 512, each tick one has it (inventoryTick); 1024 and 16384, hitting with it (hurtEnemy, postHurtEnemy); 2048, breaking a\n");
+        b.append("/// block (mineBlock); 4096, on a living thing (interactLivingEntity); 8192, what a tool can do (canPerformAction);\n");
+        b.append("/// 32768, its enchantments (getAllEnchantments); 65536, how fast it digs (getDestroySpeed); 131072 and 262144, whether the hand shows it anew and what it digs begins\n");
+        b.append("/// again when it changes (shouldCauseReequipAnimation, shouldCauseBlockBreakReset); 1 << 19, that a pick doesn't take its place (isNotReplaceableByPickAction);\n");
+        b.append("/// 1 << 20 and 21, what piglins make of it (isPiglinCurrency, makesPiglinsNeutral); 1 << 22, endermen (isEnderMask); 1 << 23, its wear (damageItem); 1 << 24, what it\n");
+        b.append("/// harvests (isCorrectToolForDrops, or a rule of its tool component Horizon doesn't read); 1 << 25, whether one flies with it (canElytraFly).\n");
+        b.append("pub const USED_ITEMS: &[(&str, u32)] = &[\n");
         for (Map.Entry<String, Integer> e : looks.uses().entrySet()) b.append("    (").append(Machines.rust(e.getKey())).append(", ").append(e.getValue()).append("),\n");
+        b.append("];\n\n");
+        b.append("/// The mod's blocks whose own code says what the game asks of them, by what their class overrides: 1, what one who begins to break it does (attack);\n");
+        b.append("/// 2, what comparators read (hasAnalogOutputSignal, getAnalogOutputSignal); 4, whether redstone turns to it (canConnectRedstone); 8, the signal it gives\n");
+        b.append("/// (isSignalSource, getSignal); 16, which faces aren't drawn (skipRendering); 32, the stack one picks of it (getCloneItemStack); 64, how it resists explosions\n");
+        b.append("/// (getExplosionResistance); 128, its light where it is (getLightEmission); 256 and 512, who passes through it (isPathfindable, getBlockPathType); 1024, the\n");
+        b.append("/// experience it gives (getExpDrop); 2048, how it is turned (rotate); 4096, whether it stays where it is (canSurvive).\n");
+        b.append("pub const USED_BLOCKS: &[(&str, u32)] = &[\n");
+        for (Map.Entry<String, Integer> e : looks.blocks().entrySet()) b.append("    (").append(Machines.rust(e.getKey())).append(", ").append(e.getValue()).append("),\n");
         b.append("];\n\n");
         b.append("/// The blocks drawn through Mekanism's transmitter model loader, by their block entity (Models.TRANSMITTER): each\n");
         b.append("/// with the folder of its pieces' models, and whether its model data is the diversion transporter's (no straight\n");
@@ -219,7 +243,7 @@ final class SdkRust {
 
     /** `lib.rs`, for the mod `id` (`name` and `version` as its manifest gives them). */
     static String lib(String id, String name, String version) {
-        return LIB_TEMPLATE.replace("{NAME}", name + " " + version).replace("{MOD}", id);
+        return LIB_TEMPLATE.replace("{NAME}", name + " " + version).replace("{MOD}", id).replace("{ARMS}", Arms.PROPERTY);
     }
 
     /** In two parts: a constant of Java's is at most 65535 bytes. */
@@ -235,23 +259,31 @@ final class SdkRust {
             //! leaves out.
             #![deny(unsafe_code)]
 
+            use mod_api::command::{CommandArgumentValue, CommandSource};
             use mod_api::{
                 AffectNeighborsAfterRemovalEvent, AttachmentCodec, AttachmentType, BiomeSearch, BlockDropsEvent, BlockEntityDrawContext, BlockEntityItemError,
-                BlockEntityPart, BlockEntitySubmitEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
-                BlockEntityUpdateTagEvent, EntityUuid, BlockEntityViewDistanceEvent, BlockPart, BlockState, BlockUpdateFlags,
-                BlockClick, BlockHit, BuildCreativeModeTabContentsEvent, ClientHost, ClientTickPostEvent, ComponentTypesEvent, Compound,
+                BlockEntityPart, BlockEntityRenderBoundingBoxEvent, BlockEntitySubmitEvent, BakeModelLoaderEvent, CameraPoseEvent, Command, EntityInteractSpecificEvent, MenuClickedEvent, ItemModelUpdateEvent, RegisterCommandsEvent, RegisterItemModelsEvent, RegisterModelLoadersEvent, RegisterSpecialModelRendererEvent, RunModCommandEvent, DispenseItemEvent, Dispensed, PlayerBreakSpeedEvent, ServerTickRateChangedEvent, InputKeyEvent, KeyAction, ClientInformationUpdatedEvent, MainHand, AttributeModifier, AttributeOperation, BreakBlockEvent, CanPerformActionEvent, EquipmentSlotGroup, HurtEnemyEvent, InventoryTickEvent, ItemAttributeModifierEvent,
+                ItemInteractMobEvent, LivingEntityUseItemFinishEvent, LivingEntityUseItemStartEvent, OnUseTickEvent, ReleaseUsingEvent, UseAnimation, UseAnimationEvent, UseDurationEvent, ChunkLoadEvent, ChunkUnloadEvent, ComputeFogColorEvent, RenderFogEvent, ClientResourcesReloadedEvent, RegisterEntityRenderersEvent,
+                RegisterRenderPipelinesEvent, RenderLevelStageEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
+                BlockEntityUpdateTagEvent, BlockHighlightEvent, EntityInvulnerabilityCheckEvent, EntityLeaveLevelEvent, EntityPart, EntityRef, EntitySizeEvent, EntityTickListenedEvent,
+                EntityTickPreEvent, EntityUuid, BlockEntityViewDistanceEvent, BlockPart, BlockState, BlockUpdateFlags,
+                BlockClick, BlockHit, BuildCreativeModeTabContentsEvent, ChunkTicketLevelUpdatedEvent, ClientHost, ClientPlayerCloneEvent, ClientPlayerLoggingInEvent, ClientPlayerLoggingOutEvent, ClientTickPostEvent,
+                ClientTickPreEvent, ItemCraftedEvent, LevelRandomHost, LivingDeathEvent, LivingFallEvent, LivingIncomingDamageEvent, LivingJumpPowerEvent, LoopContext, LoopSide, MouseScrollingEvent, PlayerChangedDimensionEvent,
+                PlayerLoggedOutEvent, PlayerRespawnedEvent, PlayerTickPostEvent, PlayerTickPreEvent, ComponentTypesEvent, Compound,
                 CraftingGrid, CraftingRecipeCodec, CraftingRecipeKind,
-                Direction, DrawContext, Flow, GameEventContext, GameRuleValue, Hand, Holder, Hooks, Host, HostBlockStates, HostSide,
-                HostTransaction, Identifier, InteractionResult, ItemBarEvent, ItemKey, ItemPart, ItemStack, LevelDimension,
-                LevelHost, LevelRef, LevelTickPostEvent, LevelTickPreEvent, LevelTicksHost, MenuButtonEvent, MenuClosedEvent, MenuContainer,
+                Direction, DrawContext, Flow, GameEventContext, GameRuleValue, GeneralEntityCategory, GeneralEntityTickEvent, GeneralSavePolicy, Hand, Heightmap, Holder, Hooks, Host, HostBlockStates, HostSide,
+                HostTransaction, Identifier, InteractionResult, ItemBarEvent, ItemKey, ItemPart, ItemResource, ItemStack, LevelDimension,
+                LevelHost, LevelRef, LevelSide, LevelTickPostEvent, LevelTickPreEvent, LevelTicksHost, MenuButtonEvent, MenuClosedEvent, MenuContainer,
                 MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef, NeighborChangedEvent,
                 NeighborNotifyEvent, NeighbourUpdate, OnBlockExplodedEvent, OnBlockPlacedByEvent, OnChunkUnloadedEvent,
-                OnDestroyedByPlayerEvent, OnItemUseFirstEvent, PlayerCloneEvent, PlayerLoggedInEvent, PlayerRef, Registrar, RegistrationContext, RenderFramePreEvent, RightClickBlockEvent, RightClickItemEvent, Screen,
+                OnDestroyedByPlayerEvent, OnItemUseFirstEvent, PlayLevelSoundAtPositionEvent, PlayerCloneEvent, PlayerLoggedInEvent, PlayerRef, RecipeInput, Registrar, RegistrationContext, RenderFramePreEvent, RightClickBlockEvent, RightClickItemEvent, Screen,
                 ScreenCharTypedPreEvent, ScreenClosingEvent, ScreenDrawEvent, ScreenEvent, ScreenKeyPressedPreEvent,
-                ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent, ScreenMouseDraggedPreEvent,
+                GuiLayerDrawEvent, GuiLayerPreEvent, GetEnchantmentLevelEvent, RegisterEntityLayersEvent, RenderArmEvent, RenderLivingPreEvent, FluidModel, RegisterFluidModelsEvent, RegisterGuiLayersEvent, ScreenRenderPreEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent, ScreenMouseDraggedPreEvent,
                 ScreenMouseScrolledPreEvent, ScreenRenderForegroundEvent, ScreenTooltipEvent, ServerHost, ServerStartedEvent,
                 ServerStoppedEvent, ServerStoppingEvent, ServerTickEvent, ServerTickPhase, SoundSource, StandaloneModelsEvent, StatType, Tag, TagsUpdateCause, TagsUpdatedEvent, TerrainMaterial,
-                TerrainModelOptions, TerrainShade, TooltipEvent, TriState, UseItemEvent, UseItemOnEvent, UseOnEvent, UseWithoutItemEvent,
+                TerrainModelOptions, TerrainShade, TooltipEvent, TriState, UseItemEvent, UseItemOnEvent, UseOnEvent, UseWithoutItemEvent, DamageItemEvent, Despawn, EndermanAngerEvent,
+                IsNotReplaceableByPickActionEvent, IsPiglinCurrencyEvent, ItemDecorationsEvent, LeftClickBlockEvent, LivingDamagePostEvent, MakesPiglinsNeutralEvent, MobDespawnEvent, PlayerHarvestCheckEvent, PlayerPickItemEvent, ShouldCauseBlockBreakResetEvent,
+                ShouldCauseReequipAnimationEvent, BlockFace, SupportType, AddServerReloadListenersEvent, FileToIdConverter, ReloadApply, ReloadResourceError, ServerReloadContext, ServerReloadListener,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -259,7 +291,13 @@ final class SdkRust {
             mod java;
             #[allow(dead_code)]
             mod bridge;
+            mod draws;
             mod entities;
+            mod events;
+            mod here;
+            mod leveldat;
+            mod looks;
+            mod says;
             mod screens;
             mod types;
 
@@ -271,7 +309,15 @@ final class SdkRust {
                 /// Each block entity type, declared for its blocks, with its Part; each recipe type of the mod's, and its
                 /// serializers registered raw: the game refuses a recipe whose serializer no one registered. Each machine's
                 /// container and menu type, and the menu types' Part.
-                fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
+                fn register(&self, registrar: &mut dyn Registrar, context: &RegistrationContext) {
+                    bridge::ON_CLIENT.store(context.dist() == mod_api::runtime_environment::Dist::Client, std::sync::atomic::Ordering::Relaxed);
+                    draws::register(registrar);
+                    screens::register_keys(registrar);
+                    entities::register_tickets(registrar);
+                    for item in bridge::dispensed() {
+                        let key = registrar.item_key(&item);
+                        registrar.item_part(key, Dispenses);
+                    }
                     let mut kinds = std::collections::BTreeSet::new();
                     for &(serializer, kind) in types::RECIPE_SERIALIZERS {
                         if kind == "minecraft:crafting" {
@@ -286,7 +332,8 @@ final class SdkRust {
                     for &(id, blocks, ticker) in types::TYPES {
                         let key = registrar.block_entity_type(id).blocks(blocks).build();
                         let transmitter = blocks.iter().any(|b| types::TRANSMITTERS.iter().any(|t| t.0 == *b));
-                        if let Err(e) = registrar.block_entity_part(&key, Machine { block: ticker, transmitter }) {
+                        let sided = blocks.iter().any(|b| types::SIDED.iter().any(|s| s.0 == *b));
+                        if let Err(e) = registrar.block_entity_part(&key, Machine { id, block: ticker, transmitter, sided }) {
                             eprintln!("[{MOD}] {id}: its part couldn't be attached: {e:?}");
                         }
                     }
@@ -295,6 +342,11 @@ final class SdkRust {
                         let container = ModContainer { slots, menu: Some(menu.to_string()), ..Default::default() };
                         registrar.block_container(&key, container);
                     }
+                    for &(block, uses) in types::USED_BLOCKS {
+                        let key = registrar.block_key(block);
+                        says::declared(key, uses);
+                        registrar.block_part(key, says::Says(uses));
+                    }
                     for &(block, slots) in types::SLOTS {
                         let key = registrar.block_key(block);
                         registrar.block_container(&key, ModContainer { slots, ..Default::default() });
@@ -302,6 +354,19 @@ final class SdkRust {
                     for &menu in types::MENU_TYPES {
                         registrar.menu_part(menu, Slots);
                     }
+                    // Those that live, the content declares.
+                    for &(id, living, [width, height, _], saved, summoned, _, range, interval) in types::ENTITIES {
+                        if living {
+                            continue;
+                        }
+                        let path = id.split_once(':').map_or(id, |(_, path)| path);
+                        let saves = if saved { GeneralSavePolicy::Save } else { GeneralSavePolicy::NoSave };
+                        match registrar.declare_general_entity(path, GeneralEntityCategory::Misc, f64::from(width), f64::from(height), saves, summoned, range, interval, 1, &[]) {
+                            Ok(()) => registrar.entity_part(id, Own),
+                            Err(e) => eprintln!("[{MOD}] {id}: its entity type couldn't be declared: {e:?}"),
+                        }
+                    }
+                    *ENCHANTING.lock().unwrap_or_else(|e| e.into_inner()) = types::USED_ITEMS.iter().filter(|u| u.1 & 32768 != 0).map(|u| registrar.item_key(u.0)).collect();
                     *BYPASSING.lock().unwrap_or_else(|e| e.into_inner()) = types::USED_ITEMS.iter().filter(|u| u.1 & 8 != 0).map(|u| registrar.item_key(u.0)).collect();
                     let mut dropped = DROPPED.lock().unwrap_or_else(|e| e.into_inner());
                     dropped.clear();
@@ -336,27 +401,112 @@ final class SdkRust {
 
                 /// A creative tab of the mod's whose stacks the package lists itself (types.rs): its stacks, in the order
                 /// NeoForge built the tab, each read back as the game saved it, components and all (a filled energy cube).
-                /// Its file lists no item, so that these come in that order.
+                /// Its file lists no item, so that these come in that order. One of the game's: what the mod's listeners add to it
+                /// (NeoForge's BuildCreativeModeTabContentsEvent, HorizonBridge.tabContents).
                 fn build_creative_mode_tab_contents(&self, host: &mut dyn ClientHost, event: &mut BuildCreativeModeTabContentsEvent<'_>) {
-                    let Some(&(_, stacks)) = types::TAB_STACKS.iter().find(|t| t.0 == event.tab) else {
+                    if let Some(&(_, stacks)) = types::TAB_STACKS.iter().find(|t| t.0 == event.tab) {
+                        for &snbt in stacks {
+                            match host.item_from_snbt(snbt) {
+                                Some(stack) => event.items.push(stack),
+                                None => eprintln!("[{MOD}] {}: a stack of its tab can't be read: {snbt}", event.tab),
+                            }
+                        }
+                        return;
+                    }
+                    let about = Compound::from([("tab".into(), Tag::String(event.tab.into())), ("permissions".into(), Tag::Byte(event.has_permissions as i8))]);
+                    let added = bridge::client_event("creative_tab", about, &mut draws::client(&*host));
+                    let Some(Tag::List(stacks)) = added.as_ref().and_then(|a| a.get(&"stacks".into())) else {
                         return;
                     };
-                    for &snbt in stacks {
-                        match host.item_from_snbt(snbt) {
-                            Some(stack) => event.items.push(stack),
-                            None => eprintln!("[{MOD}] {}: a stack of its tab can't be read: {snbt}", event.tab),
+                    for stack in stacks.iter() {
+                        match stack {
+                            Tag::Compound(saved) => match ItemStack::from_nbt(&*host, saved) {
+                                Some(stack) => event.items.push(stack),
+                                None => eprintln!("[{MOD}] {}: a stack the mod adds can't be read: {saved:?}", event.tab),
+                            },
+                            _ => {}
                         }
                     }
+                }
+
+                /// How the mod's own renderers draw what lets what is behind show through (draws.rs).
+                fn register_render_pipelines(&self, _: &RegistrationContext, event: &mut RegisterRenderPipelinesEvent<'_>) {
+                    draws::pipelines(event);
+                }
+
+                /// The mod's own entities, drawn by its own renderers (draws.rs).
+                fn register_entity_renderers(&self, _: &RegistrationContext, event: &mut RegisterEntityRenderersEvent<'_>) {
+                    draws::entities(event);
+                }
+
+                /// The client's resources were read again: what was found in them is looked for again.
+                fn client_resources_reloaded(&self, _: &mut dyn ClientHost, _: &mut ClientResourcesReloadedEvent) {
+                    draws::resources();
+                }
+
+                /// A frame of the world begins: the mod's own renderers draw what was in view in the last (draws.rs).
+                fn camera_pose(&self, host: &dyn ClientHost, event: &mut CameraPoseEvent<'_>) {
+                    draws::frame(host, event);
+                }
+
+                /// What the mod's own renderers drew that lets what is behind show through, once the world's own is drawn.
+                fn render_level_stage(&self, host: &dyn ClientHost, event: &mut RenderLevelStageEvent<'_>) {
+                    draws::late(host, event);
+                }
+
+                /// The fog, when the eye is in a fluid of the mod's: as the mod has it (draws.rs); then as its listeners leave it.
+                fn chunk_load(&self, host: &mut dyn ServerHost, event: &mut ChunkLoadEvent<'_>) {
+                    events::chunk(host, "chunk_load", event.dimension, event.chunk, event.new);
+                }
+
+                fn chunk_unload(&self, host: &mut dyn ServerHost, event: &mut ChunkUnloadEvent<'_>) {
+                    events::chunk(host, "chunk_unload", event.dimension, event.chunk, false);
+                }
+
+                fn compute_fog_color(&self, host: &dyn ClientHost, event: &mut ComputeFogColorEvent<'_>) {
+                    draws::fog_color(event.rgb);
+                    events::fog_color(host, event.partial, event.rgb);
+                }
+
+                fn render_fog(&self, host: &dyn ClientHost, event: &mut RenderFogEvent<'_>) {
+                    draws::fog(event.fog);
+                    events::fog(host, event.partial, &event.fog_type, event.fog);
+                }
+
+                /// The block looked at is about to be outlined: not when the mod has outlined it itself in this frame (draws.rs).
+                fn block_highlight(&self, _: &dyn ClientHost, _: &mut BlockHighlightEvent) -> Flow {
+                    if draws::outlined() { Flow::Cancel } else { Flow::Continue }
                 }
 
                 /// The pieces of the transmitters' models (types.rs, TRANSMITTERS), which no blockstate names: baked for their
                 /// block entities to draw.
                 fn standalone_models(&self, _: &RegistrationContext, event: &mut StandaloneModelsEvent<'_>) {
-                    for model in transmitter_models() {
+                    for model in transmitter_models().into_iter().chain(looks::sided_models()) {
                         if !event.models.contains(&model) {
                             event.models.push(model);
                         }
                     }
+                }
+
+                /// The items the mod's own code draws (looks.rs): its pieces' loader, its special models, the models that change by its numbers.
+                fn register_model_loaders(&self, _: &RegistrationContext, event: &mut RegisterModelLoadersEvent<'_>) {
+                    event.loaders.push(looks::DRAWN.to_string());
+                }
+
+                fn bake_model_loader(&self, _: &RegistrationContext, event: &mut BakeModelLoaderEvent<'_>) {
+                    looks::bake(event);
+                }
+
+                fn register_special_model_renderer(&self, _: &RegistrationContext, event: &mut RegisterSpecialModelRendererEvent<'_>) {
+                    event.renderers.register(looks::DRAWN.to_string(), std::sync::Arc::new(looks::Drawn));
+                }
+
+                fn register_item_models(&self, _: &RegistrationContext, event: &mut RegisterItemModelsEvent<'_>) {
+                    event.models.push(looks::OVERRIDES.to_string());
+                }
+
+                fn item_model_update(&self, host: &dyn ClientHost, event: &mut ItemModelUpdateEvent<'_>) {
+                    looks::choose(host, event);
                 }
 
                 /// A resource load's models are baked: the transmitters' pieces are looked up once, and the entity model layers
@@ -378,13 +528,13 @@ final class SdkRust {
                     drop(layers);
                     let mut models = PIECES.lock().unwrap_or_else(|e| e.into_inner());
                     models.clear();
-                    for name in transmitter_models() {
+                    for name in transmitter_models().into_iter().chain(looks::sided_models()) {
                         match Identifier::try_from(name.clone()).map(|id| host.render_assets().model(&id)) {
                             Ok(Ok(model)) => {
                                 models.insert(name, model);
                             }
-                            Ok(Err(e)) => bridge::said(format!("{name}: a transmitter's piece can't be drawn: {e:?}")),
-                            Err(e) => bridge::said(format!("{name}: a transmitter's piece can't be drawn: {e:?}")),
+                            Ok(Err(e)) => bridge::said(format!("{name}: a piece of a block's can't be drawn: {e:?}")),
+                            Err(e) => bridge::said(format!("{name}: a piece of a block's can't be drawn: {e:?}")),
                         }
                     }
                 }
@@ -392,17 +542,20 @@ final class SdkRust {
                 /// The server's tick, its start (NeoForge's ServerTickEvent.Pre, before any level ticks) and its end (.Post,
                 /// after the last), with whether the world runs this tick: the mod's listeners on the game's bus run
                 /// (bridge.rs, server_tick), Mekanism's cable networks among them. Which level the host holds here isn't
-                /// defined: what they ask of the world is answered from the level the mod's block entities tick in, when
-                /// they tick in one (`ticked_in`: the Java keeps one level for all; none before any has ticked), a block's
-                /// property not set (the host's own level, which `set` writes, isn't one here).
+                /// defined: what they ask of the world is answered from the overworld, but what names another level (`answer`),
+                /// a block's property not set (the host's own level, which `set` writes, isn't one here).
                 fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
                     let (post, running) = match event.phase {
                         ServerTickPhase::ServerTickStart { world_running } => (false, world_running),
                         ServerTickPhase::ServerTickEnd { world_running } => (true, world_running),
                         _ => return,
                     };
-                    let dimension = ticked_in();
-                    let level = dimension.and_then(|d| host.level(d));
+                    read_burning(&*host);
+                    if post {
+                        says::healed(host);
+                    }
+                    let dimension = Some(OVERWORLD);
+                    let level = host.level(OVERWORLD);
                     let ended = {
                         let mut world = |question: &[u16]| answer(&mut *host, level, dimension, question, false);
                         let ended = bridge::server_tick(post, running, &mut world);
@@ -411,12 +564,329 @@ final class SdkRust {
                         }
                         ended
                     };
-                    written(host, level, ended);
+                    written(host, ended);
+                    if post {
+                        here::ticked(host);
+                    }
+                }
+
+                /// Whether the mod has entities that live (types.rs): then the ticks of all are told of (entity_tick_pre).
+                fn entity_tick_listened(&self, _: &mut dyn ServerHost, event: &mut EntityTickListenedEvent) {
+                    event.listened |= types::ENTITIES.iter().any(|e| e.1);
+                }
+
+                /// One that lives is about to tick: its Java says what it means to do, which its body in Horizon then does.
+                fn entity_tick_pre(&self, host: &mut dyn ServerHost, event: &mut EntityTickPreEvent<'_>) -> Flow {
+                    if types::ENTITIES.iter().any(|e| e.1 && e.0 == event.kind) {
+                        if let Some(entity) = host.entity(event.entity) {
+                            own_tick(host, entity);
+                        }
+                    }
+                    Flow::Continue
+                }
+
+                /// One of the mod's own types is in the level no more: its Java hears of it at its next turn.
+                fn entity_leave_level(&self, _: &mut dyn ServerHost, event: &mut EntityLeaveLevelEvent<'_>) {
+                    if types::ENTITIES.iter().any(|e| e.0 == event.kind) {
+                        bridge::entity_left(event.entity);
+                    }
+                }
+
+                /// The size of one that lives: the mod's, not the mob's its type copies.
+                fn entity_size(&self, host: &dyn Host, event: &mut EntitySizeEvent<'_>) {
+                    if let Some(own) = living_type(host, event.entity) {
+                        *event.size = own.2;
+                    }
+                }
+
+                /// One that never burns takes no harm of fire (EntityType.fireImmune); then what the mod's listeners say of it.
+                fn entity_invulnerability_check(&self, side: LevelSide<'_>, event: &mut EntityInvulnerabilityCheckEvent<'_>) {
+                    if types::ENTITIES.iter().any(|e| e.1 && e.5 && e.0 == event.kind) {
+                        event.invulnerable |= BURNING.lock().unwrap_or_else(|e| e.into_inner()).iter().flatten().any(|kind| kind == event.source.damage_type);
+                    }
+                    if let LevelSide::Server(_) = side {
+                        events::invulnerable(event);
+                    }
+                }
+
+                /// The sounds of the mob that a type of the mod's copies, where one of the mod's stands: its own instead, or none.
+                fn play_level_sound_at_position(&self, side: HostSide<'_>, event: &mut PlayLevelSoundAtPositionEvent<'_>) -> Flow {
+                    let heard = event.sound.to_string();
+                    let Some(what) = heard.strip_prefix("minecraft:entity.wandering_trader.") else {
+                        return Flow::Continue;
+                    };
+                    let HostSide::Server(host) = side else {
+                        return Flow::Continue;
+                    };
+                    let there = event.level.entities_in(&*host, event.position.map(|v| v - 0.01), event.position.map(|v| v + 0.01)).unwrap_or_default();
+                    let own = there.into_iter().filter(|e| e.position(&*host) == Some(event.position)).find_map(|e| living_type(&*host, e));
+                    let Some((_, sounds)) = own.and_then(|own| types::ENTITY_SOUNDS.iter().find(|s| s.0 == own.0)) else {
+                        return Flow::Continue;
+                    };
+                    let instead = match what {
+                        "ambient" => sounds[0],
+                        "hurt" => sounds[1],
+                        "death" => sounds[2],
+                        _ => "",
+                    };
+                    match Identifier::parse(instead) {
+                        Ok(id) if !instead.is_empty() => {
+                            *event.sound = id;
+                            Flow::Continue
+                        }
+                        _ => Flow::Cancel,
+                    }
+                }
+
+                /// A player's use of an item of the mod's begins when its own code begins it (Item.use's startUsingItem, entities.rs), not by itself.
+                fn living_entity_use_item_start(&self, side: HostSide<'_>, event: &mut LivingEntityUseItemStartEvent<'_>) -> Flow {
+                    let HostSide::Server(host) = side else {
+                        return Flow::Continue;
+                    };
+                    let id = event.stack.item().id(&*host);
+                    let own = types::USED_ITEMS.iter().any(|u| u.1 & 18 == 18 && u.0 == id);
+                    if own && event.entity.is_none() && !entities::USING.load(std::sync::atomic::Ordering::Relaxed) { Flow::Cancel } else { Flow::Continue }
+                }
+
+                /// And at its end, what its own code leaves of it (finishUsingItem).
+                fn living_entity_use_item_finish(&self, side: HostSide<'_>, event: &mut LivingEntityUseItemFinishEvent<'_>) {
+                    let HostSide::Server(host) = side else {
+                        return;
+                    };
+                    let id = event.stack.item().id(&*host);
+                    if event.entity.is_some() || !types::USED_ITEMS.iter().any(|u| u.1 & 256 != 0 && u.0 == id) {
+                        return;
+                    }
+                    let slot = if event.hand == Hand::Off { 40 } else { held_slot(&*host) };
+                    if let Some((_, Some(left))) = does(host, bridge::Does { what: 2, slot, number: 0, entity: 0, state: String::new(), at: [0; 3] }, true) {
+                        *event.result = ItemStack::from_nbt(&*host, &left);
+                    }
+                }
+
+                /// The enchantments the game sees on a stack of the mod's (IItemExtension.getAllEnchantments): a tool's modules give it theirs.
+                fn get_enchantment_level(&self, event: &mut GetEnchantmentLevelEvent<'_>) {
+                    enchantments(event);
+                }
+
+                /// What a stack changes of whoever has it (NeoForge's ItemAttributeModifierEvent).
+                fn item_attribute_modifier(&self, event: &mut ItemAttributeModifierEvent<'_>) {
+                    attributes(event);
+                }
+
+                /// A player is about to break a block with an item of the mod's (Item.mineBlock), as the game tells the item before the block goes; not one in creative.
+                fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {
+                    let slot = held_slot(&*host);
+                    let player = host.players().acting_player().filter(|p| p.is_creative(&*host) != Some(true));
+                    let held = player.and_then(|p| host.living(p.entity())).and_then(|l| l.hand_item(&*host, Hand::Main)).map(|s| s.item().id(&*host));
+                    if !event.cancelled && held.is_some_and(|id| types::USED_ITEMS.iter().any(|u| u.1 & 2048 != 0 && u.0 == id)) {
+                        let state = host.block_state_string(event.state).map(without_arms).unwrap_or_default();
+                        does(host, bridge::Does { what: 5, slot, number: 0, entity: 0, state, at: event.pos }, false);
+                    }
+                    Flow::Continue
+                }
+
+                /// Whether a player's tool gets a block's drops: as one of the mod's has it (says.rs).
+                fn player_harvest_check(&self, side: HostSide<'_>, event: &mut PlayerHarvestCheckEvent) {
+                    says::harvests(side, event);
+                }
+
+                /// A player begins to break a block: one of the mod's may do something of it (says.rs).
+                fn left_click_block(&self, host: &mut dyn ServerHost, event: &mut LeftClickBlockEvent) -> Flow {
+                    says::attacked(host, event);
+                    Flow::Continue
+                }
+
+                /// An enderman is looked at: it minds unless what the player wears hides their eyes (says.rs).
+                fn enderman_anger(&self, host: &dyn Host, event: &mut EndermanAngerEvent) -> Flow {
+                    if says::hidden(host, event) { Flow::Cancel } else { Flow::Continue }
+                }
+
+                /// Those of the mod's that stay when no player is near (says.rs).
+                fn mob_despawn(&self, host: &dyn Host, event: &mut MobDespawnEvent<'_>) {
+                    if says::stays(host, event.kind, event.mob.entity().id()) {
+                        *event.result = Despawn::Deny;
+                    }
+                }
+
+                /// How fast a player breaks a block: with a tool of the mod's, as its class has it (says.rs); one of the mod's, as its own code has it (Block.getDestroyProgress): not at all one
+                /// its security keeps, slower one that radiates.
+                fn player_break_speed(&self, mut side: HostSide<'_>, event: &mut PlayerBreakSpeedEvent) -> Flow {
+                    says::tool_speed(
+                        match &mut side {
+                            HostSide::Server(host) => HostSide::Server(&mut **host),
+                            HostSide::Client(host) => HostSide::Client(*host),
+                        },
+                        event,
+                    );
+                    let share = match side {
+                        HostSide::Server(host) => {
+                            let own = host.dimension();
+                            let level = host.level(own);
+                            let state = level.and_then(|l| l.block_state(&*host, event.pos)).and_then(|s| host.block_state_string(s)).map(without_arms);
+                            if !state.is_some_and(|s| s.starts_with("{MOD}:")) {
+                                return Flow::Continue;
+                            }
+                            let who = host.players().server_players().into_iter().find(|p| p.entity().id() == event.player);
+                            let name = who.and_then(|p| Some((p.uuid(), p.name(&*host)?)));
+                            name.and_then(|who| bridge::breaking(who, event.pos, 1, &mut |question: &[u16]| answer(&mut *host, level, Some(own), question, false)))
+                        }
+                        HostSide::Client(host) => {
+                            let who = host.local_player().filter(|p| p.entity().id() == event.player);
+                            let state = who.and_then(|p| p.level(&*host)).and_then(|l| l.block_state(&*host, event.pos)).and_then(|s| host.block_state_string(s)).map(without_arms);
+                            if !state.is_some_and(|s| s.starts_with("{MOD}:")) {
+                                return Flow::Continue;
+                            }
+                            let name = who.and_then(|p| Some((p.uuid(), p.name(&*host)?)));
+                            name.and_then(|who| bridge::breaking(who, event.pos, 2, &mut draws::client(&*host)))
+                        }
+                    };
+                    match share {
+                        Some(share) if share <= 0.0 => return Flow::Cancel,
+                        Some(share) => event.new_speed *= share,
+                        None => {}
+                    }
+                    Flow::Continue
+                }
+
+                /// The mod's own commands, in the server's (bridge.rs, commands).
+                fn register_commands(&self, host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
+                    let dimension = host.dimension();
+                    let level = host.level(dimension);
+                    for (allowed, usage) in bridge::commands(&mut |question: &[u16]| answer(&mut *host, level, Some(dimension), question, false)) {
+                        event.commands.push(Command::op(&usage, allowed));
+                    }
+                }
+
+                /// One of them: what Horizon found in what was typed, given the mod's code for it.
+                fn run_mod_command(&self, host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flow {
+                    let words = event.command.literals.join(" ");
+                    let (mut given, dimension) = (String::new(), event.command.dimension.id(&*host).unwrap_or_default());
+                    for argument in &event.command.arguments {
+                        let value = match &argument.value {
+                            CommandArgumentValue::String(text) => text.clone(),
+                            CommandArgumentValue::Integer(n) => n.to_string(),
+                            CommandArgumentValue::Number(n) => n.to_string(),
+                            CommandArgumentValue::Boolean(yes) => yes.to_string(),
+                            CommandArgumentValue::Player(p) => p.entity().id().to_string(),
+                            CommandArgumentValue::Players(all) => all.iter().map(|p| p.entity().id().to_string()).collect::<Vec<_>>().join(" "),
+                            CommandArgumentValue::Entity(e) => e.id().to_string(),
+                            CommandArgumentValue::Entities(all) => all.iter().map(|e| e.id().to_string()).collect::<Vec<_>>().join(" "),
+                            CommandArgumentValue::BlockPos(at) => format!("{} {} {}", at[0], at[1], at[2]),
+                            CommandArgumentValue::Vec3(at) => format!("{} {} {}", at[0], at[1], at[2]),
+                            CommandArgumentValue::Id(id) => id.to_string(),
+                            CommandArgumentValue::ColumnPos(at) => format!("{} {}", at[0], at[1]),
+                            CommandArgumentValue::Dimension(level) => level.dimension().id(&*host).unwrap_or_default(),
+                            _ => continue,
+                        };
+                        given.push_str(&format!("{}\\t{}\\n", argument.name, value.replace('\\n', " ")));
+                    }
+                    let player = if let CommandSource::Player { .. } = event.source { host.players().acting_player() } else { None };
+                    let who = player.and_then(|p| Some((p.uuid(), p.name(&*host)?))).unwrap_or((0, String::new()));
+                    let allowed = event.source.permission() as i32;
+                    let level = host.level(&dimension);
+                    let why = bridge::command(who, allowed, event.command.position, words, given, &mut |question: &[u16]| answer(&mut *host, level, Some(&dimension), question, true));
+                    if !why.is_empty() {
+                        entities::command_fails(host, &why);
+                    }
+                    Flow::Cancel
+                }
+
+                fn server_tick_rate_changed(&self, host: &mut dyn ServerHost, _: &mut ServerTickRateChangedEvent) {
+                    entities::TICK_RATE.store(host.tick_stats().0.to_bits(), std::sync::atomic::Ordering::Relaxed);
+                }
+
+                /// Which hand a player's main one is, as their client says, at each change and before they are in.
+                fn client_information_updated(&self, _: &mut dyn ServerHost, event: &mut ClientInformationUpdatedEvent<'_>) {
+                    entities::main_hand(event.player, event.new.main_hand == MainHand::Left);
                 }
 
                 /// A player joined: the mod's Java knows their name from now on.
-                fn player_logged_in(&self, _: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
+                fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
                     bridge::joined(event.player, event.name);
+                    events::of_player(host, "logged_in", event.player, event.name, &[]);
+                }
+
+                fn player_logged_out(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedOutEvent<'_>) {
+                    events::of_player(host, "logged_out", event.player, event.name, &[]);
+                }
+
+                fn player_respawned(&self, host: &mut dyn ServerHost, event: &mut PlayerRespawnedEvent<'_>) {
+                    events::of_player(host, "respawned", event.player, event.name, &[]);
+                }
+
+                fn player_changed_dimension(&self, host: &mut dyn ServerHost, event: &mut PlayerChangedDimensionEvent<'_>) {
+                    events::of_player(host, "changed_dimension", event.player, event.name, &[("from", event.from), ("to", event.to)]);
+                }
+
+                /// A player's tick, on the server, before it and after (events.rs): the mod's listeners hear of it.
+                fn player_tick_pre(&self, side: HostSide<'_>, event: &mut PlayerTickPreEvent) {
+                    if let HostSide::Server(host) = side {
+                        events::player_ticked(host, event.player, false);
+                    }
+                }
+
+                fn player_tick_post(&self, side: HostSide<'_>, event: &mut PlayerTickPostEvent) {
+                    if let HostSide::Server(host) = side {
+                        events::player_ticked(host, event.player, true);
+                        says::glides(host, event.player);
+                    }
+                }
+
+                /// What befalls a player, as the mod's listeners leave it (events.rs).
+                fn living_fall(&self, context: &dyn LoopContext, event: &mut LivingFallEvent<'_>) -> Flow {
+                    if context.side() == LoopSide::Server { events::fall(event) } else { Flow::Continue }
+                }
+
+                fn living_jump_power(&self, context: &dyn LoopContext, event: &mut LivingJumpPowerEvent<'_>) {
+                    if context.side() == LoopSide::Client {
+                        events::jump(event);
+                    }
+                }
+
+                fn living_incoming_damage(&self, _: &mut dyn LevelRandomHost, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
+                    events::incoming_damage(event)
+                }
+
+                fn living_death(&self, host: &mut dyn ServerHost, event: &mut LivingDeathEvent<'_>) -> Flow {
+                    if says::survives(host, event) { Flow::Cancel } else { events::death(host, event) }
+                }
+
+                /// One of the mod's own was harmed: what its class does of it (says.rs).
+                fn living_damage_post(&self, _: &mut dyn LevelRandomHost, event: &mut LivingDamagePostEvent<'_>) {
+                    says::harmed(event);
+                }
+
+                /// What one picks of one of the mod's own (says.rs).
+                fn player_pick_item(&self, host: &mut dyn ServerHost, event: &mut PlayerPickItemEvent<'_>) -> Flow {
+                    if event.from_entity && says::picked(host, event.player, event.entity_id) { Flow::Cancel } else { Flow::Continue }
+                }
+
+                fn item_crafted(&self, host: &mut dyn ServerHost, event: &mut ItemCraftedEvent<'_>) {
+                    events::crafted(host, event);
+                }
+
+                fn chunk_ticket_level_updated(&self, host: &mut dyn ServerHost, event: &mut ChunkTicketLevelUpdatedEvent) {
+                    events::chunk_ticket(host, event);
+                }
+
+                fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {
+                    events::of_client(host, "client_tick_pre");
+                }
+
+                fn client_player_logging_in(&self, host: &mut dyn ClientHost, _: &mut ClientPlayerLoggingInEvent) {
+                    events::of_client(host, "client_logged_in");
+                }
+
+                fn client_player_logging_out(&self, host: &mut dyn ClientHost, _: &mut ClientPlayerLoggingOutEvent) {
+                    events::of_client(host, "client_logged_out");
+                }
+
+                fn client_player_clone(&self, host: &mut dyn ClientHost, _: &mut ClientPlayerCloneEvent) {
+                    events::of_client(host, "client_clone");
+                }
+
+                fn mouse_scrolling(&self, host: &mut dyn ClientHost, event: &mut MouseScrollingEvent) -> Flow {
+                    events::scrolled(host, event)
                 }
 
                 /// A player died, or left the End, and is another entity since.
@@ -438,24 +908,27 @@ final class SdkRust {
                     let level = host.level(dimension);
                     let mut world = |question: &[u16]| answer(&mut *host, level, Some(dimension), question, false);
                     bridge::server_started(kept, &mut world);
+                    says::turns(&*host);
                 }
 
                 /// The server is about to stop, its worlds about to be saved a last time: the mod's Java told, and each of its
                 /// block entities' compounds as it is now, with what the world keeps of it.
                 fn server_stopping(&self, host: &mut dyn ServerHost, _: &mut ServerStoppingEvent) {
-                    let dimension = ticked_in();
-                    let level = dimension.and_then(|d| host.level(d));
+                    let dimension = Some(OVERWORLD);
+                    let level = host.level(OVERWORLD);
                     let ended = {
                         let mut world = |question: &[u16]| answer(&mut *host, level, dimension, question, false);
                         bridge::server_stopping(&mut world)
                     };
-                    written(host, level, ended);
+                    written(host, ended);
                 }
 
                 /// It has stopped: nothing of its world stays for the next one, opened in the same game.
                 fn server_stopped(&self, host: &mut dyn ServerHost, _: &mut ServerStoppedEvent) {
                     bridge::server_stopped(&mut |question: &[u16]| answer(&mut *host, None, None, question, false));
-                    TICKED_IN.lock().unwrap_or_else(|e| e.into_inner()).clear();
+                    entities::tickets_gone();
+                    here::gone();
+                    events::gone();
                 }
 
                 /// Before a level of the server's ticks (NeoForge's LevelTickEvent.Pre): level_tick. A client's level: nothing,
@@ -481,8 +954,23 @@ final class SdkRust {
                     if let (HostSide::Server(host), TagsUpdateCause::ServerDataLoad { reload }) = (side, event.cause) {
                         let keys = host.item_keys();
                         name_items(&*host, keys);
-                        let mut world = |question: &[u16]| answer(&mut *host, None, None, question, false);
+                        *BURNING.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                        let mut world = |question: &[u16]| if of_other_registry(question) { None } else { answer(&mut *host, None, None, question, false) };
                         bridge::data_loaded(reload, &mut world);
+                        events::reloaded();
+                    }
+                }
+
+                /// The names of the item, block and fluid tags of the data, as a server reads it: Horizon says what a tag holds, not which tags
+                /// there are, and the mod's Java looks for all those one of the game's items is in (HorizonTags.tags).
+                fn add_server_reload_listeners(&self, _: &dyn Host, event: &mut AddServerReloadListenersEvent<'_>) {
+                    for (n, registry) in TAGGED.iter().enumerate() {
+                        let (Ok(name), Ok(files)) = (Identifier::try_from(format!("{MOD}:horizon_port/tag_names/{registry}")), FileToIdConverter::json(&format!("tags/{registry}"))) else {
+                            continue;
+                        };
+                        if let Err(e) = event.listeners.add_listener(name, files, std::sync::Arc::new(TagNames(n))) {
+                            bridge::said(format!("the names of the data's {registry} tags won't be known: {e}"));
+                        }
                     }
                 }
 
@@ -498,10 +986,27 @@ final class SdkRust {
                             if bypasses(&*host, event.click.player) {
                                 *event.use_block = TriState::True;
                             }
+                            if events::heard("right_click_block") {
+                                let player = host.player(event.click.player);
+                                let (level, name) = (player.and_then(|p| p.level(&*host)), player.and_then(|p| p.name(&*host)).unwrap_or_default());
+                                let dimension = level.and_then(|l| l.dimension().id(&*host)).map(|d| d.to_string());
+                                let Some(about) = events::clicked(&*host, &name, event.click) else {
+                                    return Flow::Continue;
+                                };
+                                let done = bridge::event("right_click_block", about, &mut |question: &[u16]| answer(&mut *host, level, dimension.as_deref(), question, false));
+                                return clicked(event, done);
+                            }
                         }
                         HostSide::Client(host) => {
                             if bypasses(&*host, event.click.player) {
                                 *event.use_block = TriState::True;
+                            }
+                            if events::heard("right_click_block") {
+                                let Some(about) = events::clicked(&*host, "", event.click) else {
+                                    return Flow::Continue;
+                                };
+                                let done = bridge::client_event("right_click_block", about, &mut draws::client(&*host));
+                                return clicked(event, done);
                             }
                         }
                     }
@@ -530,9 +1035,19 @@ final class SdkRust {
                     Flow::Continue
                 }
 
+                /// A key held repeats (screens.rs, key_repeats).
+                fn input_key(&self, host: &mut dyn ClientHost, event: &mut InputKeyEvent<'_>) {
+                    if event.action == KeyAction::Repeat {
+                        screens::key_repeats(host, event.key);
+                    }
+                }
+
                 /// A tick of the client's, and a frame begun: what the mod's own screens move by (screens.rs).
                 fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
                     screens::ticked(host);
+                    screens::keys_ticked(host);
+                    draws::ticked(host);
+                    events::of_client(host, "client_tick_post");
                 }
 
                 fn render_frame_pre(&self, _: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
@@ -545,6 +1060,50 @@ final class SdkRust {
                 }
 
                 /// The mouse and the keys over the mod's own screen: taken by it, or Horizon's.
+                /// What players wear of the mod's, drawn over them by its own code (draws.rs, Over), and what of their body that hides.
+                fn register_entity_layers(&self, _: &RegistrationContext, event: &mut RegisterEntityLayersEvent<'_>) {
+                    draws::layers(event.layers);
+                }
+
+                fn render_arm(&self, _: &dyn ClientHost, event: &mut RenderArmEvent<'_>) -> Flow {
+                    taken(draws::arm(event))
+                }
+
+                fn render_living_pre(&self, _: &dyn ClientHost, event: &mut RenderLivingPreEvent<'_>) -> Flow {
+                    draws::hides(event);
+                    Flow::Continue
+                }
+
+                /// How the mod's own fluids look in the world (types.rs, FLUIDS).
+                fn register_fluid_models(&self, _: &RegistrationContext, event: &mut RegisterFluidModelsEvent<'_>) {
+                    for &(fluid, still, flowing, overlay) in types::FLUIDS {
+                        let mut model = FluidModel::default();
+                        model.fluid = fluid.to_string();
+                        model.still = Some(still.to_string());
+                        model.flowing = Some(flowing.to_string());
+                        model.overlay = overlay.map(str::to_string);
+                        event.models.push(model);
+                    }
+                }
+
+                /// What the mod draws over the world (screens.rs, layer): its place as the game starts, and each frame.
+                fn register_gui_layers(&self, _: &RegistrationContext, event: &mut RegisterGuiLayersEvent<'_>) {
+                    screens::layers(event.layers);
+                }
+
+                fn gui_layer_pre(&self, host: &dyn ClientHost, event: &mut GuiLayerPreEvent<'_>) -> Flow {
+                    if events::layer(host, event.layer) { Flow::Cancel } else { Flow::Continue }
+                }
+
+                fn gui_layer_draw(&self, host: &dyn ClientHost, event: &mut GuiLayerDrawEvent<'_>) {
+                    screens::layer(host, event.layer, &mut *event.draw);
+                }
+
+                /// The mod's own screen in the place of Horizon's chest, over a menu with no block (here.rs).
+                fn screen_render_pre(&self, host: &dyn ClientHost, event: &mut ScreenRenderPreEvent<'_>) -> Flow {
+                    taken(screens::whole(host, event.screen, &mut *event.draw))
+                }
+
                 fn screen_mouse_button_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
                     taken(screens::pressed(host, event.screen, event.button, event.modifiers))
                 }
@@ -574,10 +1133,37 @@ final class SdkRust {
                     screens::closing(host, event.screen);
                 }
 
+                /// A click in a menu of the mod's with no block (here.rs).
+                fn menu_clicked(&self, host: &mut dyn ServerHost, event: &mut MenuClickedEvent) {
+                    here::clicked(host, event);
+                }
+
+                /// A player right-clicks one of the mod's own entities: its Java answers (bridge.rs, entity_interacts).
+                fn entity_interact_specific(&self, host: &mut dyn ServerHost, event: &mut EntityInteractSpecificEvent<'_>) -> Flow {
+                    if !types::ENTITIES.iter().any(|e| e.0 == event.kind) {
+                        return Flow::Continue;
+                    }
+                    let Some(player) = host.players().acting_player() else {
+                        return Flow::Continue;
+                    };
+                    let (level, dimension) = (player.level(&*host), host.dimension());
+                    let Some(who) = them(&*host, player, Hand::Main) else {
+                        return Flow::Continue;
+                    };
+                    let done = bridge::entity_interacts(event.entity, who, event.location, &mut |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true));
+                    let Some((result, opened)) = done else {
+                        return Flow::Continue;
+                    };
+                    if opened && !here::open(host, level, player) {
+                        bridge::menu_closed(player.uuid(), &mut |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true));
+                    }
+                    if (1..=2).contains(&result) { Flow::Cancel } else { Flow::Continue }
+                }
+
                 /// A player closed a machine's menu: the mod's is closed too, unless this one took its place (`OPENING`).
                 fn menu_closed(&self, host: &mut dyn ServerHost, event: &mut MenuClosedEvent) {
-                    if !OPENING.load(std::sync::atomic::Ordering::Relaxed) {
-                        let dimension = ticked_in();
+                    if here::closed(event.uuid, event.window) && !OPENING.load(std::sync::atomic::Ordering::Relaxed) {
+                        let dimension = Some(host.dimension());
                         let level = dimension.and_then(|d| host.level(d));
                         bridge::menu_closed(event.uuid, &mut |question: &[u16]| answer(&mut *host, level, dimension, question, false));
                     }
@@ -588,15 +1174,20 @@ final class SdkRust {
                 /// (`broken`), or gives it now for a break of the level's own (water, `/setblock ... destroy`), whose slots
                 /// spill by themselves: none of them is in the item then.
                 fn block_drops(&self, host: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
+                    // The experience one of the mod's gives who breaks it.
+                    if let Some(experience) = event.breaker.and_then(|_| says::gives(host, event.dimension, event.state, [event.pos.x, event.pos.y, event.pos.z], event.tool.and_then(saved_unhosted))) {
+                        event.experience = experience;
+                    }
                     let Some(&(block, kind, item, copies)) = host.state_block(event.state).and_then(|b| types::DROPS.iter().find(|d| d.0 == b)) else {
                         return Flow::Continue;
                     };
                     let pos = [event.pos.x, event.pos.y, event.pos.z];
-                    let mut taken = bridge::packed(pos);
+                    let at = bridge::at(event.dimension.key().id(), pos);
+                    let mut taken = bridge::packed(at);
                     if let (None, Some(entity)) = (&taken, event.block_entity) {
                         let nbt = own_data(host.block_entity_data(entity));
-                        bridge::broken(block, kind, pos, &nbt, None, item, copies, &mut |question| read(host, question));
-                        taken = bridge::packed(pos);
+                        bridge::broken(block, kind, at, &nbt, None, item, copies, &mut |question| read(host, question));
+                        taken = bridge::packed(at);
                     }
                     let Some(taken) = taken else {
                         return Flow::Continue;
@@ -614,6 +1205,78 @@ final class SdkRust {
                 }
             }
 
+            /// The kinds of harm that are fire's, as the data packs have them (`#minecraft:is_fire`): read as the first tick after they were loaded starts.
+            static BURNING: std::sync::Mutex<Option<Vec<String>>> = std::sync::Mutex::new(None);
+
+            /// The registries whose tags the mod's Java looks for a value's in, and the names of all the tags the data last read has files for, of each (`data`, "tagnames").
+            const TAGGED: [&str; 3] = ["item", "block", "fluid"];
+            static TAG_NAMES: std::sync::Mutex<[Option<Vec<String>>; 3]> = std::sync::Mutex::new([None, None, None]);
+
+            /// Reads the names of one of those's, as the server's data is.
+            struct TagNames(usize);
+
+            impl ServerReloadListener for TagNames {
+                fn prepare(&self, files: &ServerReloadContext) -> Result<Box<dyn ReloadApply>, ReloadResourceError> {
+                    let (n, names) = (self.0, files.list().map(|id| id.to_string()).collect::<Vec<_>>());
+                    Ok(<dyn ReloadApply>::new(move || TAG_NAMES.lock().unwrap_or_else(|e| e.into_inner())[n] = Some(names)))
+                }
+            }
+
+            fn read_burning(host: &dyn Host) {
+                let mut kept = BURNING.lock().unwrap_or_else(|e| e.into_inner());
+                if kept.is_none() {
+                    let burns = |kind: &String| host.registry_entry("minecraft:damage_type", kind).and_then(|e| host.registry_entry_in_tag(&e, "minecraft:is_fire")) == Some(true);
+                    *kept = Some(host.registry_entries("minecraft:damage_type").unwrap_or_default().into_iter().map(|e| e.to_string()).filter(burns).collect());
+                }
+            }
+
+            /// Whether a question is for the tags of a registry Horizon answers nothing of while its data loads (`registry_entries` stops the game in
+            /// `tags_updated`, seen 2026-12-23): of none but the items', the blocks' and the fluids' then.
+            fn of_other_registry(question: &[u16]) -> bool {
+                let text = String::from_utf16_lossy(question);
+                text.strip_prefix("tag ").is_some_and(|of| !["item ", "block ", "fluid "].iter().any(|known| of.starts_with(known)))
+            }
+
+            /// The type of one of the mod's own entities that live (types.rs), none for any other.
+            fn living_type(host: &dyn Host, entity: EntityRef) -> Option<&'static (&'static str, bool, [f32; 3], bool, bool, bool, i32, i32)> {
+                if !types::ENTITIES.iter().any(|e| e.1) {
+                    return None;
+                }
+                let kind = entity.kind(host)?.id(host);
+                types::ENTITIES.iter().find(|e| e.1 && e.0 == kind)
+            }
+
+            /// The Part of the mod's own entity types whose entities don't live: each ticks as its Java has it.
+            struct Own;
+
+            #[mod_api::horizon_part]
+            impl EntityPart for Own {
+                fn general_entity_tick(&self, host: &mut dyn ServerHost, event: &mut GeneralEntityTickEvent<'_>) {
+                    own_tick(host, event.entity);
+                }
+            }
+
+            /// A tick of one of the mod's own entities in its Java (bridge.rs, entity_tick); what that saves of itself is kept with it.
+            fn own_tick(host: &mut dyn ServerHost, entity: EntityRef) {
+                let Some(level) = entity.level(&*host) else {
+                    return;
+                };
+                let dimension = level.dimension().id(&*host);
+                let saved = {
+                    let mut world = |question: &[u16]| answer(&mut *host, Some(level), dimension.as_deref(), question, false);
+                    bridge::entity_tick(entity.id(), &mut world)
+                };
+                if let Some(saved) = saved {
+                    keep_own(host, entity.id(), saved);
+                }
+            }
+
+            fn keep_own(host: &mut dyn ServerHost, entity: u32, saved: Compound) {
+                if let Err(e) = entities::OWN_SAVED.set(host.attachments(), Holder::Entity(entity), saved) {
+                    bridge::said(format!("what the mod's Java saves of its entities can't be kept with them: {e:?}"));
+                }
+            }
+
             /// The items that take something of their broken block's block entity (types.rs, DROPS), as Horizon knows them.
             static DROPPED: std::sync::Mutex<Vec<(ItemKey, &'static str)>> = std::sync::Mutex::new(Vec::new());
 
@@ -627,15 +1290,22 @@ final class SdkRust {
             }
 
             /// What the mod's Java asks of the world while the level is written (a block's drops), when it can only be read:
-            /// "block x y z", "isloaded x y z" and "height", as `answer` gives them, and "outputsignal x y z", which tells
+            /// "block x y z", "isloaded x y z", "loaded x z", "bounds x y z" and "height", as `answer` gives them, and "outputsignal x y z", which tells
             /// nothing ("false"): the block is gone, and its removal tells its neighbours. None for the rest.
             fn read(host: &dyn LevelHost, question: &[u16]) -> Option<Vec<u16>> {
                 let question = String::from_utf16_lossy(question);
                 let words: Vec<&str> = question.split(' ').collect();
                 let answer = match words.as_slice() {
-                    ["block", x, y, z] => host.state_string(host.block_state([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?)?,
+                    ["block", x, y, z] => without_arms(host.state_string(host.block_state([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?)?),
                     ["isloaded", x, y, z] => host.is_loaded([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
                     ["height"] => format!("{} {}", host.min_y(), host.height()),
+                    // Level.isInWorldBounds: 30,000,000 blocks on x and z, the build height.
+                    ["bounds", x, y, z] => {
+                        let [x, y, z]: [i32; 3] = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
+                        let wide = |n: i32| (-30_000_000..30_000_000).contains(&n);
+                        (wide(x) && wide(z) && (host.min_y()..host.min_y() + host.height()).contains(&y)).to_string()
+                    }
+                    ["loaded", x, z] => host.is_loaded([x.parse::<i32>().ok()? << 4, host.min_y(), z.parse::<i32>().ok()? << 4]).to_string(),
                     ["outputsignal", ..] => "false".to_string(),
                     _ => return None,
                 };
@@ -648,7 +1318,7 @@ final class SdkRust {
             /// its Java can't read, or the table doesn't copy) stay and spill. `drops` false: nothing drops (a player in
             /// creative, a tool the block refuses), and what the block holds goes with it, as in NeoForge.
             fn broken(host: &mut dyn ServerHost, pos: [i32; 3], state: BlockState, drops: bool) {
-                let Some(text) = host.block_state_string(state) else {
+                let Some(text) = host.block_state_string(state).map(without_arms) else {
                     return;
                 };
                 let name = text.split('[').next().unwrap_or(&text);
@@ -666,7 +1336,7 @@ final class SdkRust {
                 let nbt = own_data(entity.data(&*host));
                 let held = {
                     let mut world = |question: &[u16]| answer(&mut *host, level, Some(dimension), question, false);
-                    bridge::broken(block, kind, pos, &nbt, Some(items), item, copies, &mut world)
+                    bridge::broken(block, kind, bridge::at(dimension, pos), &nbt, Some(items), item, copies, &mut world)
                 };
                 let Some(held) = held else {
                     return;
@@ -687,6 +1357,11 @@ final class SdkRust {
             /// answered from it; a block's property isn't set (the host's own level, which `set` writes, may be another).
             fn level_tick(host: &mut dyn ServerHost, level: LevelRef, post: bool) {
                 let dimension = level.dimension().id(&*host);
+                if !post {
+                    for (controller, tickets) in entities::unseen_tickets(host, level, dimension.as_deref().unwrap_or_default()) {
+                        bridge::validate_tickets(controller, tickets, &mut |question: &[u16]| answer(&mut *host, Some(level), dimension.as_deref(), question, false));
+                    }
+                }
                 let mut world = |question: &[u16]| answer(&mut *host, Some(level), dimension.as_deref(), question, false);
                 bridge::level_tick(post, &mut world);
             }
@@ -706,9 +1381,10 @@ final class SdkRust {
             /// What the bridge left to write as a server's tick ended (Ended): each block entity's compound, the keys the Java
             /// wrote last taken out and those it saves now put in, so that Horizon's own (its item slots) stay; one whose chunk has gone
             /// meanwhile kept for when it comes back.
-            fn written(host: &mut dyn ServerHost, level: Option<LevelRef>, ended: bridge::Ended) {
+            fn written(host: &mut dyn ServerHost, ended: bridge::Ended) {
                 for write in ended.writes {
-                    let entity = level.and_then(|l| host.block_entity(l, write.pos));
+                    let [x, y, z, level] = write.pos;
+                    let entity = host.level(&bridge::dimension(level)).and_then(|l| host.block_entity(l, [x, y, z]));
                     let Some((entity, mut data)) = entity.and_then(|e| Some((e, e.data(&*host)?))) else {
                         bridge::late(write);
                         continue;
@@ -721,6 +1397,9 @@ final class SdkRust {
                         bridge::said(format!("{} at {:?}: what its Java saves couldn't be written: {e:?}", write.id, write.pos));
                     }
                 }
+                for (entity, saved) in ended.entities {
+                    keep_own(host, entity, saved);
+                }
                 if let Some(kept) = ended.world {
                     if let Err(e) = WORLD_KEEPS.set(host.attachments(), Holder::Level, kept) {
                         bridge::said(format!("what the world keeps of the mod's can't be written: {e:?}"));
@@ -730,9 +1409,9 @@ final class SdkRust {
 
             /// The slots of the mod's block entities as the last tick of each left them, by position as the bridge keeps them: most ticks find
             /// them so, which costs less to see than their saved forms cost to make.
-            static SLOTS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<[i32; 3], Vec<Option<ItemStack>>>>> = std::sync::LazyLock::new(Default::default);
+            static SLOTS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<bridge::At, Vec<Option<ItemStack>>>>> = std::sync::LazyLock::new(Default::default);
 
-            fn slots_kept() -> std::sync::MutexGuard<'static, std::collections::HashMap<[i32; 3], Vec<Option<ItemStack>>>> {
+            fn slots_kept() -> std::sync::MutexGuard<'static, std::collections::HashMap<bridge::At, Vec<Option<ItemStack>>>> {
                 SLOTS.lock().unwrap_or_else(|e| e.into_inner())
             }
 
@@ -745,23 +1424,9 @@ final class SdkRust {
                     })
             }
 
-            /// The dimensions the mod's block entities have ticked in, each once.
-            static TICKED_IN: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
-
-            /// A block entity of the mod's ticks in this dimension.
-            fn ticks_in(dimension: &'static str) {
-                let mut kept = TICKED_IN.lock().unwrap_or_else(|e| e.into_inner());
-                if !kept.contains(&dimension) {
-                    kept.push(dimension);
-                }
-            }
-
-            /// The one dimension the mod's block entities have ticked in: None before any has, and once they have in two
-            /// (the bridge's Java keeps one level for all, so the server's tick can't tell which a question is about).
-            fn ticked_in() -> Option<&'static str> {
-                let kept = TICKED_IN.lock().unwrap_or_else(|e| e.into_inner());
-                if kept.len() == 1 { Some(kept[0]) } else { None }
-            }
+            """, """
+            /// The server's first level.
+            const OVERWORLD: &str = "minecraft:overworld";
 
             /// What the mod's Java asks of the world (HorizonWorld), answered from `level`, of the dimension `dimension`:
             /// "block x y z", the state there as `BlockStateParser.serialize` writes it ("id[key=value,...]"); "set x y z
@@ -801,9 +1466,29 @@ final class SdkRust {
             /// data (`data`).
             fn answer(host: &mut dyn ServerHost, level: Option<LevelRef>, dimension: Option<&str>, question: &[u16], ticking: bool) -> Option<Vec<u16>> {
                 let question = String::from_utf16_lossy(question);
+                // Of another level than this one, which it names.
+                if let Some((there, asked)) = question.strip_prefix("in ").and_then(|rest| rest.split_once(' ')) {
+                    let asked: Vec<u16> = asked.encode_utf16().collect();
+                    let level = host.level(there);
+                    return answer(host, level, Some(there), &asked, false);
+                }
+                if question == "levels" {
+                    let all: Vec<String> = host.levels().list_levels().into_iter().filter_map(|l| l.dimension().id(&*host)).map(|id| id.to_string()).collect();
+                    return Some(all.join(",").encode_utf16().collect());
+                }
                 // Of its entities, its players, rays and drops (entities.rs).
                 if let Ok(told) = entities::answer(&mut *host, level, &question) {
                     return Some(told?.encode_utf16().collect());
+                }
+                // What the block entity of one of the game's blocks holds ("blockdata x y z": its text as the game's commands give it, "-" for none or for more than they do), or is given to
+                // ("setblockdata x y z {text}").
+                if let Some(at) = question.strip_prefix("blockdata ") {
+                    let told = host.commands().run_command_with_output(&format!("execute in {} run data get block {at}", dimension?));
+                    let text = told.feedback.first().filter(|_| told.success).and_then(|line| line.find('{').map(|from| line[from..].to_string())).filter(|text| text.ends_with('}'));
+                    return Some(text.unwrap_or_else(|| "-".to_string()).encode_utf16().collect());
+                }
+                if let Some(about) = question.strip_prefix("setblockdata ") {
+                    return Some(host.commands().run_command(&format!("execute in {} run data merge block {about}", dimension?)).to_string().encode_utf16().collect());
                 }
                 if let Some(about) = question.strip_prefix("tell ") {
                     return Some(tell(host, about)?.to_string().encode_utf16().collect());
@@ -811,12 +1496,16 @@ final class SdkRust {
                 if let Some(about) = question.strip_prefix("drop ") {
                     return Some(drop_stack(host, about)?.to_string().encode_utf16().collect());
                 }
+                if let Some(about) = question.strip_prefix("craftgrid ") {
+                    return Some(craft_grid(host, level, about)?.encode_utf16().collect());
+                }
                 if let Some(about) = question.strip_prefix("usedon ") {
                     return Some(used_on(host, about)?.to_string().encode_utf16().collect());
                 }
                 let words: Vec<&str> = question.split(' ').collect();
                 let answer = match words.as_slice() {
                     ["hastime"] => host.server_has_time().to_string(),
+                    ["hardcore"] => leveldat::hardcore(&host.world_dir()?)?.to_string(),
                     ["viewdistance"] => host.server_view_distance()?.to_string(),
                     ["stat", uuid, kind, id, amount] => {
                         let kind = match *kind {
@@ -832,17 +1521,13 @@ final class SdkRust {
                         let player = host.player(u128::from_str_radix(&uuid.replace('-', ""), 16).ok()?)?;
                         player.award_stat(&mut *host, kind, id, amount.parse().ok()?).to_string()
                     }
-                    ["tag" | "registered" | "recipes" | "items" | "item" | "states" | "stateinfo" | "food", ..] => data(&*host, &words)?,
+                    ["tag" | "tagnames" | "entries" | "registered" | "recipes" | "items" | "blocks" | "item" | "repairs" | "solidrender" | "states" | "stateinfo" | "blocksound" | "food" | "ownlang", ..] => data(&*host, &words)?,
                     _ => {
                         let level = level?;
                         match words.as_slice() {
-                            ["block", x, y, z] => {
-                                let state = level.block_state(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?;
-                                host.block_state_string(state)?
-                            }
                             ["found", x, y, z] => {
                                 let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
-                                let state = level.block_state(&*host, pos).and_then(|s| host.block_state_string(s))?;
+                                let state = level.block_state(&*host, pos).and_then(|s| host.block_state_string(s)).map(without_arms)?;
                                 let entity = host.block_entity(level, pos)?;
                                 let id = entity.kind(&*host)?.id(&*host);
                                 bridge::found(state.split('[').next()?.to_string(), id, own_data(entity.data(&*host)));
@@ -852,7 +1537,7 @@ final class SdkRust {
                                 .set_block_property_with([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], key, value, flags.parse().ok()?)
                                 .to_string(),
                             ["setblock", x, y, z, state, flags] => {
-                                let state = host.block_state_id(state)?;
+                                let state = host.block_state_id(&ours(state))?;
                                 let flags = update_flags(flags.parse().ok()?)?;
                                 level.set_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], state, flags).ok()?.to_string()
                             }
@@ -877,11 +1562,6 @@ final class SdkRust {
                                 let source = host.block_state_default(host.block_key(block)?)?;
                                 level.neighbor_changed(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], source).ok()?.to_string()
                             }
-                            ["powered", x, y, z] => level.has_neighbor_signal(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
-                            ["conductor", x, y, z] => level.is_redstone_conductor(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
-                            ["signalto", x, y, z, face] => level.signal(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], direction(face)?)?.to_string(),
-                            ["directsignal", x, y, z, face] => level.direct_signal(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], direction(face)?)?.to_string(),
-                            ["signal", x, y, z] => level.best_neighbor_signal(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
                             ["gameevent", id, x, y, z, about @ ..] => {
                                 let (about, by) = match about {
                                     [about @ .., "by", uuid] => (about, Some(uuid)),
@@ -889,7 +1569,7 @@ final class SdkRust {
                                 };
                                 let affected_state = match about {
                                     [] => None,
-                                    [state] => Some(host.block_state_id(state)?),
+                                    [state] => Some(host.block_state_id(&ours(state))?),
                                     _ => return None,
                                 };
                                 let source_entity = by.and_then(|uuid| host.entity_by_uuid(EntityUuid(u128::from_str_radix(&uuid.replace('-', ""), 16).ok()?)));
@@ -913,20 +1593,13 @@ final class SdkRust {
                                 let at = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
                                 level.play_sound(&mut *host, id, at, source, volume.parse().ok()?, pitch.parse().ok()?).to_string()
                             }
-                            ["gamerule", name] => match level.game_rule(&*host, name).ok()?? {
-                                GameRuleValue::Bool(on) => on.to_string(),
-                                GameRuleValue::Int(n) => n.to_string(),
-                                _ => return None,
-                            },
-                            ["loaded", x, z] => level
-                                .chunk_ref(&*host, [x.parse().ok()?, z.parse().ok()?])
-                                .is_some_and(|chunk| chunk.loaded(&*host))
-                                .to_string(),
-                            ["isloaded", x, y, z] => level.is_loaded(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
-                            ["bounds", x, y, z] => level.in_world_bounds(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
-                            ["height"] => {
-                                let (min, height) = level.height(&*host)?;
-                                format!("{} {}", min, height)
+                            ["setgamerule", name, on] => level.set_game_rule(&mut *host, name, GameRuleValue::Bool(*on == "true")).to_string(),
+                            ["settime", time] => host.commands().run_command(&format!("time set {}", time.parse::<i64>().ok()?)).to_string(),
+                            ["loadedchunks"] => level.loaded_chunks(&*host)?.len().to_string(),
+                            ["surface", map, x, z] => {
+                                let dimension = level.dimension().id(&*host)?.to_string();
+                                let heights = host.surface_heights(&dimension, &[(x.parse().ok()?, z.parse().ok()?)], heightmap(map)?).ok()?;
+                                heights.first()?.map_or_else(|| "-".to_string(), |y| y.to_string())
                             }
                             ["outputsignal", x, y, z] => {
                                 let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
@@ -934,58 +1607,116 @@ final class SdkRust {
                                 level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()
                             }
                             ["checklight", x, y, z] => level.check_light(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
-                            ["blockentity", id] => {
-                                let states = host.block_states();
-                                let state = states.states_of(host.block_key(id)?)?.first();
-                                states.has_block_entity(state)?.to_string()
-                            }
                             ["dimension"] => dimension?.to_string(),
-                            ["time"] => level.game_time(&*host)?.to_string(),
-                            ["biome", x, y, z] => {
-                                let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
-                                level.biome_at(&*host, pos).or_else(|| generated_biome(&*host, level, pos)).unwrap_or_else(|| "-".to_string())
-                            }
-                            ["climate", id] => match level.biome_properties(&*host, id) {
-                                Some(climate) => format!(
-                                    "{} {} {} {}",
-                                    climate.temperature.to_bits() as i32,
-                                    climate.downfall.to_bits() as i32,
-                                    climate.has_precipitation,
-                                    climate.frozen
-                                ),
-                                None => "-".to_string(),
-                            },
-                            ["dimensiontype"] => {
-                                let kind = level.dimension_type(&*host)?;
-                                format!(
-                                    "{} {} {} {} {} {} {} {} {} {}",
-                                    kind.id,
-                                    kind.has_fixed_time,
-                                    kind.has_skylight,
-                                    kind.has_ceiling,
-                                    kind.coordinate_scale.to_bits() as i64,
-                                    kind.respawn_anchor_works,
-                                    kind.min_y,
-                                    kind.height,
-                                    kind.logical_height,
-                                    kind.ambient_light.to_bits() as i32
-                                )
-                            }
-                            ["skydarken"] => level.get_sky_darken(&*host)?.to_string(),
-                            ["daytime"] => level.day_time(&*host)?.to_string(),
-                            ["weather"] => {
-                                let (rain, thunder) = level.weather(&*host)?;
-                                format!("{} {} {} {}", rain.to_bits() as i32, thunder.to_bits() as i32, level.is_raining(&*host)?, level.is_thundering(&*host)?)
-                            }
-                            ["cansee", x, y, z] => match level.can_see_sky(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]) {
-                                Some(sees) => sees.to_string(),
-                                None => "-".to_string(),
-                            },
-                            _ => return None,
+                            _ => there(&*host, level, &words)?,
                         }
                     }
                 };
                 Some(answer.encode_utf16().collect())
+            }
+
+            /// What the mod's Java asks of a world that changes nothing there (`answer`, which says each), on either side.
+            pub fn there(host: &dyn Host, level: LevelRef, words: &[&str]) -> Option<String> {
+                Some(match words {
+                ["block", x, y, z] => {
+                    let state = level.block_state(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?;
+                    without_arms(host.block_state_string(state)?)
+                }
+                ["powered", x, y, z] => level.has_neighbor_signal(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
+                // What the block there holds up on each of its faces, in Direction's order: all of it, its middle, nothing.
+                ["support", x, y, z] => {
+                    let at = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
+                    let mut kinds = String::new();
+                    for face in [BlockFace::Down, BlockFace::Up, BlockFace::North, BlockFace::South, BlockFace::West, BlockFace::East] {
+                        kinds.push(if level.block_face_sturdy(host, at, face, SupportType::Full)? {
+                            'f'
+                        } else if level.block_face_sturdy(host, at, face, SupportType::Center)? {
+                            'c'
+                        } else {
+                            '-'
+                        });
+                    }
+                    kinds
+                }
+                ["conductor", x, y, z] => level.is_redstone_conductor(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
+                ["signalto", x, y, z, face] => level.signal(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], direction(face)?)?.to_string(),
+                ["directsignal", x, y, z, face] => level.direct_signal(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], direction(face)?)?.to_string(),
+                ["signal", x, y, z] => level.best_neighbor_signal(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
+                ["gamerule", name] => match level.game_rule(host, name).ok()?? {
+                    GameRuleValue::Bool(on) => on.to_string(),
+                    GameRuleValue::Int(n) => n.to_string(),
+                    _ => return None,
+                },
+                ["loaded", x, z] => level
+                    .chunk_ref(host, [x.parse().ok()?, z.parse().ok()?])
+                    .is_some_and(|chunk| chunk.loaded(host))
+                    .to_string(),
+                ["isloaded", x, y, z] => level.is_loaded(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
+                ["bounds", x, y, z] => level.in_world_bounds(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
+                ["height"] => {
+                    let (min, height) = level.height(host)?;
+                    format!("{} {}", min, height)
+                }
+                ["blockentity", id] => {
+                    let states = host.block_states();
+                    let state = states.states_of(host.block_key(id)?)?.first();
+                    states.has_block_entity(state)?.to_string()
+                }
+                ["time"] => level.game_time(host)?.to_string(),
+                ["biome", x, y, z] => {
+                    let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
+                    level.biome_at(host, pos).or_else(|| generated_biome(host, level, pos)).unwrap_or_else(|| "-".to_string())
+                }
+                ["climate", id] => match level.biome_properties(host, id) {
+                    Some(climate) => format!(
+                        "{} {} {} {}",
+                        climate.temperature.to_bits() as i32,
+                        climate.downfall.to_bits() as i32,
+                        climate.has_precipitation,
+                        climate.frozen
+                    ),
+                    None => "-".to_string(),
+                },
+                ["dimensiontype"] => {
+                    let kind = level.dimension_type(host)?;
+                    format!(
+                        "{} {} {} {} {} {} {} {} {} {}",
+                        kind.id,
+                        kind.has_fixed_time,
+                        kind.has_skylight,
+                        kind.has_ceiling,
+                        kind.coordinate_scale.to_bits() as i64,
+                        kind.respawn_anchor_works,
+                        kind.min_y,
+                        kind.height,
+                        kind.logical_height,
+                        kind.ambient_light.to_bits() as i32
+                    )
+                }
+                ["skydarken"] => level.get_sky_darken(host)?.to_string(),
+                ["daytime"] => level.day_time(host)?.to_string(),
+                ["rainingat", x, y, z] => level.is_raining_at(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
+                ["weather"] => {
+                    let (rain, thunder) = level.weather(host)?;
+                    format!("{} {} {} {}", rain.to_bits() as i32, thunder.to_bits() as i32, level.is_raining(host)?, level.is_thundering(host)?)
+                }
+                ["cansee", x, y, z] => match level.can_see_sky(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]) {
+                    Some(sees) => sees.to_string(),
+                    None => "-".to_string(),
+                },
+                    _ => return None,
+                })
+            }
+
+            /// A column's map of heights by its name in the game: of a world being made or not, Horizon has one of each.
+            pub fn heightmap(name: &str) -> Option<Heightmap> {
+                Some(match name {
+                    "WORLD_SURFACE" | "WORLD_SURFACE_WG" => Heightmap::WorldSurface,
+                    "OCEAN_FLOOR" | "OCEAN_FLOOR_WG" => Heightmap::OceanFloor,
+                    "MOTION_BLOCKING" => Heightmap::MotionBlocking,
+                    "MOTION_BLOCKING_NO_LEAVES" => Heightmap::MotionBlockingNoLeaves,
+                    _ => return None,
+                })
             }
 
             /// The biome of a place whose column isn't loaded: the level's generator's, as the game asks it there
@@ -1028,25 +1759,36 @@ final class SdkRust {
             }
 
             /// What the mod's Java asks of the game's data (HorizonWorld), on either side and wherever it runs: "tag registry id",
-            /// the ids that tag of the items, blocks or fluids holds, in its order; "registered registry id", whether that
-            /// registry of the game's holds an entry of that id; "recipes type", the recipes in force of that type
+            /// the ids that tag of the items, blocks or fluids holds, in its order (of another registry of the game's, damage types', in
+            /// that registry's order: Horizon says of each entry whether it is in it); "registered registry id", whether that
+            /// registry of the game's holds an entry of that id; "tagnames item", "block" or "fluid", every tag the data has files for (`TagNames`); "recipes type", the recipes in force of that type
             /// (RecipesHost::recipes_of_type, which data packs change), each its id then its file's JSON, a line each; "items",
-            /// the ids of every item; "item id types", an item (`item`); "states id", a block's properties, each its name and
+            /// the ids of every item; "item id types", an item (`item`); "repairs id with", whether an anvil mends that item with the other; "solidrender state", whether that state hides all that is behind it; "states id", a block's properties, each its name and
             /// its values ("name=value|value,..."), then its default state; "stateinfo state", whether a state can be
             /// replaced, how hard it is to break (its bits) and the light it gives (BlockStates); "food id", what an item is as
             /// food (`food`). Ids with commas between.
             /// None for what it can't tell: a tag before there are any, an item there isn't.
             fn data(host: &dyn Host, words: &[&str]) -> Option<String> {
                 let ids = match words {
-                    ["tag", registry, id] => {
+                    ["tagnames", registry] => {
+                        let n = TAGGED.iter().position(|t| t == registry)?;
+                        TAG_NAMES.lock().unwrap_or_else(|e| e.into_inner())[n].clone()?
+                    }
+                    ["tag", registry @ ("item" | "block" | "fluid"), id] => {
                         let tags = host.tags();
                         let key = tags.key(&Identifier::try_from(id.to_string()).ok()?)?;
                         match *registry {
                             "item" => tags.items(key)?.into_iter().map(|k| k.id(host)).collect(),
                             "block" => tags.blocks(key)?.into_iter().map(|k| k.id(host)).collect(),
-                            "fluid" => tags.fluids(key)?.into_iter().map(|k| k.id(host)).collect(),
-                            _ => return None,
+                            _ => tags.fluids(key)?.into_iter().map(|k| k.id(host)).collect(),
                         }
+                    }
+                    // Those of a registry of the game's data (enchantments), by their ids.
+                    ["entries", registry] => host.registry_entries(&format!("minecraft:{registry}"))?.into_iter().map(|e| e.to_string()).collect(),
+                    ["tag", registry, id] => {
+                        let registry = format!("minecraft:{registry}");
+                        let holds = |entry: &String| host.registry_entry(&registry, entry).and_then(|e| host.registry_entry_in_tag(&e, id)) == Some(true);
+                        host.registry_entries(&registry)?.into_iter().map(|e| e.to_string()).filter(holds).collect()
                     }
                     ["registered", registry, id] => return Some(host.registry_entry(&format!("minecraft:{registry}"), id).is_some().to_string()),
                     ["recipes", kind] => {
@@ -1057,15 +1799,27 @@ final class SdkRust {
                         return Some(text);
                     }
                     ["items"] => host.item_keys().into_iter().map(|k| k.id(host)).collect(),
+                    ["blocks"] => host.block_keys().into_iter().map(|k| k.id(host)).collect(),
                     ["item", id, types] => return item(host, id, types),
+                    ["solidrender", state] => return Some(host.block_states().is_solid_render(host.block_state_id(&ours(state))?)?.to_string()),
+                    ["repairs", id, with] => {
+                        let of = |id: &str| Some(ItemResource::of(&ItemStack::of(host.item_key(&Identifier::try_from(id.to_string()).ok()?)?)));
+                        return Some(of(id)?.repairable(host, &of(with)?).to_string());
+                    }
                     ["states", id] => {
                         let key = host.block_key(id)?;
-                        let properties: Vec<String> = host.block_states().definition(key)?.iter().map(|p| format!("{}={}", p.name, p.values.join("|"))).collect();
-                        return Some(format!("{};{}", properties.join(","), host.block_state_string(host.block_state_default(key)?)?));
+                        let properties: Vec<String> = host.block_states().definition(key)?.iter().filter(|p| p.name != ARMS).map(|p| format!("{}={}", p.name, p.values.join("|"))).collect();
+                        return Some(format!("{};{}", properties.join(","), without_arms(host.block_state_string(host.block_state_default(key)?)?)));
                     }
                     ["food", id] => return food(host, id),
+                    // The mod's own texts, in English.
+                    ["ownlang"] => return Some(types::LANG.to_string()),
+                    ["blocksound", state] => {
+                        let sounds = host.block_states().sound(host.block_state_id(&ours(state))?)?;
+                        return Some(format!("{} {} {} {} {} {} {}", sounds.volume.to_bits() as i32, sounds.pitch.to_bits() as i32, sounds.break_sound, sounds.step, sounds.place, sounds.hit, sounds.fall));
+                    }
                     ["stateinfo", state] => {
-                        let (states, state) = (host.block_states(), host.block_state_id(state)?);
+                        let (states, state) = (host.block_states(), host.block_state_id(&ours(state))?);
                         let resists = states.explosion_resistance(state)?.to_bits() as i32;
                         return Some(format!("{} {} {} {resists}", states.replaceable(state)?, states.destroy_speed(state)?.to_bits() as i32, states.light_emission(state)?));
                     }
@@ -1178,7 +1932,7 @@ final class SdkRust {
                 bar: bool,
                 tooltip: bool,
                 /// What of its use its own code says (types.rs, USED_ITEMS' bits).
-                uses: u8,
+                uses: u32,
             }
 
             #[mod_api::horizon_part]
@@ -1194,7 +1948,7 @@ final class SdkRust {
                     match event.stack.to_nbt(&*host) {
                         Some(stack) => {
                             let player = event.placer.map(|p| (p.uuid(), p.name(&*host).unwrap_or_default()));
-                            bridge::placed(event.pos, stack, player);
+                            bridge::placed(bridge::at(host.dimension(), event.pos), stack, player);
                         }
                         None => bridge::said(format!("the stack placed at {:?} has no saved form", event.pos)),
                     }
@@ -1202,6 +1956,13 @@ final class SdkRust {
 
                 /// Used on a block, before it: the item's onItemUseFirst (item_used).
                 fn on_item_use_first(&self, host: &mut dyn ServerHost, event: &mut OnItemUseFirstEvent<'_>) -> Option<InteractionResult> {
+                    // On a cauldron of the game's the mod has something for.
+                    if says::cauldron(&*host, event.stack, event.click.pos) {
+                        let done = item_used(host, 0, event.click.player, event.click.hand, event.click.pos, Some(&event.click.hit));
+                        if matches!(done, Some(InteractionResult::SuccessServer | InteractionResult::Consume | InteractionResult::Fail)) {
+                            return done;
+                        }
+                    }
                     if self.uses & 4 == 0 {
                         return None;
                     }
@@ -1220,6 +1981,133 @@ final class SdkRust {
                 fn use_item(&self, side: HostSide<'_>, event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
                     match side {
                         HostSide::Server(host) if self.uses & 2 != 0 => item_used(host, 3, event.player, event.hand, [0; 3], None),
+                        _ => None,
+                    }
+                }
+
+                /// For how many ticks it is used, when its class says (Item.getUseDuration): kept by the stack, for it is asked each tick and each frame.
+                fn use_duration(&self, host: &dyn Host, event: &mut UseDurationEvent<'_>) {
+                    if self.uses & 16 != 0 {
+                        if let Some(ticks) = stack_says(host, event.stack, 0, "") {
+                            event.duration = ticks;
+                        }
+                    }
+                }
+
+                /// How it is held meanwhile (getUseAnimation).
+                fn use_animation(&self, host: &dyn ClientHost, event: &mut UseAnimationEvent<'_>) {
+                    if self.uses & 32 == 0 {
+                        return;
+                    }
+                    let Some(how) = stack_says(host, event.stack, 1, "") else {
+                        return;
+                    };
+                    *event.animation = match how {
+                        1 => UseAnimation::Eat,
+                        2 => UseAnimation::Drink,
+                        3 => UseAnimation::Block,
+                        4 => UseAnimation::Bow,
+                        5 => UseAnimation::Trident,
+                        6 => UseAnimation::Crossbow,
+                        7 => UseAnimation::Spyglass,
+                        8 => UseAnimation::TootHorn,
+                        9 => UseAnimation::Brush,
+                        _ => UseAnimation::None,
+                    };
+                }
+
+                /// What a tool can do (canPerformAction), when its class says.
+                fn can_perform_action(&self, host: &dyn Host, event: &mut CanPerformActionEvent<'_>) {
+                    if self.uses & 8192 != 0 {
+                        if let Some(can) = stack_says(host, event.stack, 2, event.ability) {
+                            event.can_perform = can != 0;
+                        }
+                    }
+                }
+
+                /// A tick of a player's use of it (onUseTick).
+                fn on_use_tick(&self, side: HostSide<'_>, event: &mut OnUseTickEvent<'_>) {
+                    if let (HostSide::Server(host), true, None) = (side, self.uses & 64 != 0, event.entity) {
+                        let slot = used_slot(&*host, event.stack);
+                        item_does(host, 0, slot, event.remaining, 0);
+                    }
+                }
+
+                /// What the game asks of it besides (says.rs).
+                fn should_cause_reequip_animation(&self, host: &dyn ClientHost, event: &mut ShouldCauseReequipAnimationEvent<'_>) {
+                    says::reequips(self.uses, host, event);
+                }
+
+                /// What the mod draws over its icon.
+                fn item_decorations(&self, host: &dyn ClientHost, event: &mut ItemDecorationsEvent<'_>) {
+                    says::decorated(host, event);
+                }
+
+                fn should_cause_block_break_reset(&self, host: &dyn ClientHost, event: &mut ShouldCauseBlockBreakResetEvent<'_>) {
+                    says::breaks_anew(self.uses, host, event);
+                }
+
+                fn is_not_replaceable_by_pick_action(&self, host: &dyn Host, event: &mut IsNotReplaceableByPickActionEvent<'_>) {
+                    says::kept(self.uses, host, event);
+                }
+
+                fn is_piglin_currency(&self, host: &dyn Host, event: &mut IsPiglinCurrencyEvent<'_>) {
+                    says::currency(self.uses, host, event);
+                }
+
+                fn makes_piglins_neutral(&self, host: &dyn Host, event: &mut MakesPiglinsNeutralEvent<'_>) {
+                    says::neutral(self.uses, host, event);
+                }
+
+                fn damage_item(&self, host: &mut dyn ServerHost, event: &mut DamageItemEvent<'_>) -> Flow {
+                    says::wears(self.uses, host, event);
+                    Flow::Continue
+                }
+
+                /// Let go before its end (releaseUsing).
+                fn release_using(&self, side: HostSide<'_>, event: &mut ReleaseUsingEvent<'_>) {
+                    if let (HostSide::Server(host), true, None) = (side, self.uses & 128 != 0, event.entity) {
+                        let slot = used_slot(&*host, event.stack);
+                        item_does(host, 1, slot, event.time_left, 0);
+                        event.used = true;
+                    }
+                }
+
+                /// A tick of a player who has it (inventoryTick): its slot by the inventory's own number, 36 to 39 worn, from the feet, 40 the off hand (observed: essais'
+                /// explore Slots).
+                fn inventory_tick(&self, host: &mut dyn ServerHost, event: &mut InventoryTickEvent<'_>) {
+                    if self.uses & 512 == 0 {
+                        return;
+                    }
+                    let slot = match event.slot {
+                        -106 => 40,
+                        worn @ 100..=103 => worn - 64,
+                        slot => slot,
+                    };
+                    item_does(host, 3, slot, i32::from(event.selected), 0);
+                }
+
+                /// A player's hit landed (hurtEnemy, then postHurtEnemy).
+                fn hurt_enemy(&self, host: &mut dyn ServerHost, event: &mut HurtEnemyEvent<'_>) {
+                    if self.uses & (1024 | 16384) != 0 {
+                        let slot = held_slot(&*host);
+                        item_does(host, 4, slot, 0, event.entity as i32);
+                    }
+                }
+
+                /// Used on a living thing (interactLivingEntity). Its client says nothing of it: it doesn't run the mod's code.
+                fn item_interact_mob(&self, side: HostSide<'_>, event: &mut ItemInteractMobEvent<'_>) -> Option<InteractionResult> {
+                    let HostSide::Server(host) = side else {
+                        return None;
+                    };
+                    if self.uses & 4096 == 0 {
+                        return None;
+                    }
+                    let slot = if event.hand == Hand::Off { 40 } else { held_slot(&*host) };
+                    match item_does(host, 6, slot, 0, event.entity)? {
+                        1 => Some(InteractionResult::SuccessServer),
+                        2 => Some(InteractionResult::Consume),
+                        3 => Some(InteractionResult::Fail),
                         _ => None,
                     }
                 }
@@ -1251,11 +2139,151 @@ final class SdkRust {
                     };
                     static TOOLTIPS: Looked<Option<Vec<String>>> = Looked::new();
                     let language = host.translate("language.code").unwrap_or_default();
-                    let lines = TOOLTIPS.get(format!("{language} {stack:?}"), || bridge::item_tooltip(&stack, &mut texts(host)));
+                    let advanced = host.gui_options().advanced_item_tooltips;
+                    let lines = TOOLTIPS.get(format!("{language} {} {stack:?}", screens::held(host)), || bridge::item_tooltip(&stack, advanced, &mut screens::client(host)));
                     for line in lines.unwrap_or_default() {
                         if let Ok(Some(text)) = host.text_from_json(&line) {
                             event.lines.push((text, u32::MAX));
                         }
+                    }
+                }
+            }
+
+            /// The mod's items a dispenser does something of the mod's with (bridge.rs, dispensed): the part of each.
+            struct Dispenses;
+
+            #[mod_api::horizon_part]
+            impl ItemPart for Dispenses {
+                fn dispense_item(&self, host: &mut dyn ServerHost, event: &mut DispenseItemEvent<'_>) -> Option<Dispensed> {
+                    let dimension = host.dimension();
+                    let level = host.level(dimension);
+                    let stack = event.stack.to_nbt(&*host)?;
+                    let (left, sound) = bridge::dispense(&stack, event.pos, &mut |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true))?;
+                    Some((left.and_then(|l| ItemStack::from_nbt(&*host, &l)), sound))
+                }
+            }
+
+            /// The slot of what the player who acts holds, and of what they use: the off hand's when that is what they use.
+            fn held_slot(host: &dyn ServerHost) -> i32 {
+                host.players().acting_player().and_then(|p| p.selected_slot(host)).unwrap_or(0) as i32
+            }
+
+            fn used_slot(host: &dyn ServerHost, stack: &ItemStack) -> i32 {
+                let living = host.players().acting_player().and_then(|p| host.living(p.entity()));
+                let hand = living.and_then(|l| l.used_item_hand(host)).unwrap_or_else(|| {
+                    // Let go: no hand uses it any more.
+                    let held = living.and_then(|l| l.hand_item(host, Hand::Main));
+                    if held.is_some_and(|h| h.same_item(stack)) { Hand::Main } else { Hand::Off }
+                });
+                if hand == Hand::Off { 40 } else { held_slot(host) }
+            }
+
+            /// What the player who acts does with a stack of the mod's in one of their slots, its own code then (bridge.rs, item_does).
+            fn item_does(host: &mut dyn ServerHost, what: i32, slot: i32, number: i32, entity: i32) -> Option<i32> {
+                does(host, bridge::Does { what, slot, number, entity, state: String::new(), at: [0; 3] }, false).map(|d| d.0)
+            }
+
+            fn does(host: &mut dyn ServerHost, does: bridge::Does, after: bool) -> Option<(i32, Option<Compound>)> {
+                let player = host.players().acting_player()?;
+                let name = player.name(&*host)?;
+                let dimension = host.dimension();
+                let level = host.level(dimension)?;
+                bridge::item_does((player.uuid(), name), does, after, &mut |question: &[u16]| answer(&mut *host, Some(level), Some(dimension), question, true))
+            }
+
+            /// What is asked of a stack of the mod's alone (bridge.rs, stack_says), kept by the stack.
+            fn stack_says(host: &dyn Host, stack: &ItemStack, what: i32, about: &str) -> Option<i32> {
+                static SAID: Looked<Option<i32>> = Looked::new();
+                let saved = stack.to_nbt(host)?;
+                SAID.get(format!("{what} {about} {saved:?}"), || bridge::stack_says(what, &saved, about, &mut |question: &[u16]| asked(host, question)))
+            }
+
+            /// A stack's saved form where no host is at hand (name_items).
+            fn saved_unhosted(stack: &ItemStack) -> Option<Compound> {
+                let items = ITEMS.lock().unwrap_or_else(|e| e.into_inner());
+                let mut saved = Compound::new();
+                saved.insert("id".into(), Tag::String(items.as_ref()?.0.get(&stack.item())?.as_str().into()));
+                saved.insert("count".into(), Tag::Int(stack.count() as i32));
+                if let Some(patch) = stack.components().filter(|c| !c.as_nbt().is_empty()) {
+                    saved.insert("components".into(), Tag::Compound(patch.as_nbt().clone()));
+                }
+                Some(saved)
+            }
+
+            /// The slots a modifier counts in, by their name in the game.
+            const SLOT_GROUPS: [(&str, EquipmentSlotGroup); 10] = [
+                ("any", EquipmentSlotGroup::Any),
+                ("mainhand", EquipmentSlotGroup::MainHand),
+                ("offhand", EquipmentSlotGroup::OffHand),
+                ("hand", EquipmentSlotGroup::Hand),
+                ("feet", EquipmentSlotGroup::Feet),
+                ("legs", EquipmentSlotGroup::Legs),
+                ("chest", EquipmentSlotGroup::Chest),
+                ("head", EquipmentSlotGroup::Head),
+                ("armor", EquipmentSlotGroup::Armor),
+                ("body", EquipmentSlotGroup::Body),
+            ];
+            const OPERATIONS: [AttributeOperation; 3] = [AttributeOperation::AddValue, AttributeOperation::AddMultipliedBase, AttributeOperation::AddMultipliedTotal];
+
+            /// What a stack of the mod's changes of whoever has it, as the mod's listeners leave it (bridge.rs, attributes), kept by the stack.
+            fn attributes(event: &mut ItemAttributeModifierEvent<'_>) {
+                let Some(saved) = saved_unhosted(event.stack) else {
+                    return;
+                };
+                if !matches!(saved.get(&"id".into()), Some(Tag::String(id)) if String::from_utf16_lossy(&id.0).starts_with("{MOD}:")) {
+                    return;
+                }
+                let mut given = String::new();
+                for m in event.modifiers.iter() {
+                    let slots = SLOT_GROUPS.iter().find(|g| g.1 == m.slot).map_or("any", |g| g.0);
+                    let how = OPERATIONS.iter().position(|o| *o == m.modifier.operation).unwrap_or(0);
+                    given.push_str(&format!("{} {} {} {how} {slots}\n", m.attribute, m.modifier.id, m.modifier.amount.to_bits() as i64));
+                }
+                static LEFT: Looked<Option<String>> = Looked::new();
+                let Some(left) = LEFT.get(format!("{given}{saved:?}"), || bridge::attributes(&saved, &given)) else {
+                    return;
+                };
+                event.modifiers.clear();
+                for line in left.lines() {
+                    let words: Vec<&str> = line.split(' ').collect();
+                    let [attribute, id, amount, how, slots] = words.as_slice() else {
+                        continue;
+                    };
+                    if let (Ok(attribute), Ok(id), Ok(amount), Some(how), Some(slots)) = (Identifier::parse(attribute), Identifier::parse(id), amount.parse::<i64>(),
+                        how.parse::<usize>().ok().and_then(|n| OPERATIONS.get(n)), SLOT_GROUPS.iter().find(|g| g.0 == *slots)) {
+                        event.modifiers.add(attribute, AttributeModifier::new(id, f64::from_bits(amount as u64), *how), slots.1);
+                    }
+                }
+            }
+
+            /// The enchantments of a stack of the mod's, its item's own too (bridge.rs, enchantments). Asked many times each tick of what one wears: those of the last stacks are kept, by what they are.
+            fn enchantments(event: &mut GetEnchantmentLevelEvent<'_>) {
+                type Seen = (ItemKey, Option<Compound>, Vec<(String, u32)>);
+                static SEEN: std::sync::Mutex<Vec<Seen>> = std::sync::Mutex::new(Vec::new());
+                let item = event.stack.item();
+                if !ENCHANTING.lock().unwrap_or_else(|e| e.into_inner()).contains(&item) {
+                    return;
+                }
+                let own = event.stack.components().map(|c| c.as_nbt());
+                let known = SEEN.lock().unwrap_or_else(|e| e.into_inner()).iter().rev().find(|seen| seen.0 == item && seen.1.as_ref() == own).map(|seen| seen.2.clone());
+                let all = match known {
+                    Some(all) => all,
+                    None => {
+                        let Some(all) = saved_unhosted(event.stack).and_then(|saved| bridge::enchantments(&saved)) else {
+                            return;
+                        };
+                        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+                        if seen.len() >= 32 {
+                            seen.remove(0);
+                        }
+                        seen.push((item, own.cloned(), all.clone()));
+                        all
+                    }
+                };
+                event.enchantments.retain(|id, _| all.iter().any(|one| Identifier::parse(&one.0).is_ok_and(|one| one == *id)));
+                for (id, level) in all {
+                    if let Ok(id) = Identifier::parse(&id) {
+                        event.enchantments.set(id, level);
                     }
                 }
             }
@@ -1300,6 +2328,26 @@ final class SdkRust {
                 }
             }
 
+            /// What the mod's listeners made of a right click on a block (events.rs, clicked).
+            fn clicked(event: &mut RightClickBlockEvent<'_>, done: Option<Compound>) -> Flow {
+                let Some((block, item, cancelled)) = done.map(|done| events::click_said(&done)) else {
+                    return Flow::Continue;
+                };
+                if block != TriState::Default {
+                    *event.use_block = block;
+                }
+                if item != TriState::Default {
+                    *event.use_item = item;
+                }
+                match cancelled {
+                    Some(result) => {
+                        *event.cancellation_result = result;
+                        Flow::Cancel
+                    }
+                    None => Flow::Continue,
+                }
+            }
+
             /// A hook's answer: taken from Horizon, or not.
             fn taken(taken: bool) -> Flow {
                 if taken { Flow::Cancel } else { Flow::Continue }
@@ -1323,7 +2371,7 @@ final class SdkRust {
                 let face = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]].iter().position(|f| *f == click.hit.face).unwrap_or(1);
                 let dimension = host.dimension();
                 let mut world = |question: &[u16]| answer(&mut *host, Some(level), Some(dimension), question, true);
-                bridge::used(click.pos, (player.uuid(), name), flags, main, off, click.hit.point, face as i32, &mut world)
+                bridge::used(bridge::at(dimension, click.pos), (player.uuid(), name), flags, main, off, click.hit.point, face as i32, &mut world)
             }
 
             /// A stack a player throws before them ("drop uuid thrown snbt", `thrown` whether it is known to be theirs): whether it was.
@@ -1333,6 +2381,30 @@ final class SdkRust {
                 let player = host.player(u128::from_str_radix(&uuid.replace('-', ""), 16).ok()?)?;
                 let stack = host.item_from_snbt(snbt)?;
                 Some(player.drop_stack(&mut *host, stack, thrown == "true").is_ok())
+            }
+
+            /// What Horizon's own recipes make of a crafting grid ("craftgrid width height", then each cell's stack, "-" for none, U+0001 before each): the recipe's
+            /// id, what it makes and what it leaves in which cells, handed; "-" when it makes nothing. The mod's own recipes aren't asked (`crafted`): its Java knows them.
+            fn craft_grid(host: &mut dyn ServerHost, level: Option<LevelRef>, about: &str) -> Option<String> {
+                let mut parts = about.split('\\u{1}');
+                let (width, height) = parts.next()?.split_once(' ')?;
+                let cells = parts.map(|cell| if cell == "-" { Some(None) } else { host.item_from_snbt(cell).map(Some) }).collect::<Option<Vec<_>>>()?;
+                let input = RecipeInput::Crafting { width: width.parse().ok()?, height: height.parse().ok()?, slots: cells };
+                let Ok(Some(made)) = level?.recipe_for(&*host, &Identifier::try_from("minecraft:crafting".to_string()).ok()?, &input) else {
+                    return Some("-".to_string());
+                };
+                let mut all = Compound::new();
+                all.insert("id".into(), Tag::String(made.recipe.to_string().as_str().into()));
+                all.insert("result".into(), Tag::Compound(made.output.to_nbt(&*host)?));
+                let mut left = Compound::new();
+                for (i, stack) in made.remainders.iter().enumerate() {
+                    if let Some(saved) = stack.as_ref().and_then(|s| s.to_nbt(&*host)) {
+                        left.insert(i.to_string().as_str().into(), Tag::Compound(saved));
+                    }
+                }
+                all.insert("left".into(), Tag::Compound(left));
+                bridge::hand(Tag::Compound(all));
+                Some("tag".to_string())
             }
 
             /// The game's trigger for an item used on a block, fired by the mod's Java ("usedon uuid x y z snbt"): whether it was.
@@ -1396,7 +2468,8 @@ final class SdkRust {
             /// What a grid gives by a recipe of the mod's (bridge.rs, craft): asked of its Java only when as many cells hold something as its pattern has symbols.
             fn crafted(kind: &str, recipe: &str, grid: &CraftingGrid) -> Option<bridge::Crafted> {
                 let held = grid.cells.iter().flatten().count();
-                if held == 0 || symbols(recipe).is_some_and(|n| n != held) {
+                // Asked in the middle of a question of its own (craft_grid): its Java has looked at its own recipes already.
+                if held == 0 || bridge::waiting() || symbols(recipe).is_some_and(|n| n != held) {
                     return None;
                 }
                 let cells = {
@@ -1461,6 +2534,8 @@ final class SdkRust {
 
             /// The mod's items that let a block be used by one who crouches with them (types.rs, USED_ITEMS' 8).
             static BYPASSING: std::sync::Mutex<Vec<ItemKey>> = std::sync::Mutex::new(Vec::new());
+            /// Those that have enchantments of their own besides a stack's (types.rs, USED_ITEMS' 32768).
+            static ENCHANTING: std::sync::Mutex<Vec<ItemKey>> = std::sync::Mutex::new(Vec::new());
 
             /// Whether a player who crouches uses the block all the same: each hand holds nothing, or such an item, and one does.
             fn bypasses(host: &dyn Host, player: u128) -> bool {
@@ -1487,27 +2562,23 @@ final class SdkRust {
                 matches!((last, now), (Some((who, then)), Some(now)) if who == player && (0..=1).contains(&(now - then)))
             }
 
-            /// A player uses what `hand` holds, as `how` says (HorizonBridge.usedItem: 0 the block's answer to it, 1 the item before the block,
-            /// 2 the item on it, 3 in the air): the mod's Java does it, given them as they are and all they have, and what it changed
-            /// of that is written back. None where it can't say: Horizon's own goes on.
-            fn item_used(host: &mut dyn ServerHost, how: i32, player: u128, hand: Hand, at: [i32; 3], hit: Option<&BlockHit>) -> Option<InteractionResult> {
-                let who = host.player(player)?;
-                let dimension = host.dimension();
-                let level = host.level(dimension)?;
+            /// Who uses something, as the mod's Java is told (HorizonBridge.usedItem): who they are, where, how they look, what they have.
+            fn them(host: &dyn ServerHost, who: PlayerRef, hand: Hand) -> Option<Compound> {
+                let player = who.uuid();
                 let entity = who.entity();
-                let (position, rotation, eyes) = (entity.position(&*host)?, entity.rotation(&*host)?, entity.eye_height(&*host)?);
-                let flags = i32::from(who.is_secondary_use_active(&*host) == Some(true)) | i32::from(who.is_creative(&*host) == Some(true)) << 1 | i32::from(who.is_spectator(&*host) == Some(true)) << 2;
+                let (position, rotation, eyes) = (entity.position(host)?, entity.rotation(host)?, entity.eye_height(host)?);
+                let flags = i32::from(who.is_secondary_use_active(host) == Some(true)) | i32::from(who.is_creative(host) == Some(true)) << 1 | i32::from(who.is_spectator(host) == Some(true)) << 2;
                 let mut inventory = Compound::new();
-                for (slot, stack) in who.inventory_slots(&*host)? {
-                    if let (0..=40, Some(saved)) = (slot, stack.to_nbt(&*host)) {
+                for (slot, stack) in who.inventory_slots(host)? {
+                    if let (0..=40, Some(saved)) = (slot, stack.to_nbt(host)) {
                         inventory.insert(slot.to_string().as_str().into(), Tag::Compound(saved));
                     }
                 }
                 let text = |s: String| Tag::String(s.as_str().into());
-                let them: Compound = [
+                Some([
                     ("most", Tag::Long((player >> 64) as i64)),
                     ("least", Tag::Long(player as i64)),
-                    ("name", text(who.name(&*host)?)),
+                    ("name", text(who.name(host)?)),
                     ("flags", Tag::Int(flags)),
                     ("x", Tag::Double(position[0].to_bits())),
                     ("y", Tag::Double(position[1].to_bits())),
@@ -1516,12 +2587,23 @@ final class SdkRust {
                     ("pitch", Tag::Float(rotation[1].to_bits())),
                     ("eyes", Tag::Float((eyes as f32).to_bits())),
                     ("hand", Tag::Int(i32::from(hand == Hand::Off))),
-                    ("selected", Tag::Int(who.selected_slot(&*host).unwrap_or(0) as i32)),
+                    ("selected", Tag::Int(who.selected_slot(host).unwrap_or(0) as i32)),
                     ("inventory", Tag::Compound(inventory)),
                 ]
                 .into_iter()
                 .map(|(k, v)| (k.into(), v))
-                .collect();
+                .collect())
+            }
+
+            """, """
+            /// A player uses what `hand` holds, as `how` says (HorizonBridge.usedItem: 0 the block's answer to it, 1 the item before the block,
+            /// 2 the item on it, 3 in the air): the mod's Java does it, given them as they are and all they have, and what it changed
+            /// of that is written back. None where it can't say: Horizon's own goes on.
+            fn item_used(host: &mut dyn ServerHost, how: i32, player: u128, hand: Hand, at: [i32; 3], hit: Option<&BlockHit>) -> Option<InteractionResult> {
+                let who = host.player(player)?;
+                let dimension = host.dimension();
+                let level = host.level(dimension)?;
+                let them = them(host, who, hand)?;
                 let (point, face, inside) = hit.map_or(([0.0; 3], [0, 1, 0], false), |h| (h.point, h.face, h.inside));
                 let face = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]].iter().position(|f| *f == face).unwrap_or(1) as i32;
                 let used = {
@@ -1535,10 +2617,7 @@ final class SdkRust {
                     }
                 }
                 if let Some(screen) = used.opened {
-                    if how != 0 || !open(host, level, who, at, screen) {
-                        if how != 0 {
-                            bridge::said("a menu an item of the mod's opens isn't opened in Horizon yet".to_string());
-                        }
+                    if !(if how == 0 { open(host, level, who, at, screen) } else { here::open(host, Some(level), who) }) {
                         bridge::menu_closed(player, &mut |question: &[u16]| answer(&mut *host, Some(level), Some(dimension), question, true));
                     }
                 }
@@ -1546,6 +2625,13 @@ final class SdkRust {
                     *TOOK.lock().unwrap_or_else(|e| e.into_inner()) = Some((player, now));
                 }
                 Some(match used.result {
+                    // Its block is put there, which is Horizon's own to do, in the state the mod's own says (says.rs, state_for_placement).
+                    5 => {
+                        if let Some((at, state)) = used.places {
+                            says::places(&*host, at, &state);
+                        }
+                        return None;
+                    }
                     1 => InteractionResult::SuccessServer,
                     2 => InteractionResult::Consume,
                     3 => InteractionResult::Fail,
@@ -1557,11 +2643,11 @@ final class SdkRust {
             /// Horizon's menu over the block entity at `pos`, once the mod's Java opened its own, with a screen of the mod's of that size
             /// or without one; false when Horizon doesn't open it, said.
             fn open(host: &mut dyn ServerHost, level: LevelRef, player: PlayerRef, pos: [i32; 3], screen: Option<[i32; 2]>) -> bool {
-                let state = level.block_state(&*host, pos).and_then(|s| host.block_state_string(s)).unwrap_or_default();
+                let state = level.block_state(&*host, pos).and_then(|s| host.block_state_string(s)).map(without_arms).unwrap_or_default();
                 let block = state.split('[').next().unwrap_or_default().to_string();
+                // One the package declares no container for (a structure's, whose menu is there once it is whole): as one with no block.
                 let Some(entity) = host.block_entity(level, pos).filter(|_| types::CONTAINERS.iter().any(|c| c.0 == block)) else {
-                    bridge::said(format!("{block} at {pos:?}: its menu isn't one Horizon opens yet"));
-                    return false;
+                    return here::open(host, Some(level), player);
                 };
                 screens::opens(&block, screen);
                 OPENING.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -1586,8 +2672,11 @@ final class SdkRust {
             /// A block entity type's Part: the block the mod's Java makes it with, when it ticks on the server, and whether its
             /// blocks are transmitters (types.rs, TRANSMITTERS), drawn by it.
             struct Machine {
+                id: &'static str,
                 block: Option<&'static str>,
                 transmitter: bool,
+                /// Whether its blocks' sides are drawn by its data (types.rs, SIDED).
+                sided: bool,
             }
 
             #[mod_api::horizon_part]
@@ -1595,12 +2684,12 @@ final class SdkRust {
                 /// Using the block does what the mod's own code does (bridge.rs, used: Mekanism's BlockTile.useWithoutItem and
                 /// TileEntityMekanism.openGui: whether the player crouches, whether its security lets them in), and Horizon opens
                 /// its menu when that opened the mod's. When the mod's Java can't say, the menu opens unless the player crouches
-                /// (PASS). The blocks whose container names a menu type (types.rs) alone: Horizon's world opens a menu itself
-                /// only for the game's container blocks.
+                /// (PASS). Horizon's world opens a menu itself only for the game's container blocks.
                 fn use_without_item(&self, host: &mut dyn ServerHost, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
-                    let state = host.block_state_string(event.state)?;
+                    let state = without_arms(host.block_state_string(event.state)?);
                     let block = state.split('[').next()?.to_string();
-                    if !types::CONTAINERS.iter().any(|c| c.0 == block) {
+                    let has = types::CONTAINERS.iter().any(|c| c.0 == block);
+                    if !has && self.block.is_none() {
                         return None;
                     }
                     let (pos, uuid) = (event.click.pos, event.click.player);
@@ -1610,6 +2699,7 @@ final class SdkRust {
                     match answered {
                         Some((true, false, _)) => return Some(InteractionResult::Consume),
                         Some((false, false, _)) => return Some(InteractionResult::Pass),
+                        None if !has => return None,
                         None if player.is_secondary_use_active(&*host) == Some(true) => return Some(InteractionResult::Pass),
                         _ => {}
                     }
@@ -1643,7 +2733,7 @@ final class SdkRust {
                 /// The block was removed from the world (broken, replaced, pushed): the bridge tells its block and the mod's
                 /// block entity there at the Java's next turn, as the game tells them (bridge.rs, removed).
                 fn affect_neighbors_after_removal(&self, _: &dyn LevelHost, event: &mut AffectNeighborsAfterRemovalEvent<'_>) {
-                    let pos = [event.pos.x, event.pos.y, event.pos.z];
+                    let pos = bridge::at(event.dimension.key().id(), [event.pos.x, event.pos.y, event.pos.z]);
                     slots_kept().remove(&pos);
                     bridge::removed(pos, event.moved);
                 }
@@ -1662,7 +2752,7 @@ final class SdkRust {
                         notified.iter().rev().find(|(dimension, p)| *dimension == event.dimension && near(p)).map(|n| n.1)
                     };
                     match from {
-                        Some(from) => bridge::beside(pos, block, from, event.moved),
+                        Some(from) => bridge::beside(bridge::at(event.dimension.key().id(), pos), block, from, event.moved),
                         None => bridge::said(format!("a {block} changed beside a block of the mod's, which isn't told: where it is isn't known")),
                     }
                 }
@@ -1702,9 +2792,10 @@ final class SdkRust {
                 /// Its chunk unloads on the server: the bridge tells the mod's block entity at the Java's next turn (bridge.rs,
                 /// unloaded), and it is made again from its saved compound once the chunk is back.
                 fn on_chunk_unloaded(&self, side: HostSide<'_>, event: &mut OnChunkUnloadedEvent<'_>) {
-                    if let HostSide::Server(_) = side {
-                        slots_kept().remove(&event.pos);
-                        bridge::unloaded(event.pos);
+                    if let HostSide::Server(host) = side {
+                        let at = bridge::at(host.dimension(), event.pos);
+                        slots_kept().remove(&at);
+                        bridge::unloaded(at);
                     }
                 }
 
@@ -1721,29 +2812,30 @@ final class SdkRust {
                     let id = event.entity.id().to_string();
                     let energy = types::GAUGES.iter().any(|g| g.0 == block);
                     let dimension = host.dimension();
-                    ticks_in(dimension);
+                    let at = bridge::at(dimension, event.pos);
                     let level = host.level(dimension);
                     let slots = event.entity.items.len();
-                    let as_left = slots == 0 || slots_kept().get(&event.pos).is_some_and(|kept| same_slots(kept, &event.entity.items));
+                    let as_left = slots == 0 || slots_kept().get(&at).is_some_and(|kept| same_slots(kept, &event.entity.items));
                     let mut world = |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true);
-                    let again = if as_left { bridge::tick_again(&id, event.pos, &event.entity.nbt, slots, energy, self.transmitter, &mut world) } else { None };
+                    let again = if as_left { bridge::tick_again(&id, at, &event.entity.nbt, slots, energy, self.transmitter, &mut world) } else { None };
                     let whole = again.is_none();
                     let ticked = again.unwrap_or_else(|| {
                         let items: Vec<Option<Compound>> = event.entity.items.iter().map(|s| s.as_ref().and_then(|s| s.to_nbt(&*host))).collect();
                         let mut world = |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true);
-                        bridge::tick_slots(block, &id, event.pos, &event.entity.nbt, items, energy, self.transmitter, &mut world)
+                        bridge::tick_slots(block, &id, at, &event.entity.nbt, items, energy, self.transmitter, &mut world)
                     });
                     let mut changed = false;
                     // A transmitter whose connections changed is sent to the clients again, as Mekanism sends its update
                     // packet then: they draw it from them.
                     let mut look = false;
+                    let made = whole && self.transmitter;
                     if let Some(saved) = ticked.nbt {
                         look = self.transmitter && transmitter_look(&event.entity.nbt) != transmitter_look(&saved);
                         event.entity.nbt = saved;
                         changed = true;
                     }
                     if slots > 0 && (whole || !ticked.items.is_empty()) {
-                        slots_kept().remove(&event.pos);
+                        slots_kept().remove(&at);
                     }
                     if !ticked.items.is_empty() {
                         let mut now = Vec::new();
@@ -1763,11 +2855,11 @@ final class SdkRust {
                             };
                             now.push((i, slot.as_ref().and_then(|s| s.to_nbt(&*host))));
                         }
-                        bridge::wrote(event.pos, &now);
+                        bridge::wrote(at, &now);
                         changed = true;
                     }
                     if slots > 0 {
-                        slots_kept().entry(event.pos).or_insert_with(|| event.entity.items.to_vec());
+                        slots_kept().entry(at).or_insert_with(|| event.entity.items.to_vec());
                     }
                     if let Some((stored, max)) = ticked.energy {
                         let data = gauge_data(stored, max);
@@ -1779,6 +2871,10 @@ final class SdkRust {
                     if look {
                         host.block_entity_sync(event.pos);
                     }
+                    if look || made {
+                        let arms: String = transmitter_connections(&transmitter_look(&event.entity.nbt)).iter().zip("dunswe".chars()).filter(|(kind, _)| **kind != 3).map(|(_, side)| side).collect();
+                        host.set_block_property_with(event.pos, ARMS, if arms.is_empty() { "none" } else { &arms }, 18);
+                    }
                     if !changed {
                         *event.reply = BlockEntityTickReply::Unchanged;
                     }
@@ -1787,6 +2883,9 @@ final class SdkRust {
                 /// What clients get of a transmitter's block entity: what its look depends on (transmitter_look). Nothing of
                 /// the others: the package draws nothing else from their data.
                 fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
+                    if self.sided {
+                        return looks::look(&event.entity.nbt);
+                    }
                     if !self.transmitter {
                         return None;
                     }
@@ -1796,24 +2895,48 @@ final class SdkRust {
 
                 /// A transmitter is drawn as its block entity's connections give it (draw_transmitter), from what the server
                 /// sent; a block drawn as an entity model layer as its renderer draws it (draw_layered), turned by its
-                /// `facing`; the other blocks draw nothing here, once.
+                /// `facing`; then what the mod's own renderer drew of it (draws.rs). A block no one draws draws nothing here, once.
                 fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
+                    let own = draws::draws(self.id);
                     if let Some(&(_, parts, diversion)) = types::TRANSMITTERS.iter().find(|t| t.0 == event.block) {
-                        draw_transmitter(&mut *event.draw, &event.entity.nbt, parts, diversion);
-                    } else if let Some(&(block, layer, sprite, parts)) = types::LAYERED.iter().find(|l| l.0 == event.block) {
+                        // What the mod's own renderer draws of it, what it carries, changes at each frame.
+                        if draw_transmitter(&mut *event.draw, &event.entity.nbt, parts, diversion) && own != Some(true) {
+                            event.draw.keep();
+                        }
+                    } else if let Some(sided) = types::SIDED.iter().find(|s| s.0 == event.block) {
+                        let states = host.block_states();
+                        let facing = event.state.property(&states, "facing").ok().flatten();
+                        if looks::draw_sides(&mut *event.draw, sided, facing, &looks::look_text(&event.entity.nbt)) && own != Some(true) {
+                            event.draw.keep();
+                        }
+                    } else if let Some(&(block, layer, sprite, parts)) = types::LAYERED.iter().find(|l| l.0 == event.block).filter(|_| own != Some(true)) {
                         let states = host.block_states();
                         let facing = event.state.property(&states, "facing").ok().flatten();
                         draw_layered(&mut *event.draw, facing, block, layer, sprite, parts);
-                    } else {
+                        return;
+                    } else if own == Some(false) {
                         event.draw.keep();
+                        return;
+                    }
+                    if own == Some(true) {
+                        draws::submit(event);
+                    }
+                }
+
+                /// Where the mod's own renderer draws it, as it last did.
+                fn block_entity_render_bounding_box(&self, _: &dyn ClientHost, event: &mut BlockEntityRenderBoundingBoxEvent<'_>) {
+                    if draws::draws(self.id) == Some(true) {
+                        draws::bounds(event);
                     }
                 }
 
                 /// A transmitter is drawn as far as its chunk is, as NeoForge draws it with the chunk's blocks: 512 blocks, the
                 /// game's longest render distance (32 chunks).
                 fn block_entity_view_distance(&self, _: &dyn ClientHost, event: &mut BlockEntityViewDistanceEvent<'_>) {
-                    if types::TRANSMITTERS.iter().any(|t| t.0 == event.block) {
+                    if types::TRANSMITTERS.iter().any(|t| t.0 == event.block) || types::SIDED.iter().any(|s| s.0 == event.block) {
                         event.distance = 512.0;
+                    } else if let Some(far) = draws::distance(self.id) {
+                        event.distance = f64::from(far);
                     }
                 }
 
@@ -1946,6 +3069,55 @@ final class SdkRust {
             /// The transmitters' pieces as this resource load baked them (model_baking_completed), by name.
             static PIECES: std::sync::Mutex<std::collections::BTreeMap<String, ModelRef>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
+            /// The property by which a transmitter's state has the shape of its arms here (Arms.java).
+            pub const ARMS: &str = "{ARMS}";
+
+            /// A state's text as the mod's Java knows it: without that property.
+            pub fn without_arms(text: String) -> String {
+                if let Some(held) = [("=true", "=water"), ("=false", "=empty")].iter().find(|v| text.contains(&format!("{WATER}{}", v.0))).filter(|_| logs(&text)) {
+                    return without_arms(sorted(&text.replace(&format!("{WATER}{}", held.0), &format!("{LOGGED}{}", held.1))));
+                }
+                let Some(at) = text.find(ARMS).filter(|at| text[at + ARMS.len()..].starts_with('=')) else {
+                    return text;
+                };
+                let (before, rest) = text.split_at(at);
+                let after = &rest[rest.find([',', ']']).unwrap_or(rest.len())..];
+                match after.strip_prefix(',') {
+                    Some(others) => format!("{before}{others}"),
+                    None => match before.strip_suffix(',') {
+                        Some(others) => format!("{others}{after}"),
+                        None => before.trim_end_matches('[').to_string(),
+                    },
+                }
+            }
+
+            /// The game's property for a block that holds water, by which Horizon has those of the mod's that hold a fluid by its own (types.rs, LOGS; Adjusted.java).
+            const WATER: &str = "waterlogged";
+            const LOGGED: &str = "fluid_logged";
+
+            fn logs(state: &str) -> bool {
+                types::LOGS.contains(&state.split('[').next().unwrap_or(state))
+            }
+
+            /// A state's text with its properties in the order of their names, as Horizon's texts have them.
+            fn sorted(state: &str) -> String {
+                let Some((block, rest)) = state.split_once('[') else {
+                    return state.to_string();
+                };
+                let mut all: Vec<&str> = rest.trim_end_matches(']').split(',').collect();
+                all.sort_unstable_by_key(|p| p.split('=').next().unwrap_or(p).to_string());
+                format!("{block}[{}]", all.join(","))
+            }
+
+            /// A state as the mod's Java writes it, for Horizon: a block that holds a fluid by the mod's property holds water, or nothing, by the game's.
+            pub fn ours(state: &str) -> String {
+                if !state.contains(LOGGED) || !logs(state) {
+                    return state.to_string();
+                }
+                let held = [("=water", "=true"), ("=empty", "=false"), ("=lava", "=false")].iter().find(|v| state.contains(&format!("{LOGGED}{}", v.0)));
+                held.map_or_else(|| state.to_string(), |v| sorted(&state.replace(&format!("{LOGGED}{}", v.0), &format!("{WATER}{}", v.1))))
+            }
+
             /// What a transmitter's look depends on, as its Java saved it (Mekanism's Transmitter.write): which sides connect
             /// to another transmitter (`connections`, a bit for each side in Direction's order) and to an acceptor
             /// (`acceptors`), and each side's connection type as set (`connection`, ConnectionType's ordinals).
@@ -2015,7 +3187,7 @@ final class SdkRust {
             /// transporter's), turned 270 degrees about the side's opposite direction through the block's centre for the second
             /// pair, as the baked model turns that piece's model state (Quaternionf.setAngleAxis of 270 degrees about the
             /// side's normal times -1). Kept until the block entity changes; drawn again once every piece is there.
-            fn draw_transmitter(draw: &mut dyn BlockEntityDrawContext, look: &Compound, parts: &str, diversion: bool) {
+            fn draw_transmitter(draw: &mut dyn BlockEntityDrawContext, look: &Compound, parts: &str, diversion: bool) -> bool {
                 const NORMALS: [[f32; 3]; 6] = [[0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]];
                 let sides = transmitter_connections(look);
                 let pieces = PIECES.lock().unwrap_or_else(|e| e.into_inner());
@@ -2044,9 +3216,7 @@ final class SdkRust {
                     }
                     draw.pop();
                 }
-                if whole {
-                    draw.keep();
-                }
+                whole
             }
 
             /// The text Mekanism's energy gauge shows while the cursor is over it, `stored` of `max`: the mod's own Java
@@ -2083,7 +3253,7 @@ final class SdkRust {
                     let Some(stack) = event.stack.to_nbt(host) else {
                         return;
                     };
-                    match bridge::takes(pos, event.slot, &stack, &mut |question: &[u16]| asked(host, question)) {
+                    match bridge::somewhere(pos).and_then(|at| bridge::takes(at, event.slot, &stack, &mut |question: &[u16]| asked(host, question))) {
                         Some(0) => event.may_place = false,
                         Some(n) => event.max_stack = n,
                         None => {}

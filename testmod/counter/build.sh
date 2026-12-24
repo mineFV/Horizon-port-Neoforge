@@ -9,7 +9,7 @@ work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 cp="$(find "$server/libraries" -name '*.jar' | grep -v '/net/minecraft/server/' | sort | tr '\n' ':')"
 cp="$(find "$server/libraries" -name 'neoforge-*-server.jar' -o -name 'server-*-srg.jar' | sort -r | tr '\n' ':')$cp"
 mkdir -p "$work/classes"
-javac --release 21 -nowarn -cp "$cp" -d "$work/classes" $(find "$here/src" -name '*.java')
+javac --release 21 -nowarn -cp "$cp" -d "$work/classes" $(find "$here/src" "$here/fields" -name '*.java')
 cp -r "$here/resources/." "$work/classes/"
 jar --create --file "$out" -C "$work/classes" .
 echo "Built $out"

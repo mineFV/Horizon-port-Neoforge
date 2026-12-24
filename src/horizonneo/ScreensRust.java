@@ -27,7 +27,7 @@ final class ScreensRust {
 
             use mod_api::client::hud_layout::{Blend, PoseOp};
             use mod_api::text::{Text, TextContent};
-            use mod_api::{ClientHost, DrawContext, GuiDraw, ItemStack, ScreenDrawEvent, ScreenView, SoundPlay, SoundSource};
+            use mod_api::{CameraType, ClientModifiers, KeyConflictContext, KeyRegistration, Registrar, ClientHost, DrawContext, GuiDraw, GuiLayer, GuiLayerPlacement, ItemStack, ScreenDrawEvent, ScreenView, SoundAttenuation, SoundPlay, SoundRef, SoundSource, SoundState};
 
             use crate::bridge::{self, Drawn, Piece};
             use crate::types;
@@ -47,8 +47,12 @@ final class ScreensRust {
             static TICKS: AtomicI32 = AtomicI32::new(0);
             static ALL_TICKS: AtomicU32 = AtomicU32::new(0);
             static PARTIAL: AtomicU32 = AtomicU32::new(0);
+            /// The sounds the mod's Java plays, by the number it knows each by: Horizon's; and the last number given.
+            static SOUNDS: Mutex<(u32, BTreeMap<u32, SoundRef>)> = Mutex::new((0, BTreeMap::new()));
             /// Whether the mod's screen asked to be closed.
             static CLOSES: AtomicBool = AtomicBool::new(false);
+            /// The mod's client opens a screen of its own, over no menu ("openscreen": true), or closes it ("closescreen"): done at the client's next tick.
+            static FREE: Mutex<Option<bool>> = Mutex::new(None);
             /// What the mod's screen clicked of its own menu ("menubutton"), sent to the server at the client's next tick.
             static BUTTONS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 
@@ -70,9 +74,54 @@ final class ScreensRust {
                 lock(&OWN).get(block).copied()
             }
 
-            /// Whether the screen is one of the menus the package declares.
-            fn mine(screen: &ScreenView<'_>) -> bool {
-                screen.menu.is_some_and(|menu| types::MENU_TYPES.contains(&menu))
+            /// Whether the screen is over a menu of the mod's with no block (here.rs): the chest Horizon opened for it, on the client of the one who plays here.
+            fn alone(host: &dyn ClientHost, screen: &ScreenView<'_>) -> bool {
+                screen.menu.is_some_and(|menu| menu.starts_with("minecraft:generic_9x")) && host.local_player().is_some_and(|player| crate::here::is_open(player.uuid()))
+            }
+
+            /// Whether a screen of the mod's own is open, over no menu.
+            pub fn free(host: &dyn ClientHost) -> bool {
+                host.mod_screen() == Some("{MOD}")
+            }
+
+            /// Whether the screen is one of the menus the package declares, one of those, or the mod's own over none.
+            fn mine(host: &dyn ClientHost, screen: &ScreenView<'_>) -> bool {
+                screen.menu.is_some_and(|menu| types::MENU_TYPES.contains(&menu)) || alone(host, screen) || free(host)
+            }
+
+            /// The mod's own screen over a menu with no block, the whole of it, in the place of the chest's: false when it isn't one, or can't be drawn.
+            pub fn whole(host: &dyn ClientHost, screen: &ScreenView<'_>, draw: &mut dyn DrawContext) -> bool {
+                if !alone(host, screen) {
+                    return false;
+                }
+                all(host, draw)
+            }
+
+            /// All that a screen draws which is the mod's alone.
+            fn all(host: &dyn ClientHost, draw: &mut dyn DrawContext) -> bool {
+                let Some(made) = made(host, draw.size(), host.cursor()) else {
+                    return false;
+                };
+                *lock(&OPEN) = Open::default();
+                paint(host, draw, &made.under, [0.0; 2]);
+                paint(host, draw, &made.over, [0.0; 2]);
+                if made.closes {
+                    CLOSES.store(true, Ordering::Relaxed);
+                }
+                true
+            }
+
+            /// What the mod's screen draws now, the window that large, the mouse there.
+            fn made(host: &dyn ClientHost, size: [f32; 2], mouse: [f32; 2]) -> Option<bridge::Frame> {
+                let player = host.local_player()?;
+                let size = size.map(|n| n.ceil() as i32);
+                let at = mouse.map(|n| n.floor() as i32);
+                let ticks = TICKS.swap(0, Ordering::Relaxed).clamp(0, 20);
+                let partial = f32::from_bits(PARTIAL.load(Ordering::Relaxed));
+                let held = host.modifiers().bits as i32;
+                let menu = player.container_menu(host);
+                let carried = menu.and_then(|menu| menu.carried(host)).flatten().and_then(|stack| stack.to_nbt(host)).unwrap_or_default();
+                bridge::screen(player.uuid(), size, at, partial, ticks, held, carried, &mut crate::draws::client(host))
             }
 
             /// A tick of the client's; the mod's screen closes when it asked to.
@@ -80,19 +129,94 @@ final class ScreensRust {
                 TICKS.fetch_add(1, Ordering::Relaxed);
                 ALL_TICKS.fetch_add(1, Ordering::Relaxed);
                 for number in std::mem::take(&mut *lock(&BUTTONS)) {
+                    if let Some(player) = host.local_player().map(|player| player.uuid()).filter(|uuid| crate::here::is_open(*uuid)) {
+                        crate::here::press(player, number);
+                        continue;
+                    }
                     let menu = host.local_player().and_then(|player| player.container_menu(&*host));
                     if !menu.is_some_and(|menu| menu.click_button(host, number)) {
                         bridge::said("a click on a slot of its screen couldn't be sent to the server".to_string());
                     }
                 }
                 if CLOSES.swap(false, Ordering::Relaxed) {
-                    host.close_screen();
+                    if free(&*host) {
+                        host.mod_screen_close("{MOD}");
+                    } else {
+                        host.close_screen();
+                    }
+                }
+                let wants = lock(&FREE).take();
+                match wants {
+                    Some(true) if !host.mod_screen_open("{MOD}") => bridge::screen_closed(&mut crate::draws::client(&*host)),
+                    Some(false) => host.mod_screen_close("{MOD}"),
+                    _ => {}
                 }
             }
 
             /// A frame begins, `partial` of a tick gone.
             pub fn frame(partial: f32) {
                 PARTIAL.store(partial.to_bits(), Ordering::Relaxed);
+                *lock(&HUD) = None;
+            }
+
+            /// What the mod draws over the world in this frame, each thing by its name; None until the first is asked for.
+            static HUD: Mutex<Option<Vec<(String, Vec<Drawn>)>>> = Mutex::new(None);
+
+            /// Where each of them goes, as Horizon starts. Horizon draws the hearts, the armour, the food and the air as one, and the experience, the jump and where players are as another.
+            pub fn layers(layers: &mut Vec<GuiLayer>) {
+                for line in bridge::layers() {
+                    let words: Vec<&str> = line.split('\\t').collect();
+                    let [id, how, other] = words.as_slice() else {
+                        continue;
+                    };
+                    let other = match other.strip_prefix("minecraft:") {
+                        Some("armor_level" | "food_level" | "air_level") => "minecraft:player_health",
+                        Some("jump_meter" | "experience_bar" | "experience_level") => "minecraft:contextual_info_bar",
+                        // Neither is one of Horizon's: what the camera sees through is under them all, what tells of the game itself over them.
+                        Some("camera_overlays" | "demo_overlay" | "debug_overlay" | "saving_indicator" | "spectator_tooltip") => "",
+                        _ => other,
+                    };
+                    let placement = match (*how, other) {
+                        ("above", "") => GuiLayerPlacement::AboveAll,
+                        ("above", _) => GuiLayerPlacement::Above(other.to_string()),
+                        (_, "") => GuiLayerPlacement::BelowAll,
+                        _ => GuiLayerPlacement::Below(other.to_string()),
+                    };
+                    layers.push(GuiLayer { id: id.to_string(), placement });
+                }
+            }
+
+            /// One of them is drawn.
+            pub fn layer(host: &dyn ClientHost, name: &str, draw: &mut dyn DrawContext) {
+                if !name.starts_with("{MOD}:") {
+                    return;
+                }
+                let Some(player) = host.local_player() else {
+                    return;
+                };
+                if lock(&HUD).is_none() {
+                    let size = draw.size().map(|n| n.ceil() as i32);
+                    // How high the hearts, the armour, the food and the air come (Horizon's hud_layout.rs), for one who has any.
+                    let (mut left, mut right) = (39, 39);
+                    let living = host.living(player.entity()).filter(|_| player.is_creative(host) == Some(false) && player.is_spectator(host) == Some(false));
+                    if let Some(living) = living {
+                        let most = living.max_health(host).unwrap_or(20.0).max(living.health(host).unwrap_or(0.0)) + living.absorption(host).unwrap_or(0.0);
+                        let rows = (most / 20.0).ceil() as i32;
+                        left += (rows - 1) * (12 - rows).max(3) + 10;
+                        if living.attribute_value(host, "minecraft:armor").is_some_and(|armor| armor.floor() > 0.0) {
+                            left += 10;
+                        }
+                        right += 10;
+                        let (air, most) = (player.entity().air_supply(host).unwrap_or(300), player.entity().max_air_supply(host).unwrap_or(300));
+                        if air < most {
+                            right += 10;
+                        }
+                    }
+                    let drawn = bridge::hud(player.uuid(), size, f32::from_bits(PARTIAL.load(Ordering::Relaxed)), [left, right, 0], &mut crate::draws::client(host));
+                    *lock(&HUD) = Some(drawn);
+                }
+                let pieces = lock(&HUD).as_mut().and_then(|all| all.iter_mut().find(|l| l.0 == name).map(|l| std::mem::take(&mut l.1))).unwrap_or_default();
+                paint(host, draw, &pieces, [0.0; 2]);
             }
 
             /// The mod's own screen over the menu of the block, as Horizon draws the menu's panel: false when it isn't one.
@@ -100,19 +224,9 @@ final class ScreensRust {
                 if own(event.block).is_none() {
                     return false;
                 }
-                let Some(player) = host.local_player() else {
-                    return false;
-                };
-                let size = event.draw.size().map(|n| n.ceil() as i32);
                 let shift = lock(&OPEN).shift;
                 let mouse = host.cursor();
-                let at = [(mouse[0] - shift[0]).floor() as i32, (mouse[1] - shift[1]).floor() as i32];
-                let ticks = TICKS.swap(0, Ordering::Relaxed).clamp(0, 20);
-                let partial = f32::from_bits(PARTIAL.load(Ordering::Relaxed));
-                let held = host.modifiers().bits as i32;
-                let menu = player.container_menu(host);
-                let carried = menu.and_then(|menu| menu.carried(host)).flatten().and_then(|stack| stack.to_nbt(host)).unwrap_or_default();
-                match bridge::screen(player.uuid(), size, at, partial, ticks, held, carried, &mut client(host)) {
+                match made(host, event.draw.size(), [mouse[0] - shift[0], mouse[1] - shift[1]]) {
                     Some(made) => {
                         let shift = [event.origin[0] - made.corner[0] as f32, event.origin[1] - made.corner[1] as f32];
                         paint(host, &mut *event.draw, &made.under, shift);
@@ -133,7 +247,14 @@ final class ScreensRust {
 
             /// What the mod's screen draws over the slots, once Horizon has drawn their items.
             pub fn over(host: &dyn ClientHost, screen: &ScreenView<'_>, draw: &mut dyn DrawContext) {
-                if !mine(screen) {
+                if free(host) {
+                    // One that can't be drawn isn't left open over the game.
+                    if !all(host, draw) {
+                        CLOSES.store(true, Ordering::Relaxed);
+                    }
+                    return;
+                }
+                if !mine(host, screen) {
                     return;
                 }
                 let (pieces, shift) = {
@@ -255,7 +376,7 @@ final class ScreensRust {
             }
 
             /// Paints pieces of the mod's screen in their order, moved by `shift`.
-            fn paint(host: &dyn ClientHost, draw: &mut dyn DrawContext, pieces: &[Drawn], shift: [f32; 2]) {
+            pub fn paint(host: &dyn ClientHost, draw: &mut dyn DrawContext, pieces: &[Drawn], shift: [f32; 2]) {
                 let mut waiting: Vec<GuiDraw> = Vec::new();
                 let mut clip = None;
                 let flush = |draw: &mut dyn DrawContext, waiting: &mut Vec<GuiDraw>| {
@@ -295,6 +416,12 @@ final class ScreensRust {
                                 draw.fill([x0, y0, x1 - x0, y1 - y0], *top);
                             } else {
                                 draw.fill_gradient([x0, y0, x1 - x0, y1 - y0], *top, *bottom);
+                            }
+                        }
+                        Piece::Quads(quads) => {
+                            flush(&mut *draw, &mut waiting);
+                            for (corners, color) in quads {
+                                draw.quad(corners.map(|[x, y]| place(x, y)), *color);
                             }
                         }
                         Piece::Texture(id, _, of, color) => stretched(texture_name(id), rect(&joined), *of, *color, &mut waiting),
@@ -393,12 +520,12 @@ final class ScreensRust {
 
             /// What the player does over the mod's screen (bridge.rs, input's kinds), the mouse where it is: whether it took it.
             fn input(host: &dyn ClientHost, screen: &ScreenView<'_>, kind: i32, which: i32, delta: [f64; 2], held: u32) -> bool {
-                if !mine(screen) || lock(&OWN).is_empty() {
+                if !mine(host, screen) || lock(&OWN).is_empty() && !alone(host, screen) && !free(host) {
                     return false;
                 }
                 let shift = lock(&OPEN).shift;
                 let mouse = [(screen.mouse[0] - shift[0]) as f64, (screen.mouse[1] - shift[1]) as f64];
-                bridge::input(kind, mouse, which, 0, delta, held as i32, &mut client(host))
+                bridge::input(kind, mouse, which, 0, delta, held as i32, &mut crate::draws::client(host))
             }
 
             pub fn pressed(host: &dyn ClientHost, screen: &ScreenView<'_>, button: i32, held: u32) -> bool {
@@ -427,16 +554,16 @@ final class ScreensRust {
 
             /// The screen closes, whoever closes it.
             pub fn closing(host: &dyn ClientHost, screen: &ScreenView<'_>) {
-                if mine(screen) {
+                if mine(host, screen) {
                     *lock(&OPEN) = Open::default();
-                    bridge::screen_closed(&mut client(host));
+                    bridge::screen_closed(&mut crate::draws::client(host));
                 }
             }
 
             /// What the mod's Java asks of the player's client: a text's width ("textwidth json") and its lines at a width
             /// ("textsplit width json": each in JSON, a line each), whether the language goes from right to left ("bidi"), the
             /// clipboard ("clipboard", "setclipboard text"), whether a key is down, by GLFW's number ("keydown n"), a sound of the
-            /// interface's ("playsound id source volume pitch"), the level's time ("time"), a click for its menu's server ("menubutton
+            /// interface's ("soundstart", then "soundstate", "soundfade" and "soundstop" of its number), the level's time ("time"), a click for its menu's server ("menubutton
             /// number"); and what `texts` answers.
             pub fn client(host: &dyn ClientHost) -> impl FnMut(&[u16]) -> Option<Vec<u16>> + '_ {
                 let mut others = crate::texts(host);
@@ -450,25 +577,95 @@ final class ScreensRust {
                             let lines = host.text_split(&text_of(host, json)?, width.parse().ok()?).ok()?;
                             lines.iter().map(|l| json_of(host, l)).collect::<Vec<_>>().join("\\n")
                         }
+                        "option" => match about {
+                            "brightness" => host.graphics_options().brightness.to_string(),
+                            "particles" => host.graphics_options().particles.to_string(),
+                            "volume" => host.audio_options().master_volume.to_string(),
+                            "subtitles" => host.gui_options().show_subtitles.to_string(),
+                            "camera" => match host.camera_type() {
+                                CameraType::FirstPerson => "FIRST_PERSON",
+                                CameraType::ThirdPersonBack => "THIRD_PERSON_BACK",
+                                CameraType::ThirdPersonFront => "THIRD_PERSON_FRONT",
+                            }
+                            .to_string(),
+                            _ => return None,
+                        },
+                        "mainarm" => if host.gui_options().main_hand_left { "left" } else { "right" }.to_string(),
+                        "tickrate" => f32::from_bits(crate::entities::TICK_RATE.load(Ordering::Relaxed)).to_string(),
                         "bidi" => host.translate("language.code").is_some_and(|l| ["ar_", "fa_", "he_", "yi_"].iter().any(|r| l.starts_with(r))).to_string(),
                         "clipboard" => host.clipboard_text().unwrap_or_default(),
                         "setclipboard" => host.set_clipboard_text(about).to_string(),
+                        "keyname" => key_name(about.parse().ok()?).to_string(),
+                        // Its sign: a letter's or a digit's; none for one the game has words for.
+                        "keysign" => {
+                            let name = key_name(about.parse().ok()?);
+                            if host.translate(name).is_some() { String::new() } else { name.rsplit('.').next().unwrap_or(name).to_uppercase() }
+                        }
                         "keydown" => {
                             let n: i32 = about.parse().ok()?;
                             KEYS.iter().find(|k| k.1 == n).is_some_and(|k| host.is_key_down(k.0)).to_string()
                         }
-                        "playsound" => {
+                        "soundstart" => {
                             let words: Vec<&str> = about.split(' ').collect();
-                            let [id, source, volume, pitch] = words.as_slice() else {
+                            let [id, source, volume, pitch, x, y, z, looping, delay, fades, relative] = words.as_slice() else {
                                 return None;
                             };
                             let mut sound = SoundPlay::ui(id);
-                            if *source == "master" {
-                                sound.source = SoundSource::Master;
-                            }
+                            sound.source = match *source {
+                                "music" => SoundSource::Music,
+                                "record" => SoundSource::Records,
+                                "weather" => SoundSource::Weather,
+                                "block" => SoundSource::Blocks,
+                                "hostile" => SoundSource::Hostile,
+                                "neutral" => SoundSource::Neutral,
+                                "player" => SoundSource::Players,
+                                "ambient" => SoundSource::Ambient,
+                                "voice" => SoundSource::Voice,
+                                _ => SoundSource::Master,
+                            };
                             sound.volume = volume.parse().ok()?;
                             sound.pitch = pitch.parse().ok()?;
-                            host.play_local_sound(&sound, 0).is_some().to_string()
+                            sound.position = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
+                            sound.looping = *looping == "true";
+                            sound.delay = delay.parse().ok()?;
+                            sound.attenuation = if *fades == "true" { SoundAttenuation::Linear } else { SoundAttenuation::None };
+                            sound.relative = *relative == "true";
+                            let Some(played) = host.play_local_sound(&sound, 0) else {
+                                return Some("-".encode_utf16().collect());
+                            };
+                            let mut sounds = lock(&SOUNDS);
+                            sounds.0 += 1;
+                            let number = sounds.0;
+                            sounds.1.insert(number, played);
+                            number.to_string()
+                        }
+                        "soundstop" => lock(&SOUNDS).1.remove(&about.parse().ok()?)?.stop(host).to_string(),
+                        "soundfade" => {
+                            let words: Vec<&str> = about.split(' ').collect();
+                            let [number, volume, ticks] = words.as_slice() else {
+                                return None;
+                            };
+                            let sound = lock(&SOUNDS).1.get(&number.parse().ok()?).copied()?;
+                            sound.fade(host, volume.parse().ok()?, ticks.parse().ok()?).to_string()
+                        }
+                        "soundstate" => {
+                            let number = about.parse().ok()?;
+                            let mut sounds = lock(&SOUNDS);
+                            match sounds.1.get(&number).and_then(|s| s.state(host)) {
+                                Some(SoundState::Stopped) | None => {
+                                    sounds.1.remove(&number);
+                                    "over".to_string()
+                                }
+                                _ => "on".to_string(),
+                            }
+                        }
+                        "openscreen" => {
+                            *lock(&FREE) = Some(true);
+                            "true".to_string()
+                        }
+                        "closescreen" => {
+                            *lock(&FREE) = Some(false);
+                            "true".to_string()
                         }
                         "menubutton" => {
                             lock(&BUTTONS).push(about.parse().ok()?);
@@ -483,7 +680,7 @@ final class ScreensRust {
 
             /// A text of Horizon's in the game's JSON form, for the Java to hand back: its letters and its style (what `text_split`
             /// gives has nothing else left to say).
-            fn json_of(host: &dyn ClientHost, text: &Text) -> String {
+            pub fn json_of(host: &dyn ClientHost, text: &Text) -> String {
                 let mut out = String::from("{\\"text\\":");
                 match &text.content {
                     TextContent::Literal(s) => quoted(s, &mut out),
@@ -528,6 +725,102 @@ final class ScreensRust {
                     }
                 }
                 out.push('"');
+            }
+
+            /// One of the mod's own keys, listed in the player's controls: its id there, whether it is down, what it is bound to (its key's number, a mouse's button 1000 and
+            /// on, and what is held with it), as its Java was last told.
+            struct OwnKey {
+                id: String,
+                down: bool,
+                bound: (i32, u32),
+                /// Whether it counts while playing alone.
+                game: bool,
+            }
+
+            static OWN_KEYS: Mutex<Vec<OwnKey>> = Mutex::new(Vec::new());
+
+            const MOUSE_BUTTONS: [&str; 8] = ["key.mouse.left", "key.mouse.right", "key.mouse.middle", "key.mouse.4", "key.mouse.5", "key.mouse.6", "key.mouse.7", "key.mouse.8"];
+
+            fn key_name(number: i32) -> &'static str {
+                match number {
+                    1000.. => MOUSE_BUTTONS.get(number as usize - 1000).copied().unwrap_or("key.keyboard.unknown"),
+                    _ => KEYS.iter().find(|k| k.1 == number).map_or("key.keyboard.unknown", |k| k.0),
+                }
+            }
+
+            fn key_number(name: &str) -> i32 {
+                match MOUSE_BUTTONS.iter().position(|b| *b == name) {
+                    Some(button) => 1000 + button as i32,
+                    None => KEYS.iter().find(|k| k.0 == name).map_or(-1, |k| k.1),
+                }
+            }
+
+            /// As the package registers: the mod's keys go in the controls, each with its own words.
+            pub fn register_keys(registrar: &mut dyn Registrar) {
+                let mut own: Vec<OwnKey> = Vec::new();
+                for line in bridge::keys() {
+                    let words: Vec<&str> = line.split('\\t').collect();
+                    let [label, number, held, when, category] = words.as_slice() else {
+                        continue;
+                    };
+                    let (Ok(number), Ok(held)) = (number.parse::<i32>(), held.parse::<u32>()) else {
+                        continue;
+                    };
+                    let mut id: String = label.rsplit('.').next().unwrap_or("").chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
+                    while id.is_empty() || own.iter().any(|o| o.id == id) {
+                        id.push('_');
+                    }
+                    let context = match *when {
+                        "1" => KeyConflictContext::InGame,
+                        "2" => KeyConflictContext::Gui,
+                        _ => KeyConflictContext::Universal,
+                    };
+                    let key = KeyRegistration::new(&id, key_name(number)).label(label).modifiers(ClientModifiers::new(held)).category(category).context(context);
+                    registrar.register_key_mapping(key);
+                    own.push(OwnKey { id, down: false, bound: (number, held), game: *when == "1" });
+                }
+                *lock(&OWN_KEYS) = own;
+            }
+
+            /// The client went on by a tick: what became of the mod's keys since, told its Java.
+            pub fn keys_ticked(host: &mut dyn ClientHost) {
+                let mut told = String::new();
+                for (i, key) in lock(&OWN_KEYS).iter_mut().enumerate() {
+                    if let Some((name, held)) = host.mod_key("{MOD}", &key.id) {
+                        let bound = (key_number(&name), held.bits & 7);
+                        if bound != key.bound {
+                            key.bound = bound;
+                            told.push_str(&format!("bound {i} {} {}\\n", bound.0, bound.1));
+                        }
+                    }
+                    // Held, by its mapping; or by its key alone, where the mapping doesn't hear of it (a window that hasn't the focus, driven by its control socket: 2026-12-24).
+                    let alone = || key.bound.0 < 1000 && host.modifiers().bits & 7 == key.bound.1 && (!key.game || host.playing()) && host.is_key_down(key_name(key.bound.0));
+                    let down = host.is_down("{MOD}", &key.id) || alone();
+                    if down != key.down {
+                        key.down = down;
+                        told.push_str(&format!("{} {i}\\n", if down { "down" } else { "up" }));
+                    }
+                }
+                tell_keys(host, told);
+            }
+
+            /// A key held repeats, as the player's keyboard does it: the game tells the mod's again.
+            pub fn key_repeats(host: &mut dyn ClientHost, name: &str) {
+                let number = key_number(name);
+                let told: String = lock(&OWN_KEYS).iter().enumerate().filter(|(_, k)| k.down && k.bound.0 == number).map(|(i, _)| format!("down {i}\\n")).collect();
+                tell_keys(host, told);
+            }
+
+            fn tell_keys(host: &mut dyn ClientHost, told: String) {
+                if let (false, Some(player)) = (told.is_empty(), host.local_player()) {
+                    bridge::keys_now(player.uuid(), told, &mut crate::draws::client(&*host));
+                }
+            }
+
+            /// Which of the mod's keys, and of those held with others, are down now, whatever is open: what a tooltip may depend on.
+            pub fn held(host: &dyn ClientHost) -> String {
+                let down: Vec<String> = lock(&OWN_KEYS).iter().enumerate().filter(|(_, k)| k.bound.0 < 1000 && host.is_key_down(key_name(k.bound.0))).map(|(i, _)| i.to_string()).collect();
+                format!("{} {} {}", host.modifiers().bits, down.join(","), host.gui_options().advanced_item_tooltips)
             }
 
             /// The keys, by the game's names and GLFW's numbers.

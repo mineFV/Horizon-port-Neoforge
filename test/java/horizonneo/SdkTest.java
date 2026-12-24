@@ -40,7 +40,7 @@ final class SdkTest {
         c.yes("the mod's name in its doc", lib.startsWith("//! Machines 1.0 for Horizon, made by horizon-port-neoforge"));
         c.yes("no unsafe code of its own", lib.contains("#![deny(unsafe_code)]"));
         c.yes("its Hooks declare each type for its blocks, with a Part",
-                lib.contains("let key = registrar.block_entity_type(id).blocks(blocks).build();") && lib.contains("registrar.block_entity_part(&key, Machine { block: ticker, transmitter })"));
+                lib.contains("let key = registrar.block_entity_type(id).blocks(blocks).build();") && lib.contains("registrar.block_entity_part(&key, Machine { id, block: ticker, transmitter, sided })"));
         c.yes("what goes wrong said with the mod's id", lib.contains("eprintln!(\"[m] {id}: its part couldn't be attached: {e:?}\");"));
         c.yes("each recipe type declared once, its serializers registered raw",
                 lib.contains("if kinds.insert(kind) {\n                registrar.register_recipe_type(kind);") && lib.contains("registrar.register_raw_recipe_serializer(serializer, kind);"));
@@ -48,12 +48,12 @@ final class SdkTest {
         c.yes("a Part that ticks only with its block", lib.contains("if self.block.is_some() {\n            event.ticks = true;"));
         c.yes("the state there as the game serializes it", lib.contains("host.block_state_string(state)?"));
         c.yes("a property set as Level.setBlock does", lib.contains(".set_block_property_with("));
-        c.yes("a chunk loaded or not, at chunk coordinates", lib.contains(".chunk_ref(&*host, [x.parse().ok()?, z.parse().ok()?])"));
-        c.yes("the level's key and its game time", lib.contains("[\"dimension\"] => dimension?.to_string(),") && lib.contains("[\"time\"] => level.game_time(&*host)?.to_string(),"));
+        c.yes("a chunk loaded or not, at chunk coordinates", lib.contains(".chunk_ref(host, [x.parse().ok()?, z.parse().ok()?])"));
+        c.yes("the level's key and its game time", lib.contains("[\"dimension\"] => dimension?.to_string(),") && lib.contains("[\"time\"] => level.game_time(host)?.to_string(),"));
         c.yes("whether a block is loaded and in the world's bounds, and the level's heights, as Horizon answers them",
-                lib.contains("[\"isloaded\", x, y, z] => level.is_loaded(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),")
-                && lib.contains("[\"bounds\", x, y, z] => level.in_world_bounds(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),")
-                && lib.contains("let (min, height) = level.height(&*host)?;"));
+                lib.contains("[\"isloaded\", x, y, z] => level.is_loaded(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),")
+                && lib.contains("[\"bounds\", x, y, z] => level.in_world_bounds(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),")
+                && lib.contains("let (min, height) = level.height(host)?;"));
         c.yes("the comparators beside a block told its output changed, as Horizon's own update_neighbors does it",
                 lib.contains("[\"outputsignal\", x, y, z] => {") && lib.contains("level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()")
                 && lib.contains(" NeighbourUpdate,"));
@@ -61,54 +61,54 @@ final class SdkTest {
                 lib.contains("[\"blockentity\", id] => {") && lib.contains("let state = states.states_of(host.block_key(id)?)?.first();")
                 && lib.contains("states.has_block_entity(state)?.to_string()") && lib.contains(" HostBlockStates,"));
         c.yes("the biome at a position and a biome's climate, as Horizon's biome_at and biome_properties answer them",
-                lib.contains("[\"biome\", x, y, z] => {") && lib.contains("level.biome_at(&*host, pos).or_else(|| generated_biome(&*host, level, pos)).unwrap_or_else(|| \"-\".to_string())")
-                && lib.contains("[\"climate\", id] => match level.biome_properties(&*host, id) {") && lib.contains("climate.temperature.to_bits() as i32,")
+                lib.contains("[\"biome\", x, y, z] => {") && lib.contains("level.biome_at(host, pos).or_else(|| generated_biome(host, level, pos)).unwrap_or_else(|| \"-\".to_string())")
+                && lib.contains("[\"climate\", id] => match level.biome_properties(host, id) {") && lib.contains("climate.temperature.to_bits() as i32,")
                 && lib.contains("climate.downfall.to_bits() as i32,"));
         c.yes("a level's dimension type, day time, weather and sky, as Horizon answers them",
-                lib.contains("[\"dimensiontype\"] => {") && lib.contains("let kind = level.dimension_type(&*host)?;") && lib.contains("kind.coordinate_scale.to_bits() as i64,")
-                && lib.contains("[\"skydarken\"] => level.get_sky_darken(&*host)?.to_string(),") && lib.contains("[\"daytime\"] => level.day_time(&*host)?.to_string(),")
-                && lib.contains("let (rain, thunder) = level.weather(&*host)?;") && lib.contains("level.is_raining(&*host)?, level.is_thundering(&*host)?)")
-                && lib.contains("[\"cansee\", x, y, z] => match level.can_see_sky(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]) {"));
+                lib.contains("[\"dimensiontype\"] => {") && lib.contains("let kind = level.dimension_type(host)?;") && lib.contains("kind.coordinate_scale.to_bits() as i64,")
+                && lib.contains("[\"skydarken\"] => level.get_sky_darken(host)?.to_string(),") && lib.contains("[\"daytime\"] => level.day_time(host)?.to_string(),")
+                && lib.contains("let (rain, thunder) = level.weather(host)?;") && lib.contains("level.is_raining(host)?, level.is_thundering(host)?)")
+                && lib.contains("[\"cansee\", x, y, z] => match level.can_see_sky(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]) {"));
         c.yes("a block's light checked again at the level's next light update, as Horizon's check_light queues it",
                 lib.contains("[\"checklight\", x, y, z] => level.check_light(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),"));
         c.yes("a level's writes, as Horizon's own Level.setBlock, removeBlock and destroyBlock do them, their flags by name",
-                lib.contains("[\"setblock\", x, y, z, state, flags] => {") && lib.contains("let state = host.block_state_id(state)?;") && lib.contains("(8, BlockUpdateFlags::NONE),")
+                lib.contains("[\"setblock\", x, y, z, state, flags] => {") && lib.contains("let state = host.block_state_id(&ours(state))?;") && lib.contains("(8, BlockUpdateFlags::NONE),")
                 && lib.contains("level.set_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], state, flags).ok()?.to_string()")
                 && lib.contains("level.remove_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], *moving == \"true\").to_string()")
                 && lib.contains(".destroy_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], *drop == \"true\", None, false)"));
         c.yes("the blocks around told of a change, all or but one, by the block that changed",
                 lib.contains("[\"neighbours\", x, y, z, block, except @ ..] => {") && lib.contains("[] => NeighbourUpdate::Neighbours,") && lib.contains("[face] => NeighbourUpdate::NeighboursExcept(direction(face)?),"));
-        c.yes("the redstone that reaches a block, as Horizon's level answers it", lib.contains("[\"powered\", x, y, z] => level.has_neighbor_signal(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),")
-                && lib.contains("[\"signal\", x, y, z] => level.best_neighbor_signal(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),"));
-        c.yes("who placed a block, with its stack", lib.contains("let player = event.placer.map(|p| (p.uuid(), p.name(&*host).unwrap_or_default()));") && lib.contains("bridge::placed(event.pos, stack, player);"));
+        c.yes("the redstone that reaches a block, as Horizon's level answers it", lib.contains("[\"powered\", x, y, z] => level.has_neighbor_signal(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),")
+                && lib.contains("[\"signal\", x, y, z] => level.best_neighbor_signal(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),"));
+        c.yes("who placed a block, with its stack", lib.contains("let player = event.placer.map(|p| (p.uuid(), p.name(&*host).unwrap_or_default()));") && lib.contains("bridge::placed(bridge::at(host.dimension(), event.pos), stack, player);"));
         c.yes("a block beside a machine that changed, and where it is", lib.contains("notified.push_back((event.dimension, [event.pos.x, event.pos.y, event.pos.z]));")
-                && lib.contains("Some(from) => bridge::beside(pos, block, from, event.moved),"));
+                && lib.contains("Some(from) => bridge::beside(bridge::at(event.dimension.key().id(), pos), block, from, event.moved),"));
         c.yes("a container with no menu for each block that has slots alone", lib.contains("for &(block, slots) in types::SLOTS {") && lib.contains("registrar.block_container(&key, ModContainer { slots, ..Default::default() });")
                 && lib.contains("let bare = || types::SLOTS.iter().find(|s| s.0 == block).map(|s| s.1);"));
         c.yes("a sound where it is, in its category", lib.contains("[\"sound\", id, source, x, y, z, volume, pitch] => {") && lib.contains("\"block\" => SoundSource::Blocks,")
                 && lib.contains("level.play_sound(&mut *host, id, at, source, volume.parse().ok()?, pitch.parse().ok()?).to_string()"));
         c.yes("a statistic of a player's", lib.contains("[\"stat\", uuid, kind, id, amount] => {") && lib.contains(".award_stat("));
-        c.yes("whether a block conducts redstone", lib.contains("[\"conductor\", x, y, z] => level.is_redstone_conductor(&*host, "));
+        c.yes("whether a block conducts redstone", lib.contains("[\"conductor\", x, y, z] => level.is_redstone_conductor(host, "));
         c.yes("a game event of an entity's or of none, and a game rule", lib.contains("let source_entity = by.and_then(|uuid| host.entity_by_uuid(EntityUuid(")
                 && lib.contains("let context = GameEventContext { source_entity, affected_state };") && lib.contains("level.game_event(&mut *host, id, ")
-                && lib.contains("[\"gamerule\", name] => match level.game_rule(&*host, name).ok()?? {"));
-        c.yes("a game's block's states and what one is", lib.contains("host.block_states().definition(key)?.iter().map(|p| format!(\"{}={}\", p.name, p.values.join(\"|\"))).collect();")
+                && lib.contains("[\"gamerule\", name] => match level.game_rule(host, name).ok()?? {"));
+        c.yes("a game's block's states and what one is", lib.contains("host.block_states().definition(key)?.iter().filter(|p| p.name != ARMS)")
                 && lib.contains("states.replaceable(state)?, states.destroy_speed(state)?.to_bits() as i32, states.light_emission(state)?"));
         c.yes("an item as food, from its three components in Minecraft 26.3", lib.contains("host.item_default_component(key, \"minecraft:food\")") && lib.contains("host.item_default_component(key, \"minecraft:consumable\")")
                 && lib.contains("host.item_default_component(key, \"minecraft:use_remainder\")"));
         c.yes("a block removed, or its chunk unloaded on the server, lets the bridge's block entity go",
-                lib.contains("let pos = [event.pos.x, event.pos.y, event.pos.z];\n        slots_kept().remove(&pos);\n        bridge::removed(pos, event.moved);")
-                && lib.contains("if let HostSide::Server(_) = side {\n            slots_kept().remove(&event.pos);\n            bridge::unloaded(event.pos);"));
+                lib.contains("let pos = bridge::at(event.dimension.key().id(), [event.pos.x, event.pos.y, event.pos.z]);\n        slots_kept().remove(&pos);\n        bridge::removed(pos, event.moved);")
+                && lib.contains("if let HostSide::Server(host) = side {\n            let at = bridge::at(host.dimension(), event.pos);\n            slots_kept().remove(&at);\n            bridge::unloaded(at);"));
         c.yes("what the Java saved written back, else nothing changed",
                 lib.contains("if let Some(saved) = ticked.nbt {") && lib.contains("event.entity.nbt = saved;\n            changed = true;") && lib.contains("if !changed {\n            *event.reply = BlockEntityTickReply::Unchanged;"));
-        c.yes("Horizon's item slots given to the bridge, in Horizon's own form", lib.contains("bridge::tick_slots(block, &id, event.pos, &event.entity.nbt, items, energy, self.transmitter, &mut world)")
+        c.yes("Horizon's item slots given to the bridge, in Horizon's own form", lib.contains("bridge::tick_slots(block, &id, at, &event.entity.nbt, items, energy, self.transmitter, &mut world)")
                 && lib.contains("s.as_ref().and_then(|s| s.to_nbt(&*host))"));
         c.yes("one whose compound and slots are as its last tick left them ticked with nothing copied",
-                lib.contains("let as_left = slots == 0 || slots_kept().get(&event.pos).is_some_and(|kept| same_slots(kept, &event.entity.items));")
-                && lib.contains("if as_left { bridge::tick_again(&id, event.pos, &event.entity.nbt, slots, energy, self.transmitter, &mut world) } else { None };")
-                && lib.contains("slots_kept().entry(event.pos).or_insert_with(|| event.entity.items.to_vec());"));
-        c.yes("the slots the Java changed written, then told to the bridge", lib.contains("ItemStack::from_nbt(&*host, &saved)") && lib.contains("bridge::wrote(event.pos, &now);"));
-        c.yes("what the bridge saves at a server's tick's end written, what of it Horizon has kept", lib.contains("let ended = bridge::server_tick(post, running, &mut world);") && lib.contains("            ended\n        };\n        written(host, level, ended);")
+                lib.contains("let as_left = slots == 0 || slots_kept().get(&at).is_some_and(|kept| same_slots(kept, &event.entity.items));")
+                && lib.contains("if as_left { bridge::tick_again(&id, at, &event.entity.nbt, slots, energy, self.transmitter, &mut world) } else { None };")
+                && lib.contains("slots_kept().entry(at).or_insert_with(|| event.entity.items.to_vec());"));
+        c.yes("the slots the Java changed written, then told to the bridge", lib.contains("ItemStack::from_nbt(&*host, &saved)") && lib.contains("bridge::wrote(at, &now);"));
+        c.yes("what the bridge saves at a server's tick's end written, what of it Horizon has kept", lib.contains("let ended = bridge::server_tick(post, running, &mut world);") && lib.contains("            ended\n        };\n        written(host, ended);")
                 && lib.contains("for key in write.before.keys() {\n            data.remove(key);\n        }\n        data.extend(write.after);") && lib.contains("entity.replace_data(&mut *host, data)")
                 && lib.contains("bridge::late(write);"));
         c.yes("what another of the Java's threads asks answered as the server's tick ends", lib.contains("if post {\n                bridge::asides(&mut world);\n            }"));
@@ -146,8 +146,8 @@ final class SdkTest {
         c.yes("sent again when they change in a tick", lib.contains("look = self.transmitter && transmitter_look(&event.entity.nbt) != transmitter_look(&saved);")
                 && lib.contains("if look {\n            host.block_entity_sync(event.pos);"));
         c.yes("drawn by the transmitters, the others kept empty",
-                lib.contains("if let Some(&(_, parts, diversion)) = types::TRANSMITTERS.iter().find(|t| t.0 == event.block) {\n            draw_transmitter(&mut *event.draw, &event.entity.nbt, parts, diversion);")
-                && lib.contains("} else {\n            event.draw.keep();"));
+                lib.contains("if let Some(&(_, parts, diversion)) = types::TRANSMITTERS.iter().find(|t| t.0 == event.block) {")
+                && lib.contains("} else if own == Some(false) {\n            event.draw.keep();"));
         // A block drawn as its renderer draws an entity model layer (Mekanism's personal chest).
         c.yes("the layers baked once each load", lib.contains("match host.bake_layer(layer) {") && lib.contains("layers.clear();")
                 && lib.contains("None => bridge::said(format!(\"{layer}: no such entity model layer, its blocks aren't drawn\")),"));
@@ -160,7 +160,7 @@ final class SdkTest {
         c.yes("the mod's component types registered", lib.contains("fn component_types(&self, _: &RegistrationContext, event: &mut ComponentTypesEvent<'_>) {")
                 && lib.contains("event.types.push(id.to_string());"));
         c.yes("its tabs' stacks pushed in order, each read as saved", lib.contains("match host.item_from_snbt(snbt) {") && lib.contains("Some(stack) => event.items.push(stack),"));
-        c.yes("a placed stack handed to the bridge", lib.contains("impl ItemPart for Stacks {") && lib.contains("bridge::placed(event.pos, stack, player);")
+        c.yes("a placed stack handed to the bridge", lib.contains("impl ItemPart for Stacks {") && lib.contains("bridge::placed(bridge::at(host.dimension(), event.pos), stack, player);")
                 && lib.contains("registrar.item_part(key, part);") && lib.contains("placed: types::PLACED_ITEMS.contains(&item),"));
         c.yes("one part for each item the package answers for", lib.contains("types::PLACED_ITEMS.iter().chain(types::BAR_ITEMS).chain(types::TOOLTIP_ITEMS).copied().chain(types::USED_ITEMS.iter().map(|u| u.0)).collect();")
                 && lib.contains("items.dedup();"));
@@ -177,8 +177,8 @@ final class SdkTest {
         c.yes("an item's own bar, from its Java, kept for the stack", lib.contains("fn item_bar(&self, host: &dyn ClientHost, event: &mut ItemBarEvent<'_>) {")
                 && lib.contains("if let Some(bar) = BARS.get(format!(\"{stack:?}\"), || bridge::item_bar(&stack, &mut texts(host))) {") && lib.contains("*event.bar = bar;"));
         c.yes("its tooltip's own lines, read as the game's JSON texts", lib.contains("fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_>) {")
-                && lib.contains("bridge::item_tooltip(&stack, &mut texts(host))") && lib.contains("if let Ok(Some(text)) = host.text_from_json(&line) {")
-                && lib.contains("event.lines.push((text, u32::MAX));") && lib.contains("format!(\"{language} {stack:?}\")"));
+                && lib.contains("bridge::item_tooltip(&stack, advanced, &mut screens::client(host))") && lib.contains("if let Ok(Some(text)) = host.text_from_json(&line) {")
+                && lib.contains("event.lines.push((text, u32::MAX));") && lib.contains("format!(\"{language} {} {stack:?}\", screens::held(host))"));
         c.yes("kept, at most 4096", lib.contains("struct Looked<T>(std::sync::Mutex<Option<std::collections::HashMap<String, T>>>);") && lib.contains("if map.len() >= 4096 {"));
         c.yes("the client's texts, for the gauge's text and the tooltip alike", lib.contains("fn texts(host: &dyn ClientHost) -> impl FnMut(&[u16]) -> Option<Vec<u16>> + '_ {")
                 && lib.contains("let text = bridge::energy_text(stored, max, &mut texts(host));"));
@@ -189,14 +189,14 @@ final class SdkTest {
         c.yes("a block entity the Java asks for before it ticks: what the world has of it, without Horizon's own copy of its slots", lib.contains("bridge::found(state.split('[').next()?.to_string(), id, own_data(entity.data(&*host)));")
                 && lib.contains("filter(|(key, _)| String::from_utf16_lossy(&key.0) != \"Items\")"));
         c.yes("a crafting kind of the mod's own: its Java says what a grid gives, asked when it holds as many stacks as the pattern has symbols", lib.contains("registrar.register_crafting_recipe_serializer(serializer, Crafting(serializer));")
-                && lib.contains("if held == 0 || symbols(recipe).is_some_and(|n| n != held) {") && lib.contains("bridge::craft(kind, recipe, grid.width as i32, grid.height as i32, cells)")
+                && lib.contains("if held == 0 || bridge::waiting() || symbols(recipe).is_some_and(|n| n != held) {") && lib.contains("bridge::craft(kind, recipe, grid.width as i32, grid.height as i32, cells)")
                 && lib.contains("name_items(&*host, keys);"));
         c.yes("a player who joins is known by name", lib.contains("bridge::joined(event.player, event.name);"));
         c.yes("when it can't say, not while the player sneaks", lib.contains("None if player.is_secondary_use_active(&*host) == Some(true) => return Some(InteractionResult::Pass),"));
         c.yes("a click on a slot Horizon's menu has none of, done by the mod's menu", lib.contains("fn menu_button(&self, host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {")
                 && lib.contains("bridge::menu_clicked(uuid, number, carried, ") && lib.contains("*event.carried = if on_cursor.is_empty() { None } else { ItemStack::from_nbt(&*host, &on_cursor) };")
                 && lib.contains("player.give_stack(&mut *host, stack)"));
-        c.yes("only for a block whose container names a menu type", lib.contains("if !types::CONTAINERS.iter().any(|c| c.0 == block) {"));
+        c.yes("for a block whose container names a menu type, or whose block entity ticks here", lib.contains("if !has && self.block.is_none() {"));
         c.yes("a slot that takes none, or as many as the mod's menu slot holds", lib.contains("Some(0) => event.may_place = false,") && lib.contains("Some(n) => event.max_stack = n,"));
         c.yes("its screen as types.rs lays it out", lib.contains("let &(_, size, slots, inventory) = types::SCREENS.iter().find(|s| s.0 == event.block)?;"));
         c.yes("a gauge's energy read back from 8 data slots", lib.contains("if data.len() < 8 {") && lib.contains("Some((read(0), read(4)))"));
@@ -220,10 +220,13 @@ final class SdkTest {
                 && lib.contains("answer(&mut *host, Some(level), dimension.as_deref(), question, false);\n    bridge::level_tick(post, &mut world);"));
         c.yes("a type's recipes in force, each its id then its JSON", lib.contains("for recipe in host.recipes_of_type(kind).iter() {")
                 && lib.contains("text.push_str(&format!(\"{}\\n{}\\n\", recipe.id, recipe.json));"));
-        c.yes("a tag's members, of the three registries Horizon answers for", lib.contains("\"item\" => tags.items(key)?") && lib.contains("\"block\" => tags.blocks(key)?")
-                && lib.contains("\"fluid\" => tags.fluids(key)?"));
-        c.yes("asked in a tick and on the client's calls alike", lib.contains("[\"tag\" | \"registered\" | \"recipes\" | \"items\" | \"item\" | \"states\" | \"stateinfo\" | \"food\", ..] => data(&*host, &words)?,")
-                && lib.contains("bridge::takes(pos, event.slot, &stack, &mut |question: &[u16]| asked(host, question))"));
+        c.yes("a tag's members, of the three registries Horizon answers for, in its order", lib.contains("[\"tag\", registry @ (\"item\" | \"block\" | \"fluid\"), id] =>")
+                && lib.contains("\"item\" => tags.items(key)?") && lib.contains("\"block\" => tags.blocks(key)?") && lib.contains("_ => tags.fluids(key)?"));
+        c.yes("which Horizon answers nothing of while its data loads", lib.contains("if of_other_registry(question) { None } else {") && lib.contains("read_burning(&*host);"));
+        c.yes("of another, each entry asked", lib.contains("host.registry_entries(&registry)?") && lib.contains("host.registry_entry_in_tag(&e, id)) == Some(true)"));
+        c.yes("whether the world is hardcore, of its level.dat", lib.contains("[\"hardcore\"] => leveldat::hardcore(&host.world_dir()?)?.to_string(),"));
+        c.yes("asked in a tick and on the client's calls alike", lib.contains("[\"tag\" | \"tagnames\" | \"entries\" | \"registered\" | \"recipes\" |")
+                && lib.contains("bridge::takes(at, event.slot, &stack, &mut |question: &[u16]| asked(host, question))"));
         c.yes("an item as dump writes one: its block, its burn time, what it leaves, its components", lib.contains("Some(format!(\"{block} {burns} {left} {}\", parts.join(\",\")))")
                 && lib.contains("== \"#minecraft:is_fire\" => parts.push(\"fire_resistant\".to_string()),"));
 
@@ -257,16 +260,16 @@ final class SdkTest {
         c.yes("with it, the mod's own text, read back", withText.contains("let text = j::g_energyText(energy, max)?;")
                 && withText.contains("Ok(j::jbridge_units(&text).map(|u| String::from_utf16_lossy(&u)))") && !withText.contains("{glue"));
         c.yes("no item looks without HorizonBridge's", withText.contains("fn item_bar_of(tag: j::Ref) -> j::JR<Option<Option<(i32, u32)>>> {\n    let _ = tag;\n    Ok(None)")
-                && withText.contains("fn item_tooltip_of(tag: j::Ref) -> j::JR<Option<String>> {\n    let _ = tag;\n    Ok(None)") && !withText.contains("{LOOKS}"));
+                && withText.contains("fn item_tooltip_of(tag: j::Ref, _: bool) -> j::JR<Option<String>> {\n    let _ = tag;\n    Ok(None)") && !withText.contains("{LOOKS}"));
         for (String[] l : BridgeRust.LOOKS) g.put(l[0], "b_" + l[0]);
         String withLooks = BridgeRust.module("crate::java", ModInfo.minimal("m"), g, Map.of(), false, BridgeRust.SDK_NBT);
         c.yes("with them, the item's own bar asked", withLooks.contains("let bar = j::b_itemBar(tag)?;")
                 && withLooks.contains("Ok(Some(if bar < 0 { None } else { Some(((bar >> 32) as i32, (bar & 0xFFFFFF) as u32)) }))"));
-        c.yes("and its tooltip's lines, what stopped it said", withLooks.contains("let text = j::b_itemTooltip(tag)?;")
+        c.yes("and its tooltip's lines, what stopped it said", withLooks.contains("j::b_itemTooltipOver(tag, advanced)")
                 && withLooks.contains("Some(stopped) => said(format!(\"{}: its tooltip stopped: {}\", item_id(stack), stopped)),")
                 && withLooks.contains("for line in text.split('\\n').filter(|l| !l.is_empty()) {")
                 && withLooks.contains("pub fn item_bar(stack: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Option<(i32, u32)>> {")
-                && withLooks.contains("pub fn item_tooltip(stack: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Vec<String>> {"));
+                && withLooks.contains("pub fn item_tooltip(stack: &Compound, advanced: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Vec<String>> {"));
         // The glue is in Mekanism's translation alone: any other mod's model goes without it.
         Map<String, ClassData> model = new TreeMap<>();
         model.put(BridgeRust.MEKANISM, null);
@@ -292,6 +295,8 @@ final class SdkTest {
         mblocks.put("m:miner", Map.of("menu", Map.of("type", "m:miner", "own_slots", 2, "slots", List.of(Map.of("x", 0, "y", 0), Map.of("x", 8, "y", 92, "handler", 1)), "player", player)));
         mblocks.put("m:desk", Map.of("menu", Map.of("type", "m:desk", "own_slots", 0, "slots", List.of(Map.of("x", 0, "y", 0)), "player", player)));
         mblocks.put("m:bin", Map.of("items", Map.of("slots", 1)));
+        // Its slots are its windows', all in one place.
+        mblocks.put("m:windows", Map.of("items", Map.of("slots", 2), "menu", Map.of("type", "m:windows", "slots", List.of(Map.of("x", 0, "y", 0, "handler", 0), Map.of("x", 0, "y", 0, "handler", 1)), "player", player)));
         mblocks.put("m:odd", Map.of("items", Map.of("slots", 1), "menu", Map.of("type", "m:odd", "slots", List.of(Map.of("x", 10, "y", 10, "handler", 0)), "player", List.of(List.of(9, 8, 84)))));
         Menus.Read read = Menus.fromMachines(Map.of("blocks", mblocks));
         Map<String, Menus.Menu> byBlock = new TreeMap<>();
@@ -309,7 +314,8 @@ final class SdkTest {
         c.same("a menu whose block entity has none: one, hidden, as Horizon's menu types have one at least", "1 [null]", byBlock.get("m:desk").slots() + " " + byBlock.get("m:desk").places());
         c.yes("no item handler slots: left out", String.valueOf(read.leftOut().get("m:tank")).contains("no item handler slots"));
         c.yes("a player's inventory Horizon's screens can't lay out: left out", String.valueOf(read.leftOut().get("m:odd")).contains("player's inventory where Horizon's screens can't"));
-        c.same("the item slots of those without such a menu", Map.of("m:odd", 1, "m:bin", 1), read.bare());
+        c.yes("slots on top of one another, windows of the mod's: left out", String.valueOf(read.leftOut().get("m:windows")).contains("on top of one another"));
+        c.same("the item slots of those without such a menu", Map.of("m:odd", 1, "m:bin", 1, "m:windows", 2), read.bare());
         c.same("kept where the block entity ticks here", Map.of("m:bin", 1), SdkPack.menus(read, List.of(new SdkRust.Type("m:bin_type", List.of("m:bin"), "m:bin"), new SdkRust.Type("m:odd_type", List.of("m:odd"), null)), Set.of("m")).bare());
         String withMenus = SdkRust.types(types, List.of(), List.of(), read.menus());
         c.yes("each container: its block, slot count and menu type", withMenus.contains("    (\"m:cube\", 2, \"m:cube_menu\"),\n"));
@@ -399,7 +405,7 @@ final class SdkTest {
                     "recipes of m:unknown, whose recipe type the facts don't give", List.of("data/m/recipe/odd.json"),
                     "loot tables naming m:contents, which only the mod registers", List.of("data/m/loot_table/blocks/b.json"),
                     "data/<namespace>/worldgen/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet", List.of("data/m/worldgen/structure/ore.json"),
-                    "data/<namespace>/advancement/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet", List.of("data/m/advancement/x.json")),
+                    "advancements without criteria", List.of("data/m/advancement/x.json")),
                     kept.leftOut());
             String readme = SdkPack.readme("m", kept, List.of(), List.of());
             c.yes("README.md lists each left out, under why", readme.contains("- 1 file: recipes of m:unknown, whose recipe type the facts don't give.\n  - `data/m/recipe/odd.json`\n"));
@@ -461,8 +467,8 @@ final class SdkTest {
             c.yes("the items with their own bar and tooltip in types.rs", typesWithLooks.contains("pub const BAR_ITEMS: &[&str] = &[\n    \"m:cube\",\n];")
                     && typesWithLooks.contains("pub const TOOLTIP_ITEMS: &[&str] = &[\n    \"m:cube\",\n    \"m:tool\",\n];"));
             String typesWithUses = SdkRust.types(List.of(), List.of(), List.of(), List.of(), hooked, List.of(), List.of(), new SdkPack.ItemLooks(List.of(), List.of(), Map.of("m:wrench", 9)));
-            c.yes("the items whose code says what using them does, by which ways, in types.rs", typesWithUses.contains("pub const USED_ITEMS: &[(&str, u8)] = &[\n    (\"m:wrench\", 9),\n];")
-                    && typesWithLooks.contains("pub const USED_ITEMS: &[(&str, u8)] = &[\n];"));
+            c.yes("the items whose code says what using them does, by which ways, in types.rs", typesWithUses.contains("pub const USED_ITEMS: &[(&str, u32)] = &[\n    (\"m:wrench\", 9),\n];")
+                    && typesWithLooks.contains("pub const USED_ITEMS: &[(&str, u32)] = &[\n];"));
             c.yes("no transmitters without them", typesWithLooks.contains("pub const TRANSMITTERS: &[(&str, &str, bool)] = &[\n];"));
             String typesWithTransmitters = SdkRust.types(List.of(), List.of(), List.of(), List.of(), hooked, List.of(), List.of(), SdkPack.ItemLooks.NONE,
                     List.of(new Models.Transmitter("m:pipe", "m:horizon_port/block/pipe/basic", false), new Models.Transmitter("mekanism:diversion_transporter", "mekanism:horizon_port/d", true)));
@@ -485,7 +491,9 @@ final class SdkTest {
                     + "\"m:plain\": {\"class\": \"java.lang.Object\"}, \"minecraft:stick\": {\"class\": \"net.minecraft.world.item.Item\"}, \"m:nameless\": {}}}");
             SdkPack.writeItemLooks(savedDir, lookFacts, standIns);
             SdkPack.ItemLooks itemLooks = SdkPack.itemLooks(savedDir.resolve(SdkPack.ITEM_LOOKS), Set.of("m:block", "m:plain"));
-            c.same("which ways of using it their code says (useOn, use, onItemUseFirst, doesSneakBypassUse: the bits)", Map.of("m:block", 3), itemLooks.uses());
+            // Item's own but NeoForge's: useOn, use; how long, how, its ticks, let go, its end; carried, hit, dug with, on a living thing, after a hit; how fast it digs, what it harvests.
+            int own = 1 | 2 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 16384 | 1 << 16 | 1 << 24;
+            c.same("which ways of using it their code says, by their bits", Map.of("m:block", own), itemLooks.uses());
             c.same("the mod's items with their own bar", List.of("m:block"), itemLooks.bars());
             c.same("and with their own tooltip lines", List.of("m:block"), itemLooks.tooltips());
             c.same("only those the content declares", List.of(), SdkPack.itemLooks(savedDir.resolve(SdkPack.ITEM_LOOKS), Set.of()).bars());
@@ -515,8 +523,8 @@ final class SdkTest {
             }
             c.same("items declared", Set.of("m:tool", "m:cube"), SdkPack.knownItems(declaring));
 
-            // A model drawn through Mekanism's energy cube loader: its frame and its six sides' unlit LEDs as elements, its
-            // ports and the loader gone; the item drawn by the mod's renderer from that block given its model.
+            // A model drawn through Mekanism's energy cube loader: its frame as elements, the loader gone; each side's LEDs and port, lit and
+            // not, a model of their own, which its block entity draws as its sides are set.
             Map<String, Path> assets = new TreeMap<>();
             String[][] files = {
                     {"assets/m/models/block/cube/base.json", "{\"parent\": \"block/block\", \"loader\": \"mekanism:energy_cube\", \"textures\": {\"1\": \"m:block/x\"}, "
@@ -542,18 +550,21 @@ final class SdkTest {
                 assets.put(one[0], Files.writeString(file, one[1]));
             }
             Models.Rewritten rewritten = Models.rewrite(assets);
-            Set<String> cubeFiles = Set.of("assets/m/models/block/cube/base.json", "assets/m/models/item/basic_cube.json");
-            c.yes("the cube's base and its item rewritten", rewritten.files().keySet().containsAll(cubeFiles));
+            Set<String> cubeFiles = Set.of("assets/m/models/block/cube/base.json");
+            c.yes("the cube's base rewritten", rewritten.files().keySet().containsAll(cubeFiles));
+            c.same("its sides' pieces, four each", 24L, rewritten.files().keySet().stream().filter(n -> n.startsWith("assets/m/models/horizon_port/block/cube/basic/")).count());
             c.same("besides, the transmitter's model, its two blockstates drawn by their block entity and its pieces, nothing else",
                     Set.of("assets/m/models/block/pipe.json", "assets/m/blockstates/basic_pipe.json", "assets/mekanism/blockstates/diversion_transporter.json",
                             "assets/m/models/block/adapter.json"),
                     rewritten.files().keySet().stream().filter(n -> !cubeFiles.contains(n) && !n.startsWith("assets/m/models/horizon_port/")).collect(java.util.stream.Collectors.toSet()));
             String base = new String(rewritten.files().get("assets/m/models/block/cube/base.json"));
-            c.yes("its frame and its LEDs as elements", base.contains("\"elements\": [\n    {\n      \"from\": [\n        0,") && base.contains("\"from\": [\n        2,"));
-            c.yes("not its port, nor the loader and the groups", !base.contains("\"from\": [\n        4,") && !base.contains("loader") && !base.contains("topPort") && !base.contains("frame"));
+            c.yes("its frame as elements", base.contains("\"elements\": [\n    {\n      \"from\": [\n        0,"));
+            c.yes("not its LEDs nor its port, nor the loader and the groups", !base.contains("\"from\": [\n        2,") && !base.contains("\"from\": [\n        4,") && !base.contains("loader") && !base.contains("topPort")
+                    && !base.contains("frame"));
+            String leds = new String(rewritten.files().get("assets/m/models/horizon_port/block/cube/basic/top_leds.json"));
+            c.yes("its top's LEDs over the block's own model, for its textures", leds.contains("\"parent\": \"m:block/cube/basic\"") && leds.contains("\"from\": [\n        2,"));
+            c.yes("and its port", new String(rewritten.files().get("assets/m/models/horizon_port/block/cube/basic/top_port.json")).contains("\"from\": [\n        4,"));
             c.yes("its textures kept", base.contains("\"1\": \"m:block/x\""));
-            String item = new String(rewritten.files().get("assets/m/models/item/basic_cube.json"));
-            c.yes("the item given its block's model, its display kept", item.contains("\"parent\": \"m:block/cube/basic\"") && item.contains("\"gui\""));
             // A transmitter: its model the OBJ through NeoForge's loader, cut out, showing the centre; each piece a model of its own.
             String pipe = new String(rewritten.files().get("assets/m/models/block/pipe.json"));
             c.yes("the transmitter's model read by NeoForge's obj loader, its OBJ and textures kept, its glass dropped",

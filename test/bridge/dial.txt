@@ -37,7 +37,7 @@ dial   over: text 3 after 3 [30.0, 60.0] ff404040 false at [72.0, 40.0]
 dial   over: item {count:Int(3),id:"counter:counter"} [30.0, 40.0] true false None at [72.0, 40.0]
 dial   over: fill [72.0, 40.0, 74.0, 42.0] ffff0000 ffff0000
 dial   over: tooltip ["The dial", "3 of 10"] [102.0, 58.0] [48, 20]
-dial: a sound: minecraft:ui.button.click master 0.25 1.0
+dial: a sound: minecraft:ui.button.click master 0.25 1.0 0.0 0.0 0.0 false 0 false true
 dial, its button pressed: true
 dial, let go: false
 dial, a slot pressed: false
@@ -47,7 +47,7 @@ dial, its field pressed: true
 dial, a letter: true
 dial, a letter: true
 dial, a letter's key: false
-dial: a sound: minecraft:ui.button.click master 0.25 1.0
+dial: a sound: minecraft:ui.button.click master 0.25 1.0 0.0 0.0 0.0 false 0 false true
 dial, its button pressed with shift: true
 dial, named: {name:"dy",number:Int(7),told:"opened 1;turned by Turner;turned by Turner;"}
 dial, turned: corner [72, 40] closes false

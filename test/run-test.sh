@@ -103,6 +103,19 @@ none_in() {
 }
 
 # lacks <file> <text>: the file doesn't hold the text.
+# A line of these two ends with a number between, that number at least so much: what grows with the stand-ins.
+counts() {
+  local line n
+  line=$(grep -F -- "$2" "$1" | grep -F -- "$4" | head -1 || true)
+  n=${line#"$2"}; n=${n%%[!0-9]*}
+  if [ -n "$n" ] && [ "$n" -ge "$3" ] && [ "$line" = "$2$n$4" ]; then
+    echo "  ok: $line"
+  else
+    echo "  FAIL: no '$2', $3 or more, '$4' in $1: $line"
+    failures=$((failures + 1))
+  fi
+}
+
 lacks() {
   if grep -qF -- "$2" "$1"; then
     echo "  FAIL: '$2' is in $1"
@@ -141,7 +154,7 @@ jar --create --file "$B/jars/tidy.jar" -C "$B/tidy" . -C test/fixture/tidy/resou
 
 echo; echo "== unit tests"
 javac --release 21 -Xlint:all -Werror -cp build/classes -d "$B/classes" test/java/horizonneo/*.java
-for t in TomlTest JsonTest MetadataTest LicenceCheckTest ClassDataTest AnalyzerTest ReportTest StandInTest BundleTest EventTableTest WiringTest ContentTest RustTextTest PackTest DumpTest DeclarationsTest MachinesTest TranslatorTest BlockersTest SdkTest DropsTest ScreensTest ServerTagsTest WorldgenTest; do
+for t in TomlTest JsonTest MetadataTest LicenceCheckTest ClassDataTest AnalyzerTest ReportTest StandInTest BundleTest EventTableTest WiringTest ContentTest RustTextTest PackTest DumpTest DeclarationsTest MachinesTest TranslatorTest BlockersTest SdkTest DropsTest EntitiesTest ScreensTest ServerTagsTest WorldgenTest AdvancementsTest ArmsTest AdjustedTest; do
   # Their arguments, for the tests that read them: the first mod's classes, its jar, the stand-ins' jar, the second mod's jar.
   java -cp "build/classes:$B/classes" "horizonneo.$t" "$B/mod" "$J" "$B/jars/neoforge-stubs.jar" "$B/jars/oddities.jar" || failures=$((failures + 1))
 done
@@ -932,7 +945,7 @@ echo '{"block.m.cube": "Cube"}' > "$K2/b/content/assets/m/lang/en_us.json"
 echo '{"values": []}' > "$K2/b/content/data/c/tags/item/ingots.json"
 echo '// the bridge' > "$K2/b/sdk/bridge.rs"
 printf '{"schema": 1, "types": [\n {"id": "m:cube", "blocks": ["m:cube"], "ticker": "m:cube"},\n {"id": "m:press", "blocks": ["m:big_press", "m:press"], "ticker": null},\n {"id": "m:stolen", "blocks": ["minecraft:furnace"], "ticker": null}\n]}\n' > "$K2/b/sdk/types.json"
-echo '// the translation' > "$K2/b/mixins/m/java.rs"
+printf '// the translation\n    mod translation {}\n' > "$K2/b/mixins/m/java.rs"
 # A recipe of the mod's serializer whose type is the mod's (registered raw), one whose type is the game's crafting (a crafting kind of
 # the mod's own), one whose type is the game's smelting, a placed feature of the game's and a structure: the third and the last left out; the serializers' types as `port` writes them from the facts.
 mkdir -p "$K2/b/content/data/m/recipe" "$K2/b/content/data/m/worldgen/placed_feature" "$K2/b/content/data/m/worldgen/structure"
@@ -992,7 +1005,8 @@ says "$K2/b/sdk/m/README.md" '  - `data/m/recipe/melt.json`'
 says "$K2/b/sdk/m/data/m/horizon/creative_tab/main.json" '"title": "Machines"'
 says "$K2/b/sdk/m/README.md" "Left out, not declared in the content: m:odd."
 says "$K2/b/sdk/m/README.md" '  - `data/m/worldgen/structure/ore.json`'
-says "$K2/b/sdk/m/src/java.rs" "// the translation"
+# The translation, without its comments nor its indents: Horizon takes 64 MiB of sources.
+if [ "$(cat "$K2/b/sdk/m/src/java.rs")" = "mod translation {}" ]; then echo "  ok: the translation, its comments and indents left out"; else echo "  FAIL: the translation is otherwise: $(head -3 "$K2/b/sdk/m/src/java.rs")"; failures=$((failures + 1)); fi
 # The file: the same entries, the manifest first and the crate's next; the bundle's own content left as it was.
 jar tf "$K2/b/sdk/m.hmod" > "$B/out/sdk-hmod.txt"
 if [ "$(head -2 "$B/out/sdk-hmod.txt" | tr '\n' ' ')" = "horizon-mod.toml Cargo.toml " ]; then echo "  ok: the manifest first, the crate's next"; else echo "  FAIL: the entries begin otherwise"; failures=$((failures + 1)); fi
@@ -1119,7 +1133,7 @@ cp "$TR/jar/META-INF/services/com.example.numbers.Services\$Greeter" "$TR/classe
 printf 'modLoader = "javafml"\nloaderVersion = "[4,)"\nlicense = "MIT"\n[[mods]]\nmodId = "numbers"\nversion = "1.0"\ndisplayName = "Numbers"\n' > "$TR/jar/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/numbers.jar" -C "$TR/jar" . -C "$TR/classes" com
 exits 0 tool translate "$B/jars/numbers.jar" --out "$TR/out"
-says "$OUT" "numbers.jar: 693 of 695 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 731 of 733 methods translated from their bytecode"
 # A lambda whose method isn't translated is made all the same (its class initializer is translated), and refuses when run.
 says "$TR/out/translation.md" '- `com.example.numbers.Lazy.<clinit>()V` as `lazy__clinit`'
 says "$TR/out/translation.md" '## Lambdas made whose method isn'"'"'t translated'
@@ -1145,7 +1159,7 @@ else
 fi
 says "$OUT" "Nothing was compiled or run"
 # The game's stand-ins (game/), translated with the mod where it reaches them.
-says "$OUT" "Stand-ins for the game: 1803 classes, not checked against the game's (no --server)."
+counts "$OUT" "Stand-ins for the game: " 2170 " classes, not checked against the game's (no --server)."
 says "$TR/out/translation.md" '- `com.example.numbers.Places.keys(I)Ljava/lang/String;` as `places__keys`'
 says "$TR/out/translated.rs" '/// `net.minecraft.core.Vec3i.compareTo(Lnet/minecraft/core/Vec3i;)I`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'pub fn numbers__collatz(mut l0: i64) -> JR<i64> {'
@@ -1221,7 +1235,7 @@ says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.sounds()I` as `
 says "$TR/gamey-out/translated.rs" 'return Err(jno_class("net/minecraft/client/Soundish", "net.minecraft.client.Soundish"));'
 # Each stand-in checked against the server's class: one whose interfaces differ, one that would inherit a method the
 # game's declares, are left out.
-says "$OUT" "Stand-ins for the game: 1800 classes, checked against the game's."
+counts "$OUT" "Stand-ins for the game: " 2167 " classes, checked against the game's."
 says "$OUT" "- left out: net.minecraft.core.Vec3i: its superclass or interfaces aren't the game's"
 # The test's own made-up MinecraftServer isn't the refusing stand-in's shape (that one's superclass is the game's loop).
 says "$OUT" "- left out: net.minecraft.server.MinecraftServer: its superclass or interfaces aren't the game's"
@@ -1271,7 +1285,7 @@ javac --release 21 -cp "$TR/absent" -d "$TR/absent-check-classes" test/translate
 sed 's/numbers/absent/g; s/Numbers/Absent/' "$TR/jar/META-INF/neoforge.mods.toml" > "$TR/absent/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/absent.jar" -C "$TR/absent" .
 exits 0 tool translate "$B/jars/absent.jar" --server "$TR/server" --out "$TR/absent-out"
-says "$OUT" "absent.jar: 58 of 58 methods translated from their bytecode"
+says "$OUT" "absent.jar: 70 of 70 methods translated from their bytecode"
 says "$TR/absent-out/translated.rs" 'return Err(jno_class("com/othermod/Gadget", "com.othermod.Gadget"));'
 says "$TR/absent-out/translated.rs" 'return Err(jno_class("[[Lcom/othermod/Gadget;", "com.othermod.Gadget"));'
 # A class of the mod whose interface is another mod's can't be loaded: naming it throws as naming the interface does.
@@ -1280,7 +1294,7 @@ says "$TR/absent-out/translated.rs" 'return Err(jno_class("com/othermod/Face", "
 says "$TR/absent-out/translated.rs" 'return Err(jno_class("com/othermod/Trouble", "com.othermod.Trouble"));'
 # Without --server, what the mod runs with isn't known: another mod's class isn't taken for absent.
 exits 0 tool translate "$B/jars/absent.jar" --out "$TR/absent-plain"
-says "$OUT" "absent.jar: 40 of 58 methods translated from their bytecode"
+says "$OUT" "absent.jar: 49 of 70 methods translated from their bytecode"
 says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;`: it calls another library or mod: com.othermod.Gadget.value()I'
 # An array of arrays of a class that isn't read isn't made: a store into an array would never be certain (an Adapter[]).
 says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.arrays()Ljava/lang/Object;`: it makes an array of arrays of a class that isn'"'"'t read: com.othermod.Gadget (another mod'"'"'s, or the game'"'"'s without --server)'
@@ -1288,12 +1302,12 @@ says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.array()Lja
 says "$TR/absent-plain/translation.md" '- `com.example.absent.Guarded.adapterMake()Ljava/lang/Object;`: it makes an object whose supertypes aren'"'"'t all known: com.example.absent.Adapter is a com.othermod.Face, which isn'"'"'t read (another mod'"'"'s, or the game'"'"'s without --server)'
 # --refuse-when-run: what can't be translated refuses when it runs, and only then; the rest is translated as ever.
 exits 0 tool translate "$B/jars/absent.jar" --refuse-when-run --out "$TR/absent-refusing"
-says "$OUT" "absent.jar: 57 of 58 methods translated from their bytecode"
-says "$OUT" "  refusing when run: 1 methods written all the same, refusing when called; 14 instructions in 13 translated methods (translation.md lists them)"
+says "$OUT" "absent.jar: 69 of 70 methods translated from their bytecode"
+says "$OUT" "  refusing when run: 1 methods written all the same, refusing when called; 17 instructions in 16 translated methods (translation.md lists them)"
 says "$TR/absent-refusing/translation.md" '- `com.example.absent.Catcher.caught()I`: it catches an exception of another library or mod: com.othermod.Trouble'
 says "$TR/absent-refusing/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;` at 0: it calls another library or mod: com.othermod.Gadget.value()I'
 exits 0 tool translate "$B/jars/numbers.jar" --refuse-when-run --out "$TR/out-refusing"
-says "$OUT" "numbers.jar: 693 of 695 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 731 of 733 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 2 methods written all the same, refusing when called; 0 instructions in 0 translated methods (translation.md lists them)"
 says "$TR/out-refusing/translation.md" '## Methods written all the same, refusing when called'
 # A virtual call that selects no translated method on the class of its object refuses there when it runs, though no
@@ -1301,14 +1315,14 @@ says "$TR/out-refusing/translation.md" '## Methods written all the same, refusin
 # capability registration called RegisterCapabilitiesEvent.registerEntity so, and the mod didn't load in Horizon).
 rm -rf "$TR/calls"
 mkdir -p "$TR/calls/META-INF"
-javac --release 21 -d "$TR/calls" test/translate/calls/com/example/calls/Fields.java
+javac --release 21 -d "$TR/calls" test/translate/calls/com/example/calls/Permits.java
 sed 's/numbers/calls/g; s/Numbers/Calls/' "$TR/jar/META-INF/neoforge.mods.toml" > "$TR/calls/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/calls.jar" -C "$TR/calls" .
 exits 0 tool translate "$B/jars/calls.jar" --refuse-when-run --out "$TR/calls-refusing"
 says "$OUT" "  refusing when run: 0 methods written all the same, refusing when called; 0 instructions in 0 translated methods (translation.md lists them)"
 says "$OUT" "  refusing when run: 1 virtual call on some classes (1 made by the mod's own code; translation.md lists them)"
 says "$TR/calls-refusing/translation.md" '## Virtual calls refusing on some classes'
-says "$TR/calls-refusing/translation.md" '- `java.lang.Class.getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field;` on java.lang.Class: nothing implements getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field; on java.lang.Class; made by `com.example.calls.Fields.field(Ljava/lang/Class;)Ljava/lang/Object;`'
+says "$TR/calls-refusing/translation.md" '- `java.lang.Class.getPermittedSubclasses()[Ljava/lang/Class;` on java.lang.Class: nothing implements getPermittedSubclasses()[Ljava/lang/Class; on java.lang.Class; made by `com.example.calls.Permits.permitted(Ljava/lang/Class;)Ljava/lang/Object;`'
 exits 0 tool translate "$B/jars/calls.jar" --out "$TR/calls-plain"
 lacks "$TR/calls-plain/translation.md" '## Virtual calls refusing on some classes'
 if command -v rustc > /dev/null; then
@@ -1450,15 +1464,15 @@ for v in same upper; do
   jar --create --file "$SI/$v/libraries/$NF/neoforge-21.1.1-server.jar" -C "$SI/$v-classes" .
 done
 exits 0 tool standins --server "$SI/same"
-says "$OUT" "ok: the 1646 stand-ins have the supertypes and the methods of the server's classes"
-says "$OUT" "not checked: 157 stand-ins of the client's own classes, which a server doesn't have (--client gives them)"
-says "$OUT" "ok: the game and the stand-ins give the same 26401 answers to the probe"
+counts "$OUT" "ok: the " 1900 " stand-ins have the supertypes and the methods of the server's classes"
+counts "$OUT" "not checked: " 130 " stand-ins of the client's own classes, which a server doesn't have (--client gives them)"
+counts "$OUT" "ok: the game and the stand-ins give the same " 26500 " answers to the probe"
 says "$OUT" "no server, no world, no mod"
 # --client: the client's own classes too. This made-up client can't be drawn on as the game's is (the probe's canvas is made
 # of the game's own letters and buffers), and that is said; the real run is by hand (CLAUDE.md).
 exits 1 tool standins --server "$SI/same" --client "$SI/same-client"
-says "$OUT" "ok: the 1646 stand-ins have the supertypes and the methods of the server's classes"
-says "$OUT" "ok: the 157 stand-ins of the client's own classes have the supertypes and the methods of the client's classes"
+counts "$OUT" "ok: the " 1900 " stand-ins have the supertypes and the methods of the server's classes"
+counts "$OUT" "ok: the " 130 " stand-ins of the client's own classes have the supertypes and the methods of the client's classes"
 says "$OUT" "problem: the client's probe doesn't run against the client's jars: it doesn't compile"
 says "$OUT" "no window, no game started"
 exits 1 tool standins --server "$SI/same" --client "$SI/upper/libraries"
@@ -1488,12 +1502,15 @@ echo; echo "== bridge"
 BR=$B/bridge
 rm -rf "$BR" && mkdir -p "$BR/stubs" "$BR/classes" "$BR/jar"
 javac --release 21 -cp build/model -d "$BR/stubs" $(find test/bridge/stubs -name '*.java')
-javac --release 21 -cp "build/model:$BR/stubs" -d "$BR/classes" $(find testmod/counter/src testmod/counter/client -name '*.java')
+# What reads fields of the game's own, compiled against the game's class having them.
+mkdir -p "$BR/fields"; javac --release 21 -cp build/model -d "$BR/fields" $(find test/bridge/fields -name '*.java')
+javac --release 21 -cp "$BR/fields:build/model" -d "$BR/classes" $(find testmod/counter/fields -name '*.java')
+javac --release 21 -cp "$BR/classes:build/model:$BR/stubs" -d "$BR/classes" $(find testmod/counter/src testmod/counter/client -name '*.java')
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
 # All but Counter.chance, which calls Math.random: the model refuses it, its method reference refusing when run.
-says "$OUT" "counter.jar: 265 of 266 methods translated from their bytecode"
+says "$OUT" "counter.jar: 320 of 321 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1572,7 +1589,7 @@ if command -v rustc > /dev/null; then
     says "$BR/ran.txt" 'pusher, a chest above still: above=String(JavaString([110, 111, 110, 101])) bounded=Byte(1) chunk=String(JavaString([49, 44, 49, 44, 116, 114, 117, 101, 44, 116, 114, 117, 101])) entity=String(JavaString([116, 114, 117, 101])) first=Int(-1) inchunk=String(JavaString([110, 111, 110, 101, 44, 116, 114, 117, 101, 44, 110, 111, 110, 101, 44, 110, 111, 110, 101])) invalidated=Int(2) loaded=Byte(1) slots=Int(-1) text=String(JavaString([70, 111, 117, 110, 100, 32, 110, 111, 110, 101, 32, 97, 98, 111, 118, 101, 124, 99, 111, 117, 110, 116, 101, 114, 46, 112, 117, 115, 104, 101, 114, 46, 110, 111, 110, 101]))'
     says "$BR/ran.txt" 'pusher, stone above: above=String(JavaString([110, 111, 110, 101])) bounded=Byte(1) chunk=String(JavaString([49, 44, 49, 44, 116, 114, 117, 101, 44, 116, 114, 117, 101])) entity=String(JavaString([102, 97, 108, 115, 101])) first=Int(-1) inchunk=String(JavaString([110, 111, 110, 101, 44, 116, 114, 117, 101, 44, 110, 111, 110, 101, 44, 110, 111, 110, 101])) invalidated=Int(2) loaded=Byte(1) slots=Int(-1) text=String(JavaString([70, 111, 117, 110, 100, 32, 110, 111, 110, 101, 32, 97, 98, 111, 118, 101, 124, 99, 111, 117, 110, 116, 101, 114, 46, 112, 117, 115, 104, 101, 114, 46, 110, 111, 110, 101]))'
     says "$BR/ran.txt" 'pusher, stone above still: above=String(JavaString([110, 111, 110, 101])) bounded=Byte(1) chunk=String(JavaString([49, 44, 49, 44, 116, 114, 117, 101, 44, 116, 114, 117, 101])) entity=String(JavaString([102, 97, 108, 115, 101])) first=Int(-1) inchunk=String(JavaString([110, 111, 110, 101, 44, 116, 114, 117, 101, 44, 110, 111, 110, 101, 44, 110, 111, 110, 101])) invalidated=Int(2) loaded=Byte(1) slots=Int(-1) text=String(JavaString([70, 111, 117, 110, 100, 32, 110, 111, 110, 101, 32, 97, 98, 111, 118, 101, 124, 99, 111, 117, 110, 116, 101, 114, 46, 112, 117, 115, 104, 101, 114, 46, 110, 111, 110, 101]))'
-    says "$BR/ran.txt" 'asked whether a block has a block entity: ["minecraft:chest", "minecraft:stone"]'
+    says "$BR/ran.txt" 'asked whether a block has a block entity: ["minecraft:air", "minecraft:chest", "minecraft:stone"]'
     says "$BR/ran.txt" "energy text without the mod's glue: None"
     # The server's ticks on the game's bus, Pre then Post, three times (the world frozen at the third): at Post's HIGH
     # first, then at NORMAL the object the mod's constructor registered (counted once, though registered twice and an
@@ -1584,7 +1601,7 @@ if command -v rustc > /dev/null; then
     # ran; the one asking for the overworld refused, passed by. Before them, where the mod noted its effective side first:
     # the client's while it loads (made, its capabilities), as on NeoForge's loading threads; the server's at its block
     # entity's tick; refused on a thread made there (NeoForge: the server's, a thread made on its thread being in its group).
-    says "$BR/ran.txt" "server ticks: sides:{made=CLIENT, capabilities=CLIENT, tick=SERVER, thread=refused} pre early watcher post:true,true,true,0,10,1,SERVER pre early watcher post:true,true,true,0,10,1,SERVER pre early watcher post:false,true,true,0,10,1,SERVER "
+    says "$BR/ran.txt" "server ticks: sides:{made=CLIENT, capabilities=CLIENT, tick=SERVER, thread=refused} pre early watcher post:true,true,true,0,10,1,SERVER late:[ServerLevel[world], ServerLevel[world]] pre early watcher post:true,true,true,0,10,1,SERVER late:[ServerLevel[world], ServerLevel[world]] pre early watcher post:false,true,true,0,10,1,SERVER late:[ServerLevel[world], ServerLevel[world]] "
     # A pump over blocks of the game's (PumpBlockEntity): the fluid each holds, what a bucket takes from it, the block left; a
     # block of the mod's put in its place, then broken: word for word what the mod built against NeoForge does and finds in
     # a server (observed 2026-12-22: essais' explore CounterPump). Then what Horizon's world was asked to do for it.
@@ -1671,31 +1688,47 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     says "$BR/ran.txt" "data: setup:20,1 work:0 types:1 sent:1 message:counter,to itself listeners:counter,CLIENT,[] reload:CLIENT,[counter:nugget=2(copper_nugget);counter:nothing=4(barrier);counter:tagged=3(barrier)] tags:SERVER_DATA_LOAD,true,(diamond,counter),null,null,null maps:SERVER_RELOAD,5,null,7 level:minecraft:the_nether,true recipes:true,true,none,nugget(diamond,counter)(copper_nugget) listeners:counter,CLIENT,[] reload:SERVER,[counter:tagged=5(diamond,counter)] tags:SERVER_DATA_LOAD,true,(copper_nugget,counter),5,null,7 maps:SERVER_RELOAD,null,5,7 level:minecraft:the_nether,true recipes:true,true,tagged,nugget(diamond,copper_nugget,counter)(copper_nugget) "
     # Asked once each time the data is read: the recipes of the mod's type and smelting's, a tag's members; an item the
     # stand-ins weren't given, once.
-    says "$BR/ran.txt" "asked of the data: items; item minecraft:copper_nugget minecraft:lore,minecraft:max_stack_size,minecraft:rarity; recipes counter:counting; recipes minecraft:smelting; tag item counter:counted; registered item counter:counter; items; recipes counter:counting; recipes minecraft:smelting; tag item counter:counted; registered item counter:counter"
+    says "$BR/ran.txt" "asked of the data: items; item minecraft:copper_nugget minecraft:lore,minecraft:max_stack_size,minecraft:rarity; recipes counter:counting; recipes minecraft:smelting; recipes minecraft:crafting; tag item counter:counted; registered item counter:counter; items; recipes counter:counting; recipes minecraft:smelting; recipes minecraft:crafting; tag item counter:counted; registered item counter:counter"
     # Saved as the game saves a chunk: together, now and then; one that ticks no more; one whose chunk goes and comes back; the
     # server that stops, and its world opened again, with what the mod keeps in it (testmod/counter's Worlds).
-    says "$BR/ran.txt" "a world opened: about:true load:true starting started:1 "
+    # What the mod adds to the game's creative tabs, a stack's data with it: to the one it names alone, by who looks.
+    says "$BR/ran.txt" 'a tab: minecraft:ingredients {stacks:[{count:Int(1),id:"counter:counter"},{components:{"counter:start":{note:"in a tab",seconds:5L}},count:Int(1),id:"counter:counter"}]}'
+    says "$BR/ran.txt" 'a tab: minecraft:combat {stacks:[]}'
+    says "$BR/ran.txt" 'a tab: minecraft:ingredients {stacks:[{count:Int(1),id:"counter:counter"},{components:{"counter:start":{note:"in a tab",seconds:7L}},count:Int(1),id:"counter:counter"}]}'
+    # Two counters at one position of two levels: each has its own ticks, one's chunk gone (it goes on from its save) leaves the other.
+    says "$BR/ran.txt" "at one place of two levels: [1, 1, 2, 3, 2], one gone [4, 3, 5]"
+    says "$BR/ran.txt" "a world opened: about:true load:true load:false starting started:1 "
     says "$BR/ran.txt" "saved: at 5 and 6 together true; first at 2, then every [100, 100]; far first at 2, then every [100, 100]"
     says "$BR/ran.txt" "saved: each holds the ticks before the one that writes it: true"
     says "$BR/ran.txt" 'no longer ticked: Some("=6 330")'
-    says "$BR/ran.txt" "its chunk gone: 37 64 5 was saved 98 behind (true)"
+    says "$BR/ran.txt" "its chunk gone: 37 64 5 minecraft:overworld was saved 98 behind (true)"
     says "$BR/ran.txt" 'its chunk back: Some("+37 331")'
     says "$BR/ran.txt" "the server stops: 397, 330 and 333 ticks"
     says "$BR/ran.txt" 'the world keeps: {counter_opened:{times:Int(2)},"horizon:names":{00000000-0000-0000-0000-000000000007:"Somebody",00000000-0000-0001-0000-000000000002:"Drover",00000000-0000-0005-0000-000000000006:"Clicker",41c82c87-7afb-4024-ba57-13d2c99cae77:"Turner"},"horizon:players":{00000000-0000-0005-0000-000000000006:{"counter:times":Int(2)}}}; 0 late'
-    says "$BR/ran.txt" "the world opened again: stopping:2 unload stopped:true about:true load:true starting started:3 "
+    says "$BR/ran.txt" "the world opened again: stopping:2 unload unload stopped:true about:true load:true load:false starting started:3 "
     says "$BR/ran.txt" "ticked twice: 398, 331 and 334 ticks written"
     # What the player's tallies attached to them: through a death what says it stays, above; back in the next world, and through a return from the End, all.
     says "$BR/ran.txt" 'kept of the player: {00000000-0000-0005-0000-000000000006:{"counter:last":"in the air","counter:times":Int(3)}}'
     # Most ticks find the block entity as the last one left it, and copy nothing of it.
     # Entities (Herd): the very stacks it was given, changed in place, go back before it harms them and as its turn ends.
-    says "$BR/ran.txt" "herd: 7 100 item 2true; 8 100 living 5truetrue17.5true; 9 100 other true; 1073741825 100 player 8truetrue; drops truefalse2 "
+    says "$BR/ran.txt" "herd: 7 100 item 2true; 8 100 living 5truetrue17.5true; 9 100 other true; 1073741825 100 player 8truetrue30.0 45.0; drops truefalse2; spark truetruetrue; notes TYPE com.example.counter.Notes of com.example.counter.Notes value=the class ; METHOD count(J)I of com.example.counter.Notes\$Kept names=[] ; FIELD said of com.example.counter.Notes\$Kept  holds kept; FIELD counted of com.example.counter.Notes\$Kept first=EnumHolder[desc=Lnet/neoforged/bus/api/EventPriority;, value=HIGH] many=3 names=[a, b] of=Lcom/example/counter/Counter; parts=[0.5, 2.0] value=two"
     says "$BR/ran.txt" 'herd   equip 8 mainhand {count:5,id:"counter:counter"}'
     says "$BR/ran.txt" 'herd   setslot p00000000-0000-0001-0000-000000000002 0 {count:8,id:"counter:counter"}'
     says "$BR/ran.txt" 'herd   setitem 11 {count:1,id:"counter:counter"}'
+    # The mod's own entities (Beings): one it made falls by its own tick, its place told as each ends, and goes; one saved goes on from what it was
+    # saved with; one that lives says what it means to do, its body the world's. As the server stops, what they save.
+    says "$BR/ran.txt" "beings, added: addown counter:spark at [1012.5, 102.0, 1000.5] going [0.125, 0.5, 0.0]"
+    says "$BR/ran.txt" "beings, the added one ticks, saves {life:Int(1)}: moveown 60 at [1012.625, 102.25, 1000.5] going [0.125, 0.25, 0.0]"
+    says "$BR/ran.txt" "beings, the added one ticks, saves nothing: moveown 60 at [1013.0, 101.5, 1000.5] going [0.125, -0.5, 0.0]; discard 60"
+    says "$BR/ran.txt" "beings, one that had two ticks ticks, saves {life:Int(3)}: moveown 51 at [1.0, 49.75, 1.0] going [0.0, -0.25, 0.0]"
+    says "$BR/ran.txt" "beings, one that had two ticks ticks, saves nothing: moveown 51 at [1.0, 49.25, 1.0] going [0.0, -0.5, 0.0]; discard 51"
+    says "$BR/ran.txt" "beings, the helper ticks, saves {trips:Int(1)}: nogoals 52; navfloat 52 true; navto 52 7.5 50 4.5 1.0"
+    says "$BR/ran.txt" "beings, the helper ticks, saves {trips:Int(2)}: navto 52 7.5 50 4.5 1.0"
+    says "$BR/ran.txt" "beings there: [52]"
     # A thread the mod starts looks through a chunk (Searcher), answered as the server ticks, a chunk's blocks sixteen high at a time.
     says "$BR/ran.txt" "4351 stone, 3840 air, 1 others from BlockPos{x=16, y=31, z=26} Block{minecraft:lever}[face=floor,facing=east,powered=true] true true"
     says "$BR/ran.txt" "sections asked: sectionempty 16 16 16, sectionempty 16 64 16, sectionempty 16 80 16, section 16 16 16, section 16 32 16"
-    says "$BR/ran.txt" "ticked as they were left: 1279; not so after all: 33"
+    says "$BR/ran.txt" "ticked as they were left: 1279; not so after all: 34"
     # A block entity the mod asks for before it ticks, blocks it sets, replaces and takes away itself (the same notes in a NeoForge
     # server: essais' explore Piles), items used by their own code and the block's, and a slot of more than a stack.
     says "$BR/ran.txt" 'pile: {"horizon:slots":Byte(1),notes:"north 7 again true; built true true true [made level cleared invalidated:false]; there 40; replaced true true true [onRemove:pump,false,true removed:false invalidated:true after:true]; taken true true true true",ticks:Int(5)}'
@@ -1724,14 +1757,14 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     says "$BR/ran.txt" 'one nugget short: nothing'
     says "$BR/ran.txt" 'a recipe that can'\''t be read: nothing'
     # The bridge's words: Counter's listener whose lambda refuses (Counter.chance), passed by; the stack whose start its
-    # codec refuses, as the game says it reading such a stack (ItemStack.parse); the call made while it waited; the server ticks' two of one class whose
-    # order is unknown, and its listener asking for the overworld, each said once; the recipe its serializer refuses and
+    # codec refuses, as the game says it reading such a stack (ItemStack.parse); the call made while it waited, of an item whose bar is Horizon's; the server ticks' two of one class whose
+    # order is unknown, said once; an entity the world no longer has, asked to be drawn; the recipe its serializer refuses and
     # the item its data map names that isn't there, each time they are read, as the game says them, how many recipes were read, and the crafting recipe that can't be. Nothing else.
     SAID="[WARN] ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: a lambda's method isn't translated: com.example.counter.Counter.chance(Lnet/neoforged/neoforge/event/ModifyDefaultComponentsEvent;)V (horizon-port-neoforge)
 [ERROR] Tried to load invalid item: 'seconds below 0: -5 missed input: {\"counter:start\":{seconds:-5L}}'
+[counter] an item: its bar couldn't be drawn: java.lang.UnsupportedOperationException: an item's own bar is Horizon's: isBarVisible (horizon-port-neoforge)
 [WARN] ServerTickEvent.Pre: passed by, the others ran: two @SubscribeEvent methods of com.example.counter.ServerTicks\$Twins listen to net.neoforged.neoforge.event.tick.ServerTickEvent\$Pre at NORMAL: NeoForge calls them in the order getDeclaredMethods gives, which isn't known (horizon-port-neoforge)
-[counter] Horizon called the mod's Java while it was answering it: that call isn't run
-[WARN] ServerTickEvent.Post: passed by, the others ran: the listener com.example.counter.ServerTicks.late refused: net.minecraft.server.MinecraftServer.getAllLevels isn't modelled (horizon-port-neoforge)
+[counter] an entity of the mod's: left out, the mod's Java stopped: java.lang.IllegalStateException: Horizon's world no longer has the entity 7 (minecraft:player)
 [ERROR] Parsing error loading recipe counter:broken: Value 0 outside of range [1:1000]
 [ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist
 [WARN] 4 of 5 recipes read

@@ -26,6 +26,29 @@ final class Searcher extends Thread {
         return one.found == null ? "" : one.found;
     }
 
+    private static final Object HELD = new Object();
+    private static volatile boolean holds;
+
+    /** A thread of its own asks the world something while it holds what this one needs next: the server answers it as it waits, or neither would go on. */
+    static String held(net.minecraft.world.level.Level level, BlockPos pos) {
+        String[] told = new String[1];
+        Thread holder = new Thread(() -> {
+            synchronized (HELD) {
+                holds = true;
+                told[0] = String.valueOf(level.getBlockState(pos));
+            }
+        });
+        holder.start();
+        try {
+            while (!holds) Thread.sleep(1);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+        synchronized (HELD) {
+            return "held: " + told[0] + " ";
+        }
+    }
+
     @Override
     public void run() {
         int stones = 0, lit = 0, airs = 0;
