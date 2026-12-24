@@ -29,4 +29,17 @@ public abstract class AbstractCauldronBlock extends Block {
     public void onRemove(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState newState, boolean movedByPiston) {
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected boolean isPathfindable(net.minecraft.world.level.block.state.BlockState a0, net.minecraft.world.level.pathfinder.PathComputationType a1) {
+        return false;
+    }
+
+    /** Its own say in the game: Horizon's, for its game's blocks. */
+    @Override
+    protected boolean hasAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState state) {
+        throw new UnsupportedOperationException("whether comparators read a block of its kind isn't modelled (horizon-port-neoforge)");
+    }
 }

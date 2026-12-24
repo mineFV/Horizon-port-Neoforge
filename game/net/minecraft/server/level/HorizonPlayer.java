@@ -99,6 +99,11 @@ public final class HorizonPlayer extends ServerPlayer implements net.minecraft.w
     }
 
     /** The player of that UUID, when Horizon has told of them; null otherwise. */
+    /** Those met. */
+    public static synchronized java.util.List<HorizonPlayer> all() {
+        return new java.util.ArrayList<>(PLAYERS.values());
+    }
+
     public static synchronized HorizonPlayer known(UUID uuid) {
         return PLAYERS.get(uuid);
     }
@@ -233,6 +238,52 @@ public final class HorizonPlayer extends ServerPlayer implements net.minecraft.w
         }
     }
 
+    /** As their options have it. */
+    @Override
+    public net.minecraft.world.entity.HumanoidArm getMainArm() {
+        return "left".equals(net.minecraft.world.level.HorizonAsk.ask("mainarm " + horizonKey())) ? net.minecraft.world.entity.HumanoidArm.LEFT : net.minecraft.world.entity.HumanoidArm.RIGHT;
+    }
+
+    /** Of the fluids they are in the one that stands the highest, as Horizon has them (its EntityRef::fluid_heights). */
+    @Override
+    public net.neoforged.neoforge.fluids.FluidType getMaxHeightFluidType() {
+        String said = net.minecraft.world.level.HorizonAsk.ask("highestfluid " + horizonKey());
+        if (said == null) throw new IllegalStateException("no world says what " + getGameProfile().getName() + " is in");
+        if (said.equals("-")) return super.getMaxHeightFluidType();
+        return net.minecraft.core.registries.BuiltInRegistries.FLUID.get(net.minecraft.resources.ResourceLocation.parse(said)).getFluidType();
+    }
+
+    private net.minecraft.server.PlayerAdvancements horizonAdvancements;
+
+    @Override
+    public net.minecraft.server.PlayerAdvancements getAdvancements() {
+        if (horizonAdvancements == null) horizonAdvancements = net.minecraft.server.PlayerAdvancements.horizonOf(this);
+        return horizonAdvancements;
+    }
+
+    /** What they may do here: an operator's, the owner's of a world played alone. */
+    @Override
+    protected int getPermissionLevel() {
+        String level = net.minecraft.world.level.HorizonAsk.ask("permission " + horizonKey());
+        if (level == null) throw new UnsupportedOperationException("no world says what " + getGameProfile().getName() + " may do (horizon-port-neoforge)");
+        return Integer.parseInt(level);
+    }
+
+    /** The recipes their book shows from now on: how many of them it didn't. */
+    @Override
+    public int awardRecipes(java.util.Collection<net.minecraft.world.item.crafting.RecipeHolder<?>> recipes) {
+        if (recipes.isEmpty()) return 0;
+        StringBuilder ids = new StringBuilder("awardrecipes ").append(horizonKey());
+        for (net.minecraft.world.item.crafting.RecipeHolder<?> recipe : recipes) ids.append(' ').append(recipe.id());
+        String told = net.minecraft.world.level.HorizonAsk.ask(ids.toString());
+        if (told == null) throw new IllegalStateException("no world answers for the recipes " + getGameProfile().getName() + " knows");
+        return Integer.parseInt(told);
+    }
+
+    /** The game's own advancements for a recipe crafted are Horizon's to grant: it isn't told of what a mod crafts. */
+    @Override
+    public void triggerRecipeCrafted(net.minecraft.world.item.crafting.RecipeHolder<?> recipe, java.util.List<net.minecraft.world.item.ItemStack> items) {}
+
     /** Whether their inventory here is the one they have (having), for as long as what they use runs. */
     private boolean having;
     /** Whether it is to be left as it is, empty (HorizonBridge.menuClicked). */
@@ -242,6 +293,24 @@ public final class HorizonPlayer extends ServerPlayer implements net.minecraft.w
 
     public void bare(boolean bare) {
         this.bare = bare;
+    }
+
+    /**
+     * What each of their slots held as their inventory was last here. The game keeps a slot's stack, the object, for as long as it holds that item, and a menu made over one keeps it (Mekanism's
+     * portable teleporter): Horizon says what is in the slot, and the object that was there is it again.
+     */
+    private net.minecraft.world.item.ItemStack[] held;
+
+    private net.minecraft.world.item.ItemStack same(int slot, net.minecraft.world.item.ItemStack now) {
+        net.minecraft.world.item.ItemStack before = held == null || slot >= held.length ? null : held[slot];
+        if (before == null || now == null || now.isEmpty() || before.isEmpty() || !before.is(now.getItem())) return now;
+        before.horizonBecomes(now);
+        return before;
+    }
+
+    private void keep(net.minecraft.world.entity.player.Inventory theirs) {
+        if (held == null) held = new net.minecraft.world.item.ItemStack[theirs.getContainerSize()];
+        for (int i = 0; i < held.length; i++) held[i] = theirs.getItem(i);
     }
 
     /** Theirs, as Horizon has it ("inventory"), when it wasn't told with a use: what the mod changes of it goes back as its turn ends. */
@@ -254,7 +323,7 @@ public final class HorizonPlayer extends ServerPlayer implements net.minecraft.w
         had = new net.minecraft.world.item.ItemStack[theirs.getContainerSize()];
         for (int i = 0; i < had.length; i++) {
             net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.parseOptional(net.minecraft.core.HorizonAccess.INSTANCE, all.getCompound(String.valueOf(i)));
-            theirs.setItem(i, stack);
+            theirs.setItem(i, same(i, stack));
             had[i] = stack.copy();
         }
         theirs.selected = all.getInt("selected");
@@ -264,6 +333,11 @@ public final class HorizonPlayer extends ServerPlayer implements net.minecraft.w
 
     @Override
     public void horizonGivesBack() {
+        if (hurtMarked) {
+            hurtMarked = false;
+            net.minecraft.world.phys.Vec3 now = getDeltaMovement();
+            net.minecraft.world.entity.HorizonEntities.did("motion " + horizonKey() + " " + now.x + " " + now.y + " " + now.z);
+        }
         if (had == null) return;
         net.minecraft.world.entity.player.Inventory theirs = super.getInventory();
         for (int i = 0; i < had.length; i++) {
@@ -280,6 +354,7 @@ public final class HorizonPlayer extends ServerPlayer implements net.minecraft.w
         if (had == null) return;
         had = null;
         net.minecraft.world.entity.player.Inventory theirs = super.getInventory();
+        keep(theirs);
         for (int i = 0; i < theirs.getContainerSize(); i++) theirs.setItem(i, net.minecraft.world.item.ItemStack.EMPTY);
         theirs.selected = 0;
     }
@@ -289,8 +364,15 @@ public final class HorizonPlayer extends ServerPlayer implements net.minecraft.w
      * (`stacks` null), nothing any more: their inventory is Horizon's.
      */
     public void having(net.minecraft.world.item.ItemStack[] stacks, int selected) {
+        if (had != null) {
+            horizonGivesBack();
+            had = null;
+            keep(super.getInventory());
+        } else if (having) {
+            keep(super.getInventory());
+        }
         having = true;
-        for (int i = 0; i < getInventory().getContainerSize(); i++) getInventory().setItem(i, stacks == null || stacks[i] == null ? net.minecraft.world.item.ItemStack.EMPTY : stacks[i]);
+        for (int i = 0; i < getInventory().getContainerSize(); i++) getInventory().setItem(i, stacks == null || stacks[i] == null ? net.minecraft.world.item.ItemStack.EMPTY : same(i, stacks[i]));
         getInventory().selected = stacks == null ? 0 : selected;
         having = stacks != null;
     }
@@ -382,4 +464,42 @@ public final class HorizonPlayer extends ServerPlayer implements net.minecraft.w
     public String toString() {
         return "HorizonPlayer[" + profile.getName() + "]";
     }
+
+    /** While a jump of theirs is told of: what moves them besides, which Horizon adds to the jump itself (HorizonEvents); null at any other time. */
+    private net.minecraft.world.phys.Vec3 jumping;
+
+    public net.minecraft.world.phys.Vec3 horizonMoves(Runnable told) {
+        jumping = net.minecraft.world.phys.Vec3.ZERO;
+        try {
+            told.run();
+            return jumping;
+        } finally {
+            jumping = null;
+        }
+    }
+
+    /** How they go here since the mod's Java had them go so, in that turn; null else. */
+    private net.minecraft.world.phys.Vec3 goes;
+    private int since;
+
+    @Override
+    public net.minecraft.world.phys.Vec3 getDeltaMovement() {
+        if (jumping != null) return jumping;
+        return goes != null && since == net.minecraft.world.entity.HorizonEntities.era() ? goes : super.getDeltaMovement();
+    }
+
+    /** A player goes as their client has them go, which is told of it as the turn ends when it is to be (hurtMarked): by itself this changes nothing of that, as in the game. */
+    @Override
+    public void setDeltaMovement(net.minecraft.world.phys.Vec3 deltaMovement) {
+        if (jumping != null) {
+            jumping = deltaMovement;
+            return;
+        }
+        this.goes = deltaMovement;
+        this.since = net.minecraft.world.entity.HorizonEntities.era();
+        net.minecraft.world.entity.HorizonEntities.touched(this);
+    }
+
+    /** The menu they have open that Horizon shows nothing of, its slots neither (HorizonScreens.alone): over no block of the mod's. */
+    public net.minecraft.world.inventory.AbstractContainerMenu horizonAlone;
 }

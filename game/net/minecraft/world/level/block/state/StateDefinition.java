@@ -19,6 +19,14 @@ public class StateDefinition<O, S extends StateHolder<O, S>> {
         this.states = states;
     }
 
+    private com.google.common.collect.ImmutableList<S> possible;
+
+    /** Every state, in the game's order (horizonCreate). */
+    public com.google.common.collect.ImmutableList<S> getPossibleStates() {
+        if (possible == null) possible = com.google.common.collect.ImmutableList.copyOf(states);
+        return possible;
+    }
+
     /** The first state: each property's first value. */
     public S any() {
         return states.get(0);

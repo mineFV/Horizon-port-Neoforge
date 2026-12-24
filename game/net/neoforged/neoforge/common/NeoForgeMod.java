@@ -34,6 +34,20 @@ public class NeoForgeMod {
         return net.neoforged.neoforge.registries.DeferredHolder.create(registry, net.minecraft.resources.ResourceLocation.withDefaultNamespace(name));
     }
 
+    /** NeoForge's attributes each living thing has (observed: essais' explore Own2). */
+    public static final net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> SWIM_SPEED = attribute("swim_speed", new PercentageAttribute("neoforge.swim_speed", 1.0, 0.0, 1024.0).setSyncable(true));
+    public static final net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> NAMETAG_DISTANCE = attribute("nametag_distance",
+            new net.minecraft.world.entity.ai.attributes.RangedAttribute("neoforge.name_tag_distance", 64.0, 0.0, 64.0).setSyncable(true).setSentiment(net.minecraft.world.entity.ai.attributes.Attribute.Sentiment.NEUTRAL));
+
+    /** Whether a player may fly as in creative: Horizon's players have no such attribute, so a modifier on it changes nothing there. */
+    public static final net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> CREATIVE_FLIGHT = attribute("creative_flight", new BooleanAttribute("neoforge.creative_flight", false).setSyncable(true));
+
+    @SuppressWarnings("unchecked")
+    private static net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute(String name, net.minecraft.world.entity.ai.attributes.Attribute attribute) {
+        return (net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute>) (Object) net.neoforged.neoforge.registries.HorizonRegistries.bind(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.ATTRIBUTE, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("neoforge", name)), (Object) attribute);
+    }
+
     private NeoForgeMod() {}
 
     public static void enableMilkFluid() {

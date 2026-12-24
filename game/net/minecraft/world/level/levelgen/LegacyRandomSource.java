@@ -27,15 +27,27 @@ public class LegacyRandomSource implements BitRandomSource {
     @Override
     public void setSeed(long seed) {
         this.seed = (seed ^ MULTIPLIER) & MASK;
+        nextNextGaussian = Double.NaN;
     }
 
-    /**
-     * Refused: Horizon draws it with Marsaglia's polar method over Java's Math.log (`horizon_core::random`,
-     * `marsaglia_polar`), whose last bit the model has no exact counterpart for yet.
-     */
+    /** The second of the last two drawn, kept for the next draw; none: NaN. */
+    private double nextNextGaussian = Double.NaN;
+
+    /** Marsaglia's polar method, two at a time (`horizon_core::random`, `marsaglia_polar`), over Math.log. */
     @Override
     public double nextGaussian() {
-        throw new UnsupportedOperationException("RandomSource.nextGaussian isn't modelled (horizon-port-neoforge): it needs Java's Math.log to the last bit");
+        if (!Double.isNaN(nextNextGaussian)) {
+            double kept = nextNextGaussian;
+            nextNextGaussian = Double.NaN;
+            return kept;
+        }
+        while (true) {
+            double x = 2.0 * nextDouble() - 1.0, y = 2.0 * nextDouble() - 1.0, radius = x * x + y * y;
+            if (radius >= 1.0 || radius == 0.0) continue;
+            double multiplier = Math.sqrt(-2.0 * Math.log(radius) / radius);
+            nextNextGaussian = y * multiplier;
+            return x * multiplier;
+        }
     }
 
     @Override

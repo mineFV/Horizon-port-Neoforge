@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.function.IntFunction;
 import java.util.function.ToIntFunction;
 
-/** The stand-in for the game's ByteBufCodecs: the network's codecs (HorizonStreamCodecs: they don't run). */
+/** The stand-in for the game's ByteBufCodecs: the network's codecs, over buffers of values (HorizonStreamCodecs), a limit on a text's or an array's length not kept. */
 public interface ByteBufCodecs {
     StreamCodec<Object, byte[]> BYTE_ARRAY = new HorizonStreamCodecs.Opaque<>("BYTE_ARRAY");
 
@@ -35,39 +35,39 @@ public interface ByteBufCodecs {
     }
 
     static <B, V> StreamCodec<B, Optional<V>> optional(StreamCodec<B, V> codec) {
-        return new HorizonStreamCodecs.Opaque<>("optional");
+        return HorizonStreamCodecs.optional(codec);
     }
 
     static <B, V, C extends Collection<V>> StreamCodec<B, C> collection(IntFunction<C> maker, StreamCodec<? super B, V> codec) {
-        return new HorizonStreamCodecs.Opaque<>("collection");
+        return HorizonStreamCodecs.collection(maker, codec, Integer.MAX_VALUE);
     }
 
     static <B, V, C extends Collection<V>> StreamCodec<B, C> collection(IntFunction<C> maker, StreamCodec<? super B, V> codec, int max) {
-        return new HorizonStreamCodecs.Opaque<>("collection");
+        return HorizonStreamCodecs.collection(maker, codec, max);
     }
 
     static <B, V, C extends Collection<V>> StreamCodec.CodecOperation<B, V, C> collection(IntFunction<C> maker) {
-        return codec -> new HorizonStreamCodecs.Opaque<>("collection");
+        return codec -> HorizonStreamCodecs.collection(maker, codec, Integer.MAX_VALUE);
     }
 
     static <B, V> StreamCodec.CodecOperation<B, V, List<V>> list() {
-        return codec -> new HorizonStreamCodecs.Opaque<>("list");
+        return codec -> HorizonStreamCodecs.<B, V, List<V>>collection(java.util.ArrayList::new, codec, Integer.MAX_VALUE);
     }
 
     static <B, V> StreamCodec.CodecOperation<B, V, List<V>> list(int max) {
-        return codec -> new HorizonStreamCodecs.Opaque<>("list");
+        return codec -> HorizonStreamCodecs.<B, V, List<V>>collection(java.util.ArrayList::new, codec, max);
     }
 
     static <B, K, V, M extends Map<K, V>> StreamCodec<B, M> map(IntFunction<? extends M> maker, StreamCodec<? super B, K> key, StreamCodec<? super B, V> value) {
-        return new HorizonStreamCodecs.Opaque<>("map");
+        return HorizonStreamCodecs.map(maker, key, value, Integer.MAX_VALUE);
     }
 
     static <B, K, V, M extends Map<K, V>> StreamCodec<B, M> map(IntFunction<? extends M> maker, StreamCodec<? super B, K> key, StreamCodec<? super B, V> value, int max) {
-        return new HorizonStreamCodecs.Opaque<>("map");
+        return HorizonStreamCodecs.map(maker, key, value, max);
     }
 
     static <T> StreamCodec<Object, T> idMapper(IntFunction<T> byId, ToIntFunction<T> toId) {
-        return new HorizonStreamCodecs.Opaque<>("idMapper");
+        return new HorizonStreamCodecs.Made<>((buffer, value) -> HorizonStreamCodecs.number(buffer, toId.applyAsInt(value)), buffer -> byId.apply(HorizonStreamCodecs.number(buffer)));
     }
 
     static <T> StreamCodec<Object, T> registry(net.minecraft.resources.ResourceKey<?> registry) {

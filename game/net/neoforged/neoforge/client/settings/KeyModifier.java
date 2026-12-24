@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.screens.Screen;
 
-/** The stand-in for NeoForge's KeyModifier: the keys held with another (observed, ClientProbe); its names aren't modelled. */
+/** The stand-in for NeoForge's KeyModifier: the keys held with another (observed, ClientProbe); and what a key held with one is called (observed: essais' explore Keys). */
 public enum KeyModifier {
     CONTROL, SHIFT, ALT, NONE;
 
@@ -26,6 +26,16 @@ public enum KeyModifier {
     public static KeyModifier getKeyModifier(InputConstants.Key key) {
         int value = key.getType() == InputConstants.Type.KEYSYM ? key.getValue() : 0;
         return value == 340 || value == 344 ? SHIFT : value == 341 || value == 345 ? CONTROL : value == 342 || value == 346 ? ALT : NONE;
+    }
+
+    /** Whether that key is one of its own. */
+    public boolean matches(InputConstants.Key key) {
+        return this != NONE && getKeyModifier(key) == this;
+    }
+
+    /** A key held with it, as the player reads it. */
+    public net.minecraft.network.chat.Component getCombinedName(InputConstants.Key key, java.util.function.Supplier<net.minecraft.network.chat.Component> defaultLogic) {
+        return this == NONE ? defaultLogic.get() : net.minecraft.network.chat.Component.translatable("neoforge.controlsgui." + name().toLowerCase(java.util.Locale.ROOT), defaultLogic.get());
     }
 
     public static boolean isKeyCodeModifier(InputConstants.Key key) {

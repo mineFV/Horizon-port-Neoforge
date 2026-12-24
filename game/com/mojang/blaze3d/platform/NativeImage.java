@@ -1,20 +1,60 @@
 package com.mojang.blaze3d.platform;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public final class NativeImage implements java.lang.AutoCloseable {
-    public NativeImage(int p0, int p1, boolean p2) {
-        throw net.minecraft.HorizonRefused.of("com.mojang.blaze3d.platform.NativeImage.<init>");
+import java.io.IOException;
+import java.io.InputStream;
+
+/** The stand-in for the game's NativeImage: a picture read from a PNG file (HorizonPng), its pixels alpha, blue, green, red (observed: DrawProbe). */
+public final class NativeImage implements AutoCloseable {
+    private final int width, height;
+    private final int[] pixels;
+
+    public NativeImage(int width, int height, boolean useCalloc) {
+        if (width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid texture size: " + width + "x" + height);
+        this.width = width;
+        this.height = height;
+        this.pixels = new int[width * height];
     }
-    public void close() {
-        throw net.minecraft.HorizonRefused.of("com.mojang.blaze3d.platform.NativeImage.close");
+
+    private NativeImage(HorizonPng png) {
+        this.width = png.width;
+        this.height = png.height;
+        this.pixels = png.pixels;
     }
-    public int getPixelRGBA(int p0, int p1) {
-        throw net.minecraft.HorizonRefused.of("com.mojang.blaze3d.platform.NativeImage.getPixelRGBA");
+
+    public static NativeImage read(InputStream textureStream) throws IOException {
+        return read(textureStream.readAllBytes());
     }
-    public static com.mojang.blaze3d.platform.NativeImage read(java.io.InputStream p0) {
-        throw net.minecraft.HorizonRefused.of("com.mojang.blaze3d.platform.NativeImage.read");
+
+    public static NativeImage read(byte[] bytes) throws IOException {
+        return new NativeImage(new HorizonPng(bytes));
     }
-    public java.lang.String toString() {
+
+    public int getWidth() {
+        return width;
+    }
+
+    public int getHeight() {
+        return height;
+    }
+
+    private int at(int x, int y) {
+        if (x < 0 || x >= width || y < 0 || y >= height) throw new IllegalArgumentException("(" + x + ", " + y + ") outside of image bounds (" + width + ", " + height + ")");
+        return y * width + x;
+    }
+
+    public int getPixelRGBA(int x, int y) {
+        return pixels[at(x, y)];
+    }
+
+    public void setPixelRGBA(int x, int y, int abgrColor) {
+        pixels[at(x, y)] = abgrColor;
+    }
+
+    @Override
+    public void close() {}
+
+    @Override
+    public String toString() {
         throw net.minecraft.HorizonRefused.of("com.mojang.blaze3d.platform.NativeImage.toString");
     }
 }

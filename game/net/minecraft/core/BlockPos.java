@@ -8,7 +8,8 @@ package net.minecraft.core;
  */
 public class BlockPos extends Vec3i {
     // The game's codecs: built as objects that don't run yet (HorizonCodecs, HorizonStreamCodecs).
-    public static final com.mojang.serialization.Codec<BlockPos> CODEC = com.mojang.serialization.HorizonCodecs.game("BlockPos.CODEC");
+    public static final com.mojang.serialization.Codec<BlockPos> CODEC = com.mojang.serialization.Codec.INT_STREAM.<BlockPos>comapFlatMap(
+            of -> net.minecraft.Util.fixedSize(of, 3).map(p -> new BlockPos(p[0], p[1], p[2])), pos -> java.util.stream.IntStream.of(pos.getX(), pos.getY(), pos.getZ())).stable();
     public static final net.minecraft.network.codec.StreamCodec<Object, BlockPos> STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("BlockPos.STREAM_CODEC");
 
     /** Observed: a BlockPos of its own, not Vec3i.ZERO. */
@@ -93,6 +94,10 @@ public class BlockPos extends Vec3i {
     public BlockPos relative(Direction direction, int n) {
         if (n == 0) return this;
         return new BlockPos(getX() + direction.getStepX() * n, getY() + direction.getStepY() * n, getZ() + direction.getStepZ() * n);
+    }
+
+    public BlockPos atY(int y) {
+        return new BlockPos(getX(), y, getZ());
     }
 
     public BlockPos above() {

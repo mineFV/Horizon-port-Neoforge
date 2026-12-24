@@ -13,13 +13,18 @@ public class TickRateManager {
     public TickRateManager() {}
 
     public boolean isEntityFrozen(net.minecraft.world.entity.Entity p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.TickRateManager.isEntityFrozen");
+        // One a player rides goes on; which are ridden by one isn't looked at when nothing is frozen.
+        if (runsNormally() || p0 instanceof net.minecraft.world.entity.player.Player) return false;
+        for (net.minecraft.world.entity.Entity rider : p0.getPassengers()) if (rider instanceof net.minecraft.world.entity.player.Player) return false;
+        return true;
     }
     public boolean runsNormally() {
         return horizonRuns;
     }
+    /** How many ticks a second the world goes by: twenty, until /tick rate says another (Horizon's server_tick_rate_changed). */
     public float tickrate() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.TickRateManager.tickrate");
+        String rate = net.minecraft.world.level.HorizonAsk.ask("tickrate");
+        return rate == null ? 20.0F : Float.parseFloat(rate);
     }
 
     /** Not the game's: whether this tick runs, as Horizon's tick says. */

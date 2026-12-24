@@ -134,6 +134,12 @@ public final class HorizonRegistries {
                         return fluid("minecraft:flowing_" + kind);
                     }
 
+                    /** Observed: water's 5; lava's 30, 10 where water boils away. */
+                    @Override
+                    public int getTickDelay(net.minecraft.world.level.LevelReader level) {
+                        return kind.equals("water") ? 5 : level.dimensionType().ultraWarm() ? 10 : 30;
+                    }
+
                     @Override
                     public boolean isSource(net.minecraft.world.level.material.FluidState state) {
                         return !flowing;
@@ -145,6 +151,21 @@ public final class HorizonRegistries {
                     }
                 };
                 case "minecraft:empty" -> new net.minecraft.world.level.material.Fluid() {
+                    @Override
+                    public int getTickDelay(net.minecraft.world.level.LevelReader level) {
+                        return 0;
+                    }
+
+                    @Override
+                    public float getHeight(net.minecraft.world.level.material.FluidState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+                        return 0.0F;
+                    }
+
+                    @Override
+                    public float getOwnHeight(net.minecraft.world.level.material.FluidState state) {
+                        return 0.0F;
+                    }
+
                     @Override
                     public net.neoforged.neoforge.fluids.FluidType getFluidType() {
                         return fluidType(horizonId());
@@ -176,6 +197,21 @@ public final class HorizonRegistries {
                     }
                 };
                 default -> new net.minecraft.world.level.material.Fluid() {
+                    @Override
+                    public int getTickDelay(net.minecraft.world.level.LevelReader level) {
+                        throw net.minecraft.HorizonRefused.of("the flow of the fluid " + id);
+                    }
+
+                    @Override
+                    public float getHeight(net.minecraft.world.level.material.FluidState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+                        throw net.minecraft.HorizonRefused.of("the height of the fluid " + id);
+                    }
+
+                    @Override
+                    public float getOwnHeight(net.minecraft.world.level.material.FluidState state) {
+                        throw net.minecraft.HorizonRefused.of("the height of the fluid " + id);
+                    }
+
                     @Override
                     public net.neoforged.neoforge.fluids.FluidType getFluidType() {
                         return fluidType(horizonId());
@@ -554,6 +590,13 @@ public final class HorizonRegistries {
                 net.minecraft.core.registries.BuiltInRegistries.RECIPE_TYPE, net.minecraft.core.registries.BuiltInRegistries.RECIPE_SERIALIZER,
                 net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
                 NeoForgeRegistries.INGREDIENT_TYPES, NeoForgeRegistries.FLUID_INGREDIENT_TYPES);
+    }
+
+    /** BuiltInRegistries.REGISTRY gone through: those modelled, then the mod's own; past them, that the game's others aren't modelled is said. */
+    public static synchronized java.util.Iterator<net.minecraft.core.Registry<?>> all() {
+        List<net.minecraft.core.Registry<?>> known = new java.util.ArrayList<>(modelled());
+        known.addAll(NEW);
+        return new HorizonRegistryIterator(known.iterator());
     }
 
     /** NewRegistryEvent's: a registry of the mod's, whose RegisterEvent is fired after the game's. */

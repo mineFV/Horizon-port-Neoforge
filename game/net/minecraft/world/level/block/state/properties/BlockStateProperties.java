@@ -13,10 +13,14 @@ public class BlockStateProperties {
     public static final BooleanProperty OPEN = BooleanProperty.create("open");
     // Each enum's constants given in their order, as create(name, class) takes them: asking a class for its constants
     // (getEnumConstants) would need every enum's values() in the translation, and this class is initialized everywhere.
+    public static final EnumProperty<net.minecraft.core.Direction.Axis> AXIS = EnumProperty.create("axis", net.minecraft.core.Direction.Axis.class, net.minecraft.core.Direction.Axis.X,
+            net.minecraft.core.Direction.Axis.Y, net.minecraft.core.Direction.Axis.Z);
     public static final EnumProperty<DoubleBlockHalf> DOUBLE_BLOCK_HALF = EnumProperty.create("half", DoubleBlockHalf.class, DoubleBlockHalf.UPPER, DoubleBlockHalf.LOWER);
     public static final EnumProperty<BedPart> BED_PART = EnumProperty.create("part", BedPart.class, BedPart.HEAD, BedPart.FOOT);
     /** A flowing fluid's level (observed: FluidProbe). */
     public static final IntegerProperty LEVEL_FLOWING = IntegerProperty.create("level", 1, 8);
+    /** A fluid's block's, or a light's. */
+    public static final IntegerProperty LEVEL = IntegerProperty.create("level", 0, 15);
     public static final DirectionProperty FACING = DirectionProperty.create("facing",
             net.minecraft.core.Direction.NORTH, net.minecraft.core.Direction.EAST, net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.WEST,
             net.minecraft.core.Direction.UP, net.minecraft.core.Direction.DOWN);

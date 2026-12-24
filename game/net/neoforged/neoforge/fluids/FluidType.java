@@ -5,8 +5,7 @@ import net.minecraft.world.item.Rarity;
 
 /**
  * The stand-in for NeoForge's FluidType: a fluid's description and its properties (light, density, temperature,
- * viscosity, rarity) and sounds, from its Properties (observed, `standins --horizon-src`). What it does in a world
- * (placing, vaporizing, its bucket) isn't modelled: those throw.
+ * viscosity, rarity) and sounds, from its Properties (observed, `standins --horizon-src`), and how it is placed.
  */
 public class FluidType {
     public static final int BUCKET_VOLUME = 1000;
@@ -49,20 +48,32 @@ public class FluidType {
         return new net.minecraft.world.item.ItemStack(stack.getFluid().getBucket());
     }
 
-    public boolean canBePlacedInLevel(net.minecraft.world.level.BlockAndTintGetter getter, net.minecraft.core.BlockPos pos, FluidStack stack) {
-        throw new UnsupportedOperationException("placing a fluid isn't modelled");
+    /** Whether it can stand there as a block: when it has one (observed: VirtualsProbe). */
+    public final boolean canBePlacedInLevel(net.minecraft.world.level.BlockAndTintGetter getter, net.minecraft.core.BlockPos pos, FluidStack stack) {
+        return canBePlacedInLevel(getter, pos, getStateForPlacement(getter, pos, stack));
+    }
+
+    public boolean canBePlacedInLevel(net.minecraft.world.level.BlockAndTintGetter getter, net.minecraft.core.BlockPos pos, net.minecraft.world.level.material.FluidState state) {
+        return !getBlockForFluidState(getter, pos, state).isAir();
+    }
+
+    public net.minecraft.world.level.block.state.BlockState getBlockForFluidState(net.minecraft.world.level.BlockAndTintGetter getter, net.minecraft.core.BlockPos pos, net.minecraft.world.level.material.FluidState state) {
+        return state.createLegacyBlock();
     }
 
     public net.minecraft.world.level.material.FluidState getStateForPlacement(net.minecraft.world.level.BlockAndTintGetter getter, net.minecraft.core.BlockPos pos, FluidStack stack) {
-        throw new UnsupportedOperationException("placing a fluid isn't modelled");
+        return stack.getFluid().defaultFluidState();
     }
 
+    /** Water does where it is as hot as in the nether; no other (observed, Mekanism's all asked: essais' explore Vapor). */
     public boolean isVaporizedOnPlacement(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, FluidStack stack) {
-        throw new UnsupportedOperationException("a fluid vaporizing isn't modelled");
+        return level.dimensionType().ultraWarm() && this == net.neoforged.neoforge.common.NeoForgeMod.WATER_TYPE.value();
     }
 
+    /** It hisses, its height by the level's own chance (observed, two hundred of them: essais' explore Vapor), and smokes, for a client alone. */
     public void onVaporize(net.minecraft.world.entity.player.Player player, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, FluidStack stack) {
-        throw new UnsupportedOperationException("a fluid vaporizing isn't modelled");
+        net.minecraft.sounds.SoundEvent sound = getSound(player, level, pos, net.neoforged.neoforge.common.SoundActions.FLUID_VAPORIZE);
+        level.playSound(player, pos, sound != null ? sound : net.minecraft.sounds.SoundEvents.FIRE_EXTINGUISH, net.minecraft.sounds.SoundSource.BLOCKS, 0.5F, 2.6F + (level.random.nextFloat() - level.random.nextFloat()) * 0.8F);
     }
 
     public Component getDescription() {

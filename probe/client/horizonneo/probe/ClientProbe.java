@@ -1050,5 +1050,8 @@ public final class ClientProbe {
             return s;
         });
         p("a mouse's key", () -> InputConstants.Type.MOUSE.getOrCreate(1).getValue() + " " + InputConstants.Type.MOUSE.getOrCreate(1).getType() + " " + (InputConstants.Type.MOUSE.getOrCreate(1) == InputConstants.Type.MOUSE.getOrCreate(1)));
+        // What a mod's renderers draw with, out of any screen.
+        DrawProbe.ask(ClientProbe::p);
+        ModelProbe.ask(ClientProbe::p);
     }
 }

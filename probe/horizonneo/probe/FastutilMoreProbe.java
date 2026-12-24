@@ -69,6 +69,7 @@ final class FastutilMoreProbe {
     static final String[] WORDS = {"a", "b", "aa", "bb", "Aa", "BB", "", "iron", "gold", "osmium", "tin", "lead", null, "uranium", "x", "y"};
 
     static void run() {
+        views();
         for (int seed = 0; seed < 6; seed++) {
             Random r = new Random(seed);
             objectsToInts("o2i open " + seed, new Object2IntOpenHashMap<>(), r);
@@ -431,5 +432,92 @@ final class FastutilMoreProbe {
             b.append(t).append(t(() -> t.row(null)));
             return b.append(t(() -> com.google.common.collect.Tables.newCustomTable(new HashMap<>(Map.of("r", Map.of())), HashMap::new)));
         });
+    }
+
+    /** Maps and lists as Java's own interfaces see them: boxed, their keys, values, entries and parts as views. */
+    static void views() {
+        String[] keys = {"a", "b", "c", "d", null, "e", "f"};
+        for (int kind = 0; kind < 4; kind++) {
+            java.util.Map<String, Boolean> m = switch (kind) {
+                case 0 -> new Reference2BooleanOpenHashMap<>();
+                case 1 -> new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<>();
+                case 2 -> new it.unimi.dsi.fastutil.objects.Reference2BooleanArrayMap<>();
+                default -> new Object2BooleanArrayMap<>();
+            };
+            StringBuilder b = new StringBuilder();
+            java.util.Random r = new java.util.Random(5 + kind);
+            for (int i = 0; i < 60; i++) {
+                String k = keys[r.nextInt(keys.length)];
+                boolean v = r.nextBoolean();
+                switch (r.nextInt(8)) {
+                    case 0, 1 -> b.append(m.put(k, v));
+                    case 2 -> b.append(m.get(k));
+                    case 3 -> b.append(m.getOrDefault(k, null));
+                    case 4 -> b.append(m.remove(k));
+                    case 5 -> b.append(m.containsValue((Object) v)).append(m.containsValue(null));
+                    case 6 -> b.append(m.values().size()).append(m.values().contains(v));
+                    default -> b.append(m.entrySet().contains(java.util.Map.entry("a", v))).append(m.entrySet().contains("x"));
+                }
+                b.append(' ');
+            }
+            java.util.Map<String, Boolean> copy = new java.util.HashMap<>(m);
+            b.append(m.size()).append(m.equals(copy)).append(copy.equals(m)).append(m.equals(java.util.Map.of("z", true))).append(m.equals("m"));
+            m.putAll(java.util.Map.of("g", true));
+            b.append(m.get("g")).append(m.entrySet().remove(java.util.Map.entry("g", false))).append(m.entrySet().remove(java.util.Map.entry("g", true))).append(m.containsKey("g"));
+            for (java.util.Map.Entry<String, Boolean> e : m.entrySet()) if ("a".equals(e.getKey())) b.append(e.getValue()).append(t(() -> e.setValue(true))).append(m.get("a"));
+            java.util.List<String> values = new ArrayList<>();
+            for (Boolean v : m.values()) values.add(String.valueOf(v));
+            java.util.Collections.sort(values);
+            p("boxed booleans " + kind, () -> b + " " + values);
+        }
+        for (int kind = 0; kind < 2; kind++) {
+            java.util.List<String> l = kind == 0 ? new it.unimi.dsi.fastutil.objects.ReferenceArrayList<>() : new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
+            StringBuilder b = new StringBuilder();
+            java.util.Random r = new java.util.Random(11);
+            String twin = new String("a");
+            for (int i = 0; i < 80; i++) {
+                String k = r.nextInt(6) == 0 ? twin : keys[r.nextInt(keys.length)];
+                int at = r.nextInt(6) - 1;
+                switch (r.nextInt(10)) {
+                    case 0, 1, 2 -> b.append(l.add(k));
+                    case 3 -> b.append(out(() -> {
+                        l.add(at, k);
+                        return "in";
+                    }));
+                    case 4 -> b.append(out(() -> l.get(at)));
+                    case 5 -> b.append(out(() -> l.remove(at)));
+                    case 6 -> b.append(l.remove(k));
+                    case 7 -> b.append(l.indexOf(k)).append(l.lastIndexOf(k)).append(l.contains(k));
+                    case 8 -> b.append(out(() -> l.set(at, k)));
+                    default -> b.append(out(() -> l.subList(at, at + 2).toString()));
+                }
+                b.append(' ');
+            }
+            b.append(l).append(l.size()).append(l.equals(new ArrayList<>(l))).append(l.equals(List.of("q")));
+            l.addAll(List.of("x", "y", "z"));
+            java.util.List<String> part = l.subList(1, 4);
+            b.append(part).append(part.remove(0)).append(part.add("n")).append(part.set(0, "m")).append(part.indexOf("n")).append(part.size()).append(l).append(out(() -> l.subList(3, 2))).append(out(() -> part.get(3)));
+            it.unimi.dsi.fastutil.objects.ObjectListIterator<String> each = l instanceof it.unimi.dsi.fastutil.objects.ReferenceArrayList<String> own ? own.listIterator(2)
+                    : ((it.unimi.dsi.fastutil.objects.ObjectArrayList<String>) l).listIterator(2);
+            b.append(each.previous()).append(each.next()).append(each.nextIndex());
+            each.remove();
+            l.sort(java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()));
+            b.append(l).append(l.removeAll(java.util.Arrays.asList("a", "x"))).append(l).append(l.toArray().length);
+            p("a list as Java's " + kind, () -> b.toString());
+        }
+        it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap<String> linked = new it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap<>();
+        for (int i = 0; i < 30; i++) linked.put("k" + (i * 7 % 23), i);
+        linked.removeLong("k14");
+        p("a linked map's keys and values", () -> linked.keySet() + " " + linked.values() + " " + linked.values().longStream().sum() + " " + linked.keySet().first() + linked.keySet().last() + linked.keySet().contains("k3")
+                + linked.keySet().remove("k3") + linked.keySet().remove("k3") + linked.values().contains(5L) + linked.values().size() + " " + linked);
+    }
+
+    /** What a call gives, or that it is out of the list: an array's own words for it say how far it has grown. */
+    private static String out(Supplier<Object> call) {
+        try {
+            return String.valueOf(call.get());
+        } catch (IndexOutOfBoundsException e) {
+            return "out";
+        }
     }
 }

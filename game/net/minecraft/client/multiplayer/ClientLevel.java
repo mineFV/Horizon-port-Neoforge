@@ -1,53 +1,105 @@
 package net.minecraft.client.multiplayer;
 
 /**
- * The stand-in for the game's ClientLevel: the level a mod's screen asks its client for (Minecraft.level): its time, its registries
- * (Level's own, asked of Horizon's client); what it holds isn't modelled: a screen's machine is the server's own (HorizonScreens).
+ * The stand-in for the game's ClientLevel: the level the player's client shows (Minecraft.level), the same Horizon's world is asked of
+ * as its server's: its time, its blocks, its light. The mod's own block entities are the server's own in single player, whose level is the server's. Changing
+ * it, and who else is in it, isn't modelled.
  */
 public class ClientLevel extends net.minecraft.world.level.Level {
     /** Not the game's: the one there is. */
     public static final ClientLevel HORIZON = new ClientLevel();
 
     protected ClientLevel() {
-        super();
+        super(true);
     }
-    public void addParticle(net.minecraft.core.particles.ParticleOptions p0, double p1, double p2, double p3, double p4, double p5, double p6) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.addParticle");
+
+    /** Horizon draws a block again itself. */
+    @Override
+    public void sendBlockUpdated(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState oldState, net.minecraft.world.level.block.state.BlockState newState, int flags) {}
+
+    @Override
+    public net.minecraft.world.level.chunk.ChunkSource getChunkSource() {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.getChunkSource");
     }
-    /** Not modelled: who its client sees. */
+
+    /** Its server's, in single player. */
+    @Override
+    public net.minecraft.world.TickRateManager tickRateManager() {
+        return net.minecraft.server.HorizonServer.start().tickRateManager();
+    }
+
+    /** Only one near the eye is made, but for the kinds that always are (HorizonParticles). */
+    @Override
+    public void addParticle(net.minecraft.core.particles.ParticleOptions particleData, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed) {
+        net.minecraft.client.particle.HorizonParticles.made(particleData, particleData.getType().getOverrideLimiter(), x, y, z, xSpeed, ySpeed, zSpeed);
+    }
+
+    @Override
+    public void addParticle(net.minecraft.core.particles.ParticleOptions particle, boolean forceAlwaysRender, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed) {
+        net.minecraft.client.particle.HorizonParticles.made(particle, particle.getType().getOverrideLimiter() || forceAlwaysRender, x, y, z, xSpeed, ySpeed, zSpeed);
+    }
+
+    @Override
+    public void addAlwaysVisibleParticle(net.minecraft.core.particles.ParticleOptions particleData, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed) {
+        addParticle(particleData, x, y, z, xSpeed, ySpeed, zSpeed);
+    }
+
+    @Override
+    public void addAlwaysVisibleParticle(net.minecraft.core.particles.ParticleOptions particleData, boolean ignoreRange, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed) {
+        addParticle(particleData, ignoreRange, x, y, z, xSpeed, ySpeed, zSpeed);
+    }
+
+    /** The one whose client it is: no other's is known here. */
     @Override
     public java.util.List<net.minecraft.client.player.AbstractClientPlayer> players() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.players");
+        net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+        return player == null ? java.util.List.of() : java.util.List.of(player);
     }
+
     @Override
-    public void levelEvent(net.minecraft.world.entity.player.Player p0, int p1, net.minecraft.core.BlockPos p2, int p3) {
+    public void levelEvent(net.minecraft.world.entity.player.Player player, int type, net.minecraft.core.BlockPos pos, int data) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.levelEvent");
     }
-    public net.minecraft.world.entity.Entity getEntity(int p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.getEntity");
+
+    public net.minecraft.world.entity.Entity getEntity(int id) {
+        return net.minecraft.world.entity.HorizonEntities.seen(id);
     }
+
+    /** Its server's, in single player. */
     public net.minecraft.world.item.crafting.RecipeManager getRecipeManager() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.getRecipeManager");
+        return net.minecraft.server.HorizonServer.start().getRecipeManager();
     }
-    public boolean setBlock(net.minecraft.core.BlockPos p0, net.minecraft.world.level.block.state.BlockState p1, int p2, int p3) {
+
+    public boolean setBlock(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, int flags, int recursionLeft) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.setBlock");
     }
-    public java.lang.String toString() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.toString");
+
+    public String toString() {
+        return "ClientLevel";
     }
+
     public long dayTime() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.dayTime");
+        return getDayTime();
     }
-    public void gameEvent(net.minecraft.core.Holder p0, net.minecraft.world.phys.Vec3 p1, net.minecraft.world.level.gameevent.GameEvent.Context p2) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.gameEvent");
-    }
+
+    /** Heard by the server's level alone. */
+    @SuppressWarnings("rawtypes")
+    public void gameEvent(net.minecraft.core.Holder gameEvent, net.minecraft.world.phys.Vec3 pos, net.minecraft.world.level.gameevent.GameEvent.Context context) {}
+
     public int getHeight() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.getHeight");
+        return net.minecraft.world.level.HorizonWorld.height(this);
     }
+
     public int getMinBuildHeight() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.getMinBuildHeight");
+        return net.minecraft.world.level.HorizonWorld.minBuildHeight(this);
     }
-    public boolean hasChunk(int p0, int p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.hasChunk");
+
+    public boolean hasChunk(int chunkX, int chunkZ) {
+        return net.minecraft.world.level.HorizonWorld.hasChunk(this, chunkX, chunkZ);
+    }
+
+    @Override
+    public int getHeight(net.minecraft.world.level.levelgen.Heightmap.Types heightmapType, int x, int z) {
+        return net.minecraft.world.level.HorizonWorld.surface(this, heightmapType, x, z);
     }
 }

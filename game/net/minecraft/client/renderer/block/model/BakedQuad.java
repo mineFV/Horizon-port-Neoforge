@@ -1,26 +1,55 @@
 package net.minecraft.client.renderer.block.model;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.Direction;
+
+/** The stand-in for the game's BakedQuad: a face, its four corners eight ints each (place, colour, texture, light, normal: DefaultVertexFormat.BLOCK). */
 public class BakedQuad {
-    public BakedQuad(int[] p0, int p1, net.minecraft.core.Direction p2, net.minecraft.client.renderer.texture.TextureAtlasSprite p3, boolean p4) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.block.model.BakedQuad.<init>");
+    protected final int[] vertices;
+    protected final int tintIndex;
+    protected final Direction direction;
+    protected final TextureAtlasSprite sprite;
+    private final boolean shade;
+    private final boolean hasAmbientOcclusion;
+
+    public BakedQuad(int[] vertices, int tintIndex, Direction direction, TextureAtlasSprite sprite, boolean shade) {
+        this(vertices, tintIndex, direction, sprite, shade, true);
     }
-    public net.minecraft.core.Direction getDirection() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.block.model.BakedQuad.getDirection");
+
+    public BakedQuad(int[] vertices, int tintIndex, Direction direction, TextureAtlasSprite sprite, boolean shade, boolean hasAmbientOcclusion) {
+        this.vertices = vertices;
+        this.tintIndex = tintIndex;
+        this.direction = direction;
+        this.sprite = sprite;
+        this.shade = shade;
+        this.hasAmbientOcclusion = hasAmbientOcclusion;
     }
-    public net.minecraft.client.renderer.texture.TextureAtlasSprite getSprite() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.block.model.BakedQuad.getSprite");
+
+    public TextureAtlasSprite getSprite() {
+        return sprite;
     }
-    public int getTintIndex() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.block.model.BakedQuad.getTintIndex");
-    }
+
     public int[] getVertices() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.block.model.BakedQuad.getVertices");
+        return vertices;
     }
-    public boolean hasAmbientOcclusion() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.block.model.BakedQuad.hasAmbientOcclusion");
+
+    public boolean isTinted() {
+        return tintIndex != -1;
     }
+
+    public int getTintIndex() {
+        return tintIndex;
+    }
+
+    public Direction getDirection() {
+        return direction;
+    }
+
     public boolean isShade() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.block.model.BakedQuad.isShade");
+        return shade;
+    }
+
+    public boolean hasAmbientOcclusion() {
+        return hasAmbientOcclusion;
     }
 }

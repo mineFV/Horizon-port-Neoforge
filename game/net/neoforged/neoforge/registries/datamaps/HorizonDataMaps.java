@@ -59,6 +59,8 @@ public final class HorizonDataMaps {
     /** The types whose map can't be told, and why. */
     private static final Map<DataMapType<?, ?>, String> UNKNOWN = new IdentityHashMap<>();
     private static final Set<String> SAID = new LinkedHashSet<>();
+    /** The registries whose maps wait for the world to go on: their tags aren't told of as the data is read (Horizon's, of damage types and entity types). */
+    private static final Set<ResourceKey<?>> LATER = new LinkedHashSet<>();
 
     private HorizonDataMaps() {}
 
@@ -130,6 +132,26 @@ public final class HorizonDataMaps {
         return List.copyOf(all);
     }
 
+    /** The bridge's: whether a registry's maps wait until the server ticks (due): one whose tags aren't told of as the data is read, when a file of its names one. */
+    public static synchronized boolean waits(ResourceKey<?> key) {
+        String path = key.location().getPath();
+        if (!key.location().getNamespace().equals("minecraft") || path.equals("item") || path.equals("block") || path.equals("fluid")) return false;
+        for (DataMapType<?, ?> type : TYPES.getOrDefault(key, Map.of()).values()) {
+            Read read = READ.get(type);
+            if (read == null) continue;
+            for (String name : read.values().keySet()) if (name.startsWith("#")) return LATER.add(key) || true;
+            for (String name : read.removed()) if (name.startsWith("#")) return LATER.add(key) || true;
+        }
+        return false;
+    }
+
+    /** The bridge's, as the server ticks: those that waited, each to be filled now. */
+    public static synchronized List<ResourceKey<?>> due() {
+        List<ResourceKey<?>> now = List.copyOf(LATER);
+        LATER.clear();
+        return now;
+    }
+
     /** A registry's maps filled anew from the files read, once the new tags are bound: a type without a file has none. */
     public static synchronized void fill(ResourceKey<?> key) {
         Map<DataMapType<?, ?>, Map<ResourceKey<?>, Object>> maps = new IdentityHashMap<>();
@@ -185,6 +207,7 @@ public final class HorizonDataMaps {
     public static synchronized Map<ResourceKey<?>, Object> map(ResourceKey<?> registry, DataMapType<?, ?> type) {
         String why = type == null ? null : UNKNOWN.get(type);
         if (why != null) throw new UnsupportedOperationException("the data map " + type.id() + ": " + why + " (horizon-port-neoforge)");
+        if (LATER.contains(registry)) throw new IllegalStateException("the data maps of " + registry.location() + " aren't there before the server ticks (horizon-port-neoforge)");
         Map<DataMapType<?, ?>, Map<ResourceKey<?>, Object>> maps = VALUES.get(registry.location());
         Map<ResourceKey<?>, Object> values = maps == null || type == null ? null : maps.get(type);
         return values == null ? Map.of() : values;

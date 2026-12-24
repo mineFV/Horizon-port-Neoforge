@@ -39,6 +39,21 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
  * a fluid otherwise (looked at, their names and properties, 2026-12-22).
  */
 public final class HorizonGameBlocks {
+    private static final java.util.Map<String, SoundType> SOUNDS = new java.util.HashMap<>();
+
+    /** A state's sounds, as Horizon has them ("blocksound": its loudness, its height, what it is broken, walked on, placed, hit and fallen on with). */
+    public static SoundType sound(BlockState state) {
+        String said = net.minecraft.world.level.HorizonAsk.ask("blocksound " + text(state));
+        if (said == null) throw new IllegalStateException("no world says how " + state + " sounds");
+        synchronized (SOUNDS) {
+            return SOUNDS.computeIfAbsent(said, words -> {
+                String[] w = words.split(" ");
+                java.util.function.IntFunction<net.minecraft.sounds.SoundEvent> sound = i -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(net.minecraft.resources.ResourceLocation.parse(w[i]));
+                return new SoundType(Float.intBitsToFloat(Integer.parseInt(w[0])), Float.intBitsToFloat(Integer.parseInt(w[1])), sound.apply(2), sound.apply(3), sound.apply(4), sound.apply(5), sound.apply(6));
+            });
+        }
+    }
+
     private HorizonGameBlocks() {}
 
     /** Those that hold water whatever their state, that give a bucket and that take a fluid, beside the waterlogged ones. */
@@ -265,13 +280,19 @@ public final class HorizonGameBlocks {
 
     private static final Map<BlockState, String[]> SAID = new java.util.IdentityHashMap<>();
 
-    /** What Horizon says of a state of its game's: whether it can be replaced, how hard it is, its light; null when no world answers. */
-    public static synchronized String[] said(BlockState state) {
-        String[] said = SAID.get(state);
-        if (said == null) {
-            String text = HorizonWorld.stateInfo(text(state));
-            if (text == null) return null;
-            said = text.split(" ");
+    /**
+     * What Horizon says of a state of its game's: whether it can be replaced, how hard it is, its light; null when no world answers.
+     * Asked with nothing held: a thread of the mod's own waits for the server's next tick there, which may ask the same.
+     */
+    public static String[] said(BlockState state) {
+        synchronized (SAID) {
+            String[] said = SAID.get(state);
+            if (said != null) return said;
+        }
+        String text = HorizonWorld.stateInfo(text(state));
+        if (text == null) return null;
+        String[] said = text.split(" ");
+        synchronized (SAID) {
             SAID.put(state, said);
         }
         return said;
@@ -330,7 +351,7 @@ public final class HorizonGameBlocks {
         protected void neighborChanged(BlockState state, net.minecraft.world.level.Level level, BlockPos pos, Block neighborBlock, BlockPos neighborPos, boolean movedByPiston) {
             if (level == null || is("minecraft:air")) return;
             if (movedByPiston) throw new UnsupportedOperationException(state + " told of a block a piston moved isn't modelled (horizon-port-neoforge)");
-            HorizonWorld.neighbour(pos, neighborBlock);
+            HorizonWorld.neighbour(level, pos, neighborBlock);
         }
 
         /** Observed on every state (essais' explore WeakChanges): a comparator alone hears a change through a solid block. */

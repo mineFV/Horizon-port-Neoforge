@@ -56,6 +56,9 @@ final class ItemProbe {
             known.invoke(null, "component", "minecraft:tool,minecraft:max_stack_size,minecraft:max_damage,minecraft:damage,minecraft:repair_cost,minecraft:lore,minecraft:enchantments,minecraft:attribute_modifiers,minecraft:rarity"
                     + ",minecraft:custom_name,minecraft:item_name,minecraft:fire_resistant,minecraft:custom_data,minecraft:stored_enchantments,minecraft:firework_explosion,minecraft:map_id,minecraft:custom_model_data,minecraft:dyed_color,minecraft:potion_contents");
             known.invoke(null, "components", COMPONENTS);
+            // Who lists the whole of the game's registries, as the bridge says.
+            Class<?> registry = Class.forName("net.minecraft.core.HorizonRegistry");
+            registry.getMethod("horizonLists", Class.forName("net.minecraft.core.HorizonWhole")).invoke(null, Class.forName("net.minecraft.core.HorizonGameWhole").getConstructor().newInstance());
             // The game's block items among those asked, whole there (`dump`'s item_blocks and block_items).
             known.invoke(null, "item_blocks", "minecraft:stone=minecraft:stone;minecraft:furnace=minecraft:furnace;minecraft:crafting_table=minecraft:crafting_table;"
                     + "minecraft:cobblestone=minecraft:cobblestone;minecraft:dirt=minecraft:dirt;minecraft:oak_log=minecraft:oak_log;minecraft:oak_wood=minecraft:oak_wood;minecraft:stripped_oak_log=minecraft:stripped_oak_log;minecraft:stripped_oak_wood=minecraft:stripped_oak_wood;minecraft:oak_planks=minecraft:oak_planks;minecraft:barrier=minecraft:barrier;minecraft:glowstone=minecraft:glowstone;minecraft:short_grass=minecraft:short_grass;minecraft:snow=minecraft:snow;minecraft:chest=minecraft:chest;minecraft:light=minecraft:light");

@@ -21,6 +21,11 @@ public final class HorizonSide {
         return was;
     }
 
+    /** Whether the client's is what runs now: a screen of the mod's drawn, or told of a click (or the mod's loading). */
+    public static synchronized boolean client() {
+        return side == LogicalSide.CLIENT && Thread.currentThread() == thread;
+    }
+
     static synchronized LogicalSide get() {
         if (side == null || Thread.currentThread() != thread) {
             throw new UnsupportedOperationException("NeoForge's effective side isn't modelled here (horizon-port-neoforge): EffectiveSide.get"

@@ -7,6 +7,9 @@ import net.minecraft.resources.ResourceLocation;
 
 /** The stand-in for NeoForge's ICondition: whether a file of the data is read. */
 public interface ICondition {
+    /** By their kinds' names: the kinds NeoForge has aren't modelled. */
+    com.mojang.serialization.Codec<ICondition> CODEC = com.mojang.serialization.HorizonCodecs.game("ICondition.CODEC");
+
     boolean test(IContext context);
 
     com.mojang.serialization.MapCodec<? extends ICondition> codec();

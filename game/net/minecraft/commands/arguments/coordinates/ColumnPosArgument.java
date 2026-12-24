@@ -1,14 +1,20 @@
 package net.minecraft.commands.arguments.coordinates;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class ColumnPosArgument implements com.mojang.brigadier.arguments.ArgumentType {
-    public ColumnPosArgument() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.arguments.coordinates.ColumnPosArgument.<init>");
+import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ColumnPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+
+/** The stand-in for the game's ColumnPosArgument: a column of blocks (observed: essais' explore Commands1). */
+public class ColumnPosArgument implements ArgumentType<Coordinates> {
+    public static ColumnPosArgument columnPos() {
+        return new ColumnPosArgument();
     }
-    public static net.minecraft.commands.arguments.coordinates.ColumnPosArgument columnPos() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.arguments.coordinates.ColumnPosArgument.columnPos");
-    }
-    public static net.minecraft.server.level.ColumnPos getColumnPos(com.mojang.brigadier.context.CommandContext p0, java.lang.String p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.arguments.coordinates.ColumnPosArgument.getColumnPos");
+
+    public static ColumnPos getColumnPos(CommandContext<CommandSourceStack> context, String name) {
+        Vec3 at = context.getArgument(name, Coordinates.class).getPosition(context.getSource());
+        return new ColumnPos(Mth.floor(at.x), Mth.floor(at.z));
     }
 }

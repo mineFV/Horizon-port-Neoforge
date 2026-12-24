@@ -5,4 +5,9 @@ public interface OptionEnum {
     int getId();
 
     String getKey();
+
+    /** Its name in the options' screens. */
+    default net.minecraft.network.chat.Component getCaption() {
+        return net.minecraft.network.chat.Component.translatable(getKey());
+    }
 }

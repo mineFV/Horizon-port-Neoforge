@@ -10,4 +10,11 @@ public abstract class AbstractGolem extends net.minecraft.world.entity.Pathfinde
     protected AbstractGolem(net.minecraft.world.entity.HorizonFacts facts) {
         super(facts);
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public boolean removeWhenFarAway(double a0) {
+        return false;
+    }
 }

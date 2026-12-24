@@ -28,6 +28,11 @@ public record TagKey<T>(ResourceKey<?> registry, ResourceLocation location) {
                 : com.mojang.serialization.DataResult.error(() -> "Not a tag id"), key -> "#" + key.location());
     }
 
+    /** Not the game's: those there are. */
+    static java.util.Collection<TagKey<?>> horizonMade() {
+        return MADE.values();
+    }
+
     public boolean isFor(ResourceKey<?> registry) {
         return this.registry == registry;
     }

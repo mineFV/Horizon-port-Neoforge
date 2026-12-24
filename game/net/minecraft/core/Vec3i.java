@@ -79,6 +79,16 @@ public class Vec3i implements Comparable<Vec3i> {
      * Observed: the squared distance, in doubles (a difference of extremes doesn't wrap): ((double) x - other's x)
      * squared, and so on, summed.
      */
+    /** Of its block's middle from there. */
+    public double distToCenterSqr(double x, double y, double z) {
+        double dx = getX() + 0.5 - x, dy = getY() + 0.5 - y, dz = getZ() + 0.5 - z;
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    public double distToCenterSqr(Position pos) {
+        return distToCenterSqr(pos.x(), pos.y(), pos.z());
+    }
+
     public double distSqr(Vec3i other) {
         double dx = (double) x - other.x;
         double dy = (double) y - other.y;

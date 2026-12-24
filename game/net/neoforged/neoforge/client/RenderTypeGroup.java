@@ -1,15 +1,22 @@
 package net.neoforged.neoforge.client;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public record RenderTypeGroup(net.minecraft.client.renderer.RenderType block, net.minecraft.client.renderer.RenderType entity, net.minecraft.client.renderer.RenderType entityFabulous) {
+import net.minecraft.client.renderer.RenderType;
+
+/** The stand-in for NeoForge's RenderTypeGroup: how a model is drawn as a block, as an item, and as an item with the "fabulous" graphics. */
+public record RenderTypeGroup(RenderType block, RenderType entity, RenderType entityFabulous) {
+    public static RenderTypeGroup EMPTY = new RenderTypeGroup(null, null, null);
+
     public RenderTypeGroup {
-        if (true) throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.client.RenderTypeGroup.<init>");
+        if ((block == null) != (entity == null) || (block == null) != (entityFabulous == null)) {
+            throw new IllegalArgumentException("The render types in a group must either be all null, or all non-null.");
+        }
     }
-    public static final net.neoforged.neoforge.client.RenderTypeGroup EMPTY = net.minecraft.HorizonRefused.<net.neoforged.neoforge.client.RenderTypeGroup>value("net.neoforged.neoforge.client.RenderTypeGroup.EMPTY");
-    public RenderTypeGroup(net.minecraft.client.renderer.RenderType p0, net.minecraft.client.renderer.RenderType p1) {
-        this(net.minecraft.HorizonRefused.<net.minecraft.client.renderer.RenderType>value("net.neoforged.neoforge.client.RenderTypeGroup.<init>"), (net.minecraft.client.renderer.RenderType) null, (net.minecraft.client.renderer.RenderType) null);
+
+    public RenderTypeGroup(RenderType block, RenderType entity) {
+        this(block, entity, entity);
     }
+
     public boolean isEmpty() {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.client.RenderTypeGroup.isEmpty");
+        return block == null;
     }
 }

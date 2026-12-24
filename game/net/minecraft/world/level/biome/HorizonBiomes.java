@@ -44,15 +44,17 @@ public final class HorizonBiomes {
 
     private static final java.util.Map<String, Holder<Biome>> HOLDERS = new java.util.HashMap<>();
 
-    /** The biome manager of Horizon's world's levels (Level.getBiomeManager), which asks it as the level does. */
-    public static final BiomeManager MANAGER = new BiomeManager();
+    /** The biome manager of one of Horizon's world's levels (Level.getBiomeManager), which asks it as the level does. */
+    public static BiomeManager of(net.minecraft.world.level.Level level) {
+        return new BiomeManager(level);
+    }
 
     /**
      * The biome at a position of Horizon's world, as LevelReader.getBiome gives it: the holder of its registry's
      * biome. Refused where Horizon's world has none (a column not loaded).
      */
-    public static synchronized Holder<Biome> at(BlockPos pos) {
-        String id = HorizonWorld.biome(pos);
+    public static synchronized Holder<Biome> at(net.minecraft.world.level.BlockGetter level, BlockPos pos) {
+        String id = HorizonWorld.biome(level, pos);
         if (id == null) throw new UnsupportedOperationException("the biome at " + pos + " isn't known: Horizon's world has none there, its column isn't loaded (horizon-port-neoforge)");
         String climate = HorizonWorld.climate(id);
         if (climate == null) throw new IllegalStateException("Horizon's world doesn't know the biome " + id + " it gave at " + pos);

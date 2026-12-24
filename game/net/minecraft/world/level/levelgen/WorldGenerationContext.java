@@ -5,7 +5,10 @@ package net.minecraft.world.level.levelgen;
  * mod's generation for it: what a context answers refuses, saying so.
  */
 public class WorldGenerationContext {
-    private WorldGenerationContext() {}
+    /** Not the game's constructor: refuses. */
+    protected WorldGenerationContext() {
+        throw new UnsupportedOperationException("a world generation context isn't modelled: Horizon generates the world (horizon-port-neoforge)");
+    }
 
     public int getMinGenY() {
         throw new UnsupportedOperationException("a world generation context isn't modelled: Horizon generates the world (horizon-port-neoforge)");

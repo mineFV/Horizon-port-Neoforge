@@ -29,6 +29,8 @@ public class Registries {
     public static final ResourceKey<?> PLACEMENT_MODIFIER_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("worldgen/placement_modifier_type"));
     public static final ResourceKey<Registry<net.minecraft.world.item.crafting.RecipeSerializer<?>>> RECIPE_SERIALIZER = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("recipe_serializer"));
     public static final ResourceKey<?> TRIGGER_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("trigger_type"));
+    public static final ResourceKey<?> DIMENSION_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("dimension_type"));
+    public static final ResourceKey<?> STRUCTURE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("worldgen/structure"));
     public static final ResourceKey<?> DIMENSION = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("dimension"));
     public static final ResourceKey<Registry<net.minecraft.world.level.block.entity.BlockEntityType<?>>> BLOCK_ENTITY_TYPE = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("block_entity_type"));
     public static final ResourceKey<Registry<net.minecraft.world.item.enchantment.Enchantment>> ENCHANTMENT = ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("enchantment"));

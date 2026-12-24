@@ -38,19 +38,47 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
     /** How many ticks it has lived: one of Horizon's as it was when the mod's Java met it this turn. */
     public int tickCount;
     public boolean hasImpulse;
+    /** A server's player: that their client is to go as they were made to here (HorizonPlayer). */
+    public boolean hurtMarked;
     public boolean noPhysics;
+    /** Where it was and how it was turned as its tick began (setOldPosAndRot). */
+    public double xo;
+    public double yo;
+    public double zo;
+    public float yRotO;
+    public float xRotO;
+    protected boolean firstTick = true;
+    /** Whether no block is put where it is: what lives, for one of the mod's; Horizon's own, by its kind (horizonBlocksBuilding). */
+    public boolean blocksBuilding = this instanceof LivingEntity;
+    /** What one of the mod's shows its clients; null for one of Horizon's world's, whose data are Horizon's. */
+    protected final net.minecraft.network.syncher.SynchedEntityData entityData;
+    private boolean isAddedToLevel;
 
     /** Horizon's number for it, -1 while it isn't in its world; and what Horizon last said of it. */
     private int horizonId = -1;
     private HorizonFacts facts;
     private boolean gone;
+    /**
+     * Whether its own Java moves it once it is there: one of a type of the mod's that doesn't live (HorizonEntities.tick). It holds then
+     * where it is and how it goes, and Horizon is told of it as it changes; horizonMoved: it did since.
+     */
+    private boolean horizonMoves;
+    private boolean horizonMoved;
 
-    /** One the mod makes, as the game's own constructor: nowhere yet (0, 0, 0). */
+    /**
+     * One the mod makes, as the game's own constructor (observed, in that order: probe/OwnEntityProbe): what its class shows its clients
+     * is defined before its own fields are, then it is put nowhere (0, 0, 0).
+     */
     public Entity(EntityType<?> entityType, Level level) {
         this.type = entityType;
         this.level = level;
         this.id = horizonNumbers++;
         this.uuid = Mth.createInsecureUUID(random);
+        net.minecraft.network.syncher.SynchedEntityData.Builder data = new net.minecraft.network.syncher.SynchedEntityData.Builder(this);
+        defineSynchedData(data);
+        this.entityData = data.build();
+        setPos(0.0, 0.0, 0.0);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.EntityEvent.EntityConstructing(this));
     }
 
     /** One of Horizon's world's (HorizonEntities). */
@@ -59,11 +87,13 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
         this.uuid = facts.uuid;
         this.horizonId = facts.id;
         this.facts = facts;
+        this.entityData = null;
     }
 
     /** A player: who they are, and their number, HorizonPlayer's to say. */
     protected Entity() {
         this.id = horizonNumbers++;
+        this.entityData = null;
     }
 
     // ---- what Horizon says of it
@@ -72,7 +102,8 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
     void horizonNow(HorizonFacts facts) {
         this.facts = facts;
         this.gone = false;
-        this.tickCount = facts.ticks();
+        // The mod's own count theirs themselves (ServerLevel.tickNonPassenger).
+        if (entityData == null) this.tickCount = facts.ticks();
     }
 
     void horizonGone() {
@@ -92,6 +123,105 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
         return horizonId >= 0;
     }
 
+    /** Whether Horizon is asked about it: one of its world's that its own Java doesn't move. */
+    private boolean asked() {
+        return horizonThere() && !horizonMoves;
+    }
+
+    /** What it holds changed: Horizon is told as the turn ends (HorizonEntities.turnEnded). */
+    private void moved() {
+        if (horizonMoves && !horizonMoved) {
+            horizonMoved = true;
+            HorizonEntities.moved(this);
+        }
+    }
+
+    /** Not the game's: Horizon is told where its own Java put it, and how it goes. */
+    void horizonTold() {
+        if (!horizonMoved) return;
+        horizonMoved = false;
+        if (removalReason == null) HorizonEntities.did("moveown " + horizonId + " " + horizonPlace());
+    }
+
+    private String horizonPlace() {
+        return position.x + " " + position.y + " " + position.z + " " + yRot + " " + xRot + " " + deltaMovement.x + " " + deltaMovement.y + " " + deltaMovement.z;
+    }
+
+    /** Not the game's: into Horizon's world, one of a type of the mod's own (ServerLevel.addFreshEntity): whether it is there. */
+    public boolean horizonAddOwn() {
+        String number = HorizonEntities.change(net.minecraft.world.level.HorizonWorld.in(level()) + "addown " + EntityType.getKey(getType()) + " " + uuid.getMostSignificantBits() + " " + uuid.getLeastSignificantBits() + " " + horizonPlace());
+        if (number == null) throw new IllegalStateException("no world answers for an entity of the mod's to come");
+        if (number.equals("-")) return false;
+        horizonComes(Integer.parseInt(number));
+        horizonBorn();
+        return true;
+    }
+
+    /** Not the game's: Horizon's world has one of the mod's, just added or loaded (HorizonEntities.loaded), under that number. */
+    void horizonComes(int number) {
+        horizonMoves = !(this instanceof LivingEntity);
+        horizonJoins(number);
+        onAddedToLevel();
+    }
+
+    /** Not the game's: blocksBuilding, and those of the game's that don't live and stand in the way all the same. */
+    public boolean horizonBlocksBuilding() {
+        return blocksBuilding || asked() && HorizonKinds.blocks(horizonFacts().kind);
+    }
+
+    /** Not the game's: it is new there: what Horizon gives those of its kind that its type gives otherwise (LivingEntity). */
+    void horizonBorn() {}
+
+    /** Not the game's: Horizon put it there itself since its last tick (a command, a portal). */
+    void horizonPut(double x, double y, double z) {
+        if (x == position.x && y == position.y && z == position.z) return;
+        position = new Vec3(x, y, z);
+        box = makeBoundingBox();
+    }
+
+    /** Not the game's: Horizon's world has it no more, for that reason: as the level lets one go. */
+    void horizonLeaves(RemovalReason reason) {
+        gone = true;
+        if (removalReason == null) removalReason = reason;
+        if (isAddedToLevel) onRemovedFromLevel();
+    }
+
+    /** Not the game's: what the mod's Java saves of it (HorizonEntities.saved); Horizon saves the rest: where it is, its name, its health. */
+    net.minecraft.nbt.CompoundTag horizonSaved() {
+        net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+        addAdditionalSaveData(tag);
+        net.minecraft.nbt.CompoundTag attached = serializeAttachments(registryAccess());
+        if (attached != null) tag.put("neoforge:attachments", attached);
+        return tag;
+    }
+
+    /** What it last saved (horizonSavedAnew). */
+    private net.minecraft.nbt.CompoundTag horizonLastSaved;
+
+    /** What it saves when it isn't what it saved last; null else. */
+    net.minecraft.nbt.CompoundTag horizonSavedAnew() {
+        net.minecraft.nbt.CompoundTag now = horizonSaved();
+        if (now.equals(horizonLastSaved)) return null;
+        horizonLastSaved = now;
+        return now.copy();
+    }
+
+    /** Not the game's: Horizon's world had it before the mod's Java met it: who it is, where, and what it saved of itself (HorizonEntities.own). */
+    void horizonLoaded(HorizonFacts now, net.minecraft.nbt.Tag saved) {
+        uuid = now.uuid;
+        setPos(now.position.x, now.position.y, now.position.z);
+        setYRot(now.yaw());
+        setXRot(now.pitch());
+        setDeltaMovement(now.motion());
+        if (saved instanceof net.minecraft.nbt.CompoundTag tag && !tag.isEmpty()) horizonLoad(tag);
+        horizonComes(now.id);
+    }
+
+    void horizonLoad(net.minecraft.nbt.CompoundTag tag) {
+        if (tag.contains("neoforge:attachments", 10)) deserializeAttachments(registryAccess(), tag.getCompound("neoforge:attachments"));
+        readAdditionalSaveData(tag);
+    }
+
     /** Not the game's: what Horizon's questions name it by. */
     public String horizonKey() {
         if (!horizonThere()) throw new UnsupportedOperationException("an entity that isn't in the world is asked of Horizon (horizon-port-neoforge)");
@@ -100,13 +230,23 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
 
     /** Not the game's: what Horizon says of it this turn; as it last said once it is gone; null for one that isn't in its world. */
     protected HorizonFacts horizonFacts() {
-        if (!horizonThere()) return null;
+        if (!asked()) return null;
         if (!gone && (facts == null || facts.turn != HorizonEntities.turn())) {
             HorizonFacts now = HorizonEntities.facts(horizonKey());
             if (now == null) horizonGone();
             else horizonNow(now);
         }
         return facts;
+    }
+
+    /** Not the game's: the dimension Horizon's world has it in; null when it isn't there, or no world says where. */
+    private String horizonDimension() {
+        if (!asked()) return null;
+        if (facts != null && facts.turn == HorizonEntities.turn()) return facts.dimension;
+        // Where no world answers of entities, what was last said.
+        HorizonFacts now = HorizonEntities.now(horizonKey());
+        if (now != null) horizonNow(now);
+        return facts == null ? null : facts.dimension;
     }
 
     /** Not the game's: whose it is (who shot it, threw it, lit it): Horizon's own answer; null for no one known. */
@@ -126,10 +266,10 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
 
     // ---- who it is
 
-    /** Not yet: an entity's attachments aren't saved. */
+    /** One of the mod's own keeps what is attached to it (horizonSaved); not yet: the game's. */
     @Override
     protected boolean horizonKeeps() {
-        return false;
+        return entityData != null && !EntityType.getKey(getType()).getNamespace().equals("minecraft");
     }
 
     @Override
@@ -214,12 +354,12 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
     @Override
     public boolean hasCustomName() {
         HorizonFacts now = horizonFacts();
-        return now != null && now.named();
+        return now == null ? customName != null : now.named();
     }
 
     @Override
     public Component getCustomName() {
-        return hasCustomName() ? getName() : null;
+        return customName != null ? customName : hasCustomName() ? getName() : null;
     }
 
     /** Its name, which the game's own also has say who it is as one points at it and clicks it: not modelled. */
@@ -232,7 +372,10 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
 
     /** The level it is in: the one the mod's machines are in, for Horizon's. */
     public Level level() {
-        return level != null ? level : net.minecraft.world.level.block.entity.HorizonBridge.level();
+        if (level != null) return level;
+        String in = horizonDimension();
+        net.minecraft.world.level.Level there = in == null ? null : net.minecraft.world.level.block.entity.HorizonBridge.level(in);
+        return there != null ? there : net.minecraft.world.level.block.entity.HorizonBridge.level();
     }
 
     protected void setLevel(Level level) {
@@ -303,9 +446,10 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
 
     /** Its place alone, its box left where it was (observed). */
     public final void setPosRaw(double x, double y, double z) {
-        if (horizonThere()) throw unknown("placing an entity of the world without its box");
+        if (asked()) throw unknown("placing an entity of the world without its box");
         box = getBoundingBox();
         position = new Vec3(x, y, z);
+        moved();
     }
 
     public final void setPos(Vec3 at) {
@@ -313,12 +457,13 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
     }
 
     public void setPos(double x, double y, double z) {
-        if (horizonThere()) {
+        if (asked()) {
             told("teleport", x + " " + y + " " + z);
             return;
         }
         position = new Vec3(x, y, z);
         box = makeBoundingBox();
+        moved();
     }
 
     public void teleportTo(double x, double y, double z) {
@@ -342,7 +487,7 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
     }
 
     public void moveTo(double x, double y, double z, float yRot, float xRot) {
-        if (horizonThere()) {
+        if (asked()) {
             told("teleport", x + " " + y + " " + z + " " + yRot + " " + xRot);
             return;
         }
@@ -351,14 +496,27 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
         setXRot(xRot);
     }
 
+    /** How it is turned while a screen draws it otherwise than it is (Mekanism's GuiEntityPreview), and the Java's turn that is so in: its client's own copy. */
+    private float drawnYaw;
+    private int drawnYawIn = -1;
+
+    /** Not the game's: a screen is drawn: what is set of an entity then is its client's alone. */
+    static boolean drawing() {
+        return net.neoforged.fml.util.thread.HorizonSide.client();
+    }
+
     public float getYRot() {
+        if (drawnYawIn == HorizonEntities.era() && drawing()) return drawnYaw;
         HorizonFacts now = horizonFacts();
         return now == null ? yRot : now.yaw();
     }
 
     /** Observed: one that isn't a number is left out. */
     public void setYRot(float yRot) {
-        if (Float.isFinite(yRot)) turned(yRot, getXRot());
+        if (asked() && drawing()) {
+            drawnYaw = yRot;
+            drawnYawIn = HorizonEntities.era();
+        } else if (Float.isFinite(yRot)) turned(yRot, getXRot());
     }
 
     public float getXRot() {
@@ -375,12 +533,13 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
     }
 
     private void turned(float yaw, float pitch) {
-        if (horizonThere()) {
+        if (asked()) {
             told("turn", yaw + " " + pitch);
             return;
         }
         this.yRot = yaw;
         this.xRot = pitch;
+        moved();
     }
 
     public float getYHeadRot() {
@@ -428,10 +587,23 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
         return horizonEyes();
     }
 
+    /** As it would stand so (observed: a player's; one that lies, whoever it is, but what isn't alive): any other's are where they are however it stands. */
+    public final float getEyeHeight(Pose pose) {
+        if (this instanceof net.minecraft.world.entity.player.Player) {
+            return switch (pose) {
+                case SLEEPING -> 0.2F;
+                case FALL_FLYING, SWIMMING, SPIN_ATTACK -> 0.4F;
+                case CROUCHING -> 1.27F;
+                default -> 1.62F;
+            };
+        }
+        return pose == Pose.SLEEPING && this instanceof LivingEntity ? 0.2F : getEyeHeight();
+    }
+
     /** Observed, for one the mod made: 0.85 of its height, where its type doesn't say. */
     protected float horizonEyes() {
         HorizonFacts now = horizonFacts();
-        return now == null ? getType().getHeight() * 0.85F : now.eyes();
+        return now == null ? getType().horizonEyes() : now.eyes();
     }
 
     public double getEyeY() {
@@ -443,6 +615,121 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
     }
 
     /** Between two ticks isn't modelled: at the tick alone. */
+    /** Pushed that way by so much, as it is turned: at most 1 long, turned by the game's sine table (Horizon's dragon.rs, `getInputVector`; observed: VirtualsProbe). */
+    public void moveRelative(float amount, Vec3 relative) {
+        double length = relative.lengthSqr();
+        if (length < 1.0E-7) {
+            setDeltaMovement(getDeltaMovement().add(Vec3.ZERO));
+            return;
+        }
+        Vec3 way = (length > 1.0 ? relative.normalize() : relative).scale(amount);
+        float sin = Mth.sin(getYRot() * (float) (Math.PI / 180)), cos = Mth.cos(getYRot() * (float) (Math.PI / 180));
+        setDeltaMovement(getDeltaMovement().add(new Vec3(way.x * cos - way.z * sin, way.y, way.z * cos + way.x * sin)));
+    }
+
+    /** What is up for it as it looks. */
+    public final Vec3 getUpVector(float partialTicks) {
+        return calculateViewVector(getViewXRot(partialTicks) - 90.0F, getViewYRot(partialTicks));
+    }
+
+    /** Its server sends its client this. */
+    public void lerpMotion(double x, double y, double z) {
+        setDeltaMovement(x, y, z);
+    }
+
+    public void dismountTo(double x, double y, double z) {
+        teleportTo(x, y, z);
+    }
+
+    /** Rained on: at its feet or at the top of its box (Horizon's arrows.rs). Opened by NeoForge's access transformer. */
+    public boolean isInRain() {
+        BlockPos at = blockPosition();
+        return level().isRainingAt(at) || level().isRainingAt(BlockPos.containing(at.getX(), getBoundingBox().maxY, at.getZ()));
+    }
+
+    /** The steps on a block, as it sounds: a seventh of its loudness or so (0.15). */
+    protected void playStepSound(BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
+        net.minecraft.world.level.block.SoundType sound = state.getSoundType(level(), pos, this);
+        playSound(sound.getStepSound(), sound.getVolume() * 0.15F, sound.getPitch());
+    }
+
+    /** The block it stands on: the one that holds it up, else the one just below its feet (Horizon's entities.rs, `on_pos_legacy`, for its 0.2). */
+    public BlockPos getOnPos() {
+        return getOnPos(1.0E-5F);
+    }
+
+    protected BlockPos getOnPos(float yOffset) {
+        Vec3 at = position();
+        int y = Mth.floor(at.y - (double) yOffset);
+        BlockPos holds = horizonHolds();
+        if (holds == null) return new BlockPos(Mth.floor(at.x), y, Mth.floor(at.z));
+        if (yOffset <= 1.0E-5F) return holds;
+        return holds.atY(y);
+    }
+
+    /** The nearest of the blocks whose boxes hold it up; null when none does. */
+    private BlockPos horizonHolds() {
+        if (!onGround()) return null;
+        net.minecraft.world.phys.AABB box = getBoundingBox(), under = new net.minecraft.world.phys.AABB(box.minX, box.minY - 1.0E-6, box.minZ, box.maxX, box.minY, box.maxZ);
+        BlockPos found = null;
+        double nearest = Double.MAX_VALUE;
+        for (int x = Mth.floor(under.minX - 1.0E-7); x <= Mth.floor(under.maxX + 1.0E-7); x++) for (int y = Mth.floor(under.minY) - 1; y <= Mth.floor(under.maxY); y++) {
+            for (int z = Mth.floor(under.minZ - 1.0E-7); z <= Mth.floor(under.maxZ + 1.0E-7); z++) {
+                BlockPos pos = new BlockPos(x, y, z);
+                net.minecraft.world.phys.shapes.VoxelShape shape = level().getBlockState(pos).getCollisionShape(level(), pos);
+                boolean holds = false;
+                for (net.minecraft.world.phys.AABB one : shape.toAabbs()) holds |= one.move(x, y, z).intersects(under);
+                double far = holds ? pos.distToCenterSqr(position()) : Double.MAX_VALUE;
+                if (holds && (far < nearest || far == nearest && (found == null || found.compareTo(pos) < 0))) {
+                    found = pos;
+                    nearest = far;
+                }
+            }
+        }
+        return found;
+    }
+
+    /** What a lightning bolt does to one of no kind of its own (Horizon's entity.rs, `thunderHit`): it burns for 8 seconds, and is hurt. */
+    public void thunderHit(net.minecraft.server.level.ServerLevel level, LightningBolt lightning) {
+        setRemainingFireTicks(getRemainingFireTicks() + 1);
+        if (getRemainingFireTicks() == 0) igniteForSeconds(8.0F);
+        hurt(new net.minecraft.world.damagesource.DamageSource(net.minecraft.world.damagesource.HorizonDamageTypes.REGISTRY.getHolderOrThrow(net.minecraft.world.damagesource.DamageTypes.LIGHTNING_BOLT)), lightning.getDamage());
+    }
+
+    /** It goes to that level, there, so turned and moving; then what the one who sent it asked for. Horizon's own (`teleport_to_level`): null when it can't. */
+    public Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {
+        Vec3 at = transition.pos(), speed = transition.speed();
+        if (!asked()) throw unknown("sending elsewhere an entity that isn't in the world");
+        if (!told("teleportlevel", transition.newLevel().dimension().location() + " " + at.x + " " + at.y + " " + at.z + " " + transition.yRot() + " " + transition.xRot())) return null;
+        setDeltaMovement(speed);
+        transition.postDimensionTransition().onTransition(this);
+        return this;
+    }
+
+    /** How much it may do: none that isn't a player's (HorizonPlayer). */
+    protected int getPermissionLevel() {
+        return 0;
+    }
+
+    public boolean hasPermissions(int level) {
+        return getPermissionLevel() >= level;
+    }
+
+    /** The name it is given; not in the world yet, it is born with it. */
+    public void setCustomName(Component name) {
+        customName = name;
+        if (asked()) told("setname", name == null ? "" : net.minecraft.network.chat.HorizonText.json(name));
+    }
+
+    public void setCustomNameVisible(boolean alwaysRenderNameTag) {
+        customNameVisible = alwaysRenderNameTag;
+        if (asked()) told("showname", String.valueOf(alwaysRenderNameTag));
+    }
+
+    /** The name one that isn't in the world yet was given, and whether it is always shown. */
+    protected Component customName;
+    protected boolean customNameVisible;
+
     public final Vec3 getEyePosition(float partialTicks) {
         if (partialTicks != 1.0F) throw unknown("where an entity's eyes are between two ticks");
         return getEyePosition();
@@ -501,8 +788,12 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
     }
 
     public void setDeltaMovement(Vec3 deltaMovement) {
-        if (horizonThere()) told("motion", deltaMovement.x + " " + deltaMovement.y + " " + deltaMovement.z);
-        else this.deltaMovement = deltaMovement;
+        if (asked()) {
+            told("motion", deltaMovement.x + " " + deltaMovement.y + " " + deltaMovement.z);
+            return;
+        }
+        this.deltaMovement = deltaMovement;
+        moved();
     }
 
     public void setDeltaMovement(double x, double y, double z) {
@@ -598,7 +889,7 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
     }
 
     public void setRemainingFireTicks(int ticks) {
-        if (horizonThere()) told("fire", Integer.toString(ticks));
+        if (asked()) told("fire", Integer.toString(ticks));
         else remainingFireTicks = ticks;
     }
 
@@ -626,7 +917,7 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
     }
 
     public void setAirSupply(int air) {
-        if (!horizonThere()) throw unknown("the air of an entity that isn't in the world");
+        if (!asked()) throw unknown("the air of an entity that isn't in the world");
         told("air", Integer.toString(air));
     }
 
@@ -636,12 +927,12 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
     }
 
     public void resetFallDistance() {
-        if (horizonThere()) told("resetfall", "");
+        if (asked()) told("resetfall", "");
     }
 
     /** Whether what harms by that source harms it: Horizon's own answer; what isn't in the world: observed, fire for what doesn't burn. */
     public boolean isInvulnerableTo(DamageSource source) {
-        if (horizonThere()) return HorizonEntities.did("immune " + horizonKey() + " " + source.horizonType());
+        if (asked()) return HorizonEntities.did("immune " + horizonKey() + " " + source.horizonType());
         return isRemoved() || source.is(net.minecraft.tags.DamageTypeTags.IS_FIRE) && fireImmune();
     }
 
@@ -683,13 +974,23 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
     // ---- it goes
 
     public final boolean isRemoved() {
-        if (removalReason == null && horizonThere()) horizonFacts();
+        if (removalReason == null && asked()) horizonFacts();
         return removalReason != null;
     }
 
     public RemovalReason getRemovalReason() {
         isRemoved();
         return removalReason;
+    }
+
+    /** A player right-clicks it: nothing by itself (a lead tied to it is Horizon's to untie). */
+    public net.minecraft.world.InteractionResult interact(net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand) {
+        return net.minecraft.world.InteractionResult.PASS;
+    }
+
+    /** At a point of it, from its feet: nothing by itself. */
+    public net.minecraft.world.InteractionResult interactAt(net.minecraft.world.entity.player.Player player, net.minecraft.world.phys.Vec3 vec, net.minecraft.world.InteractionHand hand) {
+        return net.minecraft.world.InteractionResult.PASS;
     }
 
     public boolean isAlive() {
@@ -713,6 +1014,7 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
             gone = true;
         }
         if (removalReason == null) removalReason = reason;
+        if (isAddedToLevel) HorizonEntities.left(horizonId, reason);
     }
 
     // ---- whom it rides, and who rides it
@@ -863,5 +1165,113 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
         dropped.setDefaultPickUpDelay();
         level().addFreshEntity(dropped);
         return dropped;
+    }
+
+    // ---- what the mod's own does of itself (observed: probe/OwnEntityProbe); Horizon's own do it in Horizon
+
+    /** What its class shows its clients, each value once: called as it is made. The game's own data are Horizon's: none is defined here. */
+    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder builder) {}
+
+    public net.minecraft.network.syncher.SynchedEntityData getEntityData() {
+        return entityData;
+    }
+
+    @Override
+    public void onSyncedDataUpdated(net.minecraft.network.syncher.EntityDataAccessor<?> dataAccessor) {}
+
+    @Override
+    public void onSyncedDataUpdated(List<net.minecraft.network.syncher.SynchedEntityData.DataValue<?>> newData) {}
+
+    /** What it saves besides what each entity does: nothing of Horizon's own, which it saves itself. */
+    protected void readAdditionalSaveData(net.minecraft.nbt.CompoundTag compound) {}
+
+    protected void addAdditionalSaveData(net.minecraft.nbt.CompoundTag compound) {}
+
+    /** Where it is as its tick begins. */
+    public final void setOldPosAndRot() {
+        Vec3 at = position();
+        xo = at.x;
+        yo = at.y;
+        zo = at.z;
+        yRotO = getYRot();
+        xRotO = getXRot();
+    }
+
+    /** A tick of one of the mod's (HorizonEntities.tick): Horizon ticks its own, and the bodies of the mod's that live, itself. */
+    public void tick() {
+        baseTick();
+    }
+
+    /** Fire, and the bottom of the world, for one its own Java moves: what else the game does there (water, portals, frost) isn't modelled. */
+    public void baseTick() {
+        if (asked()) return;
+        if (remainingFireTicks > 0) {
+            if (fireImmune()) setRemainingFireTicks(Math.max(remainingFireTicks - 4, 0));
+            else setRemainingFireTicks(remainingFireTicks - 1);
+        }
+        checkBelowWorld();
+        firstTick = false;
+    }
+
+    /** Observed: more than 64 blocks under the world, it goes. */
+    public void checkBelowWorld() {
+        if (getY() < level().getMinBuildHeight() - 64) onBelowWorld();
+    }
+
+    protected void onBelowWorld() {
+        discard();
+    }
+
+    public net.minecraft.util.RandomSource getRandom() {
+        return random;
+    }
+
+    /** How it goes, as a player's client says it does. */
+    public Vec3 getKnownMovement() {
+        return getDeltaMovement();
+    }
+
+    @Override
+    public final boolean isAddedToLevel() {
+        return isAddedToLevel;
+    }
+
+    @Override
+    public void onAddedToLevel() {
+        isAddedToLevel = true;
+    }
+
+    @Override
+    public void onRemovedFromLevel() {
+        isAddedToLevel = false;
+    }
+
+    /** Observed: when it is alive and one may point at it. */
+    public boolean canBeHitByProjectile() {
+        return isAlive() && isPickable();
+    }
+
+    /** Whether one may point at it, and hit it: by its kind for one of Horizon's (HorizonKinds); not one of the mod's, unless it says so. */
+    public boolean isPickable() {
+        return asked() && !isRemoved() && HorizonKinds.pointed(horizonFacts().kind);
+    }
+
+    /** The stack one picks of it: none (observed: SaysProbe), but what it says itself. */
+    public net.minecraft.world.item.ItemStack getPickResult() {
+        return null;
+    }
+
+    public boolean isPushable() {
+        return false;
+    }
+
+    public boolean isPassengerOfSameVehicle(Entity entity) {
+        return getRootVehicle() == entity.getRootVehicle();
+    }
+
+    /** Where one holds on to what it rides, from its feet: of a player, by how they are (observed: essais' explore Tools): lying in the air, in the water or asleep, at them. */
+    public net.minecraft.world.phys.Vec3 getVehicleAttachmentPoint(Entity entity) {
+        if (!(this instanceof net.minecraft.world.entity.player.Player player)) throw net.minecraft.HorizonRefused.of("where " + getType() + " holds on to what it rides");
+        return player.isFallFlying() || player.isSleeping() || player.isVisuallySwimming() ? net.minecraft.world.phys.Vec3.ZERO : new net.minecraft.world.phys.Vec3(0.0, 0.6, 0.0);
     }
 }

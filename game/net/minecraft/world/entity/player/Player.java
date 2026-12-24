@@ -146,6 +146,32 @@ public abstract class Player extends net.minecraft.world.entity.LivingEntity imp
         if (place >= 0) getInventory().setItem(place, stack);
     }
 
+    /** Their experience's levels, as last asked (horizonLevels). */
+    public int experienceLevel;
+
+    /** How many levels of experience they have: Horizon's ("levels"), for one of its players. Not the game's API: that has the field alone. */
+    public int horizonLevels() {
+        String said = horizonThere() ? net.minecraft.world.level.HorizonAsk.ask("levels " + horizonKey()) : null;
+        if (said != null) experienceLevel = Integer.parseInt(said);
+        return experienceLevel;
+    }
+
+    /** So many more, or fewer: none below 0 (observed: probe/StationProbe). */
+    public void giveExperienceLevels(int levels) {
+        if (horizonThere()) {
+            if (!net.minecraft.world.entity.HorizonEntities.did("givelevels " + horizonKey() + " " + levels)) throw new UnsupportedOperationException("Horizon doesn't change the experience of " + getScoreboardName() + " (horizon-port-neoforge)");
+            horizonLevels();
+            return;
+        }
+        experienceLevel = Math.max(0, experienceLevel + levels);
+    }
+
+    /** Observed: whether a block is within their reach and that much more, from their eyes to the nearest of it. */
+    public boolean canInteractWithBlock(net.minecraft.core.BlockPos pos, double distance) {
+        double reach = blockInteractionRange() + distance;
+        return new net.minecraft.world.phys.AABB(pos).distanceToSqr(getEyePosition()) < reach * reach;
+    }
+
     public boolean addItem(ItemStack stack) {
         return getInventory().add(stack);
     }
@@ -242,12 +268,83 @@ public abstract class Player extends net.minecraft.world.entity.LivingEntity imp
 
     // ---- where it wears things: observed on each of the game's kinds (essais' explore Bodies)
     @Override
+    public boolean canTakeItem(ItemStack stack) {
+        return super.canTakeItem(stack);
+    }
+
+    @Override
     public boolean canUseSlot(net.minecraft.world.entity.EquipmentSlot slot) {
         return super.canUseSlot(slot);
     }
 
     /** Whether they may change the world: an adventurer and one who only watches may not. */
+    /** None: a player of the server's alone has a book of recipes (HorizonPlayer). */
+    public int awardRecipes(java.util.Collection<net.minecraft.world.item.crafting.RecipeHolder<?>> recipes) {
+        return 0;
+    }
+
+    public void triggerRecipeCrafted(net.minecraft.world.item.crafting.RecipeHolder<?> recipe, java.util.List<net.minecraft.world.item.ItemStack> items) {}
+
+    /** Whether they may use that on the block it is against: one who may build does; what else a stack is let on isn't modelled. */
+    public boolean mayUseItemAt(net.minecraft.core.BlockPos pos, net.minecraft.core.Direction facing, net.minecraft.world.item.ItemStack stack) {
+        if (mayBuild()) return true;
+        throw new UnsupportedOperationException("what one who may not build may use on a block isn't modelled (horizon-port-neoforge)");
+    }
+
+    @Override
+    protected void playStepSound(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
+        super.playStepSound(pos, state);
+    }
+
     public boolean mayBuild() {
         return getAbilities().mayBuild;
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder a0) {
+        super.defineSynchedData(a0);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+    }
+
+    @Override
+    protected void serverAiStep() {
+        super.serverAiStep();
+    }
+
+    @Override
+    public void aiStep() {
+        super.aiStep();
+    }
+
+    @Override
+    public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.readAdditionalSaveData(a0);
+    }
+
+    @Override
+    public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.addAdditionalSaveData(a0);
+    }
+
+    @Override
+    public boolean canBeHitByProjectile() {
+        return super.canBeHitByProjectile();
+    }
+
+    /** The right one, for one of no one's (observed: VirtualsProbe); a player's own choice is asked (HorizonPlayer). */
+    @Override
+    public net.minecraft.world.entity.HumanoidArm getMainArm() {
+        return net.minecraft.world.entity.HumanoidArm.RIGHT;
+    }
+
+    /** What of the fluids it is in stands the highest: none's, for one of no one's (observed); a player's is asked (HorizonPlayer). */
+    public net.neoforged.neoforge.fluids.FluidType getMaxHeightFluidType() {
+        return net.neoforged.neoforge.common.NeoForgeMod.EMPTY_TYPE.value();
     }
 }

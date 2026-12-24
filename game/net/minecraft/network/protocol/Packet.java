@@ -1,5 +1,5 @@
 package net.minecraft.network.protocol;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public interface Packet {
+/** The stand-in for the game's Packet: what its server tells a client, which Horizon's does itself. */
+public interface Packet<T extends net.minecraft.network.PacketListener> {
 }

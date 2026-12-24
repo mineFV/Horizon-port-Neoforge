@@ -8,7 +8,7 @@ public interface LevelAccessor extends net.minecraft.world.level.CommonLevelAcce
      */
     @Override
     default boolean hasChunk(int x, int z) {
-        return HorizonWorld.hasChunk(x, z);
+        return HorizonWorld.hasChunk(this, x, z);
     }
 
     /** The day time of Horizon's world (HorizonWorld: "daytime"). */
@@ -18,6 +18,11 @@ public interface LevelAccessor extends net.minecraft.world.level.CommonLevelAcce
     }
 
     net.minecraft.server.MinecraftServer getServer();
+
+    net.minecraft.util.RandomSource getRandom();
+
+    /** The flow of a fluid there, after so many ticks (ServerLevel). */
+    void scheduleTick(net.minecraft.core.BlockPos pos, net.minecraft.world.level.material.Fluid fluid, int delay);
 
     void playSound(net.minecraft.world.entity.player.Player player, net.minecraft.core.BlockPos pos, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource source, float volume, float pitch);
 

@@ -1,26 +1,59 @@
 package net.minecraft.client.renderer.entity;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.List;
+import net.minecraft.client.renderer.HorizonPainter;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.util.FastColor;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+
+/** The stand-in for the game's ItemRenderer: a stack drawn in the world is Horizon's to draw (HorizonPainter); a model's faces, drawn here. */
 public class ItemRenderer implements net.minecraft.server.packs.resources.ResourceManagerReloadListener {
-    protected ItemRenderer() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.entity.ItemRenderer.<init>");
+    /** Not the game's: the client's own (Minecraft.getItemRenderer). */
+    public static final ItemRenderer HORIZON = new ItemRenderer();
+
+    protected ItemRenderer() {}
+
+    /** The enchantments' shine over what is drawn isn't drawn. */
+    public static VertexConsumer getFoilBuffer(MultiBufferSource bufferSource, RenderType renderType, boolean isItem, boolean glint) {
+        return bufferSource.getBuffer(renderType);
     }
-    public static com.mojang.blaze3d.vertex.VertexConsumer getFoilBuffer(net.minecraft.client.renderer.MultiBufferSource p0, net.minecraft.client.renderer.RenderType p1, boolean p2, boolean p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.entity.ItemRenderer.getFoilBuffer");
+
+    public static VertexConsumer getFoilBufferDirect(MultiBufferSource bufferSource, RenderType renderType, boolean noEntity, boolean withGlint) {
+        return bufferSource.getBuffer(renderType);
     }
-    public static com.mojang.blaze3d.vertex.VertexConsumer getFoilBufferDirect(net.minecraft.client.renderer.MultiBufferSource p0, net.minecraft.client.renderer.RenderType p1, boolean p2, boolean p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.entity.ItemRenderer.getFoilBufferDirect");
+
+    /** A model's faces, each in its item's colour where it has a tint: the colours the mod registered for its items. */
+    public void renderQuadList(PoseStack poseStack, VertexConsumer buffer, List<BakedQuad> quads, ItemStack itemStack, int combinedLight, int combinedOverlay) {
+        if (quads instanceof net.minecraft.client.renderer.block.HorizonBlockQuads block) {
+            HorizonPainter.CLIENT.block(block.state, block.data, poseStack, combinedLight);
+            return;
+        }
+        PoseStack.Pose pose = poseStack.last();
+        for (BakedQuad quad : quads) {
+            int color = !itemStack.isEmpty() && quad.isTinted() ? net.minecraft.client.HorizonClient.itemColor(itemStack, quad.getTintIndex()) : -1;
+            float alpha = FastColor.ARGB32.alpha(color) / 255.0F, red = FastColor.ARGB32.red(color) / 255.0F, green = FastColor.ARGB32.green(color) / 255.0F, blue = FastColor.ARGB32.blue(color) / 255.0F;
+            buffer.putBulkData(pose, quad, red, green, blue, alpha, combinedLight, combinedOverlay, true);
+        }
     }
-    public net.minecraft.client.resources.model.BakedModel getModel(net.minecraft.world.item.ItemStack p0, net.minecraft.world.level.Level p1, net.minecraft.world.entity.LivingEntity p2, int p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.entity.ItemRenderer.getModel");
+
+    /** An item's own model is Horizon's: what a mod asks of it, its icon's sprite. */
+    public BakedModel getModel(ItemStack stack, Level level, LivingEntity entity, int seed) {
+        return new HorizonItemModel(stack);
     }
-    public void renderQuadList(com.mojang.blaze3d.vertex.PoseStack p0, com.mojang.blaze3d.vertex.VertexConsumer p1, java.util.List p2, net.minecraft.world.item.ItemStack p3, int p4, int p5) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.entity.ItemRenderer.renderQuadList");
+
+    public void renderStatic(ItemStack stack, ItemDisplayContext displayContext, int combinedLight, int combinedOverlay, PoseStack poseStack, MultiBufferSource bufferSource, Level level, int seed) {
+        if (!(bufferSource instanceof HorizonPainter to)) throw net.minecraft.HorizonRefused.of("an item drawn anywhere but in the world");
+        to.item(stack, displayContext, combinedLight, poseStack, seed);
     }
-    public void renderStatic(net.minecraft.world.item.ItemStack p0, net.minecraft.world.item.ItemDisplayContext p1, int p2, int p3, com.mojang.blaze3d.vertex.PoseStack p4, net.minecraft.client.renderer.MultiBufferSource p5, net.minecraft.world.level.Level p6, int p7) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.entity.ItemRenderer.renderStatic");
-    }
-    public void onResourceManagerReload(net.minecraft.server.packs.resources.ResourceManager p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.entity.ItemRenderer.onResourceManagerReload");
-    }
+
+    @Override
+    public void onResourceManagerReload(net.minecraft.server.packs.resources.ResourceManager resourceManager) {}
 }

@@ -1,12 +1,21 @@
 package net.minecraft.core.dispenser;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public abstract class OptionalDispenseItemBehavior extends net.minecraft.core.dispenser.DefaultDispenseItemBehavior {
-    public OptionalDispenseItemBehavior() {
-        super();
-        throw net.minecraft.HorizonRefused.of("net.minecraft.core.dispenser.OptionalDispenseItemBehavior.<init>");
+/** The stand-in for the game's OptionalDispenseItemBehavior: one that may fail, which sounds otherwise (Horizon's dispenser, 1001). */
+public abstract class OptionalDispenseItemBehavior extends DefaultDispenseItemBehavior {
+    private boolean success = true;
+
+    public OptionalDispenseItemBehavior() {}
+
+    public boolean isSuccess() {
+        return success;
     }
-    public void setSuccess(boolean p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.core.dispenser.OptionalDispenseItemBehavior.setSuccess");
+
+    public void setSuccess(boolean success) {
+        this.success = success;
+    }
+
+    @Override
+    protected void playSound(BlockSource source) {
+        source.level().levelEvent(success ? 1000 : 1001, source.pos(), 0);
     }
 }

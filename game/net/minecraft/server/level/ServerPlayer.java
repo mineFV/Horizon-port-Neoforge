@@ -12,6 +12,8 @@ import net.minecraft.world.item.ItemStack;
  * 100, the player's inventory and the player; the one open before closed). Horizon opens its own for it (HorizonBridge.used).
  */
 public abstract class ServerPlayer extends net.minecraft.world.entity.player.Player {
+    /** The server it plays on. */
+    public final net.minecraft.server.MinecraftServer server = net.minecraft.server.HorizonServer.start();
     private int containerCounter;
     /** Not the game's: what opened the menu they have, its title. */
     public MenuProvider horizonProvider;
@@ -38,6 +40,14 @@ public abstract class ServerPlayer extends net.minecraft.world.entity.player.Pla
         this.level = level;
     }
 
+    private net.minecraft.stats.ServerRecipeBook recipeBook;
+
+    /** The recipes they know (Horizon's); a player that isn't there knows none. */
+    public net.minecraft.stats.ServerRecipeBook getRecipeBook() {
+        if (recipeBook == null) recipeBook = new net.minecraft.stats.ServerRecipeBook(horizonThere() ? horizonKey() : null);
+        return recipeBook;
+    }
+
     public net.minecraft.stats.ServerStatsCounter getStats() {
         if (stats == null) stats = new net.minecraft.stats.ServerStatsCounter(horizonThere() ? horizonKey() : null);
         return stats;
@@ -53,12 +63,19 @@ public abstract class ServerPlayer extends net.minecraft.world.entity.player.Pla
         net.minecraft.world.entity.HorizonEntities.did("wear " + horizonKey() + " " + getSlotForHand(getUsedItemHand()).getName() + " " + (1 + net.minecraft.util.Mth.floor(damage)));
     }
 
+    /** Not the game's: a menu was opened that Horizon wasn't told of yet (HorizonBridge.menusOpened). */
+    public boolean horizonOpened;
+    /** Not the game's: what is on the cursor in their menu changed otherwise than by a click Horizon asked of (a screen's message handled), which Horizon wasn't told of yet (HorizonBridge.cursors). */
+    public boolean horizonCarries;
+
     @Override
     public OptionalInt openMenu(MenuProvider menu) {
         return openMenu(menu, (Consumer<RegistryFriendlyByteBuf>) null);
     }
 
-    /** The bytes its opener writes for its client aren't: its client's screen is over this very menu (HorizonScreens). */
+    /** What the menu's opener writes for its client; null when it writes nothing. A menu whose client has one of its own is made there with it (HorizonScreens.own); another's screen is over this very menu. */
+    public Consumer<RegistryFriendlyByteBuf> horizonWrites;
+
     @Override
     public OptionalInt openMenu(MenuProvider menu, Consumer<RegistryFriendlyByteBuf> extraDataWriter) {
         if (menu == null) return OptionalInt.empty();
@@ -68,6 +85,8 @@ public abstract class ServerPlayer extends net.minecraft.world.entity.player.Pla
         if (made == null) return OptionalInt.empty();
         this.containerMenu = made;
         this.horizonProvider = menu;
+        this.horizonWrites = extraDataWriter;
+        this.horizonOpened = true;
         return OptionalInt.of(containerCounter);
     }
 
@@ -76,6 +95,7 @@ public abstract class ServerPlayer extends net.minecraft.world.entity.player.Pla
         AbstractContainerMenu open = horizonMenu();
         this.containerMenu = inventoryMenu;
         this.horizonProvider = null;
+        this.horizonWrites = null;
         if (open == null) return;
         // The stack on the cursor is Horizon's, which gives it back.
         open.setCarried(net.minecraft.world.item.ItemStack.EMPTY);
@@ -167,5 +187,71 @@ public abstract class ServerPlayer extends net.minecraft.world.entity.player.Pla
     @Override
     public void stopRiding() {
         super.stopRiding();
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.readAdditionalSaveData(a0);
+    }
+
+    @Override
+    public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.addAdditionalSaveData(a0);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+    }
+
+    @Override
+    protected void pushEntities() {
+        super.pushEntities();
+    }
+
+    @Override
+    public net.minecraft.world.phys.Vec3 getKnownMovement() {
+        return super.getKnownMovement();
+    }
+
+    @Override
+    public net.minecraft.world.entity.Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {
+        return super.changeDimension(transition);
+    }
+
+    @Override
+    public void take(net.minecraft.world.entity.Entity entity, int quantity) {
+        super.take(entity, quantity);
+    }
+
+    @Override
+    public void dismountTo(double x, double y, double z) {
+        super.dismountTo(x, y, z);
+    }
+
+    @Override
+    public int awardRecipes(java.util.Collection<net.minecraft.world.item.crafting.RecipeHolder<?>> recipes) {
+        return super.awardRecipes(recipes);
+    }
+
+    @Override
+    public void triggerRecipeCrafted(net.minecraft.world.item.crafting.RecipeHolder<?> recipe, java.util.List<net.minecraft.world.item.ItemStack> items) {
+        super.triggerRecipeCrafted(recipe, items);
+    }
+
+    @Override
+    protected int getPermissionLevel() {
+        return super.getPermissionLevel();
+    }
+
+    public net.minecraft.server.PlayerAdvancements getAdvancements() {
+        throw net.minecraft.HorizonRefused.of("the advancements of a player of no one's");
+    }
+
+    @Override
+    public void giveExperienceLevels(int levels) {
+        super.giveExperienceLevels(levels);
     }
 }

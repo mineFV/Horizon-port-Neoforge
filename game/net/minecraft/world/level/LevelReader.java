@@ -11,6 +11,20 @@ public interface LevelReader extends net.minecraft.world.level.BlockAndTintGette
 
     boolean hasChunk(int x, int z);
 
+    /** Observed (VirtualsProbe): whether the chunks of all those blocks are loaded, some of them between its lowest and its highest. */
+    default boolean hasChunksAt(net.minecraft.core.BlockPos from, net.minecraft.core.BlockPos to) {
+        return hasChunksAt(from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ());
+    }
+
+    default boolean hasChunksAt(int fromX, int fromY, int fromZ, int toX, int toY, int toZ) {
+        return toY >= getMinBuildHeight() && fromY < getMinBuildHeight() + getHeight() && hasChunksAt(fromX, fromZ, toX, toZ);
+    }
+
+    default boolean hasChunksAt(int fromX, int fromZ, int toX, int toZ) {
+        for (int x = fromX >> 4; x <= toX >> 4; x++) for (int z = fromZ >> 4; z <= toZ >> 4; z++) if (!hasChunk(x, z)) return false;
+        return true;
+    }
+
     net.minecraft.world.level.biome.BiomeManager getBiomeManager();
 
     int getSkyDarken();
@@ -22,12 +36,18 @@ public interface LevelReader extends net.minecraft.world.level.BlockAndTintGette
      * "height", Horizon's own LevelHeightAccessor.getMinY). The game's reads the level's dimension type, not modelled.
      */
     default int getMinBuildHeight() {
-        return HorizonWorld.minBuildHeight();
+        return HorizonWorld.minBuildHeight(this);
+    }
+
+    int getHeight(net.minecraft.world.level.levelgen.Heightmap.Types heightmapType, int x, int z);
+
+    default net.minecraft.core.BlockPos getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types heightmapType, net.minecraft.core.BlockPos pos) {
+        return new net.minecraft.core.BlockPos(pos.getX(), getHeight(heightmapType, pos.getX(), pos.getZ()), pos.getZ());
     }
 
     /** The level's height, as getMinBuildHeight (HorizonWorld: "height", Horizon's getHeight). */
     default int getHeight() {
-        return HorizonWorld.height();
+        return HorizonWorld.height(this);
     }
 
     /** Observed (GameBlocksProbe): whether the state there is air. */
@@ -43,6 +63,6 @@ public interface LevelReader extends net.minecraft.world.level.BlockAndTintGette
      * the level's biome zoom, and its climate), its registry's holder.
      */
     default net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> getBiome(net.minecraft.core.BlockPos pos) {
-        return net.minecraft.world.level.biome.HorizonBiomes.at(pos);
+        return net.minecraft.world.level.biome.HorizonBiomes.at(this, pos);
     }
 }

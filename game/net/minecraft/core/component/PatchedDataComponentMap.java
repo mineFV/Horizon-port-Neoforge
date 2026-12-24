@@ -69,6 +69,12 @@ public final class PatchedDataComponentMap implements DataComponentMap {
         for (DataComponentType<?> type : map.keySet()) set((DataComponentType<Object>) type, map.get(type));
     }
 
+    /** The patch's changes in the place of its own (observed: none of its own is left). */
+    public void restorePatch(DataComponentPatch changes) {
+        patch = changes.map;
+        copyOnWrite = true;
+    }
+
     public void applyPatch(DataComponentPatch changes) {
         for (Map.Entry<DataComponentType<?>, Optional<?>> e : changes.map.entrySet()) {
             DataComponentType<?> type = e.getKey();

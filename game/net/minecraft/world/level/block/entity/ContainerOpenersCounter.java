@@ -39,7 +39,7 @@ public abstract class ContainerOpenersCounter {
     }
 
     public void recheckOpeners(net.minecraft.world.level.Level p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.entity.ContainerOpenersCounter.recheckOpeners");
+        // Those who have it open are those counted: one who goes is told of (the class's own words).
     }
 
     /** How many have it open: none until incremented, which isn't here (observed: 0 once made). */

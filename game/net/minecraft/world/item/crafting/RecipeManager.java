@@ -11,7 +11,8 @@ import net.minecraft.world.level.Level;
 /**
  * The stand-in for the game's RecipeManager: the one the bridge's server has (MinecraftServer.getRecipeManager), another
  * each time the data is read again. It holds the recipes in force in Horizon's data, read when a type's are first asked
- * (HorizonRecipes): a mod's own types' and the game's smelting; the game's other types refuse, but for an empty input.
+ * (HorizonRecipes): a mod's own types', the game's smelting and the crafting table's, of which those worked out in code are asked of Horizon
+ * (HorizonGridRecipe); the game's other types refuse, but for an empty input.
  * What it answers and in what order is observed in a server (RecipeProbe, CraftingProbe).
  */
 public class RecipeManager extends net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener {
@@ -61,7 +62,23 @@ public class RecipeManager extends net.minecraft.server.packs.resources.SimpleJs
             RecipeHolder<T> holder = (RecipeHolder<T>) recipe;
             if (holder.value().matches(input, level)) return Optional.of(holder);
         }
+        if (type == (RecipeType<?>) RecipeType.CRAFTING) return Optional.ofNullable((RecipeHolder<T>) (RecipeHolder<?>) HorizonGridRecipe.find((CraftingInput) input));
         return Optional.empty();
+    }
+
+    /** Observed: that one as long as it matches, before any other. */
+    public <I extends RecipeInput, T extends Recipe<I>> Optional<RecipeHolder<T>> getRecipeFor(RecipeType<T> type, I input, Level level, RecipeHolder<T> lastRecipe) {
+        if (input.isEmpty()) return Optional.empty();
+        return lastRecipe != null && lastRecipe.value().matches(input, level) ? Optional.of(lastRecipe) : getRecipeFor(type, input, level);
+    }
+
+    /** Observed: what the recipe that matches leaves in each cell; without one, what is there. */
+    public <I extends RecipeInput, T extends Recipe<I>> net.minecraft.core.NonNullList<net.minecraft.world.item.ItemStack> getRemainingItemsFor(RecipeType<T> type, I input, Level level) {
+        Optional<RecipeHolder<T>> found = getRecipeFor(type, input, level);
+        if (found.isPresent()) return found.get().value().getRemainingItems(input);
+        net.minecraft.core.NonNullList<net.minecraft.world.item.ItemStack> there = net.minecraft.core.NonNullList.withSize(input.size(), net.minecraft.world.item.ItemStack.EMPTY);
+        for (int i = 0; i < there.size(); i++) there.set(i, input.getItem(i));
+        return there;
     }
 
     /** Observed: a new immutable list each time, of the same holders; none for null and for a type with none. */

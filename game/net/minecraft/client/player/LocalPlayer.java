@@ -10,8 +10,8 @@ import net.minecraft.world.item.ItemStack;
  * says what that one does. The mod's screen and its server are one program, whose menu is the one the server opened.
  */
 public class LocalPlayer extends AbstractClientPlayer {
-    public net.minecraft.client.multiplayer.ClientPacketListener connection;
-    public Input input;
+    public net.minecraft.client.multiplayer.ClientPacketListener connection = new net.minecraft.client.multiplayer.ClientPacketListener();
+    public Input input = new Input();
 
     private final HorizonPlayer of;
 
@@ -27,6 +27,17 @@ public class LocalPlayer extends AbstractClientPlayer {
     /** Not the game's: whom its server knows. */
     public HorizonPlayer horizonServers() {
         return of;
+    }
+
+    private net.minecraft.world.entity.player.Inventory has;
+
+    /** What their server's has, theirs here: a menu of the client's own is over it (HorizonScreens.own). */
+    @Override
+    public net.minecraft.world.entity.player.Inventory getInventory() {
+        net.minecraft.world.entity.player.Inventory theirs = of.getInventory();
+        if (has == null) has = net.minecraft.world.entity.player.Inventory.horizonOver(this, theirs);
+        has.selected = theirs.selected;
+        return has;
     }
 
     @Override
@@ -54,9 +65,10 @@ public class LocalPlayer extends AbstractClientPlayer {
         return of.getName();
     }
 
+    /** The one their client shows. */
     @Override
     public net.minecraft.world.level.Level level() {
-        return of.level();
+        return net.minecraft.client.multiplayer.ClientLevel.HORIZON;
     }
 
     @Override
@@ -69,6 +81,12 @@ public class LocalPlayer extends AbstractClientPlayer {
         return of.getItemBySlot(slot);
     }
 
+    /** What the mod attached to them is their server's to keep, and the same here: the mod's client and server are one program. */
+    @Override
+    protected net.neoforged.neoforge.attachment.AttachmentHolder horizonShares() {
+        return of;
+    }
+
     @Override
     public void displayClientMessage(Component chatComponent, boolean actionBar) {
         of.displayClientMessage(chatComponent, actionBar);
@@ -79,9 +97,30 @@ public class LocalPlayer extends AbstractClientPlayer {
         of.sendSystemMessage(component);
     }
 
+    /** What they use for as long as their item's model is asked for (HorizonItemLooks.numbers): the very stack it is asked for. */
+    private ItemStack uses;
+    private boolean usesNow;
+    private int usesFor;
+
+    public void horizonUses(ItemStack stack, boolean using, int remaining) {
+        uses = stack;
+        usesNow = using;
+        usesFor = remaining;
+    }
+
     @Override
     public boolean isUsingItem() {
-        return of.isUsingItem();
+        return uses != null ? usesNow : of.isUsingItem();
+    }
+
+    @Override
+    public ItemStack getUseItem() {
+        return uses != null ? usesNow ? uses : ItemStack.EMPTY : of.getUseItem();
+    }
+
+    @Override
+    public int getUseItemRemainingTicks() {
+        return uses != null ? usesFor : of.getUseItemRemainingTicks();
     }
 
     @Override
@@ -168,5 +207,78 @@ public class LocalPlayer extends AbstractClientPlayer {
     @Override
     public float getViewYRot(float partialTick) {
         return getYRot();
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void tick() {
+        super.tick();
+    }
+
+    @Override
+    public void onSyncedDataUpdated(net.minecraft.network.syncher.EntityDataAccessor<?> a0) {
+        super.onSyncedDataUpdated(a0);
+    }
+
+    @Override
+    protected void serverAiStep() {
+        super.serverAiStep();
+    }
+
+    @Override
+    public void aiStep() {
+        super.aiStep();
+    }
+
+    @Override
+    protected int getPermissionLevel() {
+        for (int level = 4; level > 0; level--) if (of.hasPermissions(level)) return level;
+        return 0;
+    }
+
+    // ---- what a client does of itself in the game: how its player moves is its own; the rest its server's too, and here its server's alone (events.rs)
+
+    /** How they go since something of the mod's had them go so, in that turn (HorizonEntities.era). */
+    private net.minecraft.world.phys.Vec3 goes;
+    private int since;
+
+    @Override
+    public net.minecraft.world.phys.Vec3 getDeltaMovement() {
+        return goes != null && since == net.minecraft.world.entity.HorizonEntities.era() ? goes : super.getDeltaMovement();
+    }
+
+    /** Horizon's client pushes them by what is more or less than they had ("push"). */
+    @Override
+    public void setDeltaMovement(net.minecraft.world.phys.Vec3 deltaMovement) {
+        net.minecraft.world.phys.Vec3 by = deltaMovement.subtract(getDeltaMovement());
+        if (by.lengthSqr() > 0.0) net.minecraft.world.level.HorizonAsk.ask("push " + by.x + " " + by.y + " " + by.z);
+        this.goes = deltaMovement;
+        this.since = net.minecraft.world.entity.HorizonEntities.era();
+    }
+
+    @Override
+    public void resetFallDistance() {}
+
+    /** Theirs, to look at: changing one does nothing. */
+    @Override
+    public java.util.Collection<net.minecraft.world.effect.MobEffectInstance> getActiveEffects() {
+        java.util.List<net.minecraft.world.effect.MobEffectInstance> copies = new java.util.ArrayList<>();
+        for (net.minecraft.world.effect.MobEffectInstance one : super.getActiveEffects()) {
+            copies.add(new net.minecraft.world.effect.MobEffectInstance(one.getEffect(), one.getDuration(), one.getAmplifier(), one.isAmbient(), one.isVisible(), one.showIcon()));
+        }
+        return copies;
+    }
+
+    /** An effect only their client would have (a helmet's sight at night): their server gives it. */
+    @Override
+    public boolean addEffect(net.minecraft.world.effect.MobEffectInstance effectInstance, net.minecraft.world.entity.Entity entity) {
+        return "true".equals(net.minecraft.world.level.HorizonAsk.ask("server addeffect " + horizonKey() + " " + effectInstance.getEffect().unwrapKey().orElseThrow().location() + " " + effectInstance.getDuration() + " "
+                + effectInstance.getAmplifier() + " " + effectInstance.isAmbient() + " " + effectInstance.isVisible() + " " + effectInstance.showIcon()));
+    }
+
+    @Override
+    public boolean removeEffect(net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect) {
+        return "true".equals(net.minecraft.world.level.HorizonAsk.ask("server removeeffect " + horizonKey() + " " + effect.unwrapKey().orElseThrow().location()));
     }
 }

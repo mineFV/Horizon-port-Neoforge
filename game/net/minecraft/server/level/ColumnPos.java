@@ -1,11 +1,13 @@
 package net.minecraft.server.level;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/** The stand-in for the game's ColumnPos: a column of blocks (observed: essais' explore Commands1). */
 public record ColumnPos(int x, int z) {
-    public ColumnPos {
-        if (true) throw net.minecraft.HorizonRefused.of("net.minecraft.server.level.ColumnPos.<init>");
-    }
     public net.minecraft.world.level.ChunkPos toChunkPos() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.level.ColumnPos.toChunkPos");
+        return new net.minecraft.world.level.ChunkPos(x >> 4, z >> 4);
+    }
+
+    @Override
+    public String toString() {
+        return "[" + x + ", " + z + "]";
     }
 }

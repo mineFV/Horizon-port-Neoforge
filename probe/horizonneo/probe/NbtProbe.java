@@ -36,6 +36,29 @@ final class NbtProbe {
         lists();
         arrays();
         positions();
+        written();
+    }
+
+    /** Tags of their texts, as commands take them: what each is, or that it isn't one. */
+    static void written() {
+        String[] all = {"{}", " { } ", "{a:1}", "{a:1b,b:2s,c:3L,d:4.5f,e:6.5d,f:7.5,g:8}", "{a:1B,b:2S,c:3l,d:4F,e:6D}", "{a:true,b:false,c:True,d:TRUE}", "{a:\"x\",b:'y',c:z}", "{\"a b\":1,'c':2}",
+            "{a:\"q\\\"uote\",b:'ap\\'os',c:\"back\\\\slash\"}", "{a:[]}", "{a:[1,2,3]}", "{a:[{x:1},{x:2}]}", "{a:[[1],[2,3]]}", "{a:[B;1b,2b]}", "{a:[I;1,-2]}", "{a:[L;1L,2L]}", "{a:[I;]}", "{a:[1,2b]}",
+            "{a:[I;1b]}", "{a:01}", "{a:-0}", "{a:+5}", "{a:300b}", "{a:3000000000}", "{a:1e5}", "{a:1.5e3}", "{a:.5}", "{a:5.}", "{a:.}", "{a:-}", "{a:b}", "{a:minecraft.stone}", "{a:minecraft:stone}",
+            "{count: 5, Slot: 3b, id: \"minecraft:diamond\"}", "{Items: [{count: 1, Slot: 0b, id: \"minecraft:stone\"}], x: 1, y: -2, z: 3}", "{a:1,}", "{a:[1,]}", "{,}", "{a}", "{a:}", "{:1}", "{a:1", "a", "", "{a:1}b",
+            "{a:1 b:2}", "[1]", "{a : 1 , b : 2}", "{a:\"\"}", "{a:1.0E10d}", "{a:-1.5f}", "{a:NaN}", "{a:1_000}"};
+        for (String text : all) {
+            p("tag text " + text, () -> {
+                try {
+                    CompoundTag tag = net.minecraft.nbt.TagParser.parseTag(text);
+                    StringBuilder kinds = new StringBuilder();
+                    for (String key : new java.util.TreeSet<>(tag.getAllKeys())) kinds.append(' ').append(key).append('=').append(tag.get(key).getId()).append(':').append(tag.get(key));
+                    return kinds.toString();
+                } catch (com.mojang.brigadier.exceptions.CommandSyntaxException | LinkageError e) {
+                    // The game's words for why aren't there outside a server.
+                    return "isn't one";
+                }
+            });
+        }
     }
 
     static void numbers() {

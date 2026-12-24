@@ -18,7 +18,7 @@ public class TextureAtlasSprite {
     private final ResourceLocation name;
     private final int number;
 
-    private TextureAtlasSprite(ResourceLocation atlasLocation, ResourceLocation name, int number) {
+    TextureAtlasSprite(ResourceLocation atlasLocation, ResourceLocation name, int number) {
         this.atlasLocation = atlasLocation;
         this.name = name;
         this.number = number;
@@ -40,6 +40,11 @@ public class TextureAtlasSprite {
     public static TextureAtlasSprite at(float u) {
         int number = (int) (u / 2.0F);
         return number >= 0 && number < BY_NUMBER.size() ? BY_NUMBER.get(number) : null;
+    }
+
+    /** Not the game's: NeoForge's sprite of one white point, which a face drawn without saying which shows. */
+    public static TextureAtlasSprite horizonUnit() {
+        return of(ResourceLocation.fromNamespaceAndPath("neoforge", "unit"), ResourceLocation.fromNamespaceAndPath("neoforge", "unit"));
     }
 
     /** Not the game's: its name. */
@@ -71,8 +76,11 @@ public class TextureAtlasSprite {
         return v;
     }
 
+    private SpriteContents contents;
+
     public SpriteContents contents() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.texture.TextureAtlasSprite.contents");
+        if (contents == null) contents = new SpriteContents(name);
+        return contents;
     }
 
     public ResourceLocation atlasLocation() {
@@ -81,6 +89,6 @@ public class TextureAtlasSprite {
 
     @Override
     public String toString() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.texture.TextureAtlasSprite.toString");
+        return "TextureAtlasSprite{contents='" + contents() + "', u0=" + getU0() + ", u1=" + getU1() + ", v0=" + getV0() + ", v1=" + getV1() + "}";
     }
 }

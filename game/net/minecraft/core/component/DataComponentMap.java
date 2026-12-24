@@ -10,6 +10,7 @@ import java.util.Set;
  * map, for the few an item has). Its texts are observed (`standins --horizon-src`).
  */
 public interface DataComponentMap extends Iterable<TypedDataComponent<?>> {
+    com.mojang.serialization.Codec<DataComponentMap> CODEC = com.mojang.serialization.Codec.lazyInitialized(HorizonComponentCodecs::mapCodec);
     DataComponentMap EMPTY = new DataComponentMap() {
         @Override
         public <T> T get(DataComponentType<? extends T> type) {

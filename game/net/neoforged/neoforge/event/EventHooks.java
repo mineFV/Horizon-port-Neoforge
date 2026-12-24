@@ -28,6 +28,21 @@ public class EventHooks {
     }
 
     public static boolean onProjectileImpact(Projectile projectile, HitResult ray) {
-        return false;
+        return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.ProjectileImpactEvent(projectile, ray)).isCanceled();
+    }
+
+    public static net.neoforged.neoforge.event.tick.EntityTickEvent.Pre fireEntityTickPre(Entity entity) {
+        return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.tick.EntityTickEvent.Pre(entity));
+    }
+
+    public static void fireEntityTickPost(Entity entity) {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.tick.EntityTickEvent.Post(entity));
+    }
+
+    /** What a tool makes of a block, as those who listen say: null when one stopped it; the same state when none said anything. */
+    public static net.minecraft.world.level.block.state.BlockState onToolUse(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.item.context.UseOnContext context,
+            net.neoforged.neoforge.common.ItemAbility itemAbility, boolean simulate) {
+        net.neoforged.neoforge.event.level.BlockEvent.BlockToolModificationEvent event = new net.neoforged.neoforge.event.level.BlockEvent.BlockToolModificationEvent(state, context, itemAbility, simulate);
+        return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event).isCanceled() ? null : event.getFinalState();
     }
 }

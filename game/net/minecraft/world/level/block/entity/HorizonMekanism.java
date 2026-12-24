@@ -55,6 +55,66 @@ public final class HorizonMekanism {
         return text.getString();
     }
 
+    /**
+     * A tick of the client's for one of Mekanism's machines: its own ticker of the client's side (TileEntityMekanism.tickClient), which plays
+     * its sound while it runs and moves what only a client moves (a vibrator's piston). In single player the client's object is the
+     * server's. Its transmitters' own isn't run: it would move what they carry twice.
+     */
+    public static void clientTick(BlockEntity entity) {
+        if (entity instanceof mekanism.common.tile.base.TileEntityMekanism tile) {
+            mekanism.common.tile.base.TileEntityMekanism.tickClient(entity.getLevel(), entity.getBlockPos(), entity.getBlockState(), tile);
+        }
+    }
+
+    /**
+     * What of Mekanism's payloads for its clients the one of the player who plays here is given (read with javap in 10.7.19, each one's handle): those that change what only
+     * its client keeps, an effect drawn, a view's own list. Its machines', menus' and networks' bring up to date objects which are the server's own here.
+     */
+    public static void client() {
+        net.neoforged.neoforge.network.registration.HorizonPayloads.clients("mekanism:hit_block", "mekanism:render_bolt", "mekanism:portal_fx", "mekanism:set_delta_movement", "mekanism:player_data",
+                "mekanism:reset_client", "mekanism:update_qio", "mekanism:environmental_radiation", "mekanism:player_radiation", "mekanism:batch_security", "mekanism:sync_security");
+        net.neoforged.neoforge.network.registration.HorizonPayloads.atOnce("mekanism:update_container", HorizonMekanism::menuTold);
+        net.minecraft.client.gui.screens.HorizonScreens.own(menu -> menu instanceof mekanism.common.inventory.container.QIOItemViewerContainer);
+    }
+
+    /** The machine's menu last told of, and what it tells its client that only that one keeps. */
+    private static net.minecraft.world.inventory.AbstractContainerMenu menu;
+    private static HorizonTracked tracked;
+
+    /**
+     * What a menu of the player who plays here tells its client (PacketUpdateContainer.handle, read with javap in 10.7.19), of which the most is the server's own objects: for a machine's, HorizonTracked;
+     * for an item's or a Robit's, the lists and the numbers, which their setters keep in the menu alone (the frequency held, those to choose among, a teleporter's status, the skins unlocked), not the stacks,
+     * which they would put in the player's hands again. A QIO viewer's client has its own menu (HorizonScreens.own): it is told there.
+     */
+    private static void menuTold(net.minecraft.network.protocol.common.custom.CustomPacketPayload payload, net.minecraft.world.entity.player.Player player) {
+        if (!(payload instanceof mekanism.common.network.to_client.container.PacketUpdateContainer update) || !(player.containerMenu instanceof mekanism.common.inventory.container.MekanismContainer open)
+                || (short) open.containerId != update.windowId()) return;
+        mekanism.common.tile.base.TileEntityMekanism tile = open instanceof mekanism.common.inventory.container.tile.MekanismTileContainer<?> machine ? machine.getTileEntity()
+                : open instanceof mekanism.common.inventory.container.tile.QIODashboardContainer dashboard ? dashboard.getTileEntity() : null;
+        if (tile != null) {
+            if (menu != open) {
+                menu = open;
+                tracked = new HorizonTracked(player.getInventory(), tile instanceof mekanism.common.tile.qio.TileEntityQIORedstoneAdapter);
+                tile.addContainerTrackers(tracked);
+            }
+            tracked.told(player.registryAccess());
+        }
+        // One of its client's own is told all (whether a table's output may be taken) but the stacks, and the lists that are the machine's.
+        if (net.minecraft.client.gui.screens.HorizonScreens.clients(open) instanceof mekanism.common.inventory.container.MekanismContainer own) {
+            for (mekanism.common.network.to_client.container.property.PropertyData data : update.data()) {
+                if (data.getType() != mekanism.common.network.to_client.container.property.PropertyType.ITEM_STACK
+                        && (tile == null || data.getType() != mekanism.common.network.to_client.container.property.PropertyType.BYTE_ARRAY)) data.handleWindowProperty(own);
+            }
+            return;
+        }
+        if (tile != null) return;
+        for (mekanism.common.network.to_client.container.property.PropertyData data : update.data()) {
+            if (data.getType() == mekanism.common.network.to_client.container.property.PropertyType.BYTE_ARRAY || data.getType() == mekanism.common.network.to_client.container.property.PropertyType.INT) {
+                data.handleWindowProperty(open);
+            }
+        }
+    }
+
     private static boolean fluidsAsked;
 
     /**

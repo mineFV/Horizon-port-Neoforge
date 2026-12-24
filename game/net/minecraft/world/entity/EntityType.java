@@ -9,12 +9,12 @@ import net.minecraft.resources.ResourceLocation;
  * here with their own; making an entity isn't modelled: it throws.
  */
 public class EntityType<T extends Entity> implements net.minecraft.world.flag.FeatureElement, net.minecraft.world.level.entity.EntityTypeTest<Entity, T> {
-    public static final EntityType<net.minecraft.world.entity.decoration.ArmorStand> ARMOR_STAND = game("armor_stand", Builder.<net.minecraft.world.entity.decoration.ArmorStand>of(net.minecraft.world.entity.decoration.ArmorStand::new, MobCategory.MISC).sized(0.5F, 1.975F).clientTrackingRange(10));
+    public static final EntityType<net.minecraft.world.entity.decoration.ArmorStand> ARMOR_STAND = game("armor_stand", Builder.<net.minecraft.world.entity.decoration.ArmorStand>of(net.minecraft.world.entity.decoration.ArmorStand::new, MobCategory.MISC).sized(0.5F, 1.975F).eyeHeight(1.7775F).clientTrackingRange(10));
     public static final EntityType<net.minecraft.world.entity.item.ItemEntity> ITEM = game("item", Builder.<net.minecraft.world.entity.item.ItemEntity>of(net.minecraft.world.entity.item.ItemEntity::new, MobCategory.MISC).sized(0.25F, 0.25F).clientTrackingRange(6).updateInterval(20));
     public static final EntityType<LightningBolt> LIGHTNING_BOLT = game("lightning_bolt", Builder.<LightningBolt>of(LightningBolt::new, MobCategory.MISC).noSave().sized(0.0F, 0.0F).clientTrackingRange(16)
             .updateInterval(Integer.MAX_VALUE));
     public static final EntityType<net.minecraft.world.entity.player.Player> PLAYER = game("player", Builder.<net.minecraft.world.entity.player.Player>of(null, MobCategory.MISC).noSave()
-            .noSummon().sized(0.6F, 1.8F).clientTrackingRange(32).updateInterval(2));
+            .noSummon().sized(0.6F, 1.8F).eyeHeight(1.62F).clientTrackingRange(32).updateInterval(2));
 
     private final EntityFactory<T> factory;
     private final MobCategory category;
@@ -26,6 +26,8 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
     private final float height;
     private final int clientTrackingRange;
     private final int updateInterval;
+    /** Where its eyes are above its feet: what its builder was told, else 0.85 of its height (observed). */
+    private final float eyeHeight;
     private String descriptionId;
 
     private EntityType(Builder<T> b) {
@@ -39,6 +41,12 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
         this.height = b.height;
         this.clientTrackingRange = b.clientTrackingRange;
         this.updateInterval = b.updateInterval;
+        this.eyeHeight = b.eyeHeight < 0 ? b.height * 0.85F : b.eyeHeight;
+    }
+
+    /** Not the game's: its entities' eyes (Entity.getEyeHeight). */
+    float horizonEyes() {
+        return eyeHeight;
     }
 
     @SuppressWarnings("unchecked")
@@ -244,8 +252,10 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
             return this;
         }
 
-        /** Where its eyes are: not modelled, kept by nothing. */
+        private float eyeHeight = -1;
+
         public Builder<T> eyeHeight(float eyeHeight) {
+            this.eyeHeight = eyeHeight;
             return this;
         }
 

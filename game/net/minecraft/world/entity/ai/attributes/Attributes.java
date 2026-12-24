@@ -15,6 +15,17 @@ public class Attributes {
     public static final net.minecraft.core.Holder<Attribute> STEP_HEIGHT = game("generic.step_height", new RangedAttribute("attribute.name.generic.step_height", 0.6, 0.0, 10.0).setSyncable(true));
     public static final net.minecraft.core.Holder<Attribute> SUBMERGED_MINING_SPEED = game("player.submerged_mining_speed", new RangedAttribute("attribute.name.player.submerged_mining_speed", 0.2, 0.0, 20.0).setSyncable(true));
     public static final net.minecraft.core.Holder<Attribute> WATER_MOVEMENT_EFFICIENCY = game("generic.water_movement_efficiency", new RangedAttribute("attribute.name.generic.water_movement_efficiency", 0.0, 0.0, 1.0).setSyncable(true));
+    public static final net.minecraft.core.Holder<Attribute> ARMOR = game("generic.armor", new RangedAttribute("attribute.name.generic.armor", 0.0, 0.0, 30.0).setSyncable(true));
+    public static final net.minecraft.core.Holder<Attribute> ARMOR_TOUGHNESS = game("generic.armor_toughness", new RangedAttribute("attribute.name.generic.armor_toughness", 0.0, 0.0, 20.0).setSyncable(true));
+    public static final net.minecraft.core.Holder<Attribute> ATTACK_KNOCKBACK = game("generic.attack_knockback", new RangedAttribute("attribute.name.generic.attack_knockback", 0.0, 0.0, 5.0));
+    public static final net.minecraft.core.Holder<Attribute> EXPLOSION_KNOCKBACK_RESISTANCE = game("generic.explosion_knockback_resistance", new RangedAttribute("attribute.name.generic.explosion_knockback_resistance", 0.0, 0.0, 1.0).setSyncable(true));
+    public static final net.minecraft.core.Holder<Attribute> FOLLOW_RANGE = game("generic.follow_range", new RangedAttribute("attribute.name.generic.follow_range", 32.0, 0.0, 2048.0));
+    public static final net.minecraft.core.Holder<Attribute> GRAVITY = game("generic.gravity", new RangedAttribute("attribute.name.generic.gravity", 0.08, -1.0, 1.0).setSyncable(true).setSentiment(Attribute.Sentiment.NEUTRAL));
+    public static final net.minecraft.core.Holder<Attribute> JUMP_STRENGTH = game("generic.jump_strength", new RangedAttribute("attribute.name.generic.jump_strength", 0.42F, 0.0, 32.0).setSyncable(true));
+    public static final net.minecraft.core.Holder<Attribute> KNOCKBACK_RESISTANCE = game("generic.knockback_resistance", new net.neoforged.neoforge.common.PercentageAttribute("attribute.name.generic.knockback_resistance", 0.0, 0.0, 1.0));
+    public static final net.minecraft.core.Holder<Attribute> MAX_ABSORPTION = game("generic.max_absorption", new RangedAttribute("attribute.name.generic.max_absorption", 0.0, 0.0, 2048.0).setSyncable(true));
+    public static final net.minecraft.core.Holder<Attribute> OXYGEN_BONUS = game("generic.oxygen_bonus", new RangedAttribute("attribute.name.generic.oxygen_bonus", 0.0, 0.0, 1024.0).setSyncable(true));
+    public static final net.minecraft.core.Holder<Attribute> SCALE = game("generic.scale", new RangedAttribute("attribute.name.generic.scale", 1.0, 0.0625, 16.0).setSyncable(true).setSentiment(Attribute.Sentiment.NEUTRAL));
 
     public Attributes() {}
 

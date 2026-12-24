@@ -1,7 +1,15 @@
 package net.minecraft.client.resources.model;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import java.util.Collection;
+import java.util.function.Function;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.resources.ResourceLocation;
+
+/** The stand-in for the game's UnbakedModel: a model as its file says it, until its faces are made. */
 public interface UnbakedModel {
-    net.minecraft.client.resources.model.BakedModel bake(net.minecraft.client.resources.model.ModelBaker p0, java.util.function.Function p1, net.minecraft.client.resources.model.ModelState p2);
-    void resolveParents(java.util.function.Function p0);
+    Collection<ResourceLocation> getDependencies();
+
+    void resolveParents(Function<ResourceLocation, UnbakedModel> resolver);
+
+    BakedModel bake(ModelBaker baker, Function<Material, TextureAtlasSprite> spriteGetter, ModelState state);
 }

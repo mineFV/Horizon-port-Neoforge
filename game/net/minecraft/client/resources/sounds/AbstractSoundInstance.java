@@ -7,6 +7,8 @@ import net.minecraft.util.RandomSource;
 
 /** The stand-in for the game's AbstractSoundInstance: what a sound is played with. */
 public abstract class AbstractSoundInstance implements SoundInstance {
+    /** The file it is, once resolved. */
+    protected Sound sound;
     protected final SoundSource source;
     protected final ResourceLocation location;
     protected float volume = 1.0F;
@@ -36,6 +38,22 @@ public abstract class AbstractSoundInstance implements SoundInstance {
     }
 
     @Override
+    public net.minecraft.client.sounds.WeighedSoundEvents resolve(net.minecraft.client.sounds.SoundManager handler) {
+        if (location.equals(net.minecraft.client.sounds.SoundManager.INTENTIONALLY_EMPTY_SOUND_LOCATION)) {
+            sound = net.minecraft.client.sounds.SoundManager.INTENTIONALLY_EMPTY_SOUND;
+            return net.minecraft.client.sounds.SoundManager.INTENTIONALLY_EMPTY_SOUND_EVENT;
+        }
+        net.minecraft.client.sounds.WeighedSoundEvents events = handler.getSoundEvent(location);
+        sound = events == null ? net.minecraft.client.sounds.SoundManager.EMPTY_SOUND : events.getSound(random);
+        return events;
+    }
+
+    @Override
+    public Sound getSound() {
+        return sound;
+    }
+
+    @Override
     public SoundSource getSource() {
         return source;
     }
@@ -52,12 +70,12 @@ public abstract class AbstractSoundInstance implements SoundInstance {
 
     @Override
     public float getVolume() {
-        return volume;
+        return volume * sound.horizonVolume();
     }
 
     @Override
     public float getPitch() {
-        return pitch;
+        return pitch * sound.horizonPitch();
     }
 
     @Override

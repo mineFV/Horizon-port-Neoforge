@@ -20,8 +20,12 @@ public record GameEvent(int notificationRadius) {
     public static final Holder.Reference<GameEvent> ELYTRA_GLIDE = event("elytra_glide");
     public static final Holder.Reference<GameEvent> ENTITY_INTERACT = event("entity_interact");
     public static final Holder.Reference<GameEvent> ENTITY_PLACE = event("entity_place");
+    public static final Holder.Reference<GameEvent> EQUIP = event("equip");
+    public static final Holder.Reference<GameEvent> UNEQUIP = event("unequip");
     public static final Holder.Reference<GameEvent> FLUID_PICKUP = event("fluid_pickup");
     public static final Holder.Reference<GameEvent> FLUID_PLACE = event("fluid_place");
+    public static final Holder.Reference<GameEvent> PROJECTILE_LAND = event("projectile_land");
+    public static final Holder.Reference<GameEvent> PROJECTILE_SHOOT = event("projectile_shoot");
     public static final Holder.Reference<GameEvent> SHEAR = event("shear");
 
     private static Holder.Reference<GameEvent> event(String name) {

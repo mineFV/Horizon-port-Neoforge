@@ -1,13 +1,26 @@
 package net.minecraft.world.item;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/** The stand-in for the game's ItemDisplayContext: where an item is shown, by the names a model file has for them. */
 public enum ItemDisplayContext implements net.minecraft.util.StringRepresentable, net.neoforged.fml.common.asm.enumextension.IExtensibleEnum {
-    NONE, THIRD_PERSON_LEFT_HAND, THIRD_PERSON_RIGHT_HAND, FIRST_PERSON_LEFT_HAND, FIRST_PERSON_RIGHT_HAND, HEAD, GUI, GROUND, FIXED;
+    NONE("none"), THIRD_PERSON_LEFT_HAND("thirdperson_lefthand"), THIRD_PERSON_RIGHT_HAND("thirdperson_righthand"), FIRST_PERSON_LEFT_HAND("firstperson_lefthand"),
+    FIRST_PERSON_RIGHT_HAND("firstperson_righthand"), HEAD("head"), GUI("gui"), GROUND("ground"), FIXED("fixed");
+
+    private final String name;
+
+    ItemDisplayContext(String name) {
+        this.name = name;
+    }
+
+    @Override
+    public String getSerializedName() {
+        return name;
+    }
+
+    public byte getId() {
+        return (byte) ordinal();
+    }
 
     public boolean firstPerson() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.ItemDisplayContext.firstPerson");
-    }
-    public java.lang.String getSerializedName() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.ItemDisplayContext.getSerializedName");
+        return this == FIRST_PERSON_LEFT_HAND || this == FIRST_PERSON_RIGHT_HAND;
     }
 }

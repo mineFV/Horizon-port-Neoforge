@@ -65,6 +65,7 @@ final class GuavaProbe {
         sets();
         tables();
         multimaps();
+        multimapViews();
         concats();
     }
 
@@ -138,6 +139,75 @@ final class GuavaProbe {
                 }
             }
             return r;
+        });
+    }
+
+    /** What is seen of a multimap through its keys, a key's values, all its values and its pairs (Mekanism's QIO keeps its items by tag in two), changed through them: a hundred random changes, what each says and what is left. */
+    private static void multimapViews() {
+        for (int seed = 0; seed < 6; seed++) {
+            int with = seed;
+            p("multimap views " + seed, () -> {
+                java.util.Random random = new java.util.Random(with);
+                com.google.common.collect.SetMultimap<String, String> m = with % 2 == 0 ? com.google.common.collect.HashMultimap.create() : com.google.common.collect.LinkedHashMultimap.create();
+                java.util.Set<String> keys = m.keySet(), of = m.get("k1");
+                StringBuilder b = new StringBuilder();
+                for (int i = 0; i < 100; i++) {
+                    String k = "k" + random.nextInt(5), v = "v" + random.nextInt(6);
+                    int what = random.nextInt(12);
+                    Object said;
+                    try {
+                        said = switch (what) {
+                            case 0, 1, 2, 3 -> m.put(k, v);
+                            case 4 -> m.remove(k, v);
+                            case 5 -> m.removeAll(k);
+                            case 6 -> keys.remove(k);
+                            case 7 -> of.add(v);
+                            case 8 -> of.remove(v);
+                            case 9 -> {
+                                java.util.Iterator<String> it = keys.iterator();
+                                if (!it.hasNext()) yield "none";
+                                String first = it.next();
+                                it.remove();
+                                yield first;
+                            }
+                            case 10 -> {
+                                java.util.Iterator<String> it = m.get(k).iterator();
+                                if (!it.hasNext()) yield "none";
+                                String first = it.next();
+                                it.remove();
+                                yield first + it.hasNext();
+                            }
+                            default -> m.get(k).addAll(java.util.List.of(v, "w"));
+                        };
+                    } catch (RuntimeException e) {
+                        said = e.getClass().getSimpleName();
+                    }
+                    b.append(what).append(said).append(m.size()).append(keys.size()).append(of.size()).append(keys.contains(k)).append(m).append(' ');
+                }
+                return b;
+            });
+        }
+        p("multimap pairs", () -> {
+            com.google.common.collect.HashMultimap<String, String> m = com.google.common.collect.HashMultimap.create(), n = com.google.common.collect.HashMultimap.create();
+            for (String s : new String[] {"a1", "a2", "b1", "c3", "c1", "c2", "d9"}) {
+                m.put(s.substring(0, 1), s.substring(1));
+                n.put(s.substring(0, 1), s.substring(1));
+            }
+            StringBuilder b = new StringBuilder().append(m.entries()).append(m.values()).append(m.equals(n)).append(m.hashCode() == n.hashCode()).append(m.entries().contains(java.util.Map.entry("b", "1"))).append(m.keySet());
+            java.util.Iterator<java.util.Map.Entry<String, String>> pairs = m.entries().iterator();
+            while (pairs.hasNext()) if (Integer.parseInt(pairs.next().getValue()) % 2 == 1) pairs.remove();
+            b.append(m).append(m.size()).append(m.entries().remove(java.util.Map.entry("a", "2"))).append(m).append(m.values().remove("2")).append(m).append(m.equals(n));
+            java.util.Collection<String> gone = n.removeAll("c");
+            b.append(gone.size()).append(n);
+            try {
+                gone.add("x");
+            } catch (UnsupportedOperationException e) {
+                b.append("fixed");
+            }
+            n.keySet().retainAll(java.util.Set.of("a"));
+            b.append(n).append(n.size());
+            n.entries().clear();
+            return b.append(n.isEmpty()).append(n.keySet()).append(n.values());
         });
     }
 

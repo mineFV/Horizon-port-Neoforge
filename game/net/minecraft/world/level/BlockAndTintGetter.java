@@ -6,6 +6,6 @@ public interface BlockAndTintGetter extends net.minecraft.world.level.BlockGette
 
     /** Whether the sky light there is full, as Horizon's world answers it (HorizonWorld: "cansee"). */
     default boolean canSeeSky(net.minecraft.core.BlockPos pos) {
-        return HorizonWorld.canSeeSky(pos);
+        return HorizonWorld.canSeeSky(this, pos);
     }
 }

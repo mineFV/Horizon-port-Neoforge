@@ -40,8 +40,13 @@ final class ModFluidProbe {
         }
     }
 
+    /** A block of the first one, with a bucket of the game's for want of its own. */
+    static final DeferredRegister<net.minecraft.world.level.block.Block> BLOCKS = DeferredRegister.create(Registries.BLOCK, "horizonprobe");
+    static final DeferredHolder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.LiquidBlock> GOO = BLOCKS.register("goo",
+            () -> new net.minecraft.world.level.block.LiquidBlock(SOURCE.get(), net.minecraft.world.level.block.state.BlockBehaviour.Properties.of().replaceable().noCollission().strength(100.0F)));
+
     private static BaseFlowingFluid.Properties properties() {
-        return new BaseFlowingFluid.Properties(TYPE, SOURCE, FLOWING);
+        return new BaseFlowingFluid.Properties(TYPE, SOURCE, FLOWING).block(GOO);
     }
 
     private static BaseFlowingFluid.Properties brew() {
@@ -50,6 +55,23 @@ final class ModFluidProbe {
 
     static void run() {
         p("own fluid resists", () -> SOURCE.get().defaultFluidState().getExplosionResistance() + " " + BREW.get().defaultFluidState().getExplosionResistance());
+        p("liquid block", () -> {
+            net.minecraft.world.level.block.LiquidBlock block = GOO.get();
+            StringBuilder b = new StringBuilder().append(block.defaultBlockState()).append(' ').append(block.fluid == SOURCE.get()).append(block.getPickupSound());
+            for (net.minecraft.world.level.block.state.BlockState state : block.getStateDefinition().getPossibleStates()) {
+                FluidState f = state.getFluidState();
+                b.append("; ").append(state.getValue(net.minecraft.world.level.block.LiquidBlock.LEVEL)).append(' ').append(f.getType() == SOURCE.get() ? "source" : f.getType() == FLOWING.get() ? "flowing" : "?").append(f.isSource()).append(f.getAmount())
+                        .append(f.getValue(FlowingFluid.FALLING)).append(' ').append(f.createLegacyBlock() == state).append(state.liquid()).append(state.isAir()).append(state.getRenderShape()).append(state.canBeReplaced());
+            }
+            return b;
+        });
+        p("fluid states' blocks", () -> {
+            StringBuilder b = new StringBuilder();
+            for (Fluid of : new Fluid[] {SOURCE.get(), FLOWING.get(), BREW.get()}) {
+                for (FluidState f : of.getStateDefinition().getPossibleStates()) b.append(f.createLegacyBlock()).append(' ');
+            }
+            return b;
+        });
         p("integer property", () -> {
             IntegerProperty n = IntegerProperty.create("n", 1, 8);
             return n.getPossibleValues() + " " + n.getName(3) + " " + n.getValue("3") + " " + n.getValue("9") + " " + n.getValue("x") + " " + n.getValue("+3") + " " + n.getValue("03")

@@ -171,6 +171,20 @@ public final class HorizonComponentCodecs {
         return com.mojang.serialization.Codec.dispatchedMap(PERSISTENT_TYPE, type -> valueCodec(type, DataComponentType.horizonId(type)));
     }
 
+    /** DataComponentMap.CODEC (observed: probe/ShownProbe): its values that are saved, by their types' ids. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static com.mojang.serialization.Codec<DataComponentMap> mapCodec() {
+        return valueMapCodec().flatComapMap(values -> {
+            DataComponentMap.Builder b = DataComponentMap.builder();
+            for (Map.Entry<DataComponentType<?>, Object> e : values.entrySet()) b.set((DataComponentType) e.getKey(), e.getValue());
+            return b.build();
+        }, components -> {
+            Map<DataComponentType<?>, Object> values = new java.util.LinkedHashMap<>();
+            for (DataComponentType<?> type : components.keySet()) if (!type.isTransient()) values.put(type, components.get(type));
+            return com.mojang.serialization.DataResult.success(values);
+        });
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     static DataComponentPredicate toPredicate(Map<DataComponentType<?>, Object> values) {
         java.util.List<TypedDataComponent<?>> listed = new java.util.ArrayList<>();

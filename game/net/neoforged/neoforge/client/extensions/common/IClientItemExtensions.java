@@ -1,8 +1,24 @@
 package net.neoforged.neoforge.client.extensions.common;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+/** The stand-in for NeoForge's IClientItemExtensions: how a mod's items look, by its own code: the renderer that draws them (HorizonItemLooks). Of an item without any, as NeoForge's own. */
 public interface IClientItemExtensions {
-    static net.neoforged.neoforge.client.extensions.common.IClientItemExtensions of(net.minecraft.world.item.Item p0) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.client.extensions.common.IClientItemExtensions.of");
+    IClientItemExtensions DEFAULT = new IClientItemExtensions() {};
+
+    static IClientItemExtensions of(ItemStack stack) {
+        return of(stack.getItem());
+    }
+
+    static IClientItemExtensions of(Item item) {
+        IClientItemExtensions found = HorizonItemExtensions.find(item);
+        return found == null ? DEFAULT : found;
+    }
+
+    /** The game's own, by default: Horizon's to draw with. */
+    default BlockEntityWithoutLevelRenderer getCustomRenderer() {
+        throw net.minecraft.HorizonRefused.of("the game's own renderer of items");
     }
 }

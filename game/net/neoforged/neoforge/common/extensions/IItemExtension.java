@@ -20,6 +20,45 @@ public interface IItemExtension {
         return net.neoforged.neoforge.common.HorizonAbilities.can(stack.getItem(), itemAbility);
     }
 
+    default net.minecraft.world.item.component.ItemAttributeModifiers getDefaultAttributeModifiers(ItemStack stack) {
+        return ((net.minecraft.world.item.Item) this).getDefaultAttributeModifiers();
+    }
+
+    /** Whether piglins barter for it: gold ingots alone of the game's items (observed on each: essais' explore Says). */
+    default boolean isPiglinCurrency(ItemStack stack) {
+        return HorizonItemSays.is(stack, "minecraft:gold_ingot");
+    }
+
+    /** Whether they leave alone one who wears it: the game's gold armour alone, a horse's too (observed on each item: essais' explore Says). */
+    default boolean makesPiglinsNeutral(ItemStack stack, net.minecraft.world.entity.LivingEntity wearer) {
+        return HorizonItemSays.is(stack, "minecraft:golden_helmet", "minecraft:golden_chestplate", "minecraft:golden_leggings", "minecraft:golden_boots", "minecraft:golden_horse_armor");
+    }
+
+    /** Whether endermen don't mind the look of one who wears it: a carved pumpkin alone (observed on each item: essais' explore Says). */
+    default boolean isEnderMask(ItemStack stack, net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.monster.EnderMan endermanEntity) {
+        return HorizonItemSays.is(stack, "minecraft:carved_pumpkin");
+    }
+
+    /** Whether one walks on powder snow with it: leather boots alone (observed on each item: essais' explore Says). */
+    default boolean canWalkOnPowderedSnow(ItemStack stack, net.minecraft.world.entity.LivingEntity wearer) {
+        return HorizonItemSays.is(stack, "minecraft:leather_boots");
+    }
+
+    /** The wear it takes: as much as it is given (observed: SaysProbe). */
+    default <T extends net.minecraft.world.entity.LivingEntity> int damageItem(ItemStack stack, int amount, T entity, java.util.function.Consumer<net.minecraft.world.item.Item> onBroken) {
+        return amount;
+    }
+
+    /** A tick of one who flies with it: whether they go on (observed: SaysProbe: no, for an item that says nothing). */
+    default boolean elytraFlightTick(ItemStack stack, net.minecraft.world.entity.LivingEntity entity, int flightTicks) {
+        return false;
+    }
+
+    /** Whether one flies with it. */
+    default boolean canElytraFly(ItemStack stack, net.minecraft.world.entity.LivingEntity entity) {
+        return false;
+    }
+
     /** Observed: a block isn't used by one who crouches with it in hand. */
     default boolean doesSneakBypassUse(ItemStack stack, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player) {
         return false;

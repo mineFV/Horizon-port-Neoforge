@@ -27,6 +27,17 @@ final class GearProbe {
             ArmorItem helmet = HELMET.get();
             return (helmet.getMaterial() == ArmorMaterials.NETHERITE) + " " + helmet.getType() + " " + helmet.getEquipmentSlot() + " " + dispensed(helmet, "net.minecraft.world.item.ArmorItem");
         });
+        p("gear modifiers", () -> AttributeProbe.entries(HELMET.get().getDefaultAttributeModifiers().modifiers()) + AttributeProbe.entries(new net.minecraft.world.item.ItemStack(HELMET.get()).getAttributeModifiers().modifiers()));
+        p("gear elytra flown", () -> {
+            StringBuilder s = new StringBuilder();
+            net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(ELYTRA.get());
+            stack.set(net.minecraft.core.component.DataComponents.MAX_DAMAGE, 20);
+            for (int damage : new int[] {0, 1, 17, 18, 19, 20, 25}) {
+                stack.set(net.minecraft.core.component.DataComponents.DAMAGE, damage);
+                s.append(damage).append(ElytraItem.isFlyEnabled(stack)).append(stack.canElytraFly(null)).append(' ');
+            }
+            return s.append(new net.minecraft.world.item.ItemStack(ELYTRA.get()).canElytraFly(null)).append(new net.minecraft.world.item.ItemStack(ComponentProbe.PLAIN.value()).canElytraFly(null));
+        });
         p("gear elytra", () -> ELYTRA.get().getEquipmentSlot() + " " + dispensed(ELYTRA.get(), "net.minecraft.world.item.ArmorItem"));
         p("dispenser facing", () -> net.minecraft.world.level.block.DispenserBlock.FACING == net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING);
     }

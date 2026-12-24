@@ -21,6 +21,16 @@ final class RandomProbe {
         {MIN, -1}, {MAX, MIN}, {1, MIN}, {-5, 1 << 30}};
 
     static void run() {
+        for (long seed : SEEDS) {
+            p("random gaussians " + seed, () -> {
+                RandomSource r = RandomSource.create(seed);
+                StringBuilder s = new StringBuilder();
+                for (int i = 0; i < 9; i++) s.append(Double.doubleToLongBits(r.nextGaussian())).append(' ');
+                s.append(r.nextInt()).append(' ');
+                r.setSeed(seed + 1);
+                return s.append(Double.doubleToLongBits(r.nextGaussian())).append(' ').append(r.triangle(1.0, 0.5));
+            });
+        }
         p("random constants", () -> Double.doubleToLongBits(RandomSource.GAUSSIAN_SPREAD_FACTOR) + " "
                 + Float.floatToIntBits(BitRandomSource.FLOAT_MULTIPLIER) + " " + Double.doubleToLongBits(BitRandomSource.DOUBLE_MULTIPLIER)
                 + " " + RandomSupport.GOLDEN_RATIO_64 + " " + RandomSupport.SILVER_RATIO_64);

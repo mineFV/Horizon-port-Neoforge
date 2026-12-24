@@ -1,21 +1,62 @@
 package net.neoforged.neoforge.client.model.data;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.Set;
+
+/** The stand-in for NeoForge's ModelData: what a block entity tells its model to be drawn by, by property (observed: probe/ShownProbe). */
 public final class ModelData {
-    public static final net.neoforged.neoforge.client.model.data.ModelData EMPTY = net.minecraft.HorizonRefused.<net.neoforged.neoforge.client.model.data.ModelData>value("net.neoforged.neoforge.client.model.data.ModelData.EMPTY");
-    public ModelData(java.util.Map p0) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.client.model.data.ModelData.<init>");
+    public static final ModelData EMPTY = builder().build();
+
+    private final Map<ModelProperty<?>, Object> properties;
+
+    private ModelData(Map<ModelProperty<?>, Object> properties) {
+        this.properties = properties;
     }
-    public java.lang.Object get(net.neoforged.neoforge.client.model.data.ModelProperty p0) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.client.model.data.ModelData.get");
+
+    public Set<ModelProperty<?>> getProperties() {
+        return Collections.unmodifiableSet(properties.keySet());
     }
-    public java.util.Set getProperties() {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.client.model.data.ModelData.getProperties");
+
+    public boolean has(ModelProperty<?> property) {
+        return properties.containsKey(property);
     }
-    public boolean has(net.neoforged.neoforge.client.model.data.ModelProperty p0) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.client.model.data.ModelData.has");
+
+    /** Null for one it hasn't. */
+    @SuppressWarnings("unchecked")
+    public <T> T get(ModelProperty<T> property) {
+        return (T) properties.get(property);
     }
-    public static net.neoforged.neoforge.client.model.data.ModelData of(net.neoforged.neoforge.client.model.data.ModelProperty p0, java.lang.Object p1) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.client.model.data.ModelData.of");
+
+    /** What it says already, to say more. */
+    public Builder derive() {
+        return new Builder(this);
+    }
+
+    public static Builder builder() {
+        return new Builder(null);
+    }
+
+    public static <T> ModelData of(ModelProperty<T> property, T value) {
+        return builder().with(property, value).build();
+    }
+
+    /** The stand-in for ModelData.Builder. */
+    public static final class Builder {
+        private final Map<ModelProperty<?>, Object> properties = new IdentityHashMap<>();
+
+        private Builder(ModelData parent) {
+            if (parent != null) properties.putAll(parent.properties);
+        }
+
+        public <T> Builder with(ModelProperty<T> property, T value) {
+            properties.put(property, value);
+            return this;
+        }
+
+        public ModelData build() {
+            return new ModelData(new IdentityHashMap<>(properties));
+        }
     }
 }

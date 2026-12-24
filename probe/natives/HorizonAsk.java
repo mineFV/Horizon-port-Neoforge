@@ -19,6 +19,11 @@ public final class HorizonAsk {
     /** The game rules by Minecraft 26.3's names, and what the world was told (game events), a line each. */
     private static final Map<String, String> RULES = new HashMap<>();
     public static final StringBuilder HEARD = new StringBuilder();
+    /** What the probe's player threw, and the levels of experience Horizon says they have (StationProbe). */
+    public static final StringBuilder THROWN = new StringBuilder();
+    public static int levels;
+    /** An empty world for the probe's menus: air everywhere, every rule off (StationProbe). */
+    public static boolean empty;
     /** What items are as food, by id: "-" for one that isn't here. */
     private static final Map<String, String> FOODS = new HashMap<>();
 
@@ -71,16 +76,41 @@ public final class HorizonAsk {
         if (question.startsWith("resource minecraft:enchantment/")) return ENCHANTS.containsKey(question.substring(31, question.length() - 5)) ? "=" + ENCHANTS.get(question.substring(31, question.length() - 5)) : "-";
         if (question.startsWith("resource ")) return "-";
         if (question.startsWith("intag damage_type ")) return String.valueOf(TAGGED.contains(question.substring(18).replace("minecraft:", "")));
+        if (question.startsWith("drop ")) {
+            String[] of = question.split(" ", 4);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:\\{components:\\{(.*)\\},|\\{)count:(\\d+),id:\"([^\"]*)\"\\}").matcher(of[3]);
+            if (!m.matches()) throw new IllegalStateException(of[3]);
+            String more = m.group(1) == null ? "" : m.group(1);
+            THROWN.append(m.group(2)).append(' ').append(m.group(3)).append(more.contains("custom_name") ? " '" + more.replaceAll(".*custom_name\":'\"([^\"]*)\"'.*", "$1") + "'" : "")
+                    .append(more.contains("minecraft:damage") ? " worn " + more.replaceAll(".*minecraft:damage\":(\\d+).*", "$1") : "").append(of[2].equals("true") ? " by them" : "").append("; ");
+            return "true";
+        }
+        if (question.startsWith("levels ")) return String.valueOf(levels);
+        if (question.startsWith("givelevels ")) {
+            levels = Math.max(0, levels + Integer.parseInt(question.split(" ")[2]));
+            return "true";
+        }
+        if (question.startsWith("repairs ")) return String.valueOf(question.equals("repairs minecraft:diamond_sword minecraft:diamond"));
         // A player the probe made, at the world's corner, and those of a level with no one in it (InventoryProbe, AttachmentProbe): with no world open too.
         if (question.equals("players")) return "";
+        if (question.startsWith("entity ") && !question.startsWith("entity p")) {
+            for (Row r : ROWS.values()) if (question.equals("entity " + r.id) || question.equals("entity u" + new java.util.UUID(r.most, r.least))) return r.line();
+            return "-";
+        }
         if (question.startsWith("entity ")) {
-            if (!question.startsWith("entity p")) return "-";
             java.util.UUID who = java.util.UUID.fromString(question.substring(8));
             return "7 minecraft:player " + who.getMostSignificantBits() + " " + who.getLeastSignificantBits() + " _PLA" + " 0".repeat(9);
         }
+        if (question.startsWith("entitymore ") && ROWS.containsKey(Integer.valueOf(question.substring(11)))) return ROWS.get(Integer.valueOf(question.substring(11))).more();
         if (question.startsWith("entitymore ")) return "0 ".repeat(8) + "-1 300 300 0 " + Float.floatToRawIntBits(20) + " " + Float.floatToRawIntBits(20) + " 0 player";
+        if (empty && question.startsWith("block ")) return "minecraft:air";
+        if (empty && question.startsWith("gamerule ")) return "false";
+        if (empty && question.startsWith("levelevent ")) return "true";
+        if (empty && question.startsWith("awardrecipes ")) return "0";
         if (known == null) return null;
         String[] w = question.split(" ");
+        Row row = w.length > 1 && w[1].matches("[0-9]+") ? ROWS.get(Integer.valueOf(w[1])) : null;
+        if (row != null || w[0].equals("addown") || w[0].equals("entitiesin")) return entities(question, w, row);
         String at = w.length > 3 ? w[1] + " " + w[2] + " " + w[3] : "";
         switch (w[0]) {
             case "block":
@@ -119,12 +149,129 @@ public final class HorizonAsk {
                 return "true";
             case "dimension":
                 return "minecraft:overworld";
+            case "height":
+                return "-64 384";
+            case "dimensiontype":
+                return "minecraft:overworld false true false " + Double.doubleToLongBits(1) + " false -64 384 384 0";
+            case "permission":
+                return "0";
+            case "inborder":
+            case "loaded":
+                return "true";
+            // What stops one there, of the few ShownProbe walks through: whole ones, a chest, snow a layer less than it is deep, stairs' lower half.
+            case "shape":
+                String what = id(w[5]);
+                if (java.util.Set.of("minecraft:stone", "minecraft:furnace", "minecraft:glowstone", "minecraft:bedrock", "minecraft:oak_log", "minecraft:barrier").contains(what)) return "0 0 0 1 1 1";
+                if (what.equals("minecraft:chest")) return "0.0625 0 0.0625 0.9375 0.875 0.9375";
+                if (what.equals("minecraft:oak_stairs")) return "0 0 0 1 0.5 1";
+                if (what.equals("minecraft:repeater")) return "0 0 0 1 0.125 1";
+                return what.equals("minecraft:snow") && !value(w[5], "layers").equals("1") ? "0 0 0 1 " + (Integer.parseInt(value(w[5], "layers")) - 1) / 8.0 + " 1" : "";
+            case "clip":
+                return "-";
+            case "isloaded":
+                return "true";
             case "food":
                 return FOODS.getOrDefault(w[1], "-");
             case "gamerule":
                 return RULES.get(w[1]);
             default:
                 return null;
+        }
+    }
+
+    /** The entities a mod added (OwnEntityProbe), by number: what Horizon's world keeps of each. */
+    private static final Map<Integer, Row> ROWS = new LinkedHashMap<>();
+    private static int last = 100;
+
+    private static final class Row {
+        int id = ++last;
+        String kind;
+        long most;
+        long least;
+        /** x y z yaw pitch and its motion. */
+        double[] at = new double[8];
+        double health = 20;
+        final Map<String, Double> attributes = new HashMap<>(Map.of("minecraft:max_health", 20.0, "minecraft:movement_speed", 0.7, "minecraft:follow_range", 16.0));
+
+        private boolean lives() {
+            return kind.equals("horizonprobe:pet");
+        }
+
+        private double[] box() {
+            double half = (lives() ? 0.9F : 0.25F) / 2, high = lives() ? 1.4F : 0.25F;
+            return new double[] {at[0] - half, at[1], at[2] - half, at[0] + half, at[1] + high, at[2] + half};
+        }
+
+        String line() {
+            StringBuilder b = new StringBuilder().append(id).append(' ').append(kind).append(' ').append(most).append(' ').append(least).append(lives() ? " _LMA" : " _A");
+            for (int i = 0; i < 3; i++) b.append(' ').append(Double.doubleToRawLongBits(at[i]));
+            for (double v : box()) b.append(' ').append(Double.doubleToRawLongBits(v));
+            return b.toString();
+        }
+
+        String more() {
+            StringBuilder b = new StringBuilder();
+            for (int i = 5; i < 8; i++) b.append(Double.doubleToRawLongBits(at[i])).append(' ');
+            for (float v : new float[] {(float) at[3], (float) at[4], 0, 0, lives() ? 1.3F : 0.2125F}) b.append(Float.floatToRawIntBits(v)).append(' ');
+            return b + "-1 300 300 0 " + Float.floatToRawIntBits((float) health) + " " + Float.floatToRawIntBits(attributes.get("minecraft:max_health").floatValue()) + " 0 neutral";
+        }
+    }
+
+    private static String entities(String question, String[] w, Row row) {
+        switch (w[0]) {
+            case "addown":
+                Row made = new Row();
+                made.kind = w[1];
+                made.most = Long.parseLong(w[2]);
+                made.least = Long.parseLong(w[3]);
+                for (int i = 0; i < 8; i++) made.at[i] = Double.parseDouble(w[4 + i]);
+                ROWS.put(made.id, made);
+                return Integer.toString(made.id);
+            case "entitiesin":
+                StringBuilder b = new StringBuilder();
+                for (Row r : ROWS.values()) {
+                    double[] box = r.box();
+                    boolean meets = true;
+                    for (int i = 0; i < 3; i++) meets &= box[i] < Double.parseDouble(w[4 + i]) && box[i + 3] > Double.parseDouble(w[1 + i]);
+                    if (meets) b.append(r.line()).append('\n');
+                }
+                return b.toString();
+            case "moveown":
+                for (int i = 0; i < 8; i++) row.at[i] = Double.parseDouble(w[2 + i]);
+                return "true";
+            case "teleport":
+                for (int i = 0; i < 3; i++) row.at[i] = Double.parseDouble(w[2 + i]);
+                return "true";
+            case "discard":
+                ROWS.remove(row.id);
+                return "true";
+            case "attribute":
+            case "attributebase":
+                Double value = row.attributes.get(w[2]);
+                return value == null ? null : Long.toString(Double.doubleToRawLongBits(value));
+            case "setattributebase":
+                row.attributes.put(w[2], Double.longBitsToDouble(Long.parseLong(w[3])));
+                return "true";
+            case "health":
+                row.health = Float.intBitsToFloat(Integer.parseInt(w[2]));
+                return "true";
+            case "ridden":
+            case "riders":
+            case "rider":
+            case "nogoals":
+            case "navmalus":
+            case "navfloat":
+            case "lookat":
+            case "jump":
+                return "";
+            case "target":
+            case "ownsaved":
+                return "-";
+            case "climbing":
+            case "floats":
+                return "false";
+            default:
+                throw new IllegalStateException("the probe's world: " + question);
         }
     }
 

@@ -8,6 +8,7 @@ package net.minecraft.server;
 public abstract class MinecraftServer extends net.minecraft.util.thread.ReentrantBlockableEventLoop implements net.minecraft.server.ServerInfo, net.minecraft.world.level.chunk.storage.ChunkIOErrorReporter, net.minecraft.commands.CommandSource, java.lang.AutoCloseable {
     private final ServerTickRateManager tickRateManager;
     private final net.minecraft.server.players.PlayerList playerList;
+    private final ServerAdvancementManager advancements = new ServerAdvancementManager();
 
     /** HorizonServer's: the game's own constructor takes what makes a server, which isn't modelled. */
     protected MinecraftServer() {
@@ -16,16 +17,17 @@ public abstract class MinecraftServer extends net.minecraft.util.thread.Reentran
         playerList = new net.minecraft.server.players.HorizonPlayerList(this);
     }
     public net.minecraft.server.ServerAdvancementManager getAdvancements() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getAdvancements");
+        return advancements;
     }
     public java.lang.Iterable<net.minecraft.server.level.ServerLevel> getAllLevels() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getAllLevels");
+        return net.minecraft.world.level.block.entity.HorizonBridge.levels();
     }
     public net.minecraft.world.level.GameRules getGameRules() {
         return net.minecraft.world.level.GameRules.horizonWorld();
     }
-    public net.minecraft.server.level.ServerLevel getLevel(net.minecraft.resources.ResourceKey p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.getLevel");
+    /** That one; null for one Horizon's world hasn't. */
+    public net.minecraft.server.level.ServerLevel getLevel(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension) {
+        return net.minecraft.world.level.block.entity.HorizonBridge.level(dimension.location().toString());
     }
     public net.minecraft.server.players.PlayerList getPlayerList() {
         return playerList;
@@ -40,16 +42,21 @@ public abstract class MinecraftServer extends net.minecraft.util.thread.Reentran
     public net.minecraft.world.item.crafting.RecipeManager getRecipeManager() {
         return HorizonServer.recipes();
     }
+    private Boolean horizonHardcore;
+
+    /** As the world was made ("hardcore": its level.dat's), which nothing changes since. */
     public boolean isHardcore() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.isHardcore");
+        if (horizonHardcore == null) {
+            String answer = net.minecraft.world.level.HorizonAsk.ask("hardcore");
+            if (answer == null) throw new IllegalStateException("no world says whether it is hardcore (horizon-port-neoforge)");
+            horizonHardcore = answer.equals("true");
+        }
+        return horizonHardcore;
     }
     public boolean isLevelEnabled(net.minecraft.world.level.Level p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.MinecraftServer.isLevelEnabled");
+        return true;
     }
-    /**
-     * The one level the Java has (HorizonBridge.level), which stands for the one Horizon ticks the mod's block entities in: what a mod
-     * keeps for the whole server is kept there (getDataStorage), whichever that is.
-     */
+    /** What a mod keeps for the whole server is kept there (getDataStorage). */
     public final net.minecraft.server.level.ServerLevel overworld() {
         return net.minecraft.world.level.block.entity.HorizonBridge.serverLevel();
     }

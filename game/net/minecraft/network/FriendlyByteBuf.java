@@ -2,11 +2,23 @@ package net.minecraft.network;
 
 /**
  * The stand-in for the game's FriendlyByteBuf: the type of the network's buffers, with what the mod reads and writes
- * of them. The mod's payloads to clients are dropped before they are encoded (PacketDistributor): reading or writing a
- * buffer isn't modelled, and refused.
+ * of them. It holds the values themselves, read back in the order they were written (HorizonValues): their bytes aren't modelled, no network being between a server and its client in one program.
  */
 public class FriendlyByteBuf extends io.netty.buffer.ByteBuf implements net.neoforged.neoforge.common.extensions.IFriendlyByteBufExtension {
-    public FriendlyByteBuf(io.netty.buffer.ByteBuf source) {}
+    /** Over another: what that one holds. Over none (not the game's), its own. */
+    public FriendlyByteBuf(io.netty.buffer.ByteBuf source) {
+        if (source != null) horizonValues = source.horizonValues;
+    }
+
+    private FriendlyByteBuf put(Object value) {
+        horizonValues.add(value);
+        return this;
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T take() {
+        return (T) horizonValues.take();
+    }
 
     static UnsupportedOperationException refused() {
         return new UnsupportedOperationException("network buffers aren't modelled (horizon-port-neoforge)");
@@ -14,113 +26,118 @@ public class FriendlyByteBuf extends io.netty.buffer.ByteBuf implements net.neof
 
     @Override
     public FriendlyByteBuf writeBoolean(boolean value) {
-        throw refused();
+        return put(value);
     }
 
     @Override
     public boolean readBoolean() {
-        throw refused();
+        return (Boolean) take();
     }
 
     @Override
     public FriendlyByteBuf writeByte(int value) {
-        throw refused();
+        return put((byte) value);
     }
 
     @Override
     public byte readByte() {
-        throw refused();
+        return (Byte) take();
     }
 
     @Override
     public FriendlyByteBuf writeDouble(double value) {
-        throw refused();
+        return put(value);
     }
 
     @Override
     public double readDouble() {
-        throw refused();
+        return (Double) take();
     }
 
     public int readVarInt() {
-        throw refused();
+        return (Integer) take();
     }
 
     public FriendlyByteBuf writeVarInt(int value) {
-        throw refused();
+        return put(value);
     }
 
     public long readVarLong() {
-        throw refused();
+        return (Long) take();
     }
 
     public FriendlyByteBuf writeVarLong(long value) {
-        throw refused();
+        return put(value);
     }
 
     public net.minecraft.core.BlockPos readBlockPos() {
-        throw refused();
+        return take();
     }
 
     public FriendlyByteBuf writeBlockPos(net.minecraft.core.BlockPos pos) {
-        throw refused();
+        return put(pos.immutable());
     }
 
     public java.util.UUID readUUID() {
-        throw refused();
+        return take();
     }
 
     public FriendlyByteBuf writeUUID(java.util.UUID uuid) {
-        throw refused();
+        return put(uuid);
     }
 
     public <T extends Enum<T>> T readEnum(Class<T> type) {
-        throw refused();
+        return type.getEnumConstants()[readVarInt()];
     }
 
     public FriendlyByteBuf writeEnum(Enum<?> value) {
-        throw refused();
+        return writeVarInt(value.ordinal());
     }
 
     public <T> net.minecraft.resources.ResourceKey<T> readResourceKey(net.minecraft.resources.ResourceKey<? extends net.minecraft.core.Registry<T>> registry) {
-        throw refused();
+        return net.minecraft.resources.ResourceKey.create(registry, (net.minecraft.resources.ResourceLocation) take());
     }
 
     public void writeResourceKey(net.minecraft.resources.ResourceKey<?> key) {
-        throw refused();
+        put(key.location());
     }
 
     public net.minecraft.world.phys.BlockHitResult readBlockHitResult() {
-        throw refused();
+        return take();
     }
 
     public void writeBlockHitResult(net.minecraft.world.phys.BlockHitResult hit) {
-        throw refused();
+        put(hit);
     }
 
     public <T> java.util.List<T> readList(net.minecraft.network.codec.StreamDecoder<? super FriendlyByteBuf, T> decoder) {
-        throw refused();
+        return readCollection(java.util.ArrayList::new, decoder);
     }
 
     public <T, C extends java.util.Collection<T>> C readCollection(java.util.function.IntFunction<C> maker, net.minecraft.network.codec.StreamDecoder<? super FriendlyByteBuf, T> decoder) {
-        throw refused();
+        int size = readVarInt();
+        C values = maker.apply(size);
+        for (int i = 0; i < size; i++) values.add(decoder.decode(this));
+        return values;
     }
 
     public <T> void writeCollection(java.util.Collection<T> values, net.minecraft.network.codec.StreamEncoder<? super FriendlyByteBuf, T> encoder) {
-        throw refused();
+        writeVarInt(values.size());
+        for (T value : values) encoder.encode(this, value);
     }
 
     public <T> T readNullable(net.minecraft.network.codec.StreamDecoder<? super FriendlyByteBuf, T> decoder) {
-        throw refused();
+        return readBoolean() ? decoder.decode(this) : null;
     }
 
     public <T> void writeNullable(T value, net.minecraft.network.codec.StreamEncoder<? super FriendlyByteBuf, T> encoder) {
-        throw refused();
+        writeBoolean(value != null);
+        if (value != null) encoder.encode(this, value);
     }
 
     @Override
     public boolean release() {
-        throw refused();
+        return true;
     }
 
     @Override

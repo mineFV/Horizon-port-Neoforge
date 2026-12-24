@@ -12,11 +12,13 @@ public class ServerChunkCache extends net.minecraft.world.level.chunk.ChunkSourc
     }
     private final ServerLevel level;
     public final net.minecraft.server.level.ChunkMap chunkMap = new ChunkMap();
-    public void addRegionTicket(net.minecraft.server.level.TicketType p0, net.minecraft.world.level.ChunkPos p1, int p2, java.lang.Object p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.level.ServerChunkCache.addRegionTicket");
+    /** Kept loaded for as long as the ticket's type says (HorizonTickets.region). */
+    public <T> void addRegionTicket(TicketType<T> type, net.minecraft.world.level.ChunkPos pos, int distance, T value) {
+        net.neoforged.neoforge.common.world.chunk.HorizonTickets.region(level, type, pos, distance, value);
     }
-    public void broadcast(net.minecraft.world.entity.Entity p0, net.minecraft.network.protocol.Packet p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.level.ServerChunkCache.broadcast");
+    /** Who rides what is Horizon's to tell its clients; any other packet isn't sent. */
+    public void broadcast(net.minecraft.world.entity.Entity entity, net.minecraft.network.protocol.Packet<?> packet) {
+        if (!(packet instanceof net.minecraft.network.protocol.game.ClientboundSetPassengersPacket)) throw net.minecraft.HorizonRefused.of("net.minecraft.server.level.ServerChunkCache.broadcast, " + packet);
     }
     /** The chunk, once it is there (observed: essais' explore Potions); one that would have to be loaded for it is Horizon's to load: none, here. */
     public java.util.concurrent.CompletableFuture<ChunkResult<net.minecraft.world.level.chunk.ChunkAccess>> getChunkFuture(int x, int z, net.minecraft.world.level.chunk.status.ChunkStatus chunkStatus,
@@ -31,11 +33,12 @@ public class ServerChunkCache extends net.minecraft.world.level.chunk.ChunkSourc
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.level.ServerChunkCache.getGenerator");
     }
     public int getLoadedChunksCount() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.level.ServerChunkCache.getLoadedChunksCount");
+        String said = net.minecraft.world.level.HorizonWorld.ask(level, "loadedchunks");
+        if (said == null) throw new UnsupportedOperationException("no world says how many chunks are loaded (horizon-port-neoforge)");
+        return Integer.parseInt(said);
     }
-    public void tick(java.util.function.BooleanSupplier p0, boolean p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.level.ServerChunkCache.tick");
-    }
+    /** Horizon unloads the chunks nothing keeps at each of its ticks: none waits for this one. */
+    public void tick(java.util.function.BooleanSupplier hasTimeLeft, boolean tickChunks) {}
     public void close() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.server.level.ServerChunkCache.close");
     }

@@ -1,18 +1,35 @@
 package net.neoforged.neoforge.client.model.geometry;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import com.mojang.math.Transformation;
+import net.minecraft.client.renderer.block.model.ItemTransforms;
+import net.minecraft.client.resources.model.Material;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.client.NamedRenderTypeManager;
+import net.neoforged.neoforge.client.RenderTypeGroup;
+
+/** The stand-in for NeoForge's IGeometryBakingContext: what a model file says of itself to the geometry a loader made of it. */
 public interface IGeometryBakingContext {
-    net.minecraft.client.resources.model.Material getMaterial(java.lang.String p0);
-    java.lang.String getModelName();
-    default net.neoforged.neoforge.client.RenderTypeGroup getRenderType(net.minecraft.resources.ResourceLocation p0) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.client.model.geometry.IGeometryBakingContext.getRenderType");
-    }
-    net.minecraft.resources.ResourceLocation getRenderTypeHint();
-    com.mojang.math.Transformation getRootTransform();
-    net.minecraft.client.renderer.block.model.ItemTransforms getTransforms();
-    boolean hasMaterial(java.lang.String p0);
-    boolean isComponentVisible(java.lang.String p0, boolean p1);
+    String getModelName();
+
+    boolean hasMaterial(String name);
+
+    Material getMaterial(String name);
+
     boolean isGui3d();
-    boolean useAmbientOcclusion();
+
     boolean useBlockLight();
+
+    boolean useAmbientOcclusion();
+
+    ItemTransforms getTransforms();
+
+    Transformation getRootTransform();
+
+    ResourceLocation getRenderTypeHint();
+
+    boolean isComponentVisible(String component, boolean fallback);
+
+    default RenderTypeGroup getRenderType(ResourceLocation name) {
+        return name == null ? RenderTypeGroup.EMPTY : NamedRenderTypeManager.get(name);
+    }
 }

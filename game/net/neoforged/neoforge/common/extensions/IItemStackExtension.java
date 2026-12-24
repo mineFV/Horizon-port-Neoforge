@@ -16,6 +16,26 @@ public interface IItemStackExtension {
     }
 
     /** Observed (probe/InventoryProbe.java): its item's say; nothing, for an empty one. */
+    /** What it changes of whoever has it: its own, or its item's, as those who listen leave them (observed: AttributeProbe). */
+    default net.minecraft.world.item.component.ItemAttributeModifiers getAttributeModifiers() {
+        net.minecraft.world.item.ItemStack stack = (net.minecraft.world.item.ItemStack) this;
+        net.minecraft.world.item.component.ItemAttributeModifiers own = stack.getOrDefault(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS, net.minecraft.world.item.component.ItemAttributeModifiers.EMPTY);
+        if (own.modifiers().isEmpty()) own = stack.getItem().getDefaultAttributeModifiers(stack);
+        net.neoforged.neoforge.event.ItemAttributeModifierEvent event = new net.neoforged.neoforge.event.ItemAttributeModifierEvent(stack, own);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event);
+        return event.build();
+    }
+
+    default boolean elytraFlightTick(net.minecraft.world.entity.LivingEntity entity, int flightTicks) {
+        net.minecraft.world.item.ItemStack stack = (net.minecraft.world.item.ItemStack) this;
+        return stack.getItem().elytraFlightTick(stack, entity, flightTicks);
+    }
+
+    default boolean canElytraFly(net.minecraft.world.entity.LivingEntity entity) {
+        net.minecraft.world.item.ItemStack stack = (net.minecraft.world.item.ItemStack) this;
+        return stack.getItem().canElytraFly(stack, entity);
+    }
+
     default boolean canPerformAction(net.neoforged.neoforge.common.ItemAbility itemAbility) {
         net.minecraft.world.item.ItemStack stack = (net.minecraft.world.item.ItemStack) this;
         return !stack.isEmpty() && stack.getItem().canPerformAction(stack, itemAbility);

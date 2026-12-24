@@ -14,4 +14,11 @@ public abstract class EntityEvent extends Event {
     public Entity getEntity() {
         return entity;
     }
+
+    /** The stand-in for EntityEvent.EntityConstructing: an entity is being made, its class's own fields not yet. */
+    public static class EntityConstructing extends EntityEvent {
+        public EntityConstructing(net.minecraft.world.entity.Entity entity) {
+            super(entity);
+        }
+    }
 }

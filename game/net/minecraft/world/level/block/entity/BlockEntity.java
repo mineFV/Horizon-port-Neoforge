@@ -173,9 +173,14 @@ public abstract class BlockEntity extends AttachmentHolder implements IBlockEnti
     }
 
     private void saveId(CompoundTag tag) {
+        tag.putString("id", horizonSavedAs());
+    }
+
+    /** Not the game's: its type's id. */
+    String horizonSavedAs() {
         net.minecraft.resources.ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type);
         if (id == null) throw new RuntimeException(getClass() + " is missing a mapping! This is a bug!");
-        tag.putString("id", id.toString());
+        return id.toString();
     }
 
     /** Horizon saves the compound HorizonBridge writes after each tick: nothing more to mark. */
@@ -196,6 +201,25 @@ public abstract class BlockEntity extends AttachmentHolder implements IBlockEnti
 
     public void setBlockState(BlockState state) {
         this.blockState = state;
+    }
+
+    /** What a client is given of it with its chunk: nothing, unless its class says (observed: probe/ShownProbe). */
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return new CompoundTag();
+    }
+
+    /** What the clients near are sent of it when it changes: nothing, unless its class says. */
+    public net.minecraft.network.protocol.Packet<net.minecraft.network.protocol.game.ClientGamePacketListener> getUpdatePacket() {
+        return null;
+    }
+
+    /** What of its data its components stand for, taken out of them: none, unless its class says. */
+    public void removeComponentsFromTag(CompoundTag tag) {}
+
+    /** The stand-in for BlockEntity.ComponentHelper: its components among its data, under "components". */
+    static class ComponentHelper {
+        public static final com.mojang.serialization.Codec<net.minecraft.core.component.DataComponentMap> COMPONENTS_CODEC = net.minecraft.core.component.DataComponentMap.CODEC.optionalFieldOf("components",
+                net.minecraft.core.component.DataComponentMap.EMPTY).codec();
     }
 
     public boolean isRemoved() {

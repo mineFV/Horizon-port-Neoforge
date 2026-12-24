@@ -7,7 +7,7 @@ import net.minecraft.tags.TagKey;
 /**
  * The stand-in for NeoForge's Tags: the common tags ("c") a mod names, as keys, observed in a server (`standins
  * --horizon-src`, probe/TagProbe.java); what holds one is the game's tags' (HorizonTags). Only those Mekanism names
- * are here (but DamageTypes, whose type isn't modelled); not getTagTranslationKey.
+ * are here; not getTagTranslationKey.
  */
 public class Tags {
     public Tags() {}
@@ -34,6 +34,12 @@ public class Tags {
         private static TagKey<net.minecraft.world.level.material.Fluid> tag(String name) {
             return net.minecraft.tags.FluidTags.create(ResourceLocation.fromNamespaceAndPath("c", name));
         }
+    }
+
+    public static class DamageTypes {
+        public static final TagKey<net.minecraft.world.damagesource.DamageType> IS_TECHNICAL = TagKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath("neoforge", "is_technical"));
+
+        public DamageTypes() {}
     }
 
     public static class EntityTypes {

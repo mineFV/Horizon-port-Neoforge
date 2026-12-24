@@ -83,13 +83,19 @@ final class GameBlocksProbe {
         try {
             if (GameProbe.LEVEL == null) {
                 world = Class.forName("net.minecraft.world.level.HorizonAsk");
-                world.getMethod("open", String[].class, String[].class, String[].class).invoke(null, BLOCKS, RULES, FOODS);
+                world.getMethod("open", String[].class, String[].class, String[].class).invoke(null, java.util.stream.Stream.concat(java.util.Arrays.stream(BLOCKS), java.util.Arrays.stream(ToolStateProbe.BLOCKS)).toArray(String[]::new), RULES, FOODS);
             }
             questions(GameProbe.level());
             foods();
             StringBuilder heard = world == null ? HEARD : (StringBuilder) world.getField("HEARD").get(null);
             p("game events heard", () -> heard.toString().replace('\n', ';'));
             PlacingProbe.run(GameProbe.level());
+            OwnEntityProbe.run(GameProbe.level());
+            ShownProbe.run(GameProbe.level());
+            SaysProbe.run(GameProbe.level());
+            VirtualsProbe.world(GameProbe.level());
+            ToolStateProbe.run(GameProbe.level());
+            PlaceCodecProbe.run();
             if (world != null) world.getMethod("close").invoke(null);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
@@ -190,7 +196,7 @@ final class GameBlocksProbe {
 
     /** Every state, through its properties' values. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static List<BlockState> states(Block b) {
+    static List<BlockState> states(Block b) {
         List<BlockState> all = new ArrayList<>(List.of(b.defaultBlockState()));
         for (Property p : b.getStateDefinition().getProperties()) {
             List<BlockState> next = new ArrayList<>();

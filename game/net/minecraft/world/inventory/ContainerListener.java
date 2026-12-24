@@ -1,5 +1,10 @@
 package net.minecraft.world.inventory;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import net.minecraft.world.item.ItemStack;
+
+/** The stand-in for the game's ContainerListener: who is told what of a menu has changed. */
 public interface ContainerListener {
+    void slotChanged(AbstractContainerMenu containerToSend, int slot, ItemStack stack);
+
+    void dataChanged(AbstractContainerMenu containerMenu, int dataSlotIndex, int value);
 }

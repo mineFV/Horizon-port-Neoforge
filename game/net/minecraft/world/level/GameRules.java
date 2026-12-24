@@ -54,8 +54,11 @@ public class GameRules {
         };
     }
 
+    /** A rule as an object, whose value is Horizon's; the numbers a mod names none of aren't here. */
+    @SuppressWarnings("unchecked")
     public <T extends Value<T>> T getRule(Key<T> key) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules.getRule");
+        later(key);
+        return (T) new BooleanValue((Key<BooleanValue>) key);
     }
 
     /** The stand-in for GameRules.Category, its translation keys observed (GameBlocksProbe). */
@@ -79,26 +82,35 @@ public class GameRules {
         }
     }
 
-    /** The stand-in for GameRules.BooleanValue: setting a rule isn't modelled. */
+    /** The stand-in for GameRules.BooleanValue: one of Horizon's world's rules, on or off there ("gamerule", "setgamerule"). */
     public static class BooleanValue extends Value<BooleanValue> {
-        protected BooleanValue() {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules$BooleanValue.<init>");
+        private final Key<BooleanValue> key;
+
+        /** Not the game's constructor: a rule's in Horizon's world. */
+        BooleanValue(Key<BooleanValue> key) {
+            this.key = key;
+        }
+
+        public boolean get() {
+            return WORLD.getBoolean(key);
         }
 
         public void set(boolean value, net.minecraft.server.MinecraftServer server) {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules$BooleanValue.set");
-        }
-    }
-
-    /** The stand-in for GameRules.Value: a rule's value as an object isn't modelled. */
-    public abstract static class Value<T extends Value<T>> {
-        protected Value() {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules$Value.<init>");
+            if (!net.minecraft.world.entity.HorizonEntities.did("setgamerule " + later(key) + " " + value)) throw new UnsupportedOperationException("the game rule " + key + " isn't set (horizon-port-neoforge)");
         }
 
         @Override
         public String toString() {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.GameRules$Value.toString");
+            return Boolean.toString(get());
+        }
+    }
+
+    /** The stand-in for GameRules.Value: a rule's value as an object. */
+    public abstract static class Value<T extends Value<T>> {
+        /** Its own text (a rule's of Horizon's: whether it is on). */
+        @Override
+        public String toString() {
+            return super.toString();
         }
     }
 

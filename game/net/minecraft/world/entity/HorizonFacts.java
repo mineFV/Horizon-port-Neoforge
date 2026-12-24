@@ -16,6 +16,8 @@ public final class HorizonFacts {
     private final String flags;
     public final Vec3 position;
     public final AABB box;
+    /** The dimension it is in; null when Horizon doesn't say. */
+    public final String dimension;
     /** Its velocity, angles, eyes, fire, air, age and health ("entitymore"), once asked. */
     private String[] more;
     /** The turn of the mod's Java it is of (HorizonEntities.turn). */
@@ -29,6 +31,7 @@ public final class HorizonFacts {
         this.flags = w[4];
         this.position = new Vec3(real(w[5]), real(w[6]), real(w[7]));
         this.box = new AABB(real(w[8]), real(w[9]), real(w[10]), real(w[11]), real(w[12]), real(w[13]));
+        this.dimension = w.length > 14 ? w[14] : null;
         this.turn = HorizonEntities.turn();
     }
 

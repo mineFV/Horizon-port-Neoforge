@@ -38,9 +38,10 @@ public record AnyHolderSet<T>(HolderLookup.RegistryLookup<T> registryLookup) imp
         throw refused("get");
     }
 
+    /** Observed (ToolProbe): every holder, wherever it is from. */
     @Override
     public boolean contains(Holder<T> holder) {
-        throw refused("contains");
+        return true;
     }
 
     @Override

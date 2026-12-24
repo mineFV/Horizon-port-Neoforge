@@ -8,4 +8,8 @@ public class ItemUsedOnLocationTrigger extends SimpleCriterionTrigger {
         if (stack.isEmpty()) throw new UnsupportedOperationException("nothing used on a block isn't modelled (horizon-port-neoforge)");
         net.minecraft.world.level.HorizonAsk.ask("usedon " + player.getUUID() + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " " + stack.save(net.minecraft.core.HorizonAccess.INSTANCE));
     }
+
+    public com.mojang.serialization.Codec codec() {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.advancements.critereon.ItemUsedOnLocationTrigger.codec");
+    }
 }

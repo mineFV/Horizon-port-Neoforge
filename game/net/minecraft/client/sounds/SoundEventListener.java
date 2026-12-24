@@ -1,6 +1,8 @@
 package net.minecraft.client.sounds;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import net.minecraft.client.resources.sounds.SoundInstance;
+
+/** The stand-in for the game's SoundEventListener: told of each sound that is played, and how far it is heard. */
 public interface SoundEventListener {
-    void onPlaySound(net.minecraft.client.resources.sounds.SoundInstance p0, net.minecraft.client.sounds.WeighedSoundEvents p1, float p2);
+    void onPlaySound(SoundInstance sound, WeighedSoundEvents accessor, float range);
 }

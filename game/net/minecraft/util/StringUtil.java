@@ -7,6 +7,17 @@ public class StringUtil {
     }
 
     /** No section sign, no control character. */
+    /** Observed: nothing in it but what Java holds for blank, or nothing at all (null too). */
+    public static boolean isBlank(String string) {
+        if (string == null) return true;
+        for (int i = 0; i < string.length(); i++) if (!isWhitespace(string.charAt(i))) return false;
+        return true;
+    }
+
+    public static boolean isWhitespace(int character) {
+        return Character.isWhitespace(character) || Character.isSpaceChar(character);
+    }
+
     public static boolean isAllowedChatCharacter(char character) {
         return character != 167 && character >= ' ' && character != 127;
     }

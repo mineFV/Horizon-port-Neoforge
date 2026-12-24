@@ -26,4 +26,10 @@ public class TntBlock extends Block {
             net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hitResult) {
         return super.useItemOn(stack, state, level, pos, player, hand, hitResult);
     }
+
+    /** A burning one lights it: not modelled of one of the mod's. */
+    @Override
+    protected void onProjectileHit(net.minecraft.world.level.Level level, net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.phys.BlockHitResult hit, net.minecraft.world.entity.projectile.Projectile projectile) {
+        if (projectile.isOnFire()) throw new UnsupportedOperationException("a burning projectile that lights TNT isn't modelled (horizon-port-neoforge)");
+    }
 }

@@ -36,8 +36,73 @@ import net.neoforged.neoforge.registries.datamaps.HorizonDataMaps;
  * time (no method here is overloaded: each has one name in the translation).
  */
 public final class HorizonBridge {
-    /** The level a server's block entities tick in: one, a server's (isClientSide false). */
-    private static final ServerLevel LEVEL = new ServerLevel();
+    /** The levels of Horizon's server the mod's Java knows, by their dimension: one object for each, made the first time it is met. */
+    private static volatile java.util.TreeMap<String, ServerLevel> LEVELS = new java.util.TreeMap<>();
+
+    /** One more, in another map: whoever goes through the last one (the mod's own threads) doesn't see it change. */
+    private static synchronized void levelAdded(String dimension, ServerLevel level) {
+        java.util.TreeMap<String, ServerLevel> next = new java.util.TreeMap<>(LEVELS);
+        next.put(dimension, level);
+        LEVELS = next;
+    }
+
+    /** That one alone, in another map too. */
+    private static synchronized void levelKept(String dimension) {
+        java.util.TreeMap<String, ServerLevel> next = new java.util.TreeMap<>();
+        if (LEVELS.containsKey(dimension)) next.put(dimension, LEVELS.get(dimension));
+        LEVELS = next;
+    }
+
+    private static final String OVERWORLD = "minecraft:overworld";
+    /** The one what runs now runs in: the one this turn's world answers of (here), or that of what Horizon's side tells of next (to). */
+    static ServerLevel LEVEL = of(OVERWORLD);
+
+    static ServerLevel of(String dimension) {
+        ServerLevel known = LEVELS.get(dimension);
+        if (known == null) {
+            known = new ServerLevel(dimension);
+            levelAdded(dimension, known);
+            // One that appears once the server runs is loaded then.
+            if (runs) ticked(new net.neoforged.neoforge.event.level.LevelEvent.Load(known), "LevelEvent.Load");
+        }
+        return known;
+    }
+
+    /** Whether a server runs, whose levels were told loaded. */
+    private static boolean runs;
+
+    /** Before the mod loads: whether this is a player's game (its server is in it), else a dedicated server's. */
+    public static void dist(boolean client) {
+        net.neoforged.fml.loading.HorizonDist.is(client);
+    }
+
+    /** A turn of the mod's Java begins, whose world answers of that dimension's level. */
+    public static void here(String dimension) {
+        LEVEL = of(dimension);
+        net.minecraft.world.level.HorizonWorld.answers(LEVEL);
+    }
+
+    /** What Horizon's side tells of from now on is in that dimension; the world still answers of the turn's. */
+    public static void to(String dimension) {
+        LEVEL = of(dimension);
+    }
+
+    /** Horizon's server's levels, the overworld first; those known already when no world says which there are. */
+    public static java.util.List<ServerLevel> levels() {
+        java.util.List<ServerLevel> all = new java.util.ArrayList<>();
+        all.add(of(OVERWORLD));
+        String said = net.minecraft.world.level.HorizonAsk.ask("levels");
+        java.util.Collection<String> ids = said == null || said.isEmpty() ? new java.util.ArrayList<>(LEVELS.keySet()) : java.util.List.of(said.split(","));
+        for (String id : ids) if (!id.equals(OVERWORLD)) all.add(of(id));
+        return all;
+    }
+
+    /** That of a dimension; null when Horizon's server has none. */
+    public static ServerLevel level(String dimension) {
+        ServerLevel known = LEVELS.get(dimension);
+        if (known != null) return known;
+        return "true".equals(net.minecraft.world.level.HorizonAsk.ask("haslevel " + dimension)) ? of(dimension) : null;
+    }
     /** What a block entity's load and save are given: nothing of it is read by the stand-ins. */
     static final HolderLookup.Provider REGISTRIES = net.minecraft.core.HorizonAccess.INSTANCE;
 
@@ -49,6 +114,7 @@ public final class HorizonBridge {
      */
     public static net.neoforged.bus.api.IEventBus bus() {
         net.minecraft.tags.HorizonTags.unbound(true);
+        net.minecraft.core.HorizonRegistry.horizonLists(new net.minecraft.core.HorizonGameWhole());
         // Horizon's stacks are Minecraft 26.3's.
         net.minecraft.core.component.HorizonComponentCodecs.later();
         return new net.neoforged.bus.api.HorizonEventBus();
@@ -75,7 +141,7 @@ public final class HorizonBridge {
      * InterModProcessEvent (its modules), each with its queue's work. From the set-up on but for the capabilities, a
      * listener that refuses (what the translation lacks: Mekanism's heat capacitors' fastutil DoubleArrayList, bundle-v26,
      * 2026-12-17) is passed by and said once for each reason, the others run (posted): what it would have done is missing,
-     * the rest is there. RegisterTicketControllersEvent, after the capabilities in NeoForge, isn't sent yet.
+     * the rest is there. RegisterTicketControllersEvent comes after the capabilities.
      */
     public static void capabilities(net.neoforged.bus.api.IEventBus bus, boolean loadConfigs) {
         if (own() != null) {
@@ -89,12 +155,17 @@ public final class HorizonBridge {
                 bus.post(event);
                 if (event.getRegistry() instanceof net.minecraft.core.HorizonRegistry<?> filled) filled.horizonFill();
             }
+            // Observed, with those that follow (essais' explore ModEvents): before the configs are read.
+            java.util.Map<net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.LivingEntity>, net.minecraft.world.entity.ai.attributes.AttributeSupplier> living = new java.util.HashMap<>();
+            posted(bus, new net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent(living), "EntityAttributeCreationEvent");
+            net.minecraft.world.entity.ai.attributes.DefaultAttributes.horizonCreated(living);
             if (loadConfigs && own() != null) own().horizonLoadConfigs();
             if (own() != null) {
                 net.neoforged.fml.DeferredWorkQueue queue = new net.neoforged.fml.DeferredWorkQueue("Common Setup");
                 work(bus, new net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent(own(), queue), queue);
             }
             bus.post(net.neoforged.neoforge.capabilities.HorizonCapabilities.event());
+            posted(bus, net.neoforged.neoforge.common.world.chunk.HorizonTickets.event(), "RegisterTicketControllersEvent");
             posted(bus, HorizonDataMaps.event(), "RegisterDataMapTypesEvent");
             posted(bus, new net.neoforged.neoforge.event.ModifyDefaultComponentsEvent(), "ModifyDefaultComponentsEvent");
             if (own() != null) {
@@ -116,7 +187,7 @@ public final class HorizonBridge {
         try {
             queue.runTasks();
         } catch (RuntimeException e) {
-            for (Throwable failed : e.getSuppressed()) com.mojang.logging.LogUtils.getLogger().warn(event.description() + ": its work stopped, the rest ran: " + failed);
+            for (Throwable failed : e.getSuppressed()) com.mojang.logging.LogUtils.getLogger().warn(event.description() + ": its work stopped, the rest ran: " + net.minecraft.HorizonRefused.why(failed));
         }
     }
 
@@ -169,6 +240,7 @@ public final class HorizonBridge {
             net.minecraft.tags.HorizonTags.bound();
             posted(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, new net.neoforged.neoforge.event.TagsUpdatedEvent(net.minecraft.core.HorizonAccess.INSTANCE, false, false), "TagsUpdatedEvent");
             for (ResourceKey<?> registry : HorizonDataMaps.registries()) {
+                if (HorizonDataMaps.waits(registry)) continue;
                 HorizonDataMaps.fill(registry);
                 posted(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, HorizonDataMaps.updated(registry), "DataMapsUpdatedEvent");
             }
@@ -187,7 +259,7 @@ public final class HorizonBridge {
                 own.onResourceManagerReload(new net.minecraft.server.packs.resources.HorizonResources());
                 return;
             } catch (RuntimeException e) {
-                why = "stopped: " + e;
+                why = "stopped: " + net.minecraft.HorizonRefused.why(e);
             }
         } else {
             why = "isn't run: " + (listener == null ? "there is none" : "it reads the data packs' files itself, which isn't modelled (horizon-port-neoforge)");
@@ -242,9 +314,9 @@ public final class HorizonBridge {
         return LEVEL;
     }
 
-    /** The same, as the server gives its level (MinecraftServer.overworld). */
+    /** The server's first (MinecraftServer.overworld): what a mod keeps for the whole server is kept there. */
     public static ServerLevel serverLevel() {
-        return LEVEL;
+        return of(OVERWORLD);
     }
 
     // ---- the server starts and stops ----
@@ -256,32 +328,48 @@ public final class HorizonBridge {
      */
     public static void serverStarted(CompoundTag kept) {
         net.minecraft.server.HorizonServer server = net.minecraft.server.HorizonServer.start();
-        net.minecraft.world.level.storage.DimensionDataStorage storage = new net.minecraft.world.level.storage.DimensionDataStorage(null, null, REGISTRIES);
+        java.util.List<ServerLevel> levels = levels();
+        for (ServerLevel level : levels) level.horizonDataStorage(new net.minecraft.world.level.storage.DimensionDataStorage(null, null, REGISTRIES));
         attached = new CompoundTag();
         names = new CompoundTag();
         players = new CompoundTag();
         if (kept != null) {
             for (String name : kept.getAllKeys()) {
-                if (name.equals(ATTACHED)) attached = kept.getCompound(name);
-                else if (name.equals(PLAYERS)) {
+                // Another level's than the overworld's: its dimension before the name.
+                int bar = name.indexOf(OF_LEVEL);
+                ServerLevel whose = bar < 0 ? null : of(name.substring(0, bar));
+                String own = name.substring(bar + 1);
+                if (whose != null && own.equals(ATTACHED)) {
+                    attached.put(name, kept.getCompound(name));
+                    whose.horizonAttached(kept.getCompound(name));
+                } else if (whose != null) whose.getDataStorage().horizonSaved(own, kept.getCompound(name));
+                else if (name.equals(ATTACHED)) {
+                    attached.put(name, kept.getCompound(name));
+                    of(OVERWORLD).horizonAttached(kept.getCompound(name));
+                } else if (name.equals(PLAYERS)) {
                     players = kept.getCompound(name);
                     for (String uuid : players.getAllKeys()) net.minecraft.server.level.HorizonPlayer.attachedBefore(java.util.UUID.fromString(uuid), players.getCompound(uuid));
                 } else if (name.equals(NAMES)) {
                     names = kept.getCompound(name);
                     for (String uuid : names.getAllKeys()) net.minecraft.server.level.HorizonPlayer.joined(java.util.UUID.fromString(uuid), names.getString(uuid));
                 }
-                else storage.horizonSaved(name, kept.getCompound(name));
+                else of(OVERWORLD).getDataStorage().horizonSaved(name, kept.getCompound(name));
             }
         }
-        LEVEL.horizonDataStorage(storage);
-        LEVEL.horizonAttached(attached);
+        permissions();
+        ticked(new net.neoforged.neoforge.event.server.ServerAboutToStartEvent(server), "ServerAboutToStartEvent");
+        for (ServerLevel level : levels) ticked(new net.neoforged.neoforge.event.level.LevelEvent.Load(level), "LevelEvent.Load");
+        runs = true;
+        ticked(new net.neoforged.neoforge.event.server.ServerStartingEvent(server), "ServerStartingEvent");
+        ticked(new net.neoforged.neoforge.event.server.ServerStartedEvent(server), "ServerStartedEvent");
+    }
+
+    /** The permissions there are, asked of the mods once: as a server starts, or before, when Horizon asks who may use the mod's commands (commands). */
+    private static void permissions() {
+        if (!net.neoforged.neoforge.server.permission.PermissionAPI.getRegisteredNodes().isEmpty()) return;
         net.neoforged.neoforge.server.permission.events.PermissionGatherEvent.Nodes nodes = new net.neoforged.neoforge.server.permission.events.PermissionGatherEvent.Nodes();
         ticked(nodes, "PermissionGatherEvent.Nodes");
         net.neoforged.neoforge.server.permission.PermissionAPI.horizonRegister(nodes.getNodes());
-        ticked(new net.neoforged.neoforge.event.server.ServerAboutToStartEvent(server), "ServerAboutToStartEvent");
-        ticked(new net.neoforged.neoforge.event.level.LevelEvent.Load(LEVEL), "LevelEvent.Load");
-        ticked(new net.neoforged.neoforge.event.server.ServerStartingEvent(server), "ServerStartingEvent");
-        ticked(new net.neoforged.neoforge.event.server.ServerStartedEvent(server), "ServerStartedEvent");
     }
 
     /** It is about to stop: its level still there, its block entities not yet saved a last time. */
@@ -295,13 +383,17 @@ public final class HorizonBridge {
      */
     public static void serverStopped() {
         net.minecraft.server.HorizonServer server = net.minecraft.server.HorizonServer.start();
-        ticked(new net.neoforged.neoforge.event.level.LevelEvent.Unload(LEVEL), "LevelEvent.Unload");
+        for (ServerLevel level : LEVELS.values()) ticked(new net.neoforged.neoforge.event.level.LevelEvent.Unload(level), "LevelEvent.Unload");
+        runs = false;
         ticked(new net.neoforged.neoforge.event.server.ServerStoppedEvent(server), "ServerStoppedEvent");
         net.minecraft.server.HorizonServer.stopped();
-        KEPT.clear();
         net.minecraft.world.entity.HorizonEntities.forgetAll();
         net.minecraft.server.level.HorizonPlayer.forgetAll();
-        LEVEL.horizonGone();
+        net.neoforged.neoforge.common.world.chunk.HorizonTickets.gone();
+        for (ServerLevel level : LEVELS.values()) level.horizonGone();
+        // Another world's levels are others, but the first, which there always is.
+        levelKept(OVERWORLD);
+        here(OVERWORLD);
         told = false;
     }
 
@@ -324,7 +416,9 @@ public final class HorizonBridge {
     }
 
     private static final String ATTACHED = net.neoforged.neoforge.attachment.AttachmentHolder.ATTACHMENTS_NBT_KEY;
-    /** What the mod attached to the level, as the world has it. */
+    /** Between a dimension and the name of what its level keeps, for any but the overworld. */
+    private static final char OF_LEVEL = '|';
+    /** What the mod attached to each level, as the world has it, by the name it is kept under. */
     private static CompoundTag attached = new CompoundTag();
 
     /**
@@ -332,14 +426,17 @@ public final class HorizonBridge {
      * to the level, under NeoForge's key for it, when that isn't what it was.
      */
     public static CompoundTag savedData() {
-        LEVEL.getDataStorage().save();
         CompoundTag out = new CompoundTag();
-        for (java.util.Map.Entry<String, CompoundTag> e : LEVEL.getDataStorage().horizonTaken().entrySet()) out.put(e.getKey(), e.getValue());
-        CompoundTag now = LEVEL.serializeAttachments(REGISTRIES);
-        if (now == null) now = new CompoundTag();
-        if (!now.equals(attached)) {
-            attached = now;
-            out.put(ATTACHED, now.copy());
+        for (ServerLevel level : LEVELS.values()) {
+            String whose = level.horizonName().equals(OVERWORLD) ? "" : level.horizonName() + OF_LEVEL;
+            level.getDataStorage().save();
+            for (java.util.Map.Entry<String, CompoundTag> e : level.getDataStorage().horizonTaken().entrySet()) out.put(whose + e.getKey(), e.getValue());
+            CompoundTag now = level.serializeAttachments(REGISTRIES);
+            if (now == null) now = new CompoundTag();
+            if (!now.equals(attached.getCompound(whose + ATTACHED))) {
+                attached.put(whose + ATTACHED, now);
+                out.put(whose + ATTACHED, now.copy());
+            }
         }
         CompoundTag named = new CompoundTag();
         for (java.util.Map.Entry<java.util.UUID, String> e : net.minecraft.server.level.HorizonPlayer.names().entrySet()) named.putString(e.getKey().toString(), e.getValue());
@@ -381,30 +478,95 @@ public final class HorizonBridge {
     public static void serverTick(boolean post, boolean running) {
         net.minecraft.server.HorizonServer server = net.minecraft.server.HorizonServer.start();
         server.tickRateManager().horizonRuns(running);
+        if (!post) net.minecraft.tags.HorizonTags.ahead();
+        if (!post) net.minecraft.world.item.enchantment.HorizonEnchantments.ahead();
+        if (!post) net.neoforged.neoforge.common.world.chunk.HorizonTickets.tick();
         // What the mod's screens sent since the last tick, as a server handles its packets before its levels tick.
         if (!post) net.neoforged.neoforge.network.registration.HorizonPayloads.handleAll(failed -> com.mojang.logging.LogUtils.getLogger().warn(failed));
+        if (!post) {
+            for (ResourceKey<?> registry : HorizonDataMaps.due()) {
+                HorizonDataMaps.fill(registry);
+                posted(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, HorizonDataMaps.updated(registry), "DataMapsUpdatedEvent");
+            }
+        }
         java.util.function.BooleanSupplier hasTime = net.minecraft.world.level.HorizonWorld::hasTime;
         net.neoforged.neoforge.event.tick.ServerTickEvent event = post ? new net.neoforged.neoforge.event.tick.ServerTickEvent.Post(hasTime, server)
                 : new net.neoforged.neoforge.event.tick.ServerTickEvent.Pre(hasTime, server);
+        if (post) menusTell();
         ticked(event, post ? "ServerTickEvent.Post" : "ServerTickEvent.Pre");
         if (post && ++ticks % 1200 == 0) net.minecraft.world.entity.HorizonEntities.purge();
+    }
+
+    /** The menu each player has open looks for what changed, to tell their client, as the game has it do each tick of theirs (its slots' stacks are Horizon's to send). */
+    private static void menusTell() {
+        for (net.minecraft.server.level.HorizonPlayer player : net.minecraft.server.level.HorizonPlayer.all()) {
+            // One just opened is laid out first (menusOpened, menuLayout): its client may have a menu of its own to tell.
+            if (player.horizonMenu() == null || player.horizonOpened) continue;
+            try {
+                player.containerMenu.broadcastChanges();
+            } catch (UnsupportedOperationException | LinkageError e) {
+                String reason = player.containerMenu.getClass().getSimpleName() + ": what changed in it isn't told its client: " + net.minecraft.HorizonRefused.why(e);
+                if (SAID.add(reason)) com.mojang.logging.LogUtils.getLogger().warn(reason);
+            }
+        }
     }
 
     private static int ticks;
 
     /**
      * A level of Horizon's ticks: before it does (LevelTickEvent.Pre) or after (Post), on NeoForge.EVENT_BUS, as NeoForge
-     * sends them around each level's tick. The level is the one the Java has for all (LEVEL), standing for the one Horizon
-     * ticks: what is asked of it is asked of that one.
+     * sends them around each level's tick: the one this turn is in.
      */
     public static void levelTick(boolean post) {
         java.util.function.BooleanSupplier hasTime = net.minecraft.world.level.HorizonWorld::hasTime;
         ticked(post ? new net.neoforged.neoforge.event.tick.LevelTickEvent.Post(hasTime, LEVEL) : new net.neoforged.neoforge.event.tick.LevelTickEvent.Pre(hasTime, LEVEL),
                 post ? "LevelTickEvent.Post" : "LevelTickEvent.Pre");
         if (!post) LEVEL.horizonBlockEvents();
+        if (!post) LEVEL.horizonFlows();
+    }
+
+    /** A tick of one of the mod's own entities, by Horizon's number (HorizonEntities.tick): what it saves of itself, now and then and when that changed. */
+    public static CompoundTag entityTick(int number) {
+        return net.minecraft.world.entity.HorizonEntities.tick(number);
+    }
+
+    /** Horizon's level has one of the mod's own no more. */
+    public static void entityLeft(int number) {
+        net.minecraft.world.entity.HorizonEntities.left(number);
+    }
+
+    /** As the server stops: what each of the mod's own there saves of itself, by Horizon's number, when that changed since it was last written. */
+    public static CompoundTag entitySaves() {
+        return net.minecraft.world.entity.HorizonEntities.saves();
     }
 
     /** The mod's Java goes back to Horizon: what it changed of the stacks it was given goes there, and what it knew of entities is asked again. */
+    /** The events of the game's one of the mod's listeners hears (HorizonEvents), by their names there. */
+    public static String heard() {
+        return HorizonEvents.heard();
+    }
+
+    /** What is on the cursor of each player whose menu a message of its screen's changed it in, since this was last asked (HorizonPayloads), by their UUID; null when it is so of none. */
+    private static CompoundTag cursors() {
+        CompoundTag out = null;
+        for (net.minecraft.server.level.HorizonPlayer player : net.minecraft.server.level.HorizonPlayer.all()) {
+            if (!player.horizonCarries) continue;
+            player.horizonCarries = false;
+            if (player.horizonMenu() == null) continue;
+            if (out == null) out = new CompoundTag();
+            out.put(player.getUUID().toString(), player.containerMenu.getCarried().saveOptional(REGISTRIES));
+        }
+        return out;
+    }
+
+    /** One of them happens: what its listeners made of it. */
+    public static CompoundTag event(String name, CompoundTag about) {
+        sided = false;
+        if (name.equals("cursors")) return cursors();
+        if (name.startsWith("item_") || name.startsWith("block_") || name.startsWith("entity_") || name.startsWith("icon_") || name.equals("cauldrons") || name.equals("creative_tab")) return HorizonSays.answer(name, about);
+        return HorizonEvents.post(name, about);
+    }
+
     public static void turnEnded() {
         net.minecraft.world.level.HorizonWorld.here();
         net.minecraft.world.entity.HorizonEntities.turnEnded();
@@ -418,7 +580,7 @@ public final class HorizonBridge {
     }
 
     /** A tick's event posted, a listener that refuses passed by, each reason said once: this runs each tick. */
-    private static void ticked(net.neoforged.bus.api.Event event, String name) {
+    static void ticked(net.neoforged.bus.api.Event event, String name) {
         net.neoforged.bus.api.IEventBus bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
         if (!(bus instanceof net.neoforged.bus.api.HorizonEventBus own)) {
             bus.post(event);
@@ -465,16 +627,15 @@ public final class HorizonBridge {
         return made;
     }
 
-    /**
-     * The block entities Horizon's side keeps, by position: each one made by its block and loaded from its compound
-     * there (keep), until that side lets it go (removed, unloaded, forget). Only the Java's own thread reads or changes it.
-     */
     /** For another of the mod's threads (LevelChunk.getBlockEntity): one kept there, if any. */
-    public static BlockEntity keptAt(BlockPos pos) {
-        return KEPT.get(pos.immutable());
+    public static BlockEntity keptAt(Level level, BlockPos pos) {
+        return server(level).horizonKept.get(pos.immutable());
     }
 
-    private static final java.util.Map<BlockPos, BlockEntity> KEPT = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The server's level that is that one, or that a client shows: in a client's turn, the turn's. */
+    private static ServerLevel server(Level level) {
+        return level instanceof ServerLevel own ? own : LEVEL;
+    }
 
     /**
      * Kept for its position once made (make): the level finds it there from now on, before the stack its block was placed
@@ -483,12 +644,13 @@ public final class HorizonBridge {
      * (observed: essais' explore Removals).
      */
     public static void keep(BlockEntity entity) {
-        BlockEntity before = KEPT.put(entity.getBlockPos().immutable(), entity);
+        BlockEntity before = server(entity.getLevel()).horizonKept.put(entity.getBlockPos().immutable(), entity);
         if (before != null && before != entity) before.setRemoved();
     }
 
-    /** The position whose block is being removed (removed): its block entity is still found there, the block already another. */
+    /** The position whose block is being removed (removed), and its level: its block entity is still found there, the block already another. */
     private static BlockPos removing;
+    private static ServerLevel removingIn;
 
     /**
      * The block of the block entity kept at that position was removed from Horizon's world, broken, replaced or
@@ -501,23 +663,27 @@ public final class HorizonBridge {
      * the mod's code can't do is thrown once the block entity has gone.
      */
     public static void removed(int x, int y, int z, boolean moved) {
-        BlockPos pos = new BlockPos(x, y, z);
-        BlockEntity entity = KEPT.get(pos);
+        removed(LEVEL, new BlockPos(x, y, z), moved);
+    }
+
+    public static void removed(ServerLevel level, BlockPos pos, boolean moved) {
+        BlockEntity entity = level.horizonKept.get(pos);
         if (entity == null) return;
         BlockState was = entity.getBlockState();
         BlockState now = null;
         try {
-            now = LEVEL.getBlockState(pos);
+            now = level.getBlockState(pos);
         } catch (RuntimeException e) {
             // Horizon's side can't say what is there (no level known yet).
         }
         if (now == null || now.getBlock() == was.getBlock()) now = HorizonRegistries.block("minecraft:air").defaultBlockState();
         removing = pos;
+        removingIn = level;
         try {
-            was.onRemove(LEVEL, pos, now, moved);
+            was.onRemove(level, pos, now, moved);
         } finally {
             removing = null;
-            removeBlockEntity(pos);
+            removeBlockEntity(level, pos);
         }
     }
 
@@ -526,7 +692,7 @@ public final class HorizonBridge {
      * explore Unloads), its onChunkUnloaded, then setRemoved, the level no longer finding it.
      */
     public static void unloaded(int x, int y, int z) {
-        BlockEntity entity = KEPT.remove(new BlockPos(x, y, z));
+        BlockEntity entity = LEVEL.horizonKept.remove(new BlockPos(x, y, z));
         if (entity == null) return;
         try {
             entity.onChunkUnloaded();
@@ -540,17 +706,14 @@ public final class HorizonBridge {
      * or its code threw). The one before is told so, as the one a level replaces is (observed: setRemoved).
      */
     public static void forget(int x, int y, int z) {
-        removeBlockEntity(new BlockPos(x, y, z));
+        removeBlockEntity(LEVEL, new BlockPos(x, y, z));
     }
 
     /** Level.removeBlockEntity: the block entity kept there no longer found, then told it is removed. */
-    public static void removeBlockEntity(BlockPos pos) {
-        BlockEntity entity = KEPT.remove(pos);
+    public static void removeBlockEntity(ServerLevel level, BlockPos pos) {
+        BlockEntity entity = level.horizonKept.remove(pos);
         if (entity != null) entity.setRemoved();
     }
-
-    /** The positions whose block entity is being made (at), which finds none there meanwhile. */
-    private static final java.util.Set<BlockPos> FINDING = new java.util.HashSet<>();
 
     /**
      * The block entity at a position, as a level finds it (Level.getBlockEntity): the one kept there, while the block
@@ -560,18 +723,20 @@ public final class HorizonBridge {
      * block was set, or that never does), and keeps it.
      */
     public static BlockEntity at(Level level, BlockPos pos) {
-        BlockEntity kept = KEPT.get(pos);
-        if (kept != null && pos.equals(removing)) return kept;
+        ServerLevel own = server(level);
+        BlockEntity kept = own.horizonKept.get(pos);
+        if (kept != null && pos.equals(removing) && own == removingIn) return kept;
         BlockState state = level.getBlockState(pos);
         if (kept == null) {
             Block block = state.getBlock();
-            if (!(block instanceof EntityBlock) || block.horizonOther() || !FINDING.add(pos.immutable())) return null;
+            if (block.horizonOther()) return HorizonGameBlockEntity.at(level, pos, state);
+            if (!(block instanceof EntityBlock) || !own.horizonFinding.add(pos.immutable())) return null;
             try {
-                if (!"true".equals(net.minecraft.world.level.HorizonAsk.ask("find " + pos.getX() + " " + pos.getY() + " " + pos.getZ()))) return null;
+                if (!"true".equals(net.minecraft.world.level.HorizonWorld.ask(own, "find " + pos.getX() + " " + pos.getY() + " " + pos.getZ()))) return null;
             } finally {
-                FINDING.remove(pos);
+                own.horizonFinding.remove(pos);
             }
-            kept = KEPT.get(pos);
+            kept = own.horizonKept.get(pos);
             if (kept == null) return null;
         }
         if (state.getBlock() != kept.getBlockState().getBlock()) return null;
@@ -631,6 +796,7 @@ public final class HorizonBridge {
         net.minecraft.world.InteractionResult result = LEVEL.getBlockState(pos).useWithoutItem(LEVEL, player,
                 new net.minecraft.world.phys.BlockHitResult(new net.minecraft.world.phys.Vec3(x, y, z), net.minecraft.core.Direction.from3DDataValue(face), pos, false));
         boolean opened = player.horizonMenu() != null && player.containerMenu != before;
+        player.horizonOpened = false;
         return (result.consumesAction() ? 1 : 0) + (opened ? 2 : 0) + (opened && screens() && net.minecraft.client.gui.screens.HorizonScreens.has(player.containerMenu) ? 4 : 0);
     }
 
@@ -643,7 +809,7 @@ public final class HorizonBridge {
         sided = true;
     }
 
-    private static int answered(net.minecraft.world.InteractionResult result) {
+    static int answered(net.minecraft.world.InteractionResult result) {
         return switch (result) {
             case SUCCESS, SUCCESS_NO_ITEM_USED -> 1;
             case CONSUME -> sided ? 1 : 2;
@@ -661,6 +827,18 @@ public final class HorizonBridge {
      * inside. What comes back: `result` (0: it goes on; 1: taken, and the hand swings; 2: taken; 3: refused; 4: the block is to be used
      * without an item), `opened` as `used` has it, and `changed`, the slots that hold something else now, each its stack, empty for nothing.
      */
+    /** Whether what runs has had a block item's block put somewhere (BlockItem.place): Horizon's to do, which it does when it is told to go on. */
+    private static boolean places;
+    /** Where, and in which state. */
+    private static BlockPos placedAt;
+    private static BlockState placedState;
+
+    public static void places(BlockPos pos, BlockState state) {
+        places = true;
+        placedAt = pos;
+        placedState = state;
+    }
+
     public static CompoundTag usedItem(int how, CompoundTag who, int x, int y, int z, double hitX, double hitY, double hitZ, int face, boolean inside) {
         net.minecraft.server.level.HorizonPlayer player = player(who.getLong("most"), who.getLong("least"), who.getString("name"));
         int flags = who.getInt("flags");
@@ -678,6 +856,7 @@ public final class HorizonBridge {
         CompoundTag out = new CompoundTag();
         player.having(has, who.getInt("selected"));
         sided = false;
+        places = false;
         try {
             net.minecraft.world.InteractionHand hand = who.getInt("hand") == 0 ? net.minecraft.world.InteractionHand.MAIN_HAND : net.minecraft.world.InteractionHand.OFF_HAND;
             net.minecraft.world.item.ItemStack stack = player.getItemInHand(hand);
@@ -685,19 +864,29 @@ public final class HorizonBridge {
                     new BlockPos(x, y, z), inside);
             int result;
             if (how == 0) {
-                net.minecraft.world.ItemInteractionResult answer = LEVEL.getBlockState(hit.getBlockPos()).useItemOn(stack, LEVEL, player, hand, hit);
+                net.minecraft.world.ItemInteractionResult answer = net.minecraft.core.cauldron.HorizonCauldrons.use(LEVEL.getBlockState(hit.getBlockPos()), LEVEL, hit.getBlockPos(), player, hand, stack);
+                if (answer == null) answer = LEVEL.getBlockState(hit.getBlockPos()).useItemOn(stack, LEVEL, player, hand, hit);
                 result = answer == net.minecraft.world.ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION ? 4 : answered(answer.result());
             } else if (how == 1) {
                 result = answered(stack.getItem().onItemUseFirst(stack, new net.minecraft.world.item.context.UseOnContext(player, hand, hit)));
             } else if (how == 2) {
-                result = answered(stack.getItem().useOn(new net.minecraft.world.item.context.UseOnContext(player, hand, hit)));
+                net.minecraft.world.InteractionResult answer = stack.getItem().useOn(new net.minecraft.world.item.context.UseOnContext(player, hand, hit));
+                // Its block goes there: Horizon's own way of using it puts it there.
+                result = places && answer.consumesAction() ? 5 : answered(answer);
             } else {
                 net.minecraft.world.InteractionResultHolder<net.minecraft.world.item.ItemStack> used = stack.getItem().use(LEVEL, player, hand);
                 if (used.getObject() != stack) player.setItemInHand(hand, used.getObject());
                 result = answered(used.getResult());
             }
             out.putInt("result", result);
+            if (result == 5) {
+                out.putString("state", net.minecraft.world.level.block.HorizonGameBlocks.text(placedState));
+                out.putInt("px", placedAt.getX());
+                out.putInt("py", placedAt.getY());
+                out.putInt("pz", placedAt.getZ());
+            }
             boolean opened = player.horizonMenu() != null && player.containerMenu != before;
+            player.horizonOpened = false;
             out.putInt("opened", (opened ? 2 : 0) + (opened && screens() && net.minecraft.client.gui.screens.HorizonScreens.has(player.containerMenu) ? 4 : 0));
             CompoundTag changed = new CompoundTag();
             for (int i = 0; i < had.length; i++) {
@@ -721,7 +910,10 @@ public final class HorizonBridge {
     /** That player closed the menu they had open, or Horizon couldn't open it. */
     public static void menuClosed(long most, long least) {
         net.minecraft.server.level.HorizonPlayer player = net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least));
-        if (player != null) player.closeContainer();
+        if (player == null) return;
+        // Horizon gives back what is on its own cursor.
+        player.containerMenu.setCarried(net.minecraft.world.item.ItemStack.EMPTY);
+        player.closeContainer();
     }
 
     /**
@@ -762,9 +954,7 @@ public final class HorizonBridge {
             if (own() == null) return;
             String mod = own().getModId();
             net.neoforged.fml.common.HorizonSubscribers.client(mod, new net.neoforged.neoforge.client.event.RegisterMenuScreensEvent(screens));
-            client(mod, new net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent());
-            // The blocks' atlas, as once it is stitched.
-            client(mod, new net.neoforged.neoforge.client.event.TextureAtlasStitchedEvent(new net.minecraft.client.renderer.texture.TextureAtlas(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS)));
+            net.minecraft.client.HorizonClient.looks(event -> client(mod, event));
         });
         return true;
     }
@@ -774,9 +964,7 @@ public final class HorizonBridge {
         try {
             net.neoforged.fml.common.HorizonSubscribers.client(mod, event);
         } catch (UnsupportedOperationException | LinkageError e) {
-            Throwable why = e;
-            while (why.getCause() != null) why = why.getCause();
-            com.mojang.logging.LogUtils.getLogger().warn(event.getClass().getSimpleName() + ": a listener of the mod's client stopped: " + why);
+            com.mojang.logging.LogUtils.getLogger().warn(event.getClass().getSimpleName() + ": a listener of the mod's client stopped: " + net.minecraft.HorizonRefused.why(e));
         }
     }
 
@@ -787,12 +975,114 @@ public final class HorizonBridge {
      */
     public static boolean screenFrame(long most, long least, int width, int height, int mouseX, int mouseY, float partialTick, int ticks, int held, CompoundTag carried) {
         net.minecraft.server.level.HorizonPlayer player = net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least));
-        if (player != null && player.horizonMenu() != null) player.containerMenu.setCarried(net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, carried));
+        net.minecraft.client.HorizonClient.player(player);
+        if (player != null && player.horizonMenu() != null) {
+            // On the client's own menu when it has one: the server's keeps what it has there.
+            net.minecraft.world.inventory.AbstractContainerMenu own = net.minecraft.client.gui.screens.HorizonScreens.clients(player.containerMenu);
+            (own != null ? own : player.containerMenu).setCarried(net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, carried));
+            // Its slots of theirs are drawn from here too, where Horizon shows none of it.
+            if (player.horizonAlone == player.containerMenu) player.getInventory();
+            // A client's menu tells its listeners, screens, as its slots are sent: this one is the server's own.
+            if (player.containerMenu.horizonHeard()) player.containerMenu.horizonTell();
+        }
         return player != null && screens() && net.minecraft.client.gui.screens.HorizonScreens.frame(player, width, height, mouseX, mouseY, partialTick, ticks, held);
+    }
+
+    /**
+     * The mod's client side made ready to draw the world, once (HorizonClient): the block entity types it draws, a line each: the id
+     * and how many blocks away it is still drawn.
+     */
+    public static String clientLoad() {
+        if (own() == null) return "";
+        String mod = own().getModId();
+        net.neoforged.fml.DeferredWorkQueue queue = new net.neoforged.fml.DeferredWorkQueue("Client setup");
+        client(mod, new net.neoforged.fml.event.lifecycle.FMLClientSetupEvent(own(), queue));
+        try {
+            queue.runTasks();
+        } catch (RuntimeException e) {
+            for (Throwable failed : e.getSuppressed()) com.mojang.logging.LogUtils.getLogger().warn("Client setup: its work stopped, the rest ran: " + net.minecraft.HorizonRefused.why(failed));
+        }
+        net.minecraft.client.HorizonClient.load(event -> client(mod, event));
+        return net.minecraft.client.HorizonClient.drawn();
+    }
+
+    /** What the mod's listeners add to a tab of the creative inventory, the game's or a mod's, in their order: "stacks", each as it is saved. */
+    static CompoundTag tabContents(String tab, boolean permissions) {
+        net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event = net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent.horizonOf(tab, permissions);
+        if (own() != null) posted(own().getEventBus(), event, "BuildCreativeModeTabContentsEvent");
+        net.minecraft.nbt.ListTag stacks = new net.minecraft.nbt.ListTag();
+        for (net.minecraft.world.item.ItemStack stack : event.horizonAdded()) if (!stack.isEmpty()) stacks.add(stack.save(REGISTRIES));
+        CompoundTag out = new CompoundTag();
+        out.put("stacks", stacks);
+        return out;
+    }
+
+    /** The mod's keys, a line each (HorizonClient.keys). */
+    public static String clientKeys() {
+        if (own() == null) return "";
+        String mod = own().getModId();
+        return net.minecraft.client.HorizonClient.keys(event -> client(mod, event));
+    }
+
+    /** What the mod draws over that player's body, whose client it is, the arms of their skin `slim` or not (HorizonWorn.worn). */
+    public static String clientWorn(long most, long least, boolean slim, float partialTick) {
+        net.minecraft.client.HorizonClient.player(net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least)));
+        return net.minecraft.client.HorizonWorn.worn(net.minecraft.client.Minecraft.getInstance().player, slim, partialTick, event -> ticked(event, event.getClass().getSimpleName()));
+    }
+
+    /** What the mod draws over the world, a line each (HorizonClient.layers). */
+    public static String clientLayers() {
+        if (own() == null) return "";
+        String mod = own().getModId();
+        return net.minecraft.client.HorizonClient.layers(event -> client(mod, event));
+    }
+
+    /** All of it drawn now on that player's client (HorizonClient.hud). */
+    public static void clientHud(long most, long least, int width, int height, float partialTick, int left, int right, int message) {
+        net.minecraft.client.HorizonClient.player(net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least)));
+        net.minecraft.client.HorizonClient.hud(width, height, partialTick, left, right, message);
+    }
+
+    /** What became of them, of that player's client (HorizonClient.keysNow). */
+    public static void clientKeysNow(long most, long least, String text) {
+        net.minecraft.client.HorizonClient.player(net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least)));
+        net.minecraft.client.HorizonClient.keysNow(text);
+    }
+
+    /** A frame of the world begins, seen from there by that player; so many of the client's ticks went by since the last. */
+    public static void clientFrame(long most, long least, double x, double y, double z, float yRot, float xRot, float partialTick, int ticks) {
+        net.minecraft.client.HorizonClient.player(net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least)));
+        net.neoforged.neoforge.network.registration.HorizonPayloads.handleTold(failed -> com.mojang.logging.LogUtils.getLogger().warn(failed));
+        net.minecraft.client.HorizonClient.tick(ticks);
+        net.minecraft.client.Minecraft.getInstance().horizonPartial(partialTick);
+        net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher.HORIZON.camera.horizonFrame(x, y, z, yRot, xRot, partialTick);
+    }
+
+    /** A tick of the client's for a block entity of the mod's near its player: what its block does there by chance (HorizonClient.animate). */
+    public static void clientAnimate(BlockEntity blockEntity) {
+        net.minecraft.client.HorizonClient.animate(blockEntity);
+    }
+
+    /** A block entity of the mod's drawn by its own renderer, in that light: what it draws is written down (HorizonDrawing). */
+    public static boolean clientBlock(BlockEntity blockEntity, float partialTick, int light) {
+        return net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher.HORIZON.horizonRender(blockEntity, partialTick, light);
+    }
+
+    /** An entity of the mod's own, by Horizon's number, drawn by its own renderer. */
+    public static boolean clientEntity(int id, float yRot, float partialTick, int light) {
+        net.minecraft.world.entity.Entity entity = net.minecraft.world.entity.HorizonEntities.seen(id);
+        return entity != null && net.minecraft.client.renderer.entity.EntityRenderDispatcher.HORIZON.horizonRender(entity, yRot, partialTick, light);
+    }
+
+    /** What the mod draws by itself in the world, from the eye: its own particles, and what it draws once each part of the world is (NeoForge's RenderLevelStageEvent). */
+    public static boolean clientStages(float partialTick) {
+        net.minecraft.client.HorizonClient.stages(partialTick, event -> ticked(event, event.getClass().getSimpleName()));
+        return true;
     }
 
     /** What the player does over it (HorizonScreens.input's kinds): whether the screen took it. */
     public static boolean screenInput(int kind, double mouseX, double mouseY, int which, int scan, double x, double y, int held) {
+        if (net.minecraft.client.gui.screens.HorizonScreens.player() instanceof net.minecraft.server.level.HorizonPlayer player && player.horizonAlone == player.containerMenu) player.getInventory();
         return net.minecraft.client.gui.screens.HorizonScreens.input(kind, mouseX, mouseY, which, scan, x, y, held);
     }
 
@@ -811,8 +1101,17 @@ public final class HorizonBridge {
      * now is told, as a level tells it (BlockState.handleNeighborChanged).
      */
     public static void besideChanged(int x, int y, int z, String block, int fromX, int fromY, int fromZ, boolean moved) {
-        BlockPos pos = new BlockPos(x, y, z);
-        LEVEL.getBlockState(pos).handleNeighborChanged(LEVEL, pos, HorizonRegistries.block(block), new BlockPos(fromX, fromY, fromZ), moved);
+        BlockPos pos = new BlockPos(x, y, z), from = new BlockPos(fromX, fromY, fromZ);
+        LEVEL.getBlockState(pos).handleNeighborChanged(LEVEL, pos, HorizonRegistries.block(block), from, moved);
+        // What it makes of its neighbour's new state (updateShape), as the game asks of it: another state of its own, or nothing left of it (an alarm on a wall that is gone).
+        net.minecraft.core.Direction side = null;
+        for (net.minecraft.core.Direction one : net.minecraft.core.Direction.values()) if (pos.relative(one).equals(from)) side = one;
+        BlockState state = LEVEL.getBlockState(pos);
+        if (side == null || state.getBlock().horizonOther()) return;
+        BlockState shaped = state.updateShape(side, LEVEL.getBlockState(from), LEVEL, pos, from);
+        if (shaped == state || LEVEL.getBlockState(pos) != state) return;
+        if (shaped.isAir()) LEVEL.destroyBlock(pos, true);
+        else LEVEL.setBlock(pos, shaped, 3);
     }
 
     /** The block's ticker for its block entity on the server (EntityBlock.getTicker), asked once; null when none. */
@@ -834,7 +1133,11 @@ public final class HorizonBridge {
     }
 
     public static CompoundTag save(BlockEntity entity) {
-        return entity.saveWithoutMetadata(REGISTRIES);
+        CompoundTag tag = entity.saveWithoutMetadata(REGISTRIES);
+        // What its model is drawn by, for the clients (lib.rs, block_entity_update_tag).
+        String look = net.neoforged.neoforge.client.model.data.HorizonModelData.text(entity.getModelData());
+        if (!look.isEmpty()) tag.putString("horizon:look", look);
+        return tag;
     }
 
     /**
@@ -957,11 +1260,25 @@ public final class HorizonBridge {
      * context), the lines it added before are kept, and a first line, "!" and what it threw, says so.
      */
     public static String itemTooltip(CompoundTag tag) {
+        return itemTooltipOver(tag, false);
+    }
+
+    /** As itemTooltip, over a screen of Horizon's, the advanced tooltips on or not. */
+    public static String itemTooltipOver(CompoundTag tag, boolean advanced) {
+        net.minecraft.client.HorizonClient.over = true;
+        try {
+            return tooltip(tag, advanced ? net.minecraft.world.item.TooltipFlag.ADVANCED : net.minecraft.world.item.TooltipFlag.NORMAL);
+        } finally {
+            net.minecraft.client.HorizonClient.over = false;
+        }
+    }
+
+    private static String tooltip(CompoundTag tag, net.minecraft.world.item.TooltipFlag flag) {
         net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag);
         java.util.List<net.minecraft.network.chat.Component> lines = new java.util.ArrayList<>();
         String stopped = null;
         try {
-            stack.getItem().appendHoverText(stack, net.minecraft.world.item.Item.TooltipContext.EMPTY, lines, net.minecraft.world.item.TooltipFlag.NORMAL);
+            stack.getItem().appendHoverText(stack, net.minecraft.world.item.Item.TooltipContext.EMPTY, lines, flag);
         } catch (RuntimeException | Error e) {
             stopped = "!" + e;
         }
@@ -1125,5 +1442,296 @@ public final class HorizonBridge {
     /** A list's or an array's element at i (an array's as a tag of its kind). */
     public static Tag at(Tag listOrArray, int i) {
         return ((CollectionTag<?>) listOrArray).get(i);
+    }
+
+    // ---- the mod's items, carried, used, hit and dug with ----
+
+    /** What is asked of a stack of the mod's alone, by its saved form: 0, for how many ticks it is used (Item.getUseDuration); 1, how it is held meanwhile (getUseAnimation, its place among them); 2, whether it can do that (canPerformAction: 1). */
+    public static int stackSays(int what, CompoundTag tag, String about) {
+        net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag);
+        return switch (what) {
+            case 0 -> stack.getItem().getUseDuration(stack, null);
+            case 1 -> stack.getUseAnimation().ordinal();
+            default -> stack.canPerformAction(net.neoforged.neoforge.common.ItemAbility.get(about)) ? 1 : 0;
+        };
+    }
+
+    /**
+     * What a player does with a stack of the mod's, in their slot `slot` (the inventory's number: 0 to 35, 36 to 39 worn, from the feet, 40 the off hand), then its own
+     * code: 0, it goes on being used, `number` ticks left (onUseTick); 1, let go (releaseUsing); 2, used to its end (finishUsingItem); 3, a tick of theirs (inventoryTick),
+     * `number` 1 when it is the one held; 4, `entity` was hit with it (hurtEnemy, postHurtEnemy); 5, a block is about to go, broken with it, of that state at x y z (mineBlock);
+     * 6, used on `entity` (interactLivingEntity), what came of it told as an item's use is (answered). What it changes of theirs goes back by itself (HorizonStack).
+     */
+    public static int itemDoes(int what, long most, long least, String name, int slot, int number, int entity, String state, int x, int y, int z) {
+        net.minecraft.server.level.HorizonPlayer player = player(most, least, name);
+        net.minecraft.world.item.ItemStack stack = player.getInventory().getItem(slot);
+        net.minecraft.world.item.Item item = stack.getItem();
+        if (stack.isEmpty()) return 0;
+        switch (what) {
+            case 0 -> item.onUseTick(LEVEL, player, stack, number);
+            case 1 -> item.releaseUsing(stack, LEVEL, player, number);
+            case 2 -> {
+                net.minecraft.world.item.ItemStack left = item.finishUsingItem(stack, LEVEL, player);
+                if (left != stack) player.getInventory().setItem(slot, left);
+            }
+            case 3 -> item.inventoryTick(stack, LEVEL, player, slot, number == 1);
+            case 4 -> {
+                if (net.minecraft.world.entity.HorizonEntities.byNumber(entity) instanceof net.minecraft.world.entity.LivingEntity target) {
+                    boolean used = item.hurtEnemy(stack, target, player);
+                    if (used) player.awardStat(net.minecraft.stats.Stats.ITEM_USED.get(item));
+                    item.postHurtEnemy(stack, target, player);
+                }
+            }
+            case 5 -> {
+                if (item.mineBlock(stack, LEVEL, net.minecraft.world.level.block.HorizonGameBlocks.state(state), new BlockPos(x, y, z), player)) player.awardStat(net.minecraft.stats.Stats.ITEM_USED.get(item));
+            }
+            default -> {
+                if (net.minecraft.world.entity.HorizonEntities.byNumber(entity) instanceof net.minecraft.world.entity.LivingEntity target) {
+                    return answered(item.interactLivingEntity(stack, player, target, slot == 40 ? net.minecraft.world.InteractionHand.OFF_HAND : net.minecraft.world.InteractionHand.MAIN_HAND));
+                }
+            }
+        }
+        return 0;
+    }
+
+    /** The stack in a slot of theirs, saved, as the mod's Java has it in this turn (after itemDoes). */
+    public static CompoundTag slotNow(long most, long least, String name, int slot) {
+        return (CompoundTag) player(most, least, name).getInventory().getItem(slot).saveOptional(REGISTRIES);
+    }
+
+    /**
+     * What a stack changes of whoever has it, as those who listen leave it (NeoForge's ItemAttributeModifierEvent): `given`, what it has, a line each: the attribute by Minecraft
+     * 26.3's name, the modifier's id, its amount's bits, its operation's number, the slots. The same comes back; null when nothing changed. One of an attribute 1.21.1 hasn't stays.
+     */
+    public static String attributes(CompoundTag tag, String given) {
+        net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag);
+        java.util.List<net.minecraft.world.item.component.ItemAttributeModifiers.Entry> had = new java.util.ArrayList<>();
+        StringBuilder out = new StringBuilder();
+        for (String line : given.split("\n")) {
+            if (line.isEmpty()) continue;
+            String[] w = line.split(" ");
+            net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute = net.minecraft.world.entity.ai.attributes.HorizonAttributes.named(w[0]);
+            if (attribute == null) {
+                out.append(line).append('\n');
+                continue;
+            }
+            had.add(new net.minecraft.world.item.component.ItemAttributeModifiers.Entry(attribute, new net.minecraft.world.entity.ai.attributes.AttributeModifier(net.minecraft.resources.ResourceLocation.parse(w[1]),
+                    Double.longBitsToDouble(Long.parseLong(w[2])), net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.BY_ID.apply(Integer.parseInt(w[3]))),
+                    net.minecraft.world.entity.EquipmentSlotGroup.valueOf(w[4].toUpperCase(java.util.Locale.ROOT))));
+        }
+        net.neoforged.neoforge.event.ItemAttributeModifierEvent event = new net.neoforged.neoforge.event.ItemAttributeModifierEvent(stack, new net.minecraft.world.item.component.ItemAttributeModifiers(had, true));
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event);
+        if (event.getModifiers().equals(had)) return null;
+        for (net.minecraft.world.item.component.ItemAttributeModifiers.Entry e : event.getModifiers()) {
+            out.append(net.minecraft.world.entity.ai.attributes.HorizonAttributes.name(e.attribute())).append(' ').append(e.modifier().id()).append(' ').append(Double.doubleToRawLongBits(e.modifier().amount())).append(' ')
+                    .append(e.modifier().operation().id()).append(' ').append(e.slot().getSerializedName()).append('\n');
+        }
+        return out.toString();
+    }
+
+    /** The enchantments a stack has, those its item gives it by itself too (NeoForge's getAllEnchantments: a tool's modules), a line each: its id, its level. */
+    public static String enchantments(CompoundTag tag) {
+        StringBuilder out = new StringBuilder();
+        for (it.unimi.dsi.fastutil.objects.Object2IntMap.Entry<net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment>> one
+                : net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag).getAllEnchantments(REGISTRIES.lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)).entrySet()) {
+            out.append(one.getKey().unwrapKey().orElseThrow().location()).append(' ').append(one.getIntValue()).append('\n');
+        }
+        return out.toString();
+    }
+
+    /** The mod's items a dispenser does something of the mod's with (DispenserBlock.registerBehavior), a line each; those that are worn are Horizon's own to put on, and a bucket of one of its fluids to empty (its dispenser.rs). */
+    public static String dispensed() {
+        StringBuilder out = new StringBuilder();
+        for (net.minecraft.world.item.Item item : net.minecraft.world.level.block.DispenserBlock.horizonRegistered()) {
+            if (!(item instanceof net.minecraft.world.item.BucketItem) && net.minecraft.world.level.block.DispenserBlock.horizonRegistered(item) != net.minecraft.world.item.ArmorItem.DISPENSE_ITEM_BEHAVIOR) out.append(item.horizonId()).append('\n');
+        }
+        return out.toString();
+    }
+
+    /** A dispenser at x y z is about to give a stack: what the mod's behaviour for it does. Null: Horizon's own goes on; else `left`, what is left in its slot, saved, and `event`, the sound it makes (a level event). */
+    public static CompoundTag dispense(CompoundTag tag, int x, int y, int z) {
+        net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag);
+        net.minecraft.core.dispenser.DispenseItemBehavior behavior = net.minecraft.world.level.block.DispenserBlock.horizonRegistered(stack.getItem());
+        if (stack.isEmpty() || behavior == null) return null;
+        BlockPos pos = new BlockPos(x, y, z);
+        boolean own = true;
+        net.minecraft.world.item.ItemStack left = stack;
+        net.minecraft.world.item.HorizonItems.ask();
+        try {
+            left = behavior.dispense(new net.minecraft.core.dispenser.BlockSource(LEVEL, pos, LEVEL.getBlockState(pos), null), stack);
+        } finally {
+            own = net.minecraft.world.item.HorizonItems.answered();
+        }
+        if (own) return null;
+        CompoundTag out = new CompoundTag();
+        out.put("left", left.saveOptional(REGISTRIES));
+        out.putInt("event", net.minecraft.world.item.HorizonItems.event());
+        return out;
+    }
+
+    /** How fast that player breaks a block of the mod's there beside what Horizon has of it (BlockBehaviour.getDestroyProgress, the game's own being 1): 0 when its code lets them not at all. */
+    public static float breaking(long most, long least, String name, int x, int y, int z) {
+        BlockPos pos = new BlockPos(x, y, z);
+        net.minecraft.world.level.block.state.BlockState state = LEVEL.getBlockState(pos);
+        net.minecraft.world.item.HorizonItems.ask();
+        try {
+            return state.getDestroyProgress(player(most, least, name), LEVEL, pos);
+        } finally {
+            net.minecraft.world.item.HorizonItems.answered();
+        }
+    }
+
+    // ---- the mod's commands (HorizonCommands)
+
+    public static String commands() {
+        permissions();
+        return net.minecraft.commands.HorizonCommands.usages(event -> posted(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, event, "RegisterCommandsEvent"), LEVEL);
+    }
+
+    /** One of them run, from there, by one who may do so much: a player, by their UUID and name (none: the console, a block). */
+    public static String command(long most, long least, String name, int allowed, double x, double y, double z, String words, String given) {
+        net.minecraft.server.level.HorizonPlayer player = name.isEmpty() ? null : player(most, least, name);
+        return net.minecraft.commands.HorizonCommands.run(new net.minecraft.commands.CommandSourceStack(new net.minecraft.world.phys.Vec3(x, y, z), LEVEL, allowed, player), words, given);
+    }
+
+    // ---- the chunks the mod keeps loaded (HorizonTickets)
+
+    /** The mod's ticket controllers, a line each: its id, whether it validates its tickets. */
+    public static String ticketControllers() {
+        return net.neoforged.neoforge.common.world.chunk.HorizonTickets.controllers();
+    }
+
+    /** The tickets of one of them a level has loaded: it validates them. */
+    public static void validateTickets(String controller, String tickets) {
+        net.neoforged.neoforge.common.world.chunk.HorizonTickets.validate(LEVEL, controller, tickets);
+    }
+
+    // ---- how the mod's items look where its code says it (HorizonItemLooks)
+
+    /**
+     * What the mod's own renderer of items draws of a stack, left to be taken (HorizonDrawing); false when it has none. `item`, not empty: of that item's own stack instead, with
+     * so much of the water it holds.
+     */
+    public static boolean itemDrawn(CompoundTag tag, String item, int height) {
+        net.minecraft.world.item.ItemStack stack = item.isEmpty() ? net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag)
+                : net.minecraft.client.HorizonItemLooks.filled(new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(item))), height);
+        String mod = own() == null ? "" : own().getModId();
+        return !stack.isEmpty() && net.minecraft.client.HorizonItemLooks.draw(stack, event -> client(mod, event));
+    }
+
+    /** The numbers the model of a stack changes by. */
+    public static String itemNumbers(CompoundTag tag, boolean local, boolean using, int remaining, int seed) {
+        net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag);
+        return stack.isEmpty() ? "" : net.minecraft.client.HorizonItemLooks.numbers(stack, local, using, remaining, seed);
+    }
+
+    // ---- a menu with no block of Horizon's: an item's, an entity's, a second one of a machine's (lib.rs, open_here)
+
+    /** The players whose menu was opened since this was last asked but by a use Horizon was answered (a button of a screen's), a line each: the two halves of their UUID. */
+    public static String menusOpened() {
+        StringBuilder out = new StringBuilder();
+        for (net.minecraft.server.level.HorizonPlayer player : net.minecraft.server.level.HorizonPlayer.all()) {
+            if (!player.horizonOpened) continue;
+            player.horizonOpened = false;
+            if (player.horizonMenu() != null) out.append(player.getUUID().getMostSignificantBits()).append(' ').append(player.getUUID().getLeastSignificantBits()).append('\n');
+        }
+        return out.toString();
+    }
+
+    private static net.minecraft.server.level.HorizonPlayer opener(long most, long least) {
+        net.minecraft.server.level.HorizonPlayer player = net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least));
+        return player == null || player.horizonMenu() == null ? null : player;
+    }
+
+    /** Whether that slot of a menu is one of its player's own. */
+    private static boolean theirs(net.minecraft.world.inventory.Slot slot) {
+        return slot.container instanceof net.minecraft.world.entity.player.Inventory;
+    }
+
+    /**
+     * The menu that player has open: its title, in the game's JSON; then a line of where its own slots are ("x,y", a space between); then one of where the first of the player's own
+     * three rows is, empty when it shows none of theirs; then the menu's type; then how large the mod's own screen over it is, "width height". Null when they have none.
+     */
+    public static String menuLayout(long most, long least) {
+        net.minecraft.server.level.HorizonPlayer player = opener(most, least);
+        if (player == null) return null;
+        player.horizonAlone = player.containerMenu;
+        StringBuilder own = new StringBuilder(), rows = new StringBuilder();
+        for (net.minecraft.world.inventory.Slot slot : player.containerMenu.slots) {
+            if (!theirs(slot)) own.append(own.isEmpty() ? "" : " ").append(slot.x).append(',').append(slot.y);
+            else if (slot.getContainerSlot() == 9) rows.append(slot.x).append(',').append(slot.y);
+        }
+        String type;
+        try {
+            type = String.valueOf(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(player.containerMenu.getType()));
+        } catch (UnsupportedOperationException e) {
+            type = "";
+        }
+        int size = screens() && net.minecraft.client.gui.screens.HorizonScreens.has(player.containerMenu) ? net.minecraft.client.gui.screens.HorizonScreens.size(player) : 0;
+        return net.minecraft.network.chat.HorizonText.json(player.horizonProvider.getDisplayName()) + "\n" + own + "\n" + rows + "\n" + type + "\n" + (size >> 16) + " " + (size & 0xFFFF);
+    }
+
+    /**
+     * That player clicked in it, as the menu itself answers a click (AbstractContainerMenu.clicked): `slot`, one of its own by its place among them, one of theirs by its number in
+     * their inventory from 1000 on, any by its place in the menu from 100000 on, or -999 outside; the button and the kind of click (ClickType's number); what is on their cursor. What is on it then: `carried`; their
+     * inventory goes back to Horizon as what runs ends (HorizonPlayer.horizonGivesBack). Null when they have none open, or no such slot is in it.
+     */
+    public static CompoundTag menuClick(long most, long least, int slot, int button, int type, CompoundTag carried) {
+        net.minecraft.server.level.HorizonPlayer player = opener(most, least);
+        net.minecraft.world.inventory.ClickType[] types = net.minecraft.world.inventory.ClickType.values();
+        if (player == null || type < 0 || type >= types.length) return null;
+        net.minecraft.world.inventory.AbstractContainerMenu menu = player.containerMenu;
+        player.getInventory();
+        int at = -1, own = 0;
+        for (int i = 0; i < menu.slots.size() && at < 0; i++) {
+            net.minecraft.world.inventory.Slot s = menu.slots.get(i);
+            if (slot == 100_000 + i || (theirs(s) ? slot == 1000 + s.getContainerSlot() : slot == own++)) at = i;
+        }
+        if (at < 0 && slot != -999) return null;
+        menu.setCarried(net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, carried));
+        menu.clicked(slot == -999 ? -999 : at, button, types[type], player);
+        CompoundTag out = new CompoundTag();
+        out.put("carried", menu.getCarried().saveOptional(REGISTRIES));
+        return out;
+    }
+
+    /** What its own slots hold, in their order (`own`); `closes` when it is no longer to be open, looked at when `check`. Null when they have none open. */
+    public static CompoundTag menuShown(long most, long least, boolean check) {
+        net.minecraft.server.level.HorizonPlayer player = opener(most, least);
+        if (player == null) return null;
+        CompoundTag out = new CompoundTag();
+        if (check) {
+            player.getInventory();
+            if (!player.containerMenu.stillValid(player)) out.putBoolean("closes", true);
+        }
+        ListTag own = new ListTag();
+        for (net.minecraft.world.inventory.Slot slot : player.containerMenu.slots) if (!theirs(slot)) own.add(slot.getItem().saveOptional(REGISTRIES));
+        out.put("own", own);
+        return out;
+    }
+
+    /**
+     * A player right-clicks one of the mod's own entities, by its number: at a point of it first, from its feet (interactAt), then the whole of it (interact). As `usedItem` has it: who they are,
+     * what comes back.
+     */
+    public static CompoundTag entityInteracts(int number, CompoundTag who, double x, double y, double z) {
+        net.minecraft.world.entity.Entity entity = net.minecraft.world.entity.HorizonEntities.byNumber(number);
+        if (entity == null) return null;
+        net.minecraft.server.level.HorizonPlayer player = player(who.getLong("most"), who.getLong("least"), who.getString("name"));
+        int flags = who.getInt("flags");
+        player.now((flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, null, null);
+        player.at(new net.minecraft.world.phys.Vec3(who.getDouble("x"), who.getDouble("y"), who.getDouble("z")), who.getFloat("yaw"), who.getFloat("pitch"), who.getFloat("eyes"));
+        net.minecraft.world.InteractionHand hand = who.getInt("hand") == 0 ? net.minecraft.world.InteractionHand.MAIN_HAND : net.minecraft.world.InteractionHand.OFF_HAND;
+        net.minecraft.world.inventory.AbstractContainerMenu before = player.containerMenu;
+        player.getInventory();
+        sided = false;
+        net.minecraft.world.InteractionResult result = entity.interactAt(player, new net.minecraft.world.phys.Vec3(x, y, z), hand);
+        if (result == net.minecraft.world.InteractionResult.PASS) result = entity.interact(player, hand);
+        CompoundTag out = new CompoundTag();
+        out.putInt("result", answered(result));
+        boolean opened = player.horizonMenu() != null && player.containerMenu != before;
+        player.horizonOpened = false;
+        out.putInt("opened", (opened ? 2 : 0) + (opened && screens() && net.minecraft.client.gui.screens.HorizonScreens.has(player.containerMenu) ? 4 : 0));
+        return out;
     }
 }

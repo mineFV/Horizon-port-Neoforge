@@ -12,8 +12,10 @@ final class HorizonSections {
     /** Whole, by its height: a state for each block, along x, then z, then y; null for one that isn't loaded. */
     private final Map<Integer, BlockState[]> sections = new HashMap<>();
     private final int x, z;
+    private final net.minecraft.world.level.Level level;
 
-    HorizonSections(net.minecraft.world.level.ChunkPos pos) {
+    HorizonSections(net.minecraft.world.level.Level level, net.minecraft.world.level.ChunkPos pos) {
+        this.level = level;
         this.x = pos.x;
         this.z = pos.z;
     }
@@ -22,7 +24,7 @@ final class HorizonSections {
         int y = blockY >> 4;
         BlockState[] section = sections.get(y);
         if (section == null && !sections.containsKey(y)) {
-            section = read(net.minecraft.world.level.HorizonWorld.section(x, y, z));
+            section = read(net.minecraft.world.level.HorizonWorld.section(level, x, y, z));
             sections.put(y, section);
         }
         return section == null ? net.minecraft.world.level.block.Blocks.AIR.defaultBlockState() : section[(blockY & 15) << 8 | (blockZ & 15) << 4 | blockX & 15];

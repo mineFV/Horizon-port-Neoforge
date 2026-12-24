@@ -1,28 +1,42 @@
 package net.minecraft.client.gui.narration;
 
-/** The stand-in for the game's NarrationThunk: its type; nothing narrates here. */
+import java.util.List;
+import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
+
+/** The stand-in for the game's NarrationThunk: what an element would have read aloud: its texts, one after the other; nothing reads them here. */
 public class NarrationThunk<T> {
-    private NarrationThunk() {}
+    public static final NarrationThunk<?> EMPTY = new NarrationThunk<>(List.of());
+
+    private final List<String> texts;
+
+    private NarrationThunk(List<String> texts) {
+        this.texts = texts;
+    }
 
     public static NarrationThunk<?> from(String text) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.gui.narration.NarrationThunk.from");
+        return new NarrationThunk<>(List.of(text));
     }
 
-    public static NarrationThunk<?> from(net.minecraft.network.chat.Component component) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.gui.narration.NarrationThunk.from");
+    public static NarrationThunk<?> from(Component component) {
+        return new NarrationThunk<>(List.of(component.getString()));
     }
 
-    public static NarrationThunk<?> from(java.util.List<net.minecraft.network.chat.Component> components) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.gui.narration.NarrationThunk.from");
+    public static NarrationThunk<?> from(List<Component> components) {
+        return new NarrationThunk<>(components.stream().map(Component::getString).toList());
+    }
+
+    public void getText(Consumer<String> consumer) {
+        texts.forEach(consumer);
     }
 
     @Override
-    public boolean equals(Object o) {
-        return this == o;
+    public boolean equals(Object other) {
+        return this == other || other instanceof NarrationThunk<?> thunk && texts.equals(thunk.texts);
     }
 
     @Override
     public int hashCode() {
-        return System.identityHashCode(this);
+        return texts.hashCode();
     }
 }

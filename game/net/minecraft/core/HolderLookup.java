@@ -6,6 +6,18 @@ import net.neoforged.neoforge.common.extensions.IHolderLookupProviderExtension;
 
 /** The stand-in for the game's HolderLookup: its supertypes, and Provider, which a block entity's load and save take. */
 public interface HolderLookup<T> extends HolderGetter<T> {
+    java.util.stream.Stream<Holder.Reference<T>> listElements();
+
+    default java.util.stream.Stream<ResourceKey<T>> listElementIds() {
+        return listElements().map(Holder.Reference::key);
+    }
+
+    java.util.stream.Stream<HolderSet.Named<T>> listTags();
+
+    default java.util.stream.Stream<net.minecraft.tags.TagKey<T>> listTagIds() {
+        return listTags().map(HolderSet.Named::key);
+    }
+
     /** The registries a block entity is given: those the game makes at its start (BuiltInRegistries), and what a codec's ops need of them. */
     interface Provider extends IHolderLookupProviderExtension {
         /** Observed: a new RegistryOps over ops and these registries each time (equal to each other). */
@@ -26,8 +38,9 @@ public interface HolderLookup<T> extends HolderGetter<T> {
     interface RegistryLookup<T> extends HolderLookup<T>, HolderOwner<T> {
         ResourceKey<? extends Registry<? extends T>> key();
 
-        default RegistryLookup<T> filterElements(java.util.function.Predicate<T> p0) {
-            throw net.minecraft.HorizonRefused.of("net.minecraft.core.HolderLookup$RegistryLookup.filterElements");
+        /** Those of its values that are so, the tags as they are. */
+        default RegistryLookup<T> filterElements(java.util.function.Predicate<T> predicate) {
+            return new HorizonFilteredLookup<>(this, predicate);
         }
     }
 }

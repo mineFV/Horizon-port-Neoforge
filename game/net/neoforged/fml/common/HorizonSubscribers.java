@@ -36,7 +36,7 @@ public final class HorizonSubscribers {
             } catch (UnsupportedOperationException e) {
                 refused.accept(e);
             } catch (ExceptionInInitializerError | NoClassDefFoundError e) {
-                refused.accept(new UnsupportedOperationException(c.getName() + ": its class couldn't be initialized: " + e, e));
+                refused.accept(new UnsupportedOperationException(c.getName() + ": its class couldn't be initialized: " + net.minecraft.HorizonRefused.why(e), e));
             }
         }
     }

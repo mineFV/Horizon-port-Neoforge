@@ -5,6 +5,10 @@ public class EffectsChangedTrigger extends SimpleCriterionTrigger {
     public EffectsChangedTrigger() {}
 
     public void trigger(net.minecraft.server.level.ServerPlayer player, net.minecraft.world.entity.Entity source) {
-        throw new UnsupportedOperationException("Horizon has no way for a mod to say effects changed (horizon-port-neoforge)");
+        // Horizon tells its own advancements of what happens in its world; it takes none of the game's triggers from a mod (HorizonCriteria).
+    }
+
+    public com.mojang.serialization.Codec codec() {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.advancements.critereon.EffectsChangedTrigger.codec");
     }
 }

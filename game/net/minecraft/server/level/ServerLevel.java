@@ -5,10 +5,29 @@ import net.minecraft.world.level.WorldGenLevel;
 
 /** The stand-in for the game's ServerLevel: the level a server's block entities tick in (HorizonBridge makes it). */
 public class ServerLevel extends Level implements WorldGenLevel {
-    /** HorizonBridge's: the game's own constructor takes the server, which isn't modelled. */
-    public ServerLevel() {
-        super();
+    /** How long it doesn't rain, in ticks (observed: probe/ShownProbe). */
+    public static final net.minecraft.util.valueproviders.IntProvider RAIN_DELAY = net.minecraft.util.valueproviders.UniformInt.of(12000, 180000);
+
+    private final String horizonName;
+
+    /** HorizonBridge's, one for each of Horizon's dimensions: the game's own constructor takes the server, which isn't modelled. */
+    public ServerLevel(String dimension) {
+        super(dimension);
+        this.horizonName = dimension;
     }
+
+    /** Not the game's: its dimension's id. */
+    public String horizonName() {
+        return horizonName;
+    }
+
+    /**
+     * Not the game's: the block entities Horizon's side keeps there, by position: each one made by its block and loaded from its compound there (HorizonBridge.keep), until that side lets it go
+     * (removed, unloaded, forget). Only the Java's own thread changes it.
+     */
+    public final java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.entity.BlockEntity> horizonKept = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The positions whose block entity is being made (HorizonBridge.at), which finds none there meanwhile. */
+    public final java.util.Set<net.minecraft.core.BlockPos> horizonFinding = new java.util.HashSet<>();
 
     private final ServerChunkCache chunkSource = new ServerChunkCache(this);
 
@@ -37,6 +56,7 @@ public class ServerLevel extends Level implements WorldGenLevel {
 
     /** Not the game's: its world is gone (HorizonBridge.serverStopped), and with it what was asked of it. */
     public void horizonGone() {
+        horizonKept.clear();
         blockEvents.clear();
         synchronized (this) {
             capabilityListeners.clear();
@@ -57,6 +77,73 @@ public class ServerLevel extends Level implements WorldGenLevel {
         return net.minecraft.server.HorizonServer.start();
     }
 
+    @Override
+    public long getSeed() {
+        String seed = net.minecraft.world.level.HorizonAsk.ask("seed");
+        if (seed == null) throw new IllegalStateException("no world answers for its seed");
+        return Long.parseLong(seed);
+    }
+
+    /** Within the world's border: what a dedicated server keeps around its spawn from those who don't run it isn't asked of Horizon. */
+    @Override
+    public boolean mayInteract(net.minecraft.world.entity.player.Player player, net.minecraft.core.BlockPos pos) {
+        return getWorldBorder().isWithinBounds(pos);
+    }
+
+    @Override
+    public void sendBlockUpdated(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState oldState, net.minecraft.world.level.block.state.BlockState newState, int flags) {
+        net.minecraft.world.level.HorizonWorld.ask(this, "blockupdated " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+    }
+
+    /** Whether the blocks of that chunk tick (ChunkPos.asLong). */
+    public boolean shouldTickBlocksAt(long chunkPos) {
+        int x = net.minecraft.world.level.ChunkPos.getX(chunkPos), z = net.minecraft.world.level.ChunkPos.getZ(chunkPos);
+        return "true".equals(net.minecraft.world.level.HorizonWorld.ask(this, "ticksblocks " + (x << 4) + " " + getMinBuildHeight() + " " + (z << 4)));
+    }
+
+    public void setWeatherParameters(int clearTime, int weatherTime, boolean isRaining, boolean isThundering) {
+        if (!"true".equals(net.minecraft.world.level.HorizonWorld.ask(this, "setweather " + clearTime + " " + weatherTime + " " + isRaining + " " + isThundering))) {
+            throw new IllegalStateException("no world took its weather");
+        }
+    }
+
+    /** The time of day isn't set through Horizon's API. */
+    /** Horizon has one clock for all its levels, set as its own command sets it. */
+    public void setDayTime(long time) {
+        if (!net.minecraft.world.entity.HorizonEntities.did("settime " + time)) throw new UnsupportedOperationException("the time of day isn't set (horizon-port-neoforge)");
+    }
+
+    /** One above the highest block that counts for that map; the world's bottom of a column with none (observed), or that isn't loaded. */
+    @Override
+    public int getHeight(net.minecraft.world.level.levelgen.Heightmap.Types heightmapType, int x, int z) {
+        return net.minecraft.world.level.HorizonWorld.surface(this, heightmapType, x, z);
+    }
+
+    /** The flows asked for: where, and at which game time. Horizon runs each then, of the fluid it has there (its LevelRef::fluid_tick). */
+    private final java.util.Map<net.minecraft.core.BlockPos, Long> flows = new java.util.LinkedHashMap<>();
+
+    @Override
+    public void scheduleTick(net.minecraft.core.BlockPos pos, net.minecraft.world.level.material.Fluid fluid, int delay) {
+        flows.putIfAbsent(pos.immutable(), getGameTime() + delay);
+    }
+
+    /** Not the game's: the level's turn comes: the flows whose time has come. */
+    public void horizonFlows() {
+        if (flows.isEmpty()) return;
+        long now = getGameTime();
+        for (java.util.Iterator<java.util.Map.Entry<net.minecraft.core.BlockPos, Long>> i = flows.entrySet().iterator(); i.hasNext();) {
+            java.util.Map.Entry<net.minecraft.core.BlockPos, Long> e = i.next();
+            if (e.getValue() > now) continue;
+            i.remove();
+            net.minecraft.world.level.HorizonWorld.ask(this, "flow " + e.getKey().getX() + " " + e.getKey().getY() + " " + e.getKey().getZ());
+        }
+    }
+
+    @Override
+    public net.minecraft.world.TickRateManager tickRateManager() {
+        return getServer().tickRateManager();
+    }
+
     /** Its server's (observed: the same object). */
     @Override
     public net.minecraft.world.item.crafting.RecipeManager getRecipeManager() {
@@ -67,7 +154,7 @@ public class ServerLevel extends Level implements WorldGenLevel {
     @Override
     public java.util.List<ServerPlayer> players() {
         java.util.List<ServerPlayer> all = new java.util.ArrayList<>();
-        for (net.minecraft.world.entity.Entity player : net.minecraft.world.entity.HorizonEntities.players()) all.add((ServerPlayer) player);
+        for (net.minecraft.world.entity.Entity player : net.minecraft.world.entity.HorizonEntities.players(this)) all.add((ServerPlayer) player);
         return all;
     }
 
@@ -86,21 +173,60 @@ public class ServerLevel extends Level implements WorldGenLevel {
         if (net.minecraft.world.level.block.entity.HorizonBridge.keptOut(entity, this, false)) return false;
         if (entity instanceof net.minecraft.world.entity.item.ItemEntity item) return item.getItem().isEmpty() || item.horizonAdd();
         if (entity instanceof net.minecraft.world.entity.LightningBolt bolt) return bolt.horizonAdd();
+        if (!net.minecraft.world.entity.EntityType.getKey(entity.getType()).getNamespace().equals("minecraft")) return entity.horizonAddOwn();
         throw new UnsupportedOperationException("an entity of the type " + entity.getType() + " made by the mod isn't Horizon's yet (horizon-port-neoforge)");
+    }
+
+    /** A tick of one of the mod's own, as the level ticks one that rides nothing (observed): where it was is kept, its count goes up, its tick is between NeoForge's two events. */
+    public void tickNonPassenger(net.minecraft.world.entity.Entity entity) {
+        entity.setOldPosAndRot();
+        entity.tickCount++;
+        if (net.neoforged.neoforge.event.EventHooks.fireEntityTickPre(entity).isCanceled()) return;
+        entity.tick();
+        net.neoforged.neoforge.event.EventHooks.fireEntityTickPost(entity);
     }
 
     /** A sound or particles the game has a number for, there, for the players near: Horizon's own (HorizonWorld.levelEvent). */
     @Override
     public void levelEvent(net.minecraft.world.entity.player.Player player, int type, net.minecraft.core.BlockPos pos, int data) {
-        net.minecraft.world.level.HorizonWorld.levelEvent(type, pos, data);
+        net.minecraft.world.level.HorizonWorld.levelEvent(this, type, pos, data);
     }
 
-    /** Particles for one player: the mod's own, which Horizon's clients can't draw, go nowhere (as what else it sends them). */
+    /**
+     * Particles for one player, when they are near enough (32 blocks, 512 for those seen from afar): the mod's own made by its own client, which
+     * is this program's in single player; the game's sent by Horizon to all near ("sendparticles").
+     */
     public <T extends net.minecraft.core.particles.ParticleOptions> boolean sendParticles(ServerPlayer player, T type, boolean longDistance, double posX, double posY, double posZ, int particleCount, double xOffset, double yOffset,
             double zOffset, double speed) {
+        double range = longDistance ? 512.0 : 32.0;
+        if (player.blockPosition().getCenter().distanceToSqr(posX, posY, posZ) >= range * range) return false;
         net.minecraft.resources.ResourceLocation id = net.neoforged.neoforge.registries.HorizonRegistries.idOf(type.getType());
-        if (id == null || id.getNamespace().equals("minecraft")) throw new UnsupportedOperationException("the particles " + id + " aren't sent yet (horizon-port-neoforge)");
-        return false;
+        if (id != null && !id.getNamespace().equals("minecraft")) {
+            net.minecraft.client.particle.HorizonParticles.sent(type, longDistance, posX, posY, posZ, xOffset, yOffset, zOffset, speed, particleCount);
+            return true;
+        }
+        return horizonSends(type, posX, posY, posZ, particleCount, xOffset, yOffset, zOffset, speed);
+    }
+
+    private boolean horizonSends(net.minecraft.core.particles.ParticleOptions type, double x, double y, double z, int count, double xOffset, double yOffset, double zOffset, double speed) {
+        return "true".equals(net.minecraft.world.level.HorizonWorld.ask(this, "sendparticles " + x + " " + y + " " + z + " " + count + " " + xOffset + " " + yOffset + " " + zOffset + " " + speed + " "
+                + net.minecraft.client.particle.HorizonParticles.named(type)));
+    }
+
+    /** For each player near: how many there are. */
+    public <T extends net.minecraft.core.particles.ParticleOptions> int sendParticles(T type, double posX, double posY, double posZ, int particleCount, double xOffset, double yOffset, double zOffset, double speed) {
+        int told = 0;
+        boolean games = false;
+        for (ServerPlayer player : players()) {
+            if (player.blockPosition().getCenter().distanceToSqr(posX, posY, posZ) >= 32.0 * 32.0) continue;
+            net.minecraft.resources.ResourceLocation id = net.neoforged.neoforge.registries.HorizonRegistries.idOf(type.getType());
+            if (id != null && !id.getNamespace().equals("minecraft")) sendParticles(player, type, false, posX, posY, posZ, particleCount, xOffset, yOffset, zOffset, speed);
+            else games = true;
+            told++;
+        }
+        // Horizon's own reaches all of them at once.
+        if (games) horizonSends(type, posX, posY, posZ, particleCount, xOffset, yOffset, zOffset, speed);
+        return told;
     }
 
     /** The blocks' events waiting for the level's next turn: one asked twice comes once. */
@@ -125,24 +251,21 @@ public class ServerLevel extends Level implements WorldGenLevel {
         }
     }
 
-    /** A game event, heard by Horizon's world (HorizonWorld.gameEvent), a player's or no one's; another entity's: not modelled. */
+    /** A game event, heard by Horizon's world (HorizonWorld.gameEvent), an entity's or no one's. */
     @Override
     public void gameEvent(net.minecraft.core.Holder<net.minecraft.world.level.gameevent.GameEvent> gameEvent, net.minecraft.world.phys.Vec3 pos, net.minecraft.world.level.gameevent.GameEvent.Context context) {
-        if (context.sourceEntity() != null && !(context.sourceEntity() instanceof net.minecraft.world.entity.player.Player)) {
-            throw new UnsupportedOperationException("a game event of an entity's isn't modelled (horizon-port-neoforge)");
-        }
-        net.minecraft.world.level.HorizonWorld.gameEvent(gameEvent.unwrapKey().orElseThrow().location().toString(), pos, context.affectedState(), (net.minecraft.world.entity.player.Player) context.sourceEntity());
+        net.minecraft.world.level.HorizonWorld.gameEvent(this, gameEvent.unwrapKey().orElseThrow().location().toString(), pos, context.affectedState(), context.sourceEntity());
     }
 
     /** Tells the six blocks around that this block changed there: Horizon's own. */
     @Override
     public void updateNeighborsAt(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block) {
-        net.minecraft.world.level.HorizonWorld.neighbours(pos, block, null);
+        net.minecraft.world.level.HorizonWorld.neighbours(this, pos, block, null);
     }
 
     @Override
     public void updateNeighborsAtExceptFromFacing(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block, net.minecraft.core.Direction skipSide) {
-        net.minecraft.world.level.HorizonWorld.neighbours(pos, block, skipSide);
+        net.minecraft.world.level.HorizonWorld.neighbours(this, pos, block, skipSide);
     }
 
     /** Not modelled: what closing a level does is the game's. */

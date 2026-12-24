@@ -37,6 +37,8 @@ public final class HorizonAsk {
             case "bidi" -> "false";
             case "clipboard" -> "";
             case "text" -> "-";
+            case "bytes" -> null;
+            case "asset" -> net.minecraft.client.renderer.texture.HorizonFiles.FILES.get(about);
             default -> null;
         };
     }

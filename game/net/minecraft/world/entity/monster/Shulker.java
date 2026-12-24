@@ -47,4 +47,46 @@ public class Shulker extends net.minecraft.world.entity.animal.AbstractGolem imp
     public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
         return super.hurt(source, amount);
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected void registerGoals() {
+        super.registerGoals();
+    }
+
+    @Override
+    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder a0) {
+        super.defineSynchedData(a0);
+    }
+
+    @Override
+    public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.readAdditionalSaveData(a0);
+    }
+
+    @Override
+    public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.addAdditionalSaveData(a0);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+    }
+
+    @Override
+    public void onSyncedDataUpdated(net.minecraft.network.syncher.EntityDataAccessor<?> a0) {
+        super.onSyncedDataUpdated(a0);
+    }
+
+    @Override
+    public int getMaxHeadXRot() {
+        return 180;
+    }
+
+    @Override
+    public int getMaxHeadYRot() {
+        return 180;
+    }
 }

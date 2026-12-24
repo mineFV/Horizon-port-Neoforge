@@ -6,7 +6,7 @@ public enum KeyConflictContext implements IKeyConflictContext {
 
     @Override
     public boolean isActive() {
-        return this == UNIVERSAL || (net.minecraft.client.Minecraft.getInstance().screen != null) == (this == GUI);
+        return this == UNIVERSAL || (net.minecraft.client.HorizonClient.over || net.minecraft.client.Minecraft.getInstance().screen != null) == (this == GUI);
     }
 
     @Override

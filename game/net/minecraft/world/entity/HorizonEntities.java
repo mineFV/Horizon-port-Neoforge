@@ -50,9 +50,20 @@ public final class HorizonEntities {
         TOUCHED.add(one);
     }
 
-    /** What the mod's Java changed in the stacks it was given goes to Horizon. */
+    /** Those of the mod's own that its Java moved this turn. */
+    private static final List<Entity> MOVED = new ArrayList<>();
+
+    static void moved(Entity entity) {
+        MOVED.add(entity);
+    }
+
+    /** What the mod's Java changed in the stacks it was given, and where it put its own entities, go to Horizon. */
     public static void flush() {
         for (int i = 0; i < TOUCHED.size(); i++) TOUCHED.get(i).horizonGivesBack();
+        if (MOVED.isEmpty()) return;
+        List<Entity> moved = new ArrayList<>(MOVED);
+        MOVED.clear();
+        for (Entity entity : moved) entity.horizonTold();
     }
 
     /** The mod's Java goes back to Horizon (HorizonBridge.turnEnded). */
@@ -89,16 +100,88 @@ public final class HorizonEntities {
         return HorizonFacts.of(says);
     }
 
+    /** What Horizon says of one now; null when it isn't there, or no world says. */
+    static HorizonFacts now(String key) {
+        return HorizonFacts.of(HorizonAsk.ask("entity " + key));
+    }
+
     /** The object of one of Horizon's entities. */
     public static Entity of(HorizonFacts facts) {
         if (facts.is('P')) return net.minecraft.server.level.HorizonPlayer.of(facts.uuid, facts.name());
         Entity known = KNOWN.get(facts.id);
         if (known == null || !known.getUUID().equals(facts.uuid)) {
-            known = HorizonKinds.make(facts);
-            KNOWN.put(facts.id, known);
+            known = own(facts);
+            if (known == null) {
+                known = HorizonKinds.make(facts);
+                KNOWN.put(facts.id, known);
+            }
         }
         known.horizonNow(facts);
         return known;
+    }
+
+    /**
+     * One of a type of the mod's that its Java didn't add itself: loaded with its chunk, or summoned. Its class's own object, with what it
+     * saved of itself; null for one of the game's types.
+     */
+    private static Entity own(HorizonFacts facts) {
+        if (facts.kind.startsWith("minecraft:")) return null;
+        EntityType<?> type = net.neoforged.neoforge.registries.HorizonRegistries.knownEntityType(facts.kind);
+        if (type == null) return null;
+        Entity made = type.create(net.minecraft.world.level.block.entity.HorizonBridge.level());
+        if (made == null) return null;
+        made.horizonLoaded(facts, HorizonAsk.tag("ownsaved " + facts.id));
+        return made;
+    }
+
+    /**
+     * A tick of one of the mod's (HorizonBridge.entityTick), as a server's level ticks one: where it was is kept, its count goes up, and
+     * its tick is between NeoForge's two events. What it saves of itself when that changed, for Horizon to save with it: each tick of one that
+     * lives, once in twenty of any other (one that flies is there four seconds); null else.
+     */
+    public static net.minecraft.nbt.CompoundTag tick(int number) {
+        HorizonFacts now = facts(Integer.toString(number));
+        if (now == null) return null;
+        Entity entity = of(now);
+        entity.horizonPut(now.position.x, now.position.y, now.position.z);
+        ((net.minecraft.server.level.ServerLevel) entity.level()).tickNonPassenger(entity);
+        return entity.isRemoved() || !(entity instanceof LivingEntity) && entity.tickCount % 20 != 1 ? null : entity.horizonSavedAnew();
+    }
+
+    /** What each of the mod's own saves of itself when that changed since it last did, by Horizon's number (HorizonBridge.entitySaves). */
+    public static net.minecraft.nbt.CompoundTag saves() {
+        net.minecraft.nbt.CompoundTag all = new net.minecraft.nbt.CompoundTag();
+        for (Map.Entry<Integer, Entity> e : KNOWN.entrySet()) {
+            Entity entity = e.getValue();
+            if (!ours(entity) || entity.isRemoved()) continue;
+            net.minecraft.nbt.CompoundTag saved = entity.horizonSavedAnew();
+            if (saved != null) all.put(e.getKey().toString(), saved);
+        }
+        return all;
+    }
+
+    /** Whether it is of a type of the mod's: one of the game's that it made is Horizon's to save, and to say it left. */
+    private static boolean ours(Entity entity) {
+        return entity.getEntityData() != null && !EntityType.getKey(entity.getType()).getNamespace().equals("minecraft");
+    }
+
+    /** As left(number, reason), Horizon not saying why: its chunk was unloaded when it is no more, else it died or was taken away. */
+    public static void left(int number) {
+        Entity entity = KNOWN.get(number);
+        if (entity == null || !ours(entity)) return;
+        Entity.RemovalReason reason = !entity.level().isLoaded(entity.blockPosition()) ? Entity.RemovalReason.UNLOADED_TO_CHUNK
+                : entity instanceof LivingEntity && !entity.isAlive() ? Entity.RemovalReason.KILLED : Entity.RemovalReason.DISCARDED;
+        left(number, reason);
+    }
+
+    /** Horizon's world has one of the mod's no more, its Java's doing or not: its level lets it go. Told twice of one, it is once. */
+    public static void left(int number, Entity.RemovalReason reason) {
+        Entity entity = KNOWN.get(number);
+        if (entity == null || entity.getEntityData() == null) return;
+        KNOWN.remove(number);
+        MADE.remove(entity.getId());
+        entity.horizonLeaves(reason);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent(entity, entity.level()));
     }
 
     /** One of Horizon's entities, of what it says of it, kept nowhere (EntityKindProbe). */
@@ -109,6 +192,7 @@ public final class HorizonEntities {
     /** One the mod made is in Horizon's world now, under that number. */
     static void joined(int number, Entity entity) {
         KNOWN.put(number, entity);
+        if (entity.getId() != number) MADE.put(entity.getId(), entity);
     }
 
     private static List<Entity> all(String answer) {
@@ -119,14 +203,21 @@ public final class HorizonEntities {
     }
 
     /** Those whose box meets that one, the spectators last. */
-    public static List<Entity> in(AABB box) {
+    public static List<Entity> in(net.minecraft.world.level.Level level, AABB box) {
         flush();
-        return all(HorizonAsk.ask("entitiesin " + box.minX + " " + box.minY + " " + box.minZ + " " + box.maxX + " " + box.maxY + " " + box.maxZ));
+        return all(net.minecraft.world.level.HorizonWorld.ask(level, "entitiesin " + box.minX + " " + box.minY + " " + box.minZ + " " + box.maxX + " " + box.maxY + " " + box.maxZ));
     }
 
     /** The players in the level. */
-    public static List<Entity> players() {
-        return all(HorizonAsk.ask("players"));
+    public static List<Entity> players(net.minecraft.world.level.Level level) {
+        return all(net.minecraft.world.level.HorizonWorld.ask(level, "players"));
+    }
+
+    /** Those on the server, whatever level they are in (PlayerList). */
+    public static List<net.minecraft.server.level.ServerPlayer> online() {
+        List<net.minecraft.server.level.ServerPlayer> found = new ArrayList<>();
+        for (Entity player : all(HorizonAsk.ask("online"))) if (player instanceof net.minecraft.server.level.ServerPlayer server) found.add(server);
+        return found;
     }
 
     /** By its number, the mod's own or Horizon's; null for none. */
@@ -135,6 +226,30 @@ public final class HorizonEntities {
         if (made != null) return made;
         HorizonFacts facts = facts(Integer.toString(number));
         return facts == null ? null : of(facts);
+    }
+
+    /**
+     * One that Horizon only says the number and the type of, where it gives no world to ask of: the one known by that number, else a mob of that type: what else is asked of it isn't answered there.
+     * Null for one of the mod's its Java hasn't met.
+     */
+    public static Entity told(int number, String kind) {
+        Entity known = MADE.containsKey(number) ? MADE.get(number) : KNOWN.get(number);
+        if (known != null || !kind.startsWith("minecraft:")) return known;
+        return HorizonKinds.make(HorizonFacts.of(number + " " + kind + " 0 0 LMA 0 0 0 0 0 0 0 0 0"));
+    }
+
+    /** The one the Java knows by that number, no world asked; null for one it hasn't met. */
+    public static Entity known(int number) {
+        Entity made = MADE.get(number);
+        return made != null ? made : KNOWN.get(number);
+    }
+
+    /** As byNumber, on a client: one of the mod's that its server's Java hasn't met yet, which makes it, isn't there. */
+    public static Entity seen(int number) {
+        HorizonFacts facts = facts(Integer.toString(number));
+        if (facts == null) return null;
+        Entity known = KNOWN.get(facts.id);
+        return !facts.kind.startsWith("minecraft:") && (known == null || !known.getUUID().equals(facts.uuid)) ? null : of(facts);
     }
 
     /** By its UUID; null for none loaded. */
@@ -163,6 +278,7 @@ public final class HorizonEntities {
         KNOWN.clear();
         MADE.clear();
         TOUCHED.clear();
+        MOVED.clear();
         turn++;
     }
 

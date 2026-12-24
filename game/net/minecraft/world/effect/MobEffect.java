@@ -44,12 +44,9 @@ public class MobEffect implements net.minecraft.world.flag.FeatureElement, net.n
         return net.minecraft.network.chat.Component.translatable(getDescriptionId());
     }
 
-    /** What it does to one's attributes is Horizon's, as it comes and goes. */
-    public void removeAttributeModifiers(net.minecraft.world.entity.ai.attributes.AttributeMap attributeMap) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.effect.MobEffect.removeAttributeModifiers");
-    }
+    /** What it does to one's attributes is Horizon's, as it comes and goes: one the mod changed goes back to it as another (HorizonEffects.horizonGivesBack). */
+    public void removeAttributeModifiers(net.minecraft.world.entity.ai.attributes.AttributeMap attributeMap) {}
 
-    public void addAttributeModifiers(net.minecraft.world.entity.ai.attributes.AttributeMap attributeMap, int amplifier) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.effect.MobEffect.addAttributeModifiers");
-    }
+    /** As removeAttributeModifiers. */
+    public void addAttributeModifiers(net.minecraft.world.entity.ai.attributes.AttributeMap attributeMap, int amplifier) {}
 }

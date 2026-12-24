@@ -24,9 +24,11 @@ public class Explosion {
     private final Entity source;
     private final Vec3 center;
     private final float radius;
+    private final Level level;
     private boolean found;
 
     public Explosion(Level level, Entity source, double x, double y, double z, float radius, boolean fire, BlockInteraction blockInteraction) {
+        this.level = level;
         this.source = source;
         this.radius = radius;
         this.center = new Vec3(x, y, z);
@@ -71,7 +73,7 @@ public class Explosion {
     }
 
     public void finalizeExplosion(boolean spawnParticles) {
-        if (found) HorizonWorld.explode(this);
+        if (found) HorizonWorld.explode(level, this);
     }
 
     /** Whom it pushed: Horizon tells their clients. */

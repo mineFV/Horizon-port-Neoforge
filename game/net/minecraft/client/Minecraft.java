@@ -26,13 +26,14 @@ public class Minecraft extends net.minecraft.util.thread.ReentrantBlockableEvent
     public ClientLevel level = ClientLevel.HORIZON;
     public LocalPlayer player;
     public Screen screen;
-    public net.minecraft.client.multiplayer.MultiPlayerGameMode gameMode;
-    public net.minecraft.client.particle.ParticleEngine particleEngine;
-    public net.minecraft.client.renderer.LevelRenderer levelRenderer;
+    public net.minecraft.client.multiplayer.MultiPlayerGameMode gameMode = new net.minecraft.client.multiplayer.MultiPlayerGameMode(this, null);
+    public net.minecraft.client.particle.ParticleEngine particleEngine = new net.minecraft.client.particle.ParticleEngine(ClientLevel.HORIZON, null);
+    public net.minecraft.client.renderer.LevelRenderer levelRenderer = net.minecraft.client.renderer.LevelRenderer.HORIZON;
 
     private com.mojang.blaze3d.platform.Window window = new com.mojang.blaze3d.platform.Window(0, 0);
     private final HorizonTimer timer = new HorizonTimer();
     private final net.minecraft.client.model.geom.EntityModelSet entityModels = new net.minecraft.client.model.geom.EntityModelSet();
+    private final net.minecraft.client.resources.model.ModelManager modelManager = new net.minecraft.client.resources.model.ModelManager();
 
     Minecraft() {
         super("Client");
@@ -41,6 +42,11 @@ public class Minecraft extends net.minecraft.util.thread.ReentrantBlockableEvent
     public static Minecraft getInstance() {
         if (instance == null) instance = new Minecraft();
         return instance;
+    }
+
+    /** Not the game's: the part of a tick of a frame of the world. */
+    public void horizonPartial(float partialTick) {
+        timer.partialTick = partialTick;
     }
 
     /** Not the game's: the window and the part of a tick of the frame that begins. */
@@ -85,11 +91,11 @@ public class Minecraft extends net.minecraft.util.thread.ReentrantBlockableEvent
     }
 
     public net.minecraft.server.packs.resources.ResourceManager getResourceManager() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.Minecraft.getResourceManager");
+        return net.minecraft.client.resources.model.HorizonAssets.MANAGER;
     }
 
     public net.minecraft.client.renderer.entity.ItemRenderer getItemRenderer() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.Minecraft.getItemRenderer");
+        return net.minecraft.client.renderer.entity.ItemRenderer.HORIZON;
     }
 
     public net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher getBlockEntityRenderDispatcher() {
@@ -97,7 +103,7 @@ public class Minecraft extends net.minecraft.util.thread.ReentrantBlockableEvent
     }
 
     public net.minecraft.client.renderer.block.BlockRenderDispatcher getBlockRenderer() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.Minecraft.getBlockRenderer");
+        return net.minecraft.client.renderer.block.BlockRenderDispatcher.HORIZON;
     }
 
     public net.minecraft.client.model.geom.EntityModelSet getEntityModels() {
@@ -105,19 +111,19 @@ public class Minecraft extends net.minecraft.util.thread.ReentrantBlockableEvent
     }
 
     public net.minecraft.client.renderer.entity.EntityRenderDispatcher getEntityRenderDispatcher() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.Minecraft.getEntityRenderDispatcher");
+        return net.minecraft.client.renderer.entity.EntityRenderDispatcher.HORIZON;
     }
 
     public net.minecraft.client.resources.model.ModelManager getModelManager() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.Minecraft.getModelManager");
+        return modelManager;
     }
 
     public net.minecraft.client.renderer.texture.TextureManager getTextureManager() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.Minecraft.getTextureManager");
+        return net.minecraft.client.renderer.texture.TextureManager.HORIZON;
     }
 
     public net.minecraft.client.renderer.RenderBuffers renderBuffers() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.Minecraft.renderBuffers");
+        return net.minecraft.client.renderer.RenderBuffers.HORIZON;
     }
 
     public static boolean useShaderTransparency() {

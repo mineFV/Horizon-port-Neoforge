@@ -23,8 +23,19 @@ public final class HorizonGivenComponents implements DataComponentMap {
     @SuppressWarnings("unchecked")
     public <T> T get(DataComponentType<? extends T> type) {
         if (values == null) throw new IllegalStateException("the game's components of " + item + " weren't given (HorizonRegistries.known)");
-        if (!complete && !values.containsKey(type) && !HorizonComponentCodecs.never(type)) throw new IllegalStateException("the game's components of " + item + " aren't all modelled: " + type + " can't be answered");
+        if (!complete && !values.containsKey(type) && !told(type) && !HorizonComponentCodecs.never(type)) throw new IllegalStateException("the game's components of " + item + " aren't all modelled: " + type + " can't be answered");
         return (T) values.get(type);
+    }
+
+    /** The game's types a list can only say an item has one of (its "other"): observed, of the 30 its 1333 items have, those whose value isn't always one a list tells. */
+    private static final Set<String> UNTOLD = Set.of("attribute_modifiers", "banner_patterns", "bees", "bucket_entity_data", "bundle_contents", "charged_projectiles", "container", "debug_stick_state",
+            "enchantment_glint_override", "fireworks", "food", "jukebox_playable", "map_color", "map_decorations", "ominous_bottle_amplifier", "pot_decorations", "potion_contents", "recipes",
+            "suspicious_stew_effects", "tool", "writable_book_content");
+
+    /** Whether an item that has one of that type says so in its list (HorizonRegistries.given), so that one that isn't in it the item hasn't: the others of the game's, and a mod's own. */
+    private static boolean told(DataComponentType<?> type) {
+        String id = String.valueOf(type);
+        return !id.startsWith("minecraft:") || !UNTOLD.contains(id.substring(10));
     }
 
     @Override

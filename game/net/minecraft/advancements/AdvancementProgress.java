@@ -1,17 +1,29 @@
 package net.minecraft.advancements;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class AdvancementProgress implements java.lang.Comparable {
-    public AdvancementProgress() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.advancements.AdvancementProgress.<init>");
+/** The stand-in for the game's AdvancementProgress: whether an advancement is done, as Horizon said (PlayerAdvancements); what each part of it is isn't modelled. */
+public class AdvancementProgress implements Comparable<AdvancementProgress> {
+    private final boolean done;
+
+    private AdvancementProgress(boolean done) {
+        this.done = done;
     }
+
+    /** Not the game's. */
+    public static AdvancementProgress horizonOf(boolean done) {
+        return new AdvancementProgress(done);
+    }
+
     public boolean isDone() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.advancements.AdvancementProgress.isDone");
+        return done;
     }
-    public java.lang.String toString() {
+
+    @Override
+    public String toString() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.advancements.AdvancementProgress.toString");
     }
-    public int compareTo(java.lang.Object p0) {
+
+    @Override
+    public int compareTo(AdvancementProgress other) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.advancements.AdvancementProgress.compareTo");
     }
 }

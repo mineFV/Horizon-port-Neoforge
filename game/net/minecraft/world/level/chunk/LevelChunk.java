@@ -27,7 +27,7 @@ public class LevelChunk extends net.minecraft.world.level.chunk.ChunkAccess impl
     public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(net.minecraft.core.BlockPos pos) {
         if (pos == null) return null;
         // Another of the mod's threads: one the Java has already.
-        if (net.minecraft.world.level.HorizonWorld.aside()) return net.minecraft.world.level.block.entity.HorizonBridge.keptAt(pos);
+        if (net.minecraft.world.level.HorizonWorld.aside()) return net.minecraft.world.level.block.entity.HorizonBridge.keptAt(level, pos);
         net.minecraft.world.level.ChunkPos here = getPos();
         if (net.minecraft.core.SectionPos.blockToSectionCoord(pos.getX()) != here.x || net.minecraft.core.SectionPos.blockToSectionCoord(pos.getZ()) != here.z) return null;
         net.minecraft.world.level.block.entity.BlockEntity found = level.getBlockEntity(pos);
@@ -46,7 +46,7 @@ public class LevelChunk extends net.minecraft.world.level.chunk.ChunkAccess impl
         net.minecraft.world.level.ChunkPos here = getPos();
         if (net.minecraft.world.level.HorizonWorld.aside()) {
             synchronized (this) {
-                if (sections == null) sections = new HorizonSections(here);
+                if (sections == null) sections = new HorizonSections(level, here);
             }
             return sections.at(pos.getX(), pos.getY(), pos.getZ());
         }
@@ -60,7 +60,7 @@ public class LevelChunk extends net.minecraft.world.level.chunk.ChunkAccess impl
     @Override
     public boolean isYSpaceEmpty(int startY, int endY) {
         int least = level.getMinBuildHeight(), most = level.getMaxBuildHeight() - 1;
-        for (int y = Math.max(startY, least) >> 4; y <= Math.min(endY, most) >> 4; y++) if (!net.minecraft.world.level.HorizonWorld.sectionEmpty(getPos().x, y, getPos().z)) return false;
+        for (int y = Math.max(startY, least) >> 4; y <= Math.min(endY, most) >> 4; y++) if (!net.minecraft.world.level.HorizonWorld.sectionEmpty(level, getPos().x, y, getPos().z)) return false;
         return true;
     }
 

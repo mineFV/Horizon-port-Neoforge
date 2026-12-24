@@ -43,6 +43,12 @@ public final class HorizonEventBus implements IEventBus {
     private final Map<Object, Integer> targets = new HashMap<>();
     private int groups;
 
+    /** Whether an event of that class, or of one below it, would be heard by any. */
+    public boolean heard(Class<? extends Event> event) {
+        for (Entry e : entries) if (typeOf(e).isAssignableFrom(event)) return true;
+        return false;
+    }
+
     /** The listeners, in the order given. */
     public List<Listener> listeners() {
         List<Listener> out = new ArrayList<>();
@@ -249,7 +255,10 @@ public final class HorizonEventBus implements IEventBus {
                 }
                 try {
                     ((Consumer) e.listener.consumer()).accept(event);
-                } catch (UnsupportedOperationException x) {
+                } catch (UnsupportedOperationException | LinkageError thrown) {
+                    // What refuses in the initializer of a class the listener uses stops it alone too.
+                    UnsupportedOperationException x = net.minecraft.HorizonRefused.behind(thrown);
+                    if (x == null) throw thrown;
                     // A method registered by its class or object is named; a listener given alone says what it can.
                     refused.accept(e.listener.consumer() instanceof Subscriber s
                             ? new UnsupportedOperationException("the listener " + subscriberName(s.id()) + " refused: " + x.getMessage(), x) : x);

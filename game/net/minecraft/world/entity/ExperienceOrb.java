@@ -27,4 +27,26 @@ public class ExperienceOrb extends Entity {
     public net.minecraft.sounds.SoundSource getSoundSource() {
         return super.getSoundSource();
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder a0) {
+        super.defineSynchedData(a0);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+    }
+
+    @Override
+    protected void addAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.addAdditionalSaveData(a0);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.readAdditionalSaveData(a0);
+    }
 }

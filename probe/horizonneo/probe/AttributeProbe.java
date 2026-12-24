@@ -2,6 +2,7 @@ package horizonneo.probe;
 
 import net.minecraft.core.Holder;
 import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 
@@ -57,6 +58,16 @@ final class AttributeProbe {
             for (int id : new int[] {-1, 0, 1, 2, 3, 100, Integer.MIN_VALUE}) b.append(id).append("->").append(net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.BY_ID.apply(id)).append(' ');
             return b;
         });
+        for (net.minecraft.world.entity.EquipmentSlotGroup g : net.minecraft.world.entity.EquipmentSlotGroup.values()) p("slots of " + g, () -> {
+            StringBuilder b = new StringBuilder(g.getSerializedName());
+            for (net.minecraft.world.entity.EquipmentSlot slot : net.minecraft.world.entity.EquipmentSlot.values()) b.append(' ').append(g.test(slot)).append(net.minecraft.world.entity.EquipmentSlotGroup.bySlot(slot) == g);
+            return b;
+        });
+        p("a bow drawn", () -> {
+            StringBuilder b = new StringBuilder();
+            for (int i = -1; i < 30; i++) b.append(net.minecraft.world.item.BowItem.getPowerForTime(i)).append(' ');
+            return b;
+        });
         p("modifiers", () -> {
             net.minecraft.resources.ResourceLocation a = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("m", "speed");
             net.minecraft.resources.ResourceLocation other = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("m", "other");
@@ -72,5 +83,63 @@ final class AttributeProbe {
 
     static void p(String key, java.util.function.Supplier<Object> call) {
         GameProbe.p(key, call);
+    }
+
+    /** Those that need stacks, in a server alone (GameProbe). */
+    static void stacks() {
+        p("modifiers of a stack", () -> {
+            var group = net.minecraft.world.entity.EquipmentSlotGroup.MAINHAND;
+            AttributeModifier one = new AttributeModifier(net.minecraft.resources.ResourceLocation.parse("horizonprobe:one"), 1.5, AttributeModifier.Operation.ADD_VALUE);
+            AttributeModifier other = new AttributeModifier(net.minecraft.resources.ResourceLocation.parse("horizonprobe:one"), 2.5, AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
+            AttributeModifier two = new AttributeModifier(net.minecraft.resources.ResourceLocation.parse("horizonprobe:two"), -3, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+            var built = net.minecraft.world.item.component.ItemAttributeModifiers.builder().add(Attributes.ARMOR, one, group).add(Attributes.ARMOR, other, net.minecraft.world.entity.EquipmentSlotGroup.ARMOR)
+                    .add(Attributes.ATTACK_DAMAGE, two, net.minecraft.world.entity.EquipmentSlotGroup.ANY).build();
+            StringBuilder b = new StringBuilder(entries(built.modifiers())).append(built.showInTooltip()).append(built.withTooltip(false).showInTooltip());
+            b.append(entries(built.withModifierAdded(Attributes.ARMOR, two, group).modifiers())).append(entries(built.withModifierAdded(Attributes.ARMOR, one, group).modifiers()));
+            built.forEach(net.minecraft.world.entity.EquipmentSlot.FEET, (a, m) -> b.append(a.getRegisteredName()).append(m.amount()));
+            b.append('|');
+            built.forEach(group, (a, m) -> b.append(a.getRegisteredName()).append(m.amount()));
+            // The event, as those who listen use it.
+            net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK);
+            var event = new net.neoforged.neoforge.event.ItemAttributeModifierEvent(stack, built);
+            b.append(" event ").append(event.getItemStack() == stack).append(event.getDefaultModifiers() == built).append(event.build() == built);
+            b.append(event.addModifier(Attributes.ARMOR, one, group)).append(event.addModifier(Attributes.ARMOR, two, group)).append(event.addModifier(Attributes.GRAVITY, two, group)).append(entries(event.getModifiers()));
+            event.replaceModifier(Attributes.ARMOR, new AttributeModifier(one.id(), 9, AttributeModifier.Operation.ADD_VALUE), net.minecraft.world.entity.EquipmentSlotGroup.HEAD);
+            event.replaceModifier(Attributes.SCALE, one, group);
+            b.append(entries(event.getModifiers())).append(event.removeModifier(Attributes.SCALE, one.id())).append(event.removeModifier(Attributes.SCALE, one.id())).append(event.removeAllModifiersFor(Attributes.ARMOR));
+            b.append(entries(event.build().modifiers())).append(event.removeIf(e -> e.modifier().amount() < 0)).append(entries(event.getModifiers()));
+            var twice = new net.neoforged.neoforge.event.ItemAttributeModifierEvent(stack, built);
+            b.append(" twice ").append(twice.removeModifier(Attributes.ARMOR, one.id())).append(entries(twice.getModifiers())).append(twice.removeModifier(Attributes.ARMOR, one.id())).append(entries(twice.getModifiers()));
+            twice = new net.neoforged.neoforge.event.ItemAttributeModifierEvent(stack, built);
+            b.append(twice.removeIf(e -> e.modifier() == other)).append(twice.addModifier(Attributes.ARMOR, one, group)).append(entries(twice.getModifiers()));
+            event.addModifier(Attributes.ARMOR, two, group);
+            event.clearModifiers();
+            b.append(entries(event.getModifiers())).append(event.build().showInTooltip());
+            try {
+                event.getModifiers().add(null);
+                b.append("added");
+            } catch (UnsupportedOperationException e) {
+                b.append("kept");
+            }
+            return b;
+        });
+        p("modifiers asked of a stack", () -> {
+            net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(ComponentProbe.PLAIN.value());
+            java.util.function.Consumer<net.neoforged.neoforge.event.ItemAttributeModifierEvent> hears = e -> {
+                if (e.getItemStack() == stack) e.addModifier(Attributes.ARMOR, new AttributeModifier(net.minecraft.resources.ResourceLocation.parse("horizonprobe:heard"), 4, AttributeModifier.Operation.ADD_VALUE),
+                        net.minecraft.world.entity.EquipmentSlotGroup.CHEST);
+            };
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.ItemAttributeModifierEvent.class, hears);
+            StringBuilder b = new StringBuilder(entries(stack.getAttributeModifiers().modifiers()));
+            stack.forEachModifier(net.minecraft.world.entity.EquipmentSlot.CHEST, (a, m) -> b.append(a.getRegisteredName()).append(m.amount()));
+            stack.forEachModifier(net.minecraft.world.entity.EquipmentSlot.FEET, (a, m) -> b.append("no"));
+            return b;
+        });
+    }
+
+    static String entries(java.util.List<net.minecraft.world.item.component.ItemAttributeModifiers.Entry> all) {
+        StringBuilder b = new StringBuilder("[");
+        for (var e : all) b.append(e.attribute().getRegisteredName()).append(' ').append(e.modifier()).append(' ').append(e.slot()).append(e.matches(Attributes.ARMOR, e.modifier().id())).append(", ");
+        return b.append(']').toString();
     }
 }

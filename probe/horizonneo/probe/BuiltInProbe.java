@@ -36,6 +36,7 @@ final class BuiltInProbe {
                 + " " + BuiltInRegistries.ITEM.containsKey(ResourceKey.create(Registries.ITEM, nope)));
         p("registry item missing", () -> BuiltInRegistries.ITEM.getOrThrow(ResourceKey.create(Registries.ITEM, nope)));
         p("registry item missing holder", () -> BuiltInRegistries.ITEM.getHolderOrThrow(ResourceKey.create(Registries.ITEM, nope)));
+        p("registry fluids, whole", () -> BuiltInRegistries.FLUID.holders().map(h -> h.key().location().toString()).toList() + " " + BuiltInRegistries.FLUID.asLookup().listElements().count());
         p("registry fluid", () -> BuiltInRegistries.FLUID.getKey(Fluids.WATER) + " " + (BuiltInRegistries.FLUID.get(ResourceLocation.withDefaultNamespace("lava")) == Fluids.LAVA) + " "
                 + (BuiltInRegistries.FLUID.get(nope) == Fluids.EMPTY) + " " + BuiltInRegistries.FLUID.getDefaultKey() + " " + BuiltInRegistries.FLUID);
         p("registry block", () -> BuiltInRegistries.BLOCK.getKey(CapabilityProbe.BLOCK.get()) + " " + BuiltInRegistries.BLOCK.get(ResourceLocation.withDefaultNamespace("stone"))

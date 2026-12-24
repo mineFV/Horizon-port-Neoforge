@@ -22,6 +22,11 @@ public abstract class AttachmentHolder implements IAttachmentHolder {
         return true;
     }
 
+    /** Not NeoForge's: whose data this one's is: its own, or another's it is the client's side of. */
+    protected AttachmentHolder horizonShares() {
+        return this;
+    }
+
     /** Not NeoForge's: nothing attached any more, its world gone. */
     protected final void horizonDetached() {
         attachments = null;
@@ -35,12 +40,14 @@ public abstract class AttachmentHolder implements IAttachmentHolder {
 
     @Override
     public final boolean hasAttachments() {
+        if (horizonShares() != this) return horizonShares().hasAttachments();
         return attachments != null && !attachments.isEmpty();
     }
 
     @Override
     public final boolean hasData(AttachmentType<?> type) {
         Objects.requireNonNull(type);
+        if (horizonShares() != this) return horizonShares().hasData(type);
         return attachments != null && attachments.containsKey(type);
     }
 
@@ -48,6 +55,7 @@ public abstract class AttachmentHolder implements IAttachmentHolder {
     @SuppressWarnings("unchecked")
     public final <T> T getData(AttachmentType<T> type) {
         Objects.requireNonNull(type);
+        if (horizonShares() != this) return horizonShares().getData(type);
         Map<AttachmentType<?>, Object> all = all();
         T data = (T) all.get(type);
         if (data == null) {
@@ -61,6 +69,7 @@ public abstract class AttachmentHolder implements IAttachmentHolder {
     @SuppressWarnings("unchecked")
     public <T> T getExistingDataOrNull(AttachmentType<T> type) {
         Objects.requireNonNull(type);
+        if (horizonShares() != this) return horizonShares().getExistingDataOrNull(type);
         return attachments == null ? null : (T) attachments.get(type);
     }
 
@@ -69,6 +78,7 @@ public abstract class AttachmentHolder implements IAttachmentHolder {
     public <T> T setData(AttachmentType<T> type, T data) {
         Objects.requireNonNull(type);
         Objects.requireNonNull(data);
+        if (horizonShares() != this) return horizonShares().setData(type, data);
         return (T) all().put(type, data);
     }
 
@@ -76,6 +86,7 @@ public abstract class AttachmentHolder implements IAttachmentHolder {
     @SuppressWarnings("unchecked")
     public <T> T removeData(AttachmentType<T> type) {
         Objects.requireNonNull(type);
+        if (horizonShares() != this) return horizonShares().removeData(type);
         return attachments == null ? null : (T) attachments.remove(type);
     }
 

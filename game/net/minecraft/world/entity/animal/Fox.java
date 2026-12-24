@@ -39,4 +39,42 @@ public class Fox extends Animal implements net.minecraft.world.entity.VariantHol
     public boolean isCrouching() {
         return super.isCrouching();
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder a0) {
+        super.defineSynchedData(a0);
+    }
+
+    @Override
+    protected void registerGoals() {
+        super.registerGoals();
+    }
+
+    @Override
+    public void aiStep() {
+        super.aiStep();
+    }
+
+    @Override
+    public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.addAdditionalSaveData(a0);
+    }
+
+    @Override
+    public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.readAdditionalSaveData(a0);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+    }
+
+    /** Observed (essais' explore Dispense): only what it holds in its mouth. */
+    @Override
+    public boolean canTakeItem(net.minecraft.world.item.ItemStack stack) {
+        return getEquipmentSlotForItem(stack) == net.minecraft.world.entity.EquipmentSlot.MAINHAND && super.canTakeItem(stack);
+    }
 }

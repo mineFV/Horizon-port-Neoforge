@@ -8,6 +8,22 @@ package net.minecraft.world.entity;
 final class HorizonKinds {
     private HorizonKinds() {}
 
+    /** Those that don't live and that no block is put over (observed of each of 1.21.1's types: essais' explore Own5). */
+    static boolean blocks(String kind) {
+        return kind.equals("minecraft:end_crystal") || kind.equals("minecraft:tnt") || kind.endsWith("minecart") || kind.endsWith("boat") || kind.endsWith("raft");
+    }
+
+    /** Those that don't live and that one may point at and hit all the same (observed of each of 1.21.1's types: essais' explore Own4). */
+    static boolean pointed(String kind) {
+        return switch (kind) {
+            case "minecraft:falling_block", "minecraft:breeze_wind_charge", "minecraft:end_crystal", "minecraft:glow_item_frame", "minecraft:interaction", "minecraft:item_frame", "minecraft:fireball",
+                    "minecraft:leash_knot", "minecraft:painting", "minecraft:shulker_bullet", "minecraft:tnt", "minecraft:wind_charge", "minecraft:chest_minecart", "minecraft:command_block_minecart",
+                    "minecraft:furnace_minecart", "minecraft:hopper_minecart", "minecraft:minecart", "minecraft:spawner_minecart", "minecraft:tnt_minecart" -> true;
+            // Minecraft 26.3 has a type for each wood's boat, where 1.21.1 has one.
+            default -> kind.endsWith("boat") || kind.endsWith("raft");
+        };
+    }
+
     static Entity make(HorizonFacts facts) {
         if (facts.is('I')) return new net.minecraft.world.entity.item.ItemEntity(facts);
         if (facts.is('D')) return new HorizonPart(facts);
@@ -47,6 +63,12 @@ final class HorizonKinds {
     }
 
     private static final class HorizonLiving extends LivingEntity {
+        /** Whether it holds things in its left hand: Horizon's own say of a mob; no other does. */
+        @Override
+        public HumanoidArm getMainArm() {
+            return "true".equals(net.minecraft.world.level.HorizonAsk.ask("lefthanded " + horizonKey())) ? HumanoidArm.LEFT : HumanoidArm.RIGHT;
+        }
+
         HorizonLiving(HorizonFacts facts) {
             super(facts);
         }

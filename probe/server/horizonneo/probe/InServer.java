@@ -27,13 +27,18 @@ public final class InServer {
         }
         ConfigProbe.register(container, bus);
         GearProbe.load();
+        ToolStateProbe.init();
         ModFluidProbe.TYPES.register(bus);
         ModFluidProbe.FLUIDS.register(bus);
+        ModFluidProbe.BLOCKS.register(bus);
         ModFluidProbe.ITEMS.register(bus);
         net.neoforged.neoforge.common.NeoForgeMod.enableMilkFluid();
         ComponentProbe.ITEMS.register(bus);
         ComponentProbe.TYPES.register(bus);
         AttachmentProbe.Saved.TYPES.register(bus);
+        OwnEntityProbe.DART.getId();
+        ShownProbe.PILLAR.getId();
+        bus.addListener(net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent.class, OwnEntityProbe::attributes);
         EntityTypeProbe.ENTITIES.register(bus);
         BlockItemProbe.BLOCKS.register(bus);
         BlockItemProbe.ITEMS.register(bus);

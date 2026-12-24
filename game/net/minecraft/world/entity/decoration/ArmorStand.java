@@ -62,6 +62,11 @@ public class ArmorStand extends net.minecraft.world.entity.LivingEntity {
 
     // ---- where it wears things: observed on each of the game's kinds (essais' explore Bodies)
     @Override
+    public boolean canTakeItem(net.minecraft.world.item.ItemStack stack) {
+        return super.canTakeItem(stack);
+    }
+
+    @Override
     public boolean canUseSlot(net.minecraft.world.entity.EquipmentSlot slot) {
         return super.canUseSlot(slot);
     }
@@ -69,5 +74,69 @@ public class ArmorStand extends net.minecraft.world.entity.LivingEntity {
     @Override
     public void setYHeadRot(float yHeadRot) {
         super.setYHeadRot(yHeadRot);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder a0) {
+        super.defineSynchedData(a0);
+    }
+
+    @Override
+    public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.addAdditionalSaveData(a0);
+    }
+
+    @Override
+    public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.readAdditionalSaveData(a0);
+    }
+
+    @Override
+    public boolean isPushable() {
+        return false;
+    }
+
+    @Override
+    protected void pushEntities() {
+        super.pushEntities();
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+    }
+
+    @Override
+    public boolean isPickable() {
+        return super.isPickable();
+    }
+
+    @Override
+    public void onSyncedDataUpdated(net.minecraft.network.syncher.EntityDataAccessor<?> a0) {
+        super.onSyncedDataUpdated(a0);
+    }
+
+    /** Lightning does nothing to one (observed: VirtualsProbe). */
+    @Override
+    public void thunderHit(net.minecraft.server.level.ServerLevel level, net.minecraft.world.entity.LightningBolt lightning) {}
+
+    /** Its right one, as it is made (observed). */
+    @Override
+    public net.minecraft.world.entity.HumanoidArm getMainArm() {
+        return net.minecraft.world.entity.HumanoidArm.RIGHT;
+    }
+
+    /** What Horizon's own does as it is clicked is its game's. */
+    @Override
+    public net.minecraft.world.InteractionResult interactAt(net.minecraft.world.entity.player.Player player, net.minecraft.world.phys.Vec3 vec, net.minecraft.world.InteractionHand hand) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.entity.decoration.ArmorStand.interactAt");
+    }
+
+    /** Its item, in the game. */
+    @Override
+    public net.minecraft.world.item.ItemStack getPickResult() {
+        throw new UnsupportedOperationException("what one picks of an armour stand isn't modelled (horizon-port-neoforge)");
     }
 }

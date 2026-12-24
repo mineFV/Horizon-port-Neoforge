@@ -1,14 +1,15 @@
 package net.minecraft.client.renderer.texture;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class TextureManager implements net.minecraft.server.packs.resources.PreparableReloadListener, net.minecraft.client.renderer.texture.Tickable, java.lang.AutoCloseable {
-    public TextureManager(net.minecraft.server.packs.resources.ResourceManager p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.texture.TextureManager.<init>");
-    }
-    public void close() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.texture.TextureManager.close");
-    }
-    public void tick() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.texture.TextureManager.tick");
-    }
+/** The stand-in for the game's TextureManager: the textures are Horizon's. */
+public class TextureManager implements net.minecraft.server.packs.resources.PreparableReloadListener, Tickable, AutoCloseable {
+    /** Not the game's: the client's own (Minecraft.getTextureManager). */
+    public static final TextureManager HORIZON = new TextureManager(null);
+
+    public TextureManager(net.minecraft.server.packs.resources.ResourceManager resourceManager) {}
+
+    @Override
+    public void tick() {}
+
+    @Override
+    public void close() {}
 }

@@ -33,9 +33,9 @@ public class CommonHooks {
         return event;
     }
 
-    /** A dispenser with shears: the game's own, on a hive, isn't modelled. */
+    /** Observed (essais' explore Shears): none of the game's blocks, in none of its 15242 states: a hive is the game's own dispenser's to shear. */
     public static boolean tryDispenseShearsHarvestBlock(net.minecraft.core.dispenser.BlockSource source, net.minecraft.world.item.ItemStack stack, net.minecraft.server.level.ServerLevel level,
             net.minecraft.core.BlockPos pos) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.common.CommonHooks.tryDispenseShearsHarvestBlock");
+        return false;
     }
 }

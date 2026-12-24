@@ -1,12 +1,18 @@
 package net.neoforged.neoforge.common.world.chunk;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class RegisterTicketControllersEvent extends net.neoforged.bus.api.Event implements net.neoforged.fml.event.IModBusEvent {
-    public RegisterTicketControllersEvent(java.util.function.Consumer p0) {
-        super();
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.common.world.chunk.RegisterTicketControllersEvent.<init>");
+import java.util.function.Consumer;
+import net.neoforged.bus.api.Event;
+import net.neoforged.fml.event.IModBusEvent;
+
+/** The stand-in for NeoForge's RegisterTicketControllersEvent: the mod's ticket controllers, one for an id (observed: essais' explore Tickets2). */
+public class RegisterTicketControllersEvent extends Event implements IModBusEvent {
+    private final Consumer<TicketController> registrar;
+
+    public RegisterTicketControllersEvent(Consumer<TicketController> registrar) {
+        this.registrar = registrar;
     }
-    public void register(net.neoforged.neoforge.common.world.chunk.TicketController p0) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.common.world.chunk.RegisterTicketControllersEvent.register");
+
+    public void register(TicketController controller) {
+        registrar.accept(controller);
     }
 }

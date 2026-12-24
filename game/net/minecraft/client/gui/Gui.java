@@ -6,11 +6,14 @@ public class Gui {
     public int rightHeight = 39;
     public int overlayMessageTime;
 
+    /** Opened by a mod's access transformer (Mekanism's). */
+    public final net.minecraft.client.gui.components.SubtitleOverlay subtitleOverlay;
     private final net.minecraft.client.Minecraft minecraft;
     private int tickCount;
 
     public Gui(net.minecraft.client.Minecraft minecraft) {
         this.minecraft = minecraft;
+        this.subtitleOverlay = new net.minecraft.client.gui.components.SubtitleOverlay(minecraft);
     }
 
     /** Not the game's: a tick of the client's. */

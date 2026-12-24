@@ -26,6 +26,11 @@ public class ModList {
         return own;
     }
 
+    /** What FML's scan of the mods' jars found: the mod's own alone, no other being here (observed: the game's and NeoForge's have none of a mod's annotations). */
+    public java.util.List<net.neoforged.neoforgespi.language.ModFileScanData> getAllScanData() {
+        return java.util.List.of(net.neoforged.neoforgespi.language.HorizonScan.own());
+    }
+
     public boolean isLoaded(String modId) {
         return Set.of("minecraft", "neoforge").contains(modId) || own != null && own.getModId().equals(modId);
     }

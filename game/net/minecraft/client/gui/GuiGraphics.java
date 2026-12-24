@@ -273,7 +273,7 @@ public class GuiGraphics implements IGuiGraphicsExtension {
     }
 
     public void renderTooltip(Font font, ItemStack stack, int mouseX, int mouseY) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.gui.GuiGraphics.renderTooltip, a stack's");
+        renderTooltip(font, net.minecraft.client.gui.screens.Screen.getTooltipFromItem(net.minecraft.client.Minecraft.getInstance(), stack), stack.getTooltipImage(), stack, mouseX, mouseY);
     }
 
     public void renderTooltip(Font font, List<Component> tooltipLines, Optional<TooltipComponent> visualTooltipComponent, ItemStack stack, int mouseX, int mouseY) {

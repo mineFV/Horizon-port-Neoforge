@@ -74,6 +74,17 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
 
     private String descriptionId;
 
+    /** Whether a shape is a whole block's (observed: VirtualsProbe). */
+    public static boolean isShapeFullBlock(net.minecraft.world.phys.shapes.VoxelShape shape) {
+        return !net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(net.minecraft.world.phys.shapes.Shapes.block(), shape, net.minecraft.world.phys.shapes.BooleanOp.NOT_SAME);
+    }
+
+    /** Its own lines in its item's tooltip: a plain one adds none (observed: VirtualsProbe); one of the game's that does is Horizon's, so asking it refuses. */
+    public void appendHoverText(net.minecraft.world.item.ItemStack stack, net.minecraft.world.item.Item.TooltipContext context, java.util.List<net.minecraft.network.chat.Component> tooltip,
+            net.minecraft.world.item.TooltipFlag flag) {
+        net.minecraft.world.item.HorizonOwnItems.blockTooltip(horizonId());
+    }
+
     /** Observed: "block." then its id, its path's slashes as dots. */
     public String getDescriptionId() {
         if (descriptionId == null) descriptionId = "block." + horizonId.getNamespace() + "." + horizonId.getPath().replace('/', '.');
@@ -181,7 +192,7 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
             net.minecraft.world.level.block.entity.BlockEntity blockEntity, net.minecraft.world.entity.Entity entity, net.minecraft.world.item.ItemStack tool) {
         if (level.getBlockState(pos) != state) throw new UnsupportedOperationException("the drops of " + state + ", which isn't at " + pos + ", aren't modelled (horizon-port-neoforge)");
         if (blockEntity != null && !state.getBlock().horizonOther()) throw new UnsupportedOperationException("the drops of " + state + ", broken by the mod itself, aren't modelled (horizon-port-neoforge)");
-        return net.minecraft.world.level.HorizonWorld.drops(pos, tool, entity);
+        return net.minecraft.world.level.HorizonWorld.drops(level, pos, tool, entity);
     }
 
     /** Observed (essais' explore Pops): a stack out of a block's middle, or out of a face, where the rule lets blocks drop. */

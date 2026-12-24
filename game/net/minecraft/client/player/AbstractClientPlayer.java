@@ -17,4 +17,11 @@ public abstract class AbstractClientPlayer extends net.minecraft.world.entity.pl
     public boolean isCreative() {
         return getAbilities().instabuild;
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void tick() {
+        super.tick();
+    }
 }

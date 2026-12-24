@@ -96,7 +96,8 @@ public final class HorizonTags {
 
     /** What a tag holds in Horizon's world; null when it can't tell (no world, a registry whose tags aren't asked). */
     private static Set<String> live(String registry, String tag) {
-        if (!live || !(registry.equals("item") || registry.equals("block") || registry.equals("fluid"))) return null;
+        // Those of its other registries it gives in the registry's order, not the tag's.
+        if (!live || !(registry.equals("item") || registry.equals("block") || registry.equals("fluid") || !TAGS.containsKey(registry) && registry.indexOf(':') < 0)) return null;
         Map<String, Set<String>> known = LIVE.computeIfAbsent(registry, r -> new HashMap<>());
         Set<String> members = known.get(tag);
         if (members != null) return members;
@@ -118,6 +119,25 @@ public final class HorizonTags {
         return members;
     }
 
+    /** The version and the number of tags named at which they were last asked ahead. */
+    private static int aheadOf = -1;
+    private static int aheadWith = -1;
+
+    /**
+     * As a server's tick begins: what each tag the mod names holds, of the registries only a world answers for (kinds of damage, of entities, biomes): something of it may be asked where Horizon gives no
+     * world. Not the game's API.
+     */
+    public static synchronized void ahead() {
+        java.util.Collection<TagKey<?>> named = TagKey.horizonMade();
+        if (!live || unbound || reading || aheadOf == version && aheadWith == named.size()) return;
+        aheadOf = version;
+        aheadWith = named.size();
+        for (TagKey<?> tag : List.copyOf(named)) {
+            String registry = registry(tag.registry().location());
+            if (registry.indexOf(':') < 0 && !TAGS.containsKey(registry)) live(registry, tag.location().toString());
+        }
+    }
+
     private static Map<String, Set<String>> given(String registry) {
         Map<String, Set<String>> tags = TAGS.get(registry);
         if (tags == null) throw new IllegalStateException("the tags of " + registry + " weren't given (horizon-port-neoforge)");
@@ -136,6 +156,60 @@ public final class HorizonTags {
             }
         }
         return members == null ? List.of() : List.copyOf(members);
+    }
+
+    /** The tags of a registry, by their ids: all of the data's where a world answers, else those it was given with. */
+    public static synchronized List<ResourceLocation> names(ResourceLocation of) {
+        if (unbound) return List.of();
+        List<ResourceLocation> out = new ArrayList<>();
+        Set<String> all = named(registry(of));
+        for (String id : all != null ? all : given(registry(of)).keySet()) out.add(ResourceLocation.parse(id));
+        return out;
+    }
+
+    /** The ids of all the tags Horizon's data has for one of the three registries it holds the tags of (the files its packs have for them); null when no world says. */
+    private static final Map<String, java.util.TreeSet<String>> NAMES = new HashMap<>();
+    /** The tags each value of such a registry is in, by its id. */
+    private static final Map<String, Map<String, List<TagKey<?>>>> OF = new HashMap<>();
+    private static int namesOf = -1;
+
+    private static Set<String> named(String registry) {
+        if (!live || !(registry.equals("item") || registry.equals("block") || registry.equals("fluid"))) return null;
+        if (namesOf != version) {
+            NAMES.clear();
+            OF.clear();
+            namesOf = version;
+        }
+        java.util.TreeSet<String> names = NAMES.get(registry);
+        if (names != null) return names;
+        String answer = net.minecraft.world.level.HorizonWorld.tagNames(registry);
+        if (answer == null) return null;
+        names = new java.util.TreeSet<>();
+        for (String name : answer.split(",")) if (!name.isEmpty()) names.add(name);
+        NAMES.put(registry, names);
+        return names;
+    }
+
+    /** All a registry's tags turned round, once until the data is read again; null when no world says what tags there are. */
+    private static Map<String, List<TagKey<?>>> turned(String registry, ResourceKey<?> registryKey) {
+        Set<String> names = named(registry);
+        if (names == null) return null;
+        Map<String, List<TagKey<?>>> of = OF.get(registry);
+        if (of != null) return of;
+        of = new HashMap<>();
+        for (String name : names) {
+            Set<String> members = live(registry, name);
+            if (members == null) return null;
+            TagKey<?> tag = TagKey.create(cast(registryKey), ResourceLocation.parse(name));
+            for (String member : members) of.computeIfAbsent(member, m -> new ArrayList<>()).add(tag);
+        }
+        OF.put(registry, of);
+        return of;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ResourceKey<? extends net.minecraft.core.Registry<Object>> cast(ResourceKey<?> registry) {
+        return (ResourceKey<? extends net.minecraft.core.Registry<Object>>) registry;
     }
 
     /** What was asked of the tags of the other registries of the game's ("registry id tag"), until the data is read again. */
@@ -165,10 +239,12 @@ public final class HorizonTags {
         throw new IllegalStateException("whether " + member + " is in " + tag.location() + " isn't known: the game's own tags aren't all given (horizon-port-neoforge)");
     }
 
-    /** The tags a key's value is in, as given, by their ids' order (the game's order changes from run to run). */
+    /** The tags a key's value is in, by their ids' order (the game's order changes from run to run): all the data's where a world answers, else as given. */
     public static synchronized List<TagKey<?>> tags(ResourceKey<?> key) {
         if (unbound) return List.of();
         String registry = registry(key.registry());
+        Map<String, List<TagKey<?>>> all = turned(registry, ResourceKey.createRegistryKey(key.registry()));
+        if (all != null) return List.copyOf(all.getOrDefault(key.location().toString(), List.of()));
         Map<String, Set<String>> tags = given(registry);
         if (!WHOLE.contains(registry) && !OURS.contains(key.location().getNamespace())) {
             throw new IllegalStateException("the tags of " + key.location() + " aren't known: the game's own tags aren't all given (horizon-port-neoforge)");

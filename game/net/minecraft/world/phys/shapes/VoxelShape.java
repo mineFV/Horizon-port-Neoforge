@@ -7,7 +7,7 @@ import net.minecraft.world.phys.AABB;
  * The stand-in for the game's VoxelShape: a grid of cells over exact coordinates, each full or not, its class the
  * game's (CubeVoxelShape over a cube's grid, ArrayVoxelShape else). After Horizon's horizon_core::geometry::shape
  * (MIT, tested against vanilla there): its grid, discrete bounds, joins (Shapes), optimize and the greedy boxes
- * forAllBoxes and toAabbs give, a line through it. Observed in a server (`standins`, probe/ShapeProbe.java). Not here: getFaceShape
+ * forAllBoxes and toAabbs give, a line through it, a face of it. Observed in a server (`standins`, probe/ShapeProbe.java). Not here
  * (it refuses), the edges, collide, closestPointTo, singleEncompassing, getCoords.
  */
 public abstract class VoxelShape {
@@ -87,7 +87,7 @@ public abstract class VoxelShape {
         return x < 0 || y < 0 || x >= sizes[0] || y >= sizes[1] ? -1 : (x * sizes[1] + y) * sizes[2];
     }
 
-    private double[][] boxes() {
+    double[][] boxes() {
         double[][] found = boxes;
         if (found == null) boxes = found = decompose(coords, cells, sizes[0], sizes[1], sizes[2]);
         return found;
@@ -185,15 +185,88 @@ public abstract class VoxelShape {
         for (double[] b : boxes()) action.consume(b[0], b[1], b[2], b[3], b[4], b[5]);
     }
 
+    /**
+     * The edges of what is full, those in one line as one: along z, then y, then x, each from its lower end (after Horizon's own, MIT: crates/horizon-core/src/geometry/shape.rs, edges; observed: essais'
+     * explore Outline).
+     */
+    public void forAllEdges(Shapes.DoubleLineConsumer action) {
+        for (int axis = 2; axis >= 0; axis--) {
+            int a = (axis + 1) % 3, b = (axis + 2) % 3;
+            for (int u = 0; u <= sizes[a]; u++) {
+                for (int v = 0; v <= sizes[b]; v++) {
+                    int start = -1;
+                    for (int t = 0; t <= sizes[axis]; t++) {
+                        int count = 0, odd = 0;
+                        for (int i = 0; i < 4; i++) {
+                            int[] p = new int[3];
+                            p[axis] = t;
+                            p[a] = u + (i >> 1) - 1;
+                            p[b] = v + (i & 1) - 1;
+                            int row = row(p[0], p[1]);
+                            if (row < 0 || p[2] < 0 || p[2] >= sizes[2] || !full(cells, row + p[2])) continue;
+                            count++;
+                            odd ^= i >> 1 ^ i & 1;
+                        }
+                        if (count == 1 || count == 3 || count == 2 && odd == 0) {
+                            if (start < 0) start = t;
+                        } else if (start >= 0) {
+                            double[] from = new double[3];
+                            from[axis] = coords[axis][start];
+                            from[a] = coords[a][u];
+                            from[b] = coords[b][v];
+                            double[] to = from.clone();
+                            to[axis] = coords[axis][t];
+                            action.consume(from[0], from[1], from[2], to[0], to[1], to[2]);
+                            start = -1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     public java.util.List<AABB> toAabbs() {
         java.util.List<AABB> list = new java.util.ArrayList<>();
         forAllBoxes((x1, y1, z1, x2, y2, z2) -> list.add(new AABB(x1, y1, z1, x2, y2, z2)));
         return list;
     }
 
-    /** Refused: a face's shape isn't modelled. */
+    /**
+     * Of the face that way: the cells a hair within the block there, as deep as the block (Horizon's shape/face.rs, MIT; observed:
+     * VirtualsProbe). One that doesn't reach there is empty, though the game reads its bits before the first or past the row all the
+     * same: so do its boxes here (SliceShape).
+     */
     public VoxelShape getFaceShape(Direction direction) {
-        throw new UnsupportedOperationException("a voxel shape's face isn't modelled (horizon-port-neoforge)");
+        int a = direction.getAxis().ordinal();
+        if (isEmpty() || whole(coords[a])) return this;
+        int index = findIndex(direction.getAxis(), direction.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 0.9999999 : 1.0E-7);
+        int[] min = new int[3], max = new int[3];
+        boolean none = false;
+        for (int i = 0; i < 3; i++) {
+            int start = i == a ? index : 0, end = i == a ? index + 1 : sizes[i];
+            min[i] = Math.clamp(discreteMin[i], start, end) - start;
+            max[i] = Math.clamp(discreteMax[i], start, end) - start;
+            none |= min[i] >= max[i];
+        }
+        double[][] over = {coords[0], coords[1], coords[2]};
+        over[a] = new double[] {0.0, 1.0};
+        int nx = over[0].length - 1, ny = over[1].length - 1, nz = over[2].length - 1, all = sizes[0] * sizes[1] * sizes[2], before = 0;
+        long[] face = new long[(nx * ny * nz + 63) / 64];
+        for (int x = 0; x < nx; x++) for (int y = 0; y < ny; y++) for (int z = 0; z < nz; z++) {
+            int[] at = {x, y, z};
+            at[a] = index;
+            int from = (at[0] * sizes[1] + at[1]) * sizes[2] + at[2], to = (x * ny + y) * nz + z;
+            if (from < 0) before = Math.min(before, from);
+            else if (from < all && (cells[from >> 6] >> (from & 63) & 1L) != 0) face[to >> 6] |= 1L << (to & 63);
+        }
+        boolean[] cubes = cubeAxes.clone();
+        cubes[a] = true;
+        return new SliceShape(over, face, cubes, min, max, none, before);
+    }
+
+    /** From one side of the block to the other in one. */
+    private static boolean whole(double[] boundaries) {
+        return boundaries.length == 2 && Math.abs(boundaries[0]) <= 1.0E-7 && Math.abs(boundaries[1] - 1.0) <= 1.0E-7;
     }
 
     /** The cell along an axis a coordinate is in: -1 before the first, their number past the last. */

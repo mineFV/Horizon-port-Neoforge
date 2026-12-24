@@ -35,6 +35,8 @@ public class ItemCooldowns {
     }
 
     public float getCooldownPercent(Item item, float partialTicks) {
+        // Nothing never has one.
+        if (item == Items.AIR) return 0.0F;
         if (key != null) {
             if (partialTicks != 0.0F) throw new UnsupportedOperationException("a cooldown between two ticks isn't modelled (horizon-port-neoforge)");
             return Float.intBitsToFloat(Integer.parseInt(ask("cooldown " + key + " " + id(item))));

@@ -24,7 +24,7 @@ import org.slf4j.Logger;
  * Not the game's: the recipes in force in Horizon's data, for RecipeManager, each as its file's JSON, read by the
  * serializer its "type" names. The bridge has them asked of Horizon's world each time its data packs are read (ask,
  * HorizonBridge.dataLoaded); the stand-ins' probe gives its own. A mod's own types keep their files as 1.21.1 has them;
- * smelting's, whose files are a later version's, are read as 1.21.1 writes them (older). The files whose load
+ * smelting's and the crafting table's, whose files are a later version's, are read as 1.21.1 writes them (older). The files whose load
  * conditions fail aren't among them.
  */
 public final class HorizonRecipes {
@@ -46,7 +46,9 @@ public final class HorizonRecipes {
 
     /** Each type's recipes asked of Horizon's world, in place of those before; a type it can't tell has none given. Not the game's API. */
     public static void ask() {
-        for (RecipeType<?> type : types()) {
+        List<RecipeType<?>> types = types();
+        types.add(RecipeType.CRAFTING);
+        for (RecipeType<?> type : types) {
             String id = BuiltInRegistries.RECIPE_TYPE.getKey(type).toString();
             String text = net.minecraft.world.level.HorizonWorld.recipes(id);
             synchronized (HorizonRecipes.class) {
@@ -56,7 +58,7 @@ public final class HorizonRecipes {
         }
     }
 
-    /** The types whose recipes are read here: the mod's own, as registered, then the game's smelting. */
+    /** The types whose recipes are read here, each of them: the mod's own, as registered, then the game's smelting. The crafting table's are read too, but for those worked out in code. */
     static List<RecipeType<?>> types() {
         List<RecipeType<?>> types = new ArrayList<>();
         for (Object own : HorizonRegistries.registered(Registries.RECIPE_TYPE)) types.add((RecipeType<?>) own);
@@ -72,7 +74,7 @@ public final class HorizonRecipes {
     static synchronized List<RecipeHolder<?>> read(RecipeType<?> type) {
         ResourceLocation id = type == null ? null : BuiltInRegistries.RECIPE_TYPE.getKey(type);
         if (id == null) return List.of();
-        if (type != RecipeType.SMELTING && HorizonRecipeTypes.idOf(type) != null) {
+        if (type != RecipeType.SMELTING && type != RecipeType.CRAFTING && HorizonRecipeTypes.idOf(type) != null) {
             throw new UnsupportedOperationException("the game's recipes of the type " + id + " aren't modelled (horizon-port-neoforge)");
         }
         String text = GIVEN.get(id.toString());
@@ -86,7 +88,8 @@ public final class HorizonRecipes {
         RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, HorizonAccess.INSTANCE);
         Codec<Recipe<?>> codec = codec();
         for (Map.Entry<ResourceLocation, String> file : sorted.entrySet()) {
-            RecipeHolder<?> recipe = recipe(codec, ops, file.getKey(), file.getValue(), type == RecipeType.SMELTING);
+            RecipeHolder<?> recipe = type == RecipeType.CRAFTING ? crafting(codec, ops, file.getKey(), file.getValue())
+                    : recipe(codec, ops, file.getKey(), file.getValue(), type == RecipeType.SMELTING);
             if (recipe != null) ordered.put(file.getKey(), recipe);
         }
         return List.copyOf(ordered.values());
@@ -96,6 +99,24 @@ public final class HorizonRecipes {
     @SuppressWarnings({"unchecked", "rawtypes"})
     static Codec<Recipe<?>> codec() {
         return (Codec) BuiltInRegistries.RECIPE_SERIALIZER.byNameCodec().dispatch((Recipe<?> recipe) -> recipe.getSerializer(), serializer -> (com.mojang.serialization.MapCodec) serializer.codec());
+    }
+
+    /**
+     * A crafting recipe's file; null for one that isn't read here: Horizon is asked of those (HorizonGridRecipe). The game's own two kinds are the later version's files, a mod's
+     * own kinds are its own.
+     */
+    private static RecipeHolder<?> crafting(Codec<Recipe<?>> codec, RegistryOps<JsonElement> ops, ResourceLocation id, String text) {
+        JsonElement json = JsonParser.parseString(text);
+        String kind = json instanceof JsonObject file && file.has("type") ? text(file.get("type")) : null;
+        if (kind == null) return null;
+        boolean game = kind.equals("minecraft:crafting_shaped") || kind.equals("minecraft:crafting_shapeless");
+        if (!game && (kind.startsWith("minecraft:") || BuiltInRegistries.RECIPE_SERIALIZER.get(ResourceLocation.parse(kind)) == null)) return null;
+        try {
+            Recipe<?> read = codec.parse(ops, game ? older(json) : json).result().orElse(null);
+            return read == null ? null : new RecipeHolder<>(id, read);
+        } catch (IllegalArgumentException | UnsupportedOperationException e) {
+            return null;
+        }
     }
 
     /** One file's recipe; null for one that can't be read, which is said, as the game says it. */
@@ -114,9 +135,9 @@ public final class HorizonRecipes {
     }
 
     /**
-     * A cooking recipe's file as 1.21.1 writes it, from Minecraft 26.3's, whose data Horizon has: an ingredient there is
-     * an item's id, "#" and a tag's, or a list of them ({"item": id}, {"tag": id} and a list in 1.21.1), and a result may
-     * be an item's id alone ({"id": id}). All 70 of 1.21.1's smelting files compare the same so, but for the default
+     * A cooking or a crafting recipe's file as 1.21.1 writes it, from Minecraft 26.3's, whose data Horizon has: an ingredient there is
+     * an item's id, "#" and a tag's, or a list of them ({"item": id}, {"tag": id} and a list in 1.21.1), those of a crafting table's too, in their
+     * "key" or their "ingredients", and a result may be an item's id alone ({"id": id}). All 70 of 1.21.1's smelting files compare the same so, but for the default
      * category 26.3 leaves out and the items it added to two lists (2026-12-22). What isn't of that form is kept as it is.
      */
     private static JsonElement older(JsonElement file) {
@@ -125,19 +146,29 @@ public final class HorizonRecipes {
         for (Map.Entry<String, JsonElement> member : from.entrySet()) {
             JsonElement value = member.getValue();
             if (member.getKey().equals("ingredient")) {
-                if (value instanceof JsonArray list) {
-                    JsonArray each = new JsonArray();
-                    for (JsonElement one : list) each.add(ingredient(one));
-                    value = each;
-                } else {
-                    value = ingredient(value);
-                }
+                value = ingredients(value);
+            } else if (member.getKey().equals("ingredients") && value instanceof JsonArray list) {
+                JsonArray each = new JsonArray();
+                for (JsonElement one : list) each.add(ingredients(one));
+                value = each;
+            } else if (member.getKey().equals("key") && value instanceof JsonObject symbols) {
+                JsonObject each = new JsonObject();
+                for (Map.Entry<String, JsonElement> symbol : symbols.entrySet()) each.add(symbol.getKey(), ingredients(symbol.getValue()));
+                value = each;
             } else if (member.getKey().equals("result") && text(value) != null) {
                 value = one("id", text(value));
             }
             to.add(member.getKey(), value);
         }
         return to;
+    }
+
+    /** One, or a list of what one may be. */
+    private static JsonElement ingredients(JsonElement value) {
+        if (!(value instanceof JsonArray list)) return ingredient(value);
+        JsonArray each = new JsonArray();
+        for (JsonElement one : list) each.add(ingredient(one));
+        return each;
     }
 
     private static JsonElement ingredient(JsonElement value) {

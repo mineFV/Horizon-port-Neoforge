@@ -11,6 +11,8 @@ public class ComponentSerialization {
     public static final Codec<Component> FLAT_CODEC = flatCodec(Integer.MAX_VALUE);
     public static final net.minecraft.network.codec.StreamCodec<Object, Component> STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("ComponentSerialization.STREAM_CODEC");
 
+    public static final net.minecraft.network.codec.StreamCodec<Object, Component> TRUSTED_STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("ComponentSerialization.TRUSTED_STREAM_CODEC");
+
     public ComponentSerialization() {}
 
     public static Codec<Component> flatCodec(int maxSize) {

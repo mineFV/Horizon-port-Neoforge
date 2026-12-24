@@ -1,11 +1,14 @@
 package net.minecraft.client.resources.model;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import com.mojang.math.Transformation;
+
+/** The stand-in for the game's ModelState: how a model is turned as it is baked. */
 public interface ModelState extends net.neoforged.neoforge.client.extensions.ModelStateExtension {
-    default com.mojang.math.Transformation getRotation() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.resources.model.ModelState.getRotation");
+    default Transformation getRotation() {
+        return Transformation.identity();
     }
+
     default boolean isUvLocked() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.resources.model.ModelState.isUvLocked");
+        return false;
     }
 }

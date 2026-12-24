@@ -129,7 +129,8 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
     }
 
     public static List<Component> getTooltipFromItem(Minecraft minecraft, ItemStack item) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.gui.screens.Screen.getTooltipFromItem");
+        net.minecraft.world.item.TooltipFlag flag = minecraft.options.advancedItemTooltips ? net.minecraft.world.item.TooltipFlag.ADVANCED : net.minecraft.world.item.TooltipFlag.NORMAL;
+        return item.getTooltipLines(net.minecraft.world.item.Item.TooltipContext.of(minecraft.level), minecraft.player, flag);
     }
 
     protected void insertText(String text, boolean overwrite) {}
@@ -171,7 +172,10 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
     /** The darkened world behind it is Horizon's. */
     public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {}
 
-    public void renderTransparentBackground(GuiGraphics guiGraphics) {}
+    /** The world behind it, darker: Horizon's, but behind one of the mod's own alone. */
+    public void renderTransparentBackground(GuiGraphics guiGraphics) {
+        if (HorizonScreens.whole()) guiGraphics.fillGradient(0, 0, width, height, 0xC0101010, 0xD0101010);
+    }
 
     public boolean isPauseScreen() {
         return true;

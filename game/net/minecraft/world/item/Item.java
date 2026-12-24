@@ -9,6 +9,17 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
     /** Each block's item: what a BlockItem registered gives (BlockItem.registerBlocks, HorizonRegistries). */
     public static final java.util.Map<net.minecraft.world.level.block.Block, Item> BY_BLOCK = new java.util.HashMap<>();
 
+    /** The names of the modifiers a tool's damage and speed are said by (observed: probe/ShownProbe). */
+    public static final net.minecraft.resources.ResourceLocation BASE_ATTACK_DAMAGE_ID = net.minecraft.resources.ResourceLocation.withDefaultNamespace("base_attack_damage");
+    public static final net.minecraft.resources.ResourceLocation BASE_ATTACK_SPEED_ID = net.minecraft.resources.ResourceLocation.withDefaultNamespace("base_attack_speed");
+
+    /** Where a player looks, as far as they reach: blocks by their outlines, fluids as asked (after Horizon's boat_item_hit; observed: probe/ShownProbe). */
+    protected static net.minecraft.world.phys.BlockHitResult getPlayerPOVHitResult(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, net.minecraft.world.level.ClipContext.Fluid fluidMode) {
+        net.minecraft.world.phys.Vec3 eyes = player.getEyePosition();
+        net.minecraft.world.phys.Vec3 end = eyes.add(player.calculateViewVector(player.getXRot(), player.getYRot()).scale(player.blockInteractionRange()));
+        return level.clip(new net.minecraft.world.level.ClipContext(eyes, end, net.minecraft.world.level.ClipContext.Block.OUTLINE, fluidMode, player));
+    }
+
     /** A block's item, else air (observed): the game's blocks' as given, the mod's once its items are all made. */
     public static Item byBlock(net.minecraft.world.level.block.Block block) {
         return net.neoforged.neoforge.registries.HorizonRegistries.itemOf(block);
@@ -26,6 +37,16 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
         this.components = properties.buildAndValidateComponents();
         this.canRepair = properties.canRepair;
         this.craftingRemainingItem = properties.craftingRemainingItem;
+    }
+
+    /** Whether an anvil mends it with that: none of a mod's own by default; one of the game's as Horizon has it ("repairs"). */
+    public boolean isValidRepairItem(ItemStack stack, ItemStack repairCandidate) {
+        if (repairCandidate.isEmpty()) return false;
+        String own = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(this).toString();
+        if (!own.startsWith("minecraft:")) return false;
+        String said = net.minecraft.world.level.HorizonAsk.ask("repairs " + own + " " + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(repairCandidate.getItem()));
+        if (said == null) throw new UnsupportedOperationException("no world says what mends " + own + " (horizon-port-neoforge)");
+        return said.equals("true");
     }
 
     /** Observed (`standins --horizon-src`): unless its properties said setNoRepair, whether a stack of it can be damaged. */
@@ -99,6 +120,18 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
         return craftingRemainingItem;
     }
 
+    /** How fast it breaks a state: as its tool component says, 1 without one (observed: ToolProbe). */
+    public float getDestroySpeed(ItemStack stack, net.minecraft.world.level.block.state.BlockState state) {
+        net.minecraft.world.item.component.Tool tool = stack.get(net.minecraft.core.component.DataComponents.TOOL);
+        return tool == null ? 1.0F : tool.getMiningSpeed(state);
+    }
+
+    /** Whether one that needs a tool gives its drops to it (observed: ToolProbe). */
+    public boolean isCorrectToolForDrops(ItemStack stack, net.minecraft.world.level.block.state.BlockState state) {
+        net.minecraft.world.item.component.Tool tool = stack.get(net.minecraft.core.component.DataComponents.TOOL);
+        return tool != null && tool.isCorrectForDrops(state);
+    }
+
     public boolean hasCraftingRemainingItem() {
         return getCraftingRemainingItem() != null;
     }
@@ -130,6 +163,43 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
     }
 
     /** Observed in a server (`standins --horizon-src`): its id. */
+    /** The game's own that shine by themselves, and how long each of its own is used, in ticks (observed, all 1333 of them: probe/VirtualsProbe). */
+    private static final java.util.Set<String> SHINES = java.util.Set.of("enchanted_golden_apple", "experience_bottle", "written_book", "nether_star", "enchanted_book", "end_crystal", "debug_stick");
+    private static final java.util.Map<String, Integer> USED = java.util.Map.ofEntries(java.util.Map.entry("spyglass", 1200), java.util.Map.entry("goat_horn", 140), java.util.Map.entry("dried_kelp", 16),
+            java.util.Map.entry("brush", 200), java.util.Map.entry("crossbow", 28), java.util.Map.entry("honey_bottle", 40), java.util.Map.entry("bow", 72000), java.util.Map.entry("shield", 72000),
+            java.util.Map.entry("trident", 72000));
+    private static final java.util.Set<String> EATEN = java.util.Set.of("apple", "mushroom_stew", "bread", "porkchop", "cooked_porkchop", "golden_apple", "enchanted_golden_apple", "milk_bucket", "cod", "salmon",
+            "tropical_fish", "pufferfish", "cooked_cod", "cooked_salmon", "cookie", "melon_slice", "beef", "cooked_beef", "chicken", "cooked_chicken", "rotten_flesh", "potion", "spider_eye", "carrot", "potato",
+            "baked_potato", "poisonous_potato", "golden_carrot", "pumpkin_pie", "rabbit", "cooked_rabbit", "rabbit_stew", "mutton", "cooked_mutton", "chorus_fruit", "beetroot", "beetroot_soup", "splash_potion",
+            "lingering_potion", "suspicious_stew", "sweet_berries", "glow_berries", "ominous_bottle");
+
+    private boolean horizonGames() {
+        return horizonId != null && horizonId.getNamespace().equals("minecraft");
+    }
+
+    /** Whether it shines: enchanted, or one that always does. */
+    public boolean isFoil(ItemStack stack) {
+        return horizonGames() && SHINES.contains(horizonId.getPath()) || stack.isEnchanted();
+    }
+
+    /** How long it is used, in ticks: a mod's own says so itself, but one to eat, whose component isn't modelled. */
+    public int getUseDuration(ItemStack stack, net.minecraft.world.entity.LivingEntity entity) {
+        if (!horizonGames()) return 0;
+        return EATEN.contains(horizonId.getPath()) ? 32 : USED.getOrDefault(horizonId.getPath(), 0);
+    }
+
+    public void onCraftedBy(ItemStack stack, net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player) {
+        onCraftedPostProcess(stack, level);
+    }
+
+    public void onCraftedPostProcess(ItemStack stack, net.minecraft.world.level.Level level) {}
+
+    /** The picture in its tooltip: none; a bundle's isn't modelled. */
+    public java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> getTooltipImage(ItemStack stack) {
+        if (horizonGames() && horizonId.getPath().equals("bundle")) throw new UnsupportedOperationException("a bundle's tooltip isn't modelled (horizon-port-neoforge)");
+        return java.util.Optional.empty();
+    }
+
     @Override
     public String toString() {
         return String.valueOf(horizonId);
@@ -238,12 +308,9 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
         throw new UnsupportedOperationException("an item's own bar is Horizon's: getBarColor (horizon-port-neoforge)");
     }
 
-    /**
-     * The item's own lines in its tooltip: the game's are Horizon's, so asking them refuses; an item of a mod's adds
-     * its own (HorizonBridge.itemTooltip).
-     */
+    /** Its own lines in its tooltip: a plain one adds none (observed: VirtualsProbe); one of the game's that does is Horizon's, so asking it refuses. */
     public void appendHoverText(ItemStack stack, TooltipContext context, java.util.List<net.minecraft.network.chat.Component> tooltip, TooltipFlag flag) {
-        throw new UnsupportedOperationException("an item's own tooltip is Horizon's: appendHoverText (horizon-port-neoforge)");
+        HorizonOwnItems.tooltip(horizonId);
     }
 
     /** The stand-in for Item.TooltipContext: where a tooltip is shown. EMPTY's answers aren't modelled (HorizonTooltipContext). */
@@ -291,4 +358,30 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
 
     /** Let go before its end: nothing. */
     public void releaseUsing(ItemStack stack, net.minecraft.world.level.Level level, net.minecraft.world.entity.LivingEntity livingEntity, int timeCharged) {}
+
+    /** What it changes of whoever has it, by itself: nothing (an armour piece's, a tool's are in their components: its stacks'). */
+    public net.minecraft.world.item.component.ItemAttributeModifiers getDefaultAttributeModifiers() {
+        return net.minecraft.world.item.component.ItemAttributeModifiers.EMPTY;
+    }
+
+    /** Each tick it goes on being used: nothing. */
+    public void onUseTick(net.minecraft.world.level.Level level, net.minecraft.world.entity.LivingEntity livingEntity, ItemStack stack, int remainingUseDuration) {}
+
+    /** How it is held as it is used: not at all; what is eaten isn't modelled. */
+    public UseAnim getUseAnimation(ItemStack stack) {
+        return UseAnim.NONE;
+    }
+
+    /** One was hit with it: whether that counts as using it; then what it does once it is hurt. */
+    public boolean hurtEnemy(ItemStack stack, net.minecraft.world.entity.LivingEntity target, net.minecraft.world.entity.LivingEntity attacker) {
+        return false;
+    }
+
+    public void postHurtEnemy(ItemStack stack, net.minecraft.world.entity.LivingEntity target, net.minecraft.world.entity.LivingEntity attacker) {}
+
+    /** A block was broken with it: a tool wears, as its component says; Horizon's own do so by themselves. */
+    public boolean mineBlock(ItemStack stack, net.minecraft.world.level.Level level, net.minecraft.world.level.block.state.BlockState state, net.minecraft.core.BlockPos pos,
+            net.minecraft.world.entity.LivingEntity miningEntity) {
+        return stack.has(net.minecraft.core.component.DataComponents.TOOL);
+    }
 }

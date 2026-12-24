@@ -15,15 +15,30 @@ public class Inventory implements Container, net.minecraft.world.Nameable {
     public static final int SLOT_OFFHAND = 40;
     public static final int NOT_FOUND_INDEX = -1;
 
-    public final NonNullList<ItemStack> items = NonNullList.withSize(INVENTORY_SIZE, ItemStack.EMPTY);
-    public final NonNullList<ItemStack> armor = NonNullList.withSize(4, ItemStack.EMPTY);
-    public final NonNullList<ItemStack> offhand = NonNullList.withSize(1, ItemStack.EMPTY);
+    public final NonNullList<ItemStack> items;
+    public final NonNullList<ItemStack> armor;
+    public final NonNullList<ItemStack> offhand;
     public int selected;
     public final Player player;
     private int timesChanged;
 
     public Inventory(Player player) {
         this.player = player;
+        this.items = NonNullList.withSize(INVENTORY_SIZE, ItemStack.EMPTY);
+        this.armor = NonNullList.withSize(4, ItemStack.EMPTY);
+        this.offhand = NonNullList.withSize(1, ItemStack.EMPTY);
+    }
+
+    private Inventory(Player player, Inventory of) {
+        this.player = player;
+        this.items = of.items;
+        this.armor = of.armor;
+        this.offhand = of.offhand;
+    }
+
+    /** Not the game's: a client's player's, of what their server's has: the very same slots (LocalPlayer). */
+    public static Inventory horizonOver(Player player, Inventory of) {
+        return new Inventory(player, of);
     }
 
     public ItemStack getSelected() {

@@ -1,14 +1,26 @@
 package net.minecraft.commands.arguments;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class DimensionArgument implements com.mojang.brigadier.arguments.ArgumentType {
-    public DimensionArgument() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.arguments.DimensionArgument.<init>");
+import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+
+/** The stand-in for the game's DimensionArgument: a level, by its id. */
+public class DimensionArgument implements ArgumentType<ResourceLocation> {
+    public static DimensionArgument dimension() {
+        return new DimensionArgument();
     }
-    public static net.minecraft.commands.arguments.DimensionArgument dimension() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.arguments.DimensionArgument.dimension");
-    }
-    public static net.minecraft.server.level.ServerLevel getDimension(com.mojang.brigadier.context.CommandContext p0, java.lang.String p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.arguments.DimensionArgument.getDimension");
+
+    public static ServerLevel getDimension(CommandContext<CommandSourceStack> context, String name) throws CommandSyntaxException {
+        ResourceLocation id = context.getArgument(name, ResourceLocation.class);
+        ServerLevel level = context.getSource().getServer().getLevel(ResourceKey.create(Registries.DIMENSION, id));
+        if (level == null) throw new SimpleCommandExceptionType(Component.translatable("argument.dimension.invalid", id.toString())).create();
+        return level;
     }
 }

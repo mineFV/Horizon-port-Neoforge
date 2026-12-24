@@ -55,8 +55,8 @@ final class RecipeProbe {
     static final String[] GRIND = {"grind/coal", "grind/coal_again", "grind/compound", "grind/condition_holds", "grind/no_count", "grind/no_input", "grind/none", "grind/refused", "grind/unknown_item",
         "grind/woods", "order/a", "order/bb", "order/ccc", "order/d", "order/ee", "order/fff", "order/g", "order/hh"};
     static final String[] SMELT = {"smelt/dirt", "smelt/empty", "smelt/none", "smelt/woods"};
-    /** The game's own recipe files and the probe's, those left out too: 1290 and 25. */
-    static final int FILES = 1290 + 25;
+    /** The game's own recipe files and the probe's, those left out too: 1290 and 30. */
+    static final int FILES = 1290 + 30;
 
     static final DeferredRegister<RecipeType<?>> TYPES = DeferredRegister.create(Registries.RECIPE_TYPE, "horizonprobe");
     static final DeferredRegister<RecipeSerializer<?>> SERIALIZERS = DeferredRegister.create(Registries.RECIPE_SERIALIZER, "horizonprobe");
@@ -199,7 +199,7 @@ final class RecipeProbe {
         return new ItemStack(item, n);
     }
 
-    private static net.minecraft.world.item.Item item(String id) {
+    static net.minecraft.world.item.Item item(String id) {
         return IngredientProbe.item(id);
     }
 
@@ -233,6 +233,9 @@ final class RecipeProbe {
             for (String name : SMELT) smelting.append("horizonprobe:").append(name).append('\n').append(later(file(name))).append('\n');
             given.invoke(null, "horizonprobe:grind", grind.toString());
             given.invoke(null, "minecraft:smelting", smelting.toString());
+            StringBuilder crafting = new StringBuilder();
+            for (String name : StationProbe.CRAFTS) crafting.append("horizonprobe:").append(name).append('\n').append(later(file(name))).append('\n');
+            given.invoke(null, "minecraft:crafting", crafting.toString());
             recipes.getMethod("files", int.class).invoke(null, FILES);
         } catch (ClassNotFoundException e) {
             // The game's own.

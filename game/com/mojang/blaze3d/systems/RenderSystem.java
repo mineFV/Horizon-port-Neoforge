@@ -46,15 +46,32 @@ public class RenderSystem {
 
     public static void disableDepthTest() {}
 
+    /** Where the fog begins and ends, and what it is around, as a mod's fluid sets it: kept, for Horizon to be told (HorizonFog). */
+    private static float shaderFogStart;
+    private static float shaderFogEnd = 1.0F;
+    private static com.mojang.blaze3d.shaders.FogShape shaderFogShape = com.mojang.blaze3d.shaders.FogShape.SPHERE;
+
     public static void setShaderFogStart(float shaderFogStart) {
-        throw net.minecraft.HorizonRefused.of("com.mojang.blaze3d.systems.RenderSystem.setShaderFogStart");
+        RenderSystem.shaderFogStart = shaderFogStart;
+    }
+
+    public static float getShaderFogStart() {
+        return shaderFogStart;
     }
 
     public static void setShaderFogEnd(float shaderFogEnd) {
-        throw net.minecraft.HorizonRefused.of("com.mojang.blaze3d.systems.RenderSystem.setShaderFogEnd");
+        RenderSystem.shaderFogEnd = shaderFogEnd;
+    }
+
+    public static float getShaderFogEnd() {
+        return shaderFogEnd;
     }
 
     public static void setShaderFogShape(com.mojang.blaze3d.shaders.FogShape shaderFogShape) {
-        throw net.minecraft.HorizonRefused.of("com.mojang.blaze3d.systems.RenderSystem.setShaderFogShape");
+        RenderSystem.shaderFogShape = shaderFogShape;
+    }
+
+    public static com.mojang.blaze3d.shaders.FogShape getShaderFogShape() {
+        return shaderFogShape;
     }
 }

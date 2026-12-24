@@ -35,6 +35,104 @@ public abstract class LivingEntity extends Entity implements Attackable, net.neo
     /** A player's (Entity). */
     protected LivingEntity() {}
 
+    // ---- what one of the mod's does each tick, around what Horizon does of its body (observed, in this order: essais' explore Goals)
+
+    /** The game's own data of what lives are Horizon's. */
+    @Override
+    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder builder) {}
+
+    @Override
+    public void onSyncedDataUpdated(net.minecraft.network.syncher.EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+    }
+
+    /** Its health, effects, attributes and what it wears are saved by Horizon. */
+    @Override
+    public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag compound) {}
+
+    @Override
+    public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag compound) {}
+
+    @Override
+    public void tick() {
+        super.tick();
+        aiStep();
+    }
+
+    @Override
+    public void baseTick() {
+        super.baseTick();
+    }
+
+    /** How it walks, falls and is pushed is Horizon's. */
+    public void aiStep() {
+        serverAiStep();
+        pushEntities();
+    }
+
+    protected void serverAiStep() {}
+
+    protected void pushEntities() {}
+
+    @Override
+    protected void onBelowWorld() {
+        super.onBelowWorld();
+    }
+
+    @Override
+    public boolean isPickable() {
+        return !isRemoved();
+    }
+
+    /** Observed, once it is in the world: alive, no spectator. One on a ladder isn't: Horizon's own answer. */
+    public boolean isPushable() {
+        return isAlive() && !isSpectator() && !(horizonThere() && "true".equals(HorizonAsk.ask("climbing " + horizonKey())));
+    }
+
+    /** Whether nothing solid is between its eyes and that one's: Horizon's own answer. */
+    public boolean hasLineOfSight(Entity entity) {
+        String sees = HorizonAsk.ask("sees " + horizonKey() + " " + entity.horizonKey());
+        if (sees == null) throw unknown("what an entity sees");
+        return sees.equals("true");
+    }
+
+    /** What each living thing is made with (observed). */
+    public static net.minecraft.world.entity.ai.attributes.AttributeSupplier.Builder createLivingAttributes() {
+        return net.minecraft.world.entity.ai.attributes.AttributeSupplier.builder()
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_ABSORPTION)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.SCALE)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.GRAVITY)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.SAFE_FALL_DISTANCE)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.FALL_DAMAGE_MULTIPLIER)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.JUMP_STRENGTH)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.OXYGEN_BONUS)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.BURNING_TIME)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.WATER_MOVEMENT_EFFICIENCY)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_EFFICIENCY)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_KNOCKBACK)
+                .add(net.neoforged.neoforge.common.NeoForgeMod.SWIM_SPEED)
+                .add(net.neoforged.neoforge.common.NeoForgeMod.NAMETAG_DISTANCE);
+    }
+
+    /** Not the game's: a new one of the mod's in Horizon's world has the attributes its type was given, and its health whole. */
+    @SuppressWarnings("unchecked")
+    void horizonBorn() {
+        net.minecraft.world.entity.ai.attributes.AttributeSupplier with = net.minecraft.world.entity.ai.attributes.DefaultAttributes.getSupplier((EntityType<? extends LivingEntity>) getType());
+        if (with == null) return;
+        for (Map.Entry<Holder<Attribute>, Double> e : with.horizonBases().entrySet()) {
+            net.minecraft.world.entity.ai.attributes.AttributeInstance there = getAttribute(e.getKey());
+            if (there != null && there.getBaseValue() != e.getValue()) there.setBaseValue(e.getValue());
+        }
+        setHealth(getMaxHealth());
+    }
+
     private static UnsupportedOperationException unknown(String what) {
         return new UnsupportedOperationException(what + " isn't modelled (horizon-port-neoforge)");
     }
@@ -117,6 +215,11 @@ public abstract class LivingEntity extends Entity implements Attackable, net.neo
      * Where a stack is worn or held (observed: a helmet's its head, a shield's its other hand, any other's its main one): what a mod's
      * item says of itself, else its armour's place; one of the game's, by what Horizon says of it (HorizonWorld.worn).
      */
+    /** Observed: whether its place for that is empty, for those that wear things (a player, an armour stand, a mob that picks things up); not what isn't alive. */
+    public boolean canTakeItem(ItemStack stack) {
+        return isAlive() && getItemBySlot(getEquipmentSlotForItem(stack)).isEmpty();
+    }
+
     public EquipmentSlot getEquipmentSlotForItem(ItemStack stack) {
         EquipmentSlot said = stack.getItem().getEquipmentSlot(stack);
         if (said != null) return said;
@@ -308,6 +411,32 @@ public abstract class LivingEntity extends Entity implements Attackable, net.neo
         return super.hurt(source, amount);
     }
 
+    /** How it swims, as it is drawn: its pose. */
+    public boolean isVisuallySwimming() {
+        return horizonThere() && horizonFacts().is('w');
+    }
+
+    /** How many ticks it has been gliding. */
+    public int getFallFlyingTicks() {
+        String ticks = horizonThere() ? HorizonAsk.ask("glidingticks " + horizonKey()) : "0";
+        if (ticks == null) throw new IllegalStateException("no world says how long it glides");
+        return Integer.parseInt(ticks);
+    }
+
+    /** It takes something up: its clients see it fly to it. Horizon has no such thing for a mod's own: it is just gone. */
+    public void take(Entity entity, int quantity) {}
+
+    /** It puts on, or takes off, what is said: what goes there by itself sounds as it is put on (Horizon's armor_stands.rs, dispenser.rs); a game event for each. */
+    public void onEquipItem(EquipmentSlot slot, ItemStack oldItem, ItemStack newItem) {
+        if (newItem.isEmpty() && oldItem.isEmpty() || ItemStack.isSameItemSameComponents(oldItem, newItem)) return;
+        if (isSpectator()) return;
+        net.minecraft.world.item.Equipable equipable = net.minecraft.world.item.Equipable.get(newItem);
+        if (!isSilent() && equipable != null && equipable.getEquipmentSlot() == slot) {
+            level().playSound(null, getX(), getY(), getZ(), equipable.getEquipSound().value(), getSoundSource(), 1.0F, 1.0F);
+        }
+        gameEvent(equipable != null ? net.minecraft.world.level.gameevent.GameEvent.EQUIP : net.minecraft.world.level.gameevent.GameEvent.UNEQUIP);
+    }
+
     @Override
     public void stopRiding() {
         super.stopRiding();
@@ -315,6 +444,27 @@ public abstract class LivingEntity extends Entity implements Attackable, net.neo
 
     /** Where the head of one that isn't in the world is turned. */
     private float ownHead;
+
+    // ---- fields of the game's class that a mod reads and writes itself: what Horizon says of them each time (the translator's JavaWorld.standsFor)
+
+    /** How its body is turned while a screen draws it otherwise than it is (Mekanism's GuiEntityPreview), and the Java's turn that is so in. */
+    private float drawnBody;
+    private int drawnBodyIn = -1;
+
+    public final float horizonField_yBodyRot() {
+        if (drawnBodyIn == HorizonEntities.era() && drawing()) return drawnBody;
+        return horizonThere() ? horizonFacts().bodyYaw() : ownHead;
+    }
+
+    public final void horizonPut_yBodyRot(float yBodyRot) {
+        if (!drawing()) throw unknown("turning the body of one of Horizon's entities");
+        drawnBody = yBodyRot;
+        drawnBodyIn = HorizonEntities.era();
+    }
+
+    public final float horizonField_yHeadRot() {
+        return getYHeadRot();
+    }
 
     @Override
     public float getYHeadRot() {
@@ -385,12 +535,30 @@ public abstract class LivingEntity extends Entity implements Attackable, net.neo
 
     /** Its attributes whole; each by itself, getAttribute. */
     public net.minecraft.world.entity.ai.attributes.AttributeMap getAttributes() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.entity.LivingEntity.getAttributes");
+        return new net.minecraft.world.entity.ai.attributes.AttributeMap(this);
     }
+
+    /** Whether its arm swings: a client's players', told of each of its ticks (HorizonClient). */
+    public boolean swinging;
 
     /** What its attributes changed is Horizon's to see. */
     public void refreshDirtyAttributes() {}
 
     /** Its riders' clients are Horizon's to tell. */
     public void sendEffectToPassengers(net.minecraft.world.effect.MobEffectInstance effectInstance) {}
+
+    public abstract HumanoidArm getMainArm();
+
+    /** How far into swimming it is, and was a tick before: a client's own player's, told of its ticks (HorizonClient). */
+    private float swimAmount, swimAmountO;
+
+    /** Not the game's: a tick of it went by: 0.09 more while it swims, less while it doesn't (observed on a server: essais' explore Tools). */
+    public void horizonSwims() {
+        swimAmountO = swimAmount;
+        swimAmount = isVisuallySwimming() ? Math.min(1.0F, swimAmount + 0.09F) : Math.max(0.0F, swimAmount - 0.09F);
+    }
+
+    public float getSwimAmount(float partialTicks) {
+        return net.minecraft.util.Mth.lerp(partialTicks, swimAmountO, swimAmount);
+    }
 }

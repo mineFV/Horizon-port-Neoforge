@@ -28,6 +28,17 @@ public final class HorizonEnchantments {
     private static final Map<ResourceLocation, Enchantment> READ = new HashMap<>();
     private static int version = -1;
 
+    private static int aheadOf = -1;
+
+    /** As a server's tick begins, its data read anew: each of them is read now, as a stack that has one may be looked at where Horizon gives no world to ask. */
+    public static synchronized void ahead() {
+        if (aheadOf == net.minecraft.tags.HorizonTags.version()) return;
+        String all = net.minecraft.world.level.HorizonAsk.ask("entries enchantment");
+        if (all == null) return;
+        for (String id : all.split(",")) if (!id.isEmpty()) enchantment(ResourceLocation.parse(id));
+        aheadOf = net.minecraft.tags.HorizonTags.version();
+    }
+
     /** That of an id; null for none. */
     public static synchronized Enchantment enchantment(ResourceLocation id) {
         if (version != net.minecraft.tags.HorizonTags.version()) {

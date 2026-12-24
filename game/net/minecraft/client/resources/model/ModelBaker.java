@@ -1,5 +1,10 @@
 package net.minecraft.client.resources.model;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import net.minecraft.resources.ResourceLocation;
+
+/** The stand-in for the game's ModelBaker: gives a model by its name, baked or not. */
 public interface ModelBaker extends net.neoforged.neoforge.client.extensions.IModelBakerExtension {
+    UnbakedModel getModel(ResourceLocation location);
+
+    BakedModel bake(ResourceLocation location, ModelState transform);
 }

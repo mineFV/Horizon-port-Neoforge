@@ -7,6 +7,10 @@ import net.minecraft.sounds.SoundSource;
 public interface SoundInstance {
     ResourceLocation getLocation();
 
+    net.minecraft.client.sounds.WeighedSoundEvents resolve(net.minecraft.client.sounds.SoundManager manager);
+
+    Sound getSound();
+
     SoundSource getSource();
 
     boolean isLooping();
@@ -24,6 +28,17 @@ public interface SoundInstance {
     double getY();
 
     double getZ();
+
+    Attenuation getAttenuation();
+
+    /** Whether it is played though it can't be heard yet. */
+    default boolean canStartSilent() {
+        return false;
+    }
+
+    default boolean canPlaySound() {
+        return true;
+    }
 
     enum Attenuation {
         NONE, LINEAR

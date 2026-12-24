@@ -50,6 +50,14 @@ public abstract class Fluid implements IFluidExtension {
 
     public abstract int getAmount(FluidState state);
 
+    /** How many ticks between a flow of it and the next. */
+    public abstract int getTickDelay(net.minecraft.world.level.LevelReader level);
+
+    /** How high it stands in its block, what is over it counted; or not. */
+    public abstract float getHeight(FluidState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos);
+
+    public abstract float getOwnHeight(FluidState state);
+
     public boolean isSame(Fluid fluid) {
         return fluid == this;
     }

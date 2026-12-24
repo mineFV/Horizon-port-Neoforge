@@ -30,7 +30,7 @@ public class LightningBolt extends Entity {
     /** Not the game's: put in Horizon's world. */
     public boolean horizonAdd() {
         net.minecraft.world.phys.Vec3 at = position();
-        return HorizonEntities.did("lightning " + at.x + " " + at.y + " " + at.z + " " + visualOnly);
+        return HorizonEntities.did(net.minecraft.world.level.HorizonWorld.in(level()) + "lightning " + at.x + " " + at.y + " " + at.z + " " + visualOnly);
     }
 
     // ---- what the game's own says again of itself: here, as its supertype does (Horizon's own answer, for one of its world's)
@@ -38,5 +38,27 @@ public class LightningBolt extends Entity {
     @Override
     public net.minecraft.sounds.SoundSource getSoundSource() {
         return horizonThere() ? super.getSoundSource() : net.minecraft.sounds.SoundSource.WEATHER;
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void tick() {
+        super.tick();
+    }
+
+    @Override
+    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder a0) {
+        super.defineSynchedData(a0);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.readAdditionalSaveData(a0);
+    }
+
+    @Override
+    protected void addAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.addAdditionalSaveData(a0);
     }
 }

@@ -1,12 +1,25 @@
 package net.neoforged.neoforge.event;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+
+/** The stand-in for NeoForge's RegisterCommandsEvent: the mod adds its commands to the server's (HorizonCommands). */
 public class RegisterCommandsEvent extends net.neoforged.bus.api.Event {
-    protected RegisterCommandsEvent() {
-        super();
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.event.RegisterCommandsEvent.<init>");
+    private final CommandDispatcher<CommandSourceStack> dispatcher;
+    private final Commands.CommandSelection environment;
+
+    /** Not NeoForge's: its own takes what a command is made with. */
+    public RegisterCommandsEvent(CommandDispatcher<CommandSourceStack> dispatcher, Commands.CommandSelection environment) {
+        this.dispatcher = dispatcher;
+        this.environment = environment;
     }
-    public com.mojang.brigadier.CommandDispatcher getDispatcher() {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.event.RegisterCommandsEvent.getDispatcher");
+
+    public CommandDispatcher<CommandSourceStack> getDispatcher() {
+        return dispatcher;
+    }
+
+    public Commands.CommandSelection getCommandSelection() {
+        return environment;
     }
 }

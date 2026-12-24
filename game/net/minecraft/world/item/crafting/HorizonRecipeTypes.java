@@ -21,15 +21,19 @@ public final class HorizonRecipeTypes {
         return null;
     }
 
-    /** The game's serializer of an id: smelting's; null for an id the game hasn't, one of its others refused. */
+    /** The game's serializer of an id: smelting's and the crafting table's two; null for an id the game hasn't, one of its others refused. */
     public static RecipeSerializer<?> serializer(String id) {
         if (id.equals("minecraft:smelting")) return RecipeSerializer.SMELTING_RECIPE;
+        if (id.equals("minecraft:crafting_shaped")) return RecipeSerializer.SHAPED_RECIPE;
+        if (id.equals("minecraft:crafting_shapeless")) return RecipeSerializer.SHAPELESS_RECIPE;
         if (!id.startsWith("minecraft:")) return null;
         throw new UnsupportedOperationException("the game's recipe serializer " + id + " isn't modelled (horizon-port-neoforge)");
     }
 
     /** The id of one of the game's serializers; null for any other object. */
     public static ResourceLocation serializerId(Object value) {
+        if (value == RecipeSerializer.SHAPED_RECIPE) return ResourceLocation.withDefaultNamespace("crafting_shaped");
+        if (value == RecipeSerializer.SHAPELESS_RECIPE) return ResourceLocation.withDefaultNamespace("crafting_shapeless");
         return value == RecipeSerializer.SMELTING_RECIPE ? ResourceLocation.withDefaultNamespace("smelting") : null;
     }
 }

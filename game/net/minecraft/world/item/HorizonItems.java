@@ -8,11 +8,24 @@ public final class HorizonItems {
     private HorizonItems() {}
 
     private static boolean asked, left;
+    private static int event;
+
+    /** A dispenser of Horizon's makes its sound, `what` (0: its smoke), as it puts what is left in its slot: whether it does, asked now. */
+    public static boolean plays(int what) {
+        if (asked && what != 0) event = what;
+        return asked;
+    }
+
+    /** The sound of what was asked: a level event, 0 for none. */
+    public static int event() {
+        return event;
+    }
 
     /** Horizon asks. */
     public static void ask() {
         asked = true;
         left = false;
+        event = 0;
     }
 
     /** It has its answer: whether it goes on to the game's own. */

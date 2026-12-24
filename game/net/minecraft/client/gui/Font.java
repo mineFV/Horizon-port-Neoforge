@@ -65,6 +65,12 @@ public class Font implements IFontExtension {
     }
 
     public int drawInBatch(FormattedCharSequence text, float x, float y, int color, boolean dropShadow, Matrix4f matrix, MultiBufferSource buffer, DisplayMode displayMode, int backgroundColor, int packedLightCoords) {
+        if (buffer instanceof net.minecraft.client.renderer.HorizonPainter world) {
+            String of = ((HorizonLine) text).json();
+            int wide = measured(of);
+            if (wide > 0) world.text(of, x, y, adjustColor(color), dropShadow, matrix, displayMode == DisplayMode.SEE_THROUGH, displayMode == DisplayMode.POLYGON_OFFSET, backgroundColor, packedLightCoords);
+            return (int) (x + wide) + (dropShadow ? 1 : 0);
+        }
         if (displayMode != DisplayMode.NORMAL || backgroundColor != 0) throw net.minecraft.HorizonRefused.of("net.minecraft.client.gui.Font.drawInBatch, seen through or on a background");
         String json = ((HorizonLine) text).json();
         int width = measured(json);

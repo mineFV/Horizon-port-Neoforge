@@ -9,7 +9,7 @@ import net.neoforged.neoforge.fluids.FluidType;
 
 /**
  * The stand-in for NeoForge's RegisterClientExtensionsEvent, posted before the mod's first screen (HorizonBridge.screens): how its
- * fluids look is kept (IClientFluidTypeExtensions.of); how its items and blocks are drawn in the world or held is Horizon's, from
+ * fluids look is kept (IClientFluidTypeExtensions.of), and how its items do (HorizonItemLooks); how its blocks are drawn is Horizon's, from
  * their models: nothing here asks what the mod registers for them.
  */
 public final class RegisterClientExtensionsEvent extends Event implements IModBusEvent {
@@ -25,10 +25,14 @@ public final class RegisterClientExtensionsEvent extends Event implements IModBu
     @SafeVarargs
     public final void registerBlock(IClientBlockExtensions extensions, Holder<Block>... blocks) {}
 
-    public void registerItem(IClientItemExtensions extensions, Item... items) {}
+    public void registerItem(IClientItemExtensions extensions, Item... items) {
+        for (Item item : items) HorizonItemExtensions.register(extensions, item);
+    }
 
     @SafeVarargs
-    public final void registerItem(IClientItemExtensions extensions, Holder<Item>... items) {}
+    public final void registerItem(IClientItemExtensions extensions, Holder<Item>... items) {
+        for (Holder<Item> item : items) HorizonItemExtensions.register(extensions, item.value());
+    }
 
     public void registerFluidType(IClientFluidTypeExtensions extensions, FluidType... fluidTypes) {
         for (FluidType type : fluidTypes) {

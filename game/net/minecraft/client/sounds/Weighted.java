@@ -1,5 +1,12 @@
 package net.minecraft.client.sounds;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public interface Weighted {
+import net.minecraft.util.RandomSource;
+
+/** The stand-in for the game's Weighted: one of several sounds, taken as often as its weight says. */
+public interface Weighted<T> {
+    int getWeight();
+
+    T getSound(RandomSource randomSource);
+
+    void preloadIfRequired(SoundEngine engine);
 }

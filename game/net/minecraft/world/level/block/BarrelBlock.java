@@ -31,4 +31,35 @@ public class BarrelBlock extends net.minecraft.world.level.block.BaseEntityBlock
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext context) {
         throw new UnsupportedOperationException("how a block of the game is placed is the game's own, Horizon's to do (horizon-port-neoforge)");
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected net.minecraft.world.level.block.RenderShape getRenderShape(net.minecraft.world.level.block.state.BlockState a0) {
+        return net.minecraft.world.level.block.RenderShape.MODEL;
+    }
+
+    /** Its own say in the game: Horizon's, for its game's blocks. */
+    @Override
+    protected boolean hasAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState state) {
+        throw new UnsupportedOperationException("whether comparators read a block of its kind isn't modelled (horizon-port-neoforge)");
+    }
+
+    /** Its own say in the game: Horizon's, for its game's blocks. */
+    @Override
+    protected int getAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+        throw new UnsupportedOperationException("what a comparator reads of a block of its kind isn't modelled (horizon-port-neoforge)");
+    }
+
+    /** Its own say in the game: Horizon's, for its game's blocks. */
+    @Override
+    protected net.minecraft.world.level.block.state.BlockState rotate(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.block.Rotation rotation) {
+        throw new UnsupportedOperationException("how a block of its kind is turned isn't modelled (horizon-port-neoforge)");
+    }
+
+    /** Its own say in the game: Horizon's, for its game's blocks. */
+    @Override
+    protected net.minecraft.world.level.block.state.BlockState mirror(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.block.Mirror mirror) {
+        throw new UnsupportedOperationException("how a block of its kind is mirrored isn't modelled (horizon-port-neoforge)");
+    }
 }

@@ -134,6 +134,24 @@ public enum Direction implements StringRepresentable {
         throw new IllegalStateException("no direction of number " + i);
     }
 
+    /** Turned from up to it, each number's bits observed (VirtualsProbe). */
+    public org.joml.Quaternionf getRotation() {
+        float half = Float.intBitsToFloat(1060439283), quarter = Float.intBitsToFloat(1056964607);
+        return switch (this) {
+            case DOWN -> new org.joml.Quaternionf(1.0F, 0.0F, 0.0F, -0.0F);
+            case UP -> new org.joml.Quaternionf();
+            case NORTH -> new org.joml.Quaternionf(0.0F, Float.intBitsToFloat(-1087044365), half, -0.0F);
+            case SOUTH -> new org.joml.Quaternionf(half, 0.0F, 0.0F, half);
+            case WEST -> new org.joml.Quaternionf(quarter, -quarter, quarter, quarter);
+            case EAST -> new org.joml.Quaternionf(quarter, quarter, -quarter, quarter);
+        };
+    }
+
+    /** Observed: down 0, up 1, north 2, south 3, west 4, east 5. */
+    public int get3DDataValue() {
+        return ordinal();
+    }
+
     public static Direction from3DDataValue(int i) {
         return BY_3D[Math.abs(i % 6)];
     }
@@ -218,6 +236,12 @@ public enum Direction implements StringRepresentable {
 
         Axis(String name) {
             this.name = name;
+        }
+
+        /** Null for a name none has. */
+        public static Axis byName(String name) {
+            for (Axis axis : values()) if (axis.name.equals(name)) return axis;
+            return null;
         }
 
         public boolean isVertical() {

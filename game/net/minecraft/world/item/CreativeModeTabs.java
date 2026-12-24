@@ -1,16 +1,23 @@
 package net.minecraft.world.item;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+
+/** The stand-in for the game's CreativeModeTabs: the keys of the tabs a mod adds to (observed: TabsProbe). */
 public class CreativeModeTabs {
-    public static final net.minecraft.resources.ResourceKey BUILDING_BLOCKS = net.minecraft.HorizonRefused.<net.minecraft.resources.ResourceKey>value("net.minecraft.world.item.CreativeModeTabs.BUILDING_BLOCKS");
-    public static final net.minecraft.resources.ResourceKey COMBAT = net.minecraft.HorizonRefused.<net.minecraft.resources.ResourceKey>value("net.minecraft.world.item.CreativeModeTabs.COMBAT");
-    public static final net.minecraft.resources.ResourceKey FOOD_AND_DRINKS = net.minecraft.HorizonRefused.<net.minecraft.resources.ResourceKey>value("net.minecraft.world.item.CreativeModeTabs.FOOD_AND_DRINKS");
-    public static final net.minecraft.resources.ResourceKey FUNCTIONAL_BLOCKS = net.minecraft.HorizonRefused.<net.minecraft.resources.ResourceKey>value("net.minecraft.world.item.CreativeModeTabs.FUNCTIONAL_BLOCKS");
-    public static final net.minecraft.resources.ResourceKey INGREDIENTS = net.minecraft.HorizonRefused.<net.minecraft.resources.ResourceKey>value("net.minecraft.world.item.CreativeModeTabs.INGREDIENTS");
-    public static final net.minecraft.resources.ResourceKey NATURAL_BLOCKS = net.minecraft.HorizonRefused.<net.minecraft.resources.ResourceKey>value("net.minecraft.world.item.CreativeModeTabs.NATURAL_BLOCKS");
-    public static final net.minecraft.resources.ResourceKey REDSTONE_BLOCKS = net.minecraft.HorizonRefused.<net.minecraft.resources.ResourceKey>value("net.minecraft.world.item.CreativeModeTabs.REDSTONE_BLOCKS");
-    public static final net.minecraft.resources.ResourceKey TOOLS_AND_UTILITIES = net.minecraft.HorizonRefused.<net.minecraft.resources.ResourceKey>value("net.minecraft.world.item.CreativeModeTabs.TOOLS_AND_UTILITIES");
-    public CreativeModeTabs() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.CreativeModeTabs.<init>");
+    public static final ResourceKey<CreativeModeTab> BUILDING_BLOCKS = key("building_blocks");
+    public static final ResourceKey<CreativeModeTab> COMBAT = key("combat");
+    public static final ResourceKey<CreativeModeTab> FOOD_AND_DRINKS = key("food_and_drinks");
+    public static final ResourceKey<CreativeModeTab> FUNCTIONAL_BLOCKS = key("functional_blocks");
+    public static final ResourceKey<CreativeModeTab> INGREDIENTS = key("ingredients");
+    public static final ResourceKey<CreativeModeTab> NATURAL_BLOCKS = key("natural_blocks");
+    public static final ResourceKey<CreativeModeTab> REDSTONE_BLOCKS = key("redstone_blocks");
+    public static final ResourceKey<CreativeModeTab> TOOLS_AND_UTILITIES = key("tools_and_utilities");
+
+    private static ResourceKey<CreativeModeTab> key(String name) {
+        return ResourceKey.create(Registries.CREATIVE_MODE_TAB, ResourceLocation.withDefaultNamespace(name));
     }
+
+    public CreativeModeTabs() {}
 }

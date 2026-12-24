@@ -1,12 +1,21 @@
 package net.minecraft.world.item.component;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 
 /**
- * The stand-in for the game's ItemAttributeModifiers, a record of modifiers: EMPTY, which every item's components
- * have. Attributes aren't modelled, so no modifier can be made.
+ * The stand-in for the game's ItemAttributeModifiers: what a stack changes of whoever has it in some slot, each attribute's modifier with the slots it
+ * counts in, in order (observed: AttributeProbe). A stack's own are kept as it had them (HorizonCarried.Unread, whose elements refuse); those a mod's
+ * listeners are given are read (HorizonBridge.attributes). Not modelled: its codecs, its format.
  */
-public record ItemAttributeModifiers(List<Object> modifiers, boolean showInTooltip) {
+public record ItemAttributeModifiers(List<Entry> modifiers, boolean showInTooltip) {
     public static final ItemAttributeModifiers EMPTY = new ItemAttributeModifiers(List.of(), true);
 
     /** Not known of those kept as a stack had them (HorizonCarried.Unread, whose elements refuse too). */
@@ -14,5 +23,54 @@ public record ItemAttributeModifiers(List<Object> modifiers, boolean showInToolt
     public boolean showInTooltip() {
         if (!modifiers.isEmpty()) modifiers.get(0);
         return showInTooltip;
+    }
+
+    public ItemAttributeModifiers withTooltip(boolean showInTooltip) {
+        return new ItemAttributeModifiers(modifiers, showInTooltip);
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /** With that one, at the end; one of the same attribute and id gone. */
+    public ItemAttributeModifiers withModifierAdded(Holder<Attribute> attribute, AttributeModifier modifier, EquipmentSlotGroup slot) {
+        List<Entry> all = new ArrayList<>();
+        for (Entry e : modifiers) if (!e.matches(attribute, modifier.id())) all.add(e);
+        all.add(new Entry(attribute, modifier, slot));
+        return new ItemAttributeModifiers(List.copyOf(all), showInTooltip);
+    }
+
+    /** Those of exactly that group. */
+    public void forEach(EquipmentSlotGroup slotGroup, BiConsumer<Holder<Attribute>, AttributeModifier> action) {
+        for (Entry e : modifiers) if (e.slot.equals(slotGroup)) action.accept(e.attribute, e.modifier);
+    }
+
+    /** Those that count in that slot. */
+    public void forEach(EquipmentSlot equipmentSlot, BiConsumer<Holder<Attribute>, AttributeModifier> action) {
+        for (Entry e : modifiers) if (e.slot.test(equipmentSlot)) action.accept(e.attribute, e.modifier);
+    }
+
+    /** One of them. */
+    public record Entry(Holder<Attribute> attribute, AttributeModifier modifier, EquipmentSlotGroup slot) {
+        public boolean matches(Holder<Attribute> attribute, ResourceLocation id) {
+            return attribute.equals(this.attribute) && modifier.is(id);
+        }
+    }
+
+    /** The stand-in for ItemAttributeModifiers.Builder: them one by one. */
+    public static class Builder {
+        private final List<Entry> entries = new ArrayList<>();
+
+        Builder() {}
+
+        public Builder add(Holder<Attribute> attribute, AttributeModifier modifier, EquipmentSlotGroup slot) {
+            entries.add(new Entry(attribute, modifier, slot));
+            return this;
+        }
+
+        public ItemAttributeModifiers build() {
+            return new ItemAttributeModifiers(List.copyOf(entries), true);
+        }
     }
 }

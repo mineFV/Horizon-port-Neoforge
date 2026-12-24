@@ -84,7 +84,7 @@ public class ItemEntity extends Entity implements net.minecraft.world.entity.Tra
     public boolean horizonAdd() {
         String saved = item.save(net.minecraft.core.HorizonAccess.INSTANCE).toString();
         net.minecraft.world.phys.Vec3 at = position(), motion = getDeltaMovement();
-        String number = HorizonEntities.change("additem " + at.x + " " + at.y + " " + at.z + " " + motion.x + " " + motion.y + " " + motion.z + " " + pickupDelay + " "
+        String number = HorizonEntities.change(net.minecraft.world.level.HorizonWorld.in(level()) + "additem " + at.x + " " + at.y + " " + at.z + " " + motion.x + " " + motion.y + " " + motion.z + " " + pickupDelay + " "
                 + (target == null ? "-" : target) + " " + saved);
         if (number == null) throw new IllegalStateException("no world answers for an item to spawn");
         if (number.equals("-")) return false;
@@ -185,5 +185,37 @@ public class ItemEntity extends Entity implements net.minecraft.world.entity.Tra
         ItemStack merged = destinationStack.copyWithCount(destinationStack.getCount() + moved);
         originStack.shrink(moved);
         return merged;
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder a0) {
+        super.defineSynchedData(a0);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+    }
+
+    @Override
+    protected void addAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.addAdditionalSaveData(a0);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
+        super.readAdditionalSaveData(a0);
+    }
+
+    @Override
+    public void onSyncedDataUpdated(net.minecraft.network.syncher.EntityDataAccessor<?> a0) {
+        super.onSyncedDataUpdated(a0);
+    }
+
+    @Override
+    public net.minecraft.world.entity.Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {
+        return super.changeDimension(transition);
     }
 }

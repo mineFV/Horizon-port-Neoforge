@@ -7,16 +7,20 @@ package net.minecraft.world.level.lighting;
  */
 public class LevelLightEngine implements LightEventListener {
     /** The one each level of Horizon's world has (Level.getLightEngine). Not the game's constructor. */
-    LevelLightEngine() {}
+    LevelLightEngine(net.minecraft.world.level.Level level) {
+        this.level = level;
+    }
+
+    private final net.minecraft.world.level.Level level;
 
     /** The level's light engine, for Level. Not the game's API. */
-    public static LevelLightEngine horizonMade() {
-        return new LevelLightEngine();
+    public static LevelLightEngine horizonMade(net.minecraft.world.level.Level level) {
+        return new LevelLightEngine(level);
     }
 
     /** Horizon checks the block light at the position again at the level's next light update (LevelRef::check_light). */
     @Override
     public void checkBlock(net.minecraft.core.BlockPos pos) {
-        net.minecraft.world.level.HorizonWorld.checkLight(pos);
+        net.minecraft.world.level.HorizonWorld.checkLight(level, pos);
     }
 }

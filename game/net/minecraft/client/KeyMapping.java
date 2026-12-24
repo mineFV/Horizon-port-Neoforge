@@ -6,16 +6,16 @@ import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.client.settings.KeyModifier;
 
 /**
- * The stand-in for the game's KeyMapping: what a key does, by its name, the key it is given (its mod's own: the player's choice in
- * the controls isn't read), when it does it (observed, ClientProbe). It is down once the game's world is told of it, which a screen
- * isn't: a mod asks the keyboard itself then (InputConstants.isKeyDown). Its key's name isn't modelled.
+ * The stand-in for the game's KeyMapping: what a key does, by its name, the key it is given, the player's own choice in Horizon's controls once
+ * they made one (HorizonClient.keysNow), when it does it (observed, ClientProbe). It is down once the game's world is told of it, which a screen
+ * isn't: a mod asks the keyboard itself then (InputConstants.isKeyDown).
  */
 public class KeyMapping implements Comparable<KeyMapping>, net.neoforged.neoforge.client.extensions.IKeyMappingExtension {
     private final String name;
     private final String category;
     private final IKeyConflictContext keyConflictContext;
-    private final KeyModifier keyModifier;
-    private final InputConstants.Key key;
+    private KeyModifier keyModifier;
+    private InputConstants.Key key;
     public boolean isDown;
 
     public KeyMapping(String name, InputConstants.Type type, int keyCode, String category) {
@@ -70,7 +70,13 @@ public class KeyMapping implements Comparable<KeyMapping>, net.neoforged.neoforg
     }
 
     public net.minecraft.network.chat.Component getTranslatedKeyMessage() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.KeyMapping.getTranslatedKeyMessage");
+        return keyModifier.getCombinedName(key, key::getDisplayName);
+    }
+
+    /** Not the game's: the player's choice. */
+    void horizonBound(KeyModifier modifier, InputConstants.Key to) {
+        keyModifier = modifier;
+        key = to;
     }
 
     @Override

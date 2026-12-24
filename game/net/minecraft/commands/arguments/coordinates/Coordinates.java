@@ -1,6 +1,9 @@
 package net.minecraft.commands.arguments.coordinates;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.world.phys.Vec3;
+
+/** The stand-in for the game's Coordinates: a place a player names, from where they are or not. */
 public interface Coordinates {
-    net.minecraft.world.phys.Vec3 getPosition(net.minecraft.commands.CommandSourceStack p0);
+    Vec3 getPosition(CommandSourceStack source);
 }

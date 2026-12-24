@@ -1,14 +1,37 @@
 package net.minecraft.server.level;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class TicketType {
-    protected TicketType(java.lang.String p0, java.util.Comparator p1, long p2) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.level.TicketType.<init>");
+import java.util.Comparator;
+
+/** The stand-in for the game's TicketType: why a chunk is kept loaded, by its name, and for how many ticks (0: until it is let go). */
+public class TicketType<T> {
+    private final String name;
+    private final Comparator<T> comparator;
+    private final long timeout;
+
+    protected TicketType(String name, Comparator<T> comparator, long timeout) {
+        this.name = name;
+        this.comparator = comparator;
+        this.timeout = timeout;
     }
-    public static net.minecraft.server.level.TicketType create(java.lang.String p0, java.util.Comparator p1, int p2) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.level.TicketType.create");
+
+    public static <T> TicketType<T> create(String name, Comparator<T> comparator) {
+        return new TicketType<>(name, comparator, 0L);
     }
-    public java.lang.String toString() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.level.TicketType.toString");
+
+    public static <T> TicketType<T> create(String name, Comparator<T> comparator, int lifespan) {
+        return new TicketType<>(name, comparator, lifespan);
+    }
+
+    @Override
+    public String toString() {
+        return name;
+    }
+
+    public Comparator<T> getComparator() {
+        return comparator;
+    }
+
+    public long timeout() {
+        return timeout;
     }
 }

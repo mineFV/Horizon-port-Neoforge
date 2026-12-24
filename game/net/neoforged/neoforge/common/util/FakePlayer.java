@@ -71,4 +71,8 @@ public class FakePlayer extends net.minecraft.server.level.ServerPlayer {
     public boolean isShiftKeyDown() {
         return false;
     }
+
+    /** Observed: nothing: it isn't there. */
+    @Override
+    public void tick() {}
 }

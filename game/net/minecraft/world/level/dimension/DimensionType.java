@@ -6,8 +6,8 @@ import java.util.OptionalLong;
  * The stand-in for the game's DimensionType: what Horizon says of a level's dimension type (HorizonDimensions, from
  * "dimensiontype"), its height limits, and the time of day it gives a day time, observed (`standins`,
  * probe/SkyProbe.java). Not here: a dimension type of a mod's making (the game's constructor), its codecs, the moon,
- * the monsters' settings. What Horizon doesn't say of it (whether it is natural, whether beds work, its effects, the
- * hour of a fixed time but the game's own Nether's and End's) refuses, and so does comparing two that aren't the same
+ * the monsters' settings. What Horizon doesn't say of it (whether it is natural, whether beds work, whether water boils away, the
+ * hour of a fixed time, but for the game's own three; its effects) refuses, and so does comparing two that aren't the same
  * object, or its text, which need all of it.
  */
 public record DimensionType(String horizonId, boolean horizonFixed, boolean hasSkyLight, boolean hasCeiling, double coordinateScale, boolean respawnAnchorWorks,
@@ -52,16 +52,26 @@ public record DimensionType(String horizonId, boolean horizonFixed, boolean hasS
         return (float) (d * 2.0 + (0.5 - Math.cos(d * Math.PI) / 2.0)) / 3.0F;
     }
 
+    /** The game's own three (observed: VirtualsProbe); another's isn't told by Horizon. */
+    private boolean games(String what, boolean overworld, boolean nether, boolean end) {
+        return switch (horizonId) {
+            case "minecraft:overworld" -> overworld;
+            case "minecraft:the_nether" -> nether;
+            case "minecraft:the_end" -> end;
+            default -> throw unknown(what);
+        };
+    }
+
     public boolean ultraWarm() {
-        throw unknown("ultraWarm");
+        return games("ultraWarm", false, true, false);
     }
 
     public boolean natural() {
-        throw unknown("natural");
+        return games("natural", true, false, false);
     }
 
     public boolean bedWorks() {
-        throw unknown("bedWorks");
+        return games("bedWorks", true, false, false);
     }
 
     public net.minecraft.resources.ResourceLocation effectsLocation() {

@@ -65,6 +65,7 @@ final class EntityTypeProbe {
      * in a server, whose registry has them): the list the game's own iteration gives in the probe's server.
      */
     private static void given() {
+        OwnEntityProbe.DART.getId();
         try {
             Class.forName("net.neoforged.neoforge.registries.HorizonRegistries").getMethod("known", String.class, String.class).invoke(null, "entity_type", GIVEN);
         } catch (ClassNotFoundException e) {
@@ -74,7 +75,7 @@ final class EntityTypeProbe {
         }
     }
 
-    /** Observed in the probe's server: the game's 130 types, then the probe's two, as the game iterates them. */
+    /** Observed in the probe's server: the game's 130 types, then the probe's four, as the game iterates them. */
     static final String GIVEN = String.join(";",
             "minecraft:allay=CREATURE,1,1,0,1,1051931443,1058642330,8,2",
             "minecraft:area_effect_cloud=MISC,1,1,1,1,1086324736,1056964608,10,2147483647",
@@ -207,7 +208,9 @@ final class EntityTypeProbe {
             "minecraft:player=MISC,0,0,0,1,1058642330,1072064102,32,2",
             "minecraft:fishing_bobber=MISC,0,0,0,1,1048576000,1048576000,4,5",
             "horizonprobe:thing=MONSTER,1,1,0,0,1058642330,1072064102,5,3",
-            "horizonprobe:other=CREATURE,0,0,1,1,1069547520,1048576000,4,7");
+            "horizonprobe:other=CREATURE,0,0,1,1,1069547520,1048576000,4,7",
+            "horizonprobe:dart=MISC,1,1,0,1,1048576000,1048576000,5,3",
+            "horizonprobe:pet=MISC,1,1,0,1,1063675494,1068708659,5,3");
 
     private static String describe(EntityType<?> t) {
         return t.getCategory() + " " + t.canSerialize() + " " + t.canSummon() + " " + t.fireImmune() + " " + t.canSpawnFarFromPlayer() + " " + t.getWidth() + " " + t.getHeight()

@@ -12,4 +12,10 @@ public class LayeredCauldronBlock extends AbstractCauldronBlock {
     private LayeredCauldronBlock() {
         super(net.minecraft.world.level.block.state.BlockBehaviour.Properties.of());
     }
+
+    /** Its own say in the game: Horizon's, for its game's blocks. */
+    @Override
+    protected int getAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+        throw new UnsupportedOperationException("what a comparator reads of a block of its kind isn't modelled (horizon-port-neoforge)");
+    }
 }

@@ -6,12 +6,16 @@ package net.minecraft.world.level.biome;
  * manager": the same holder at 7 000 positions). Its noise biomes aren't modelled.
  */
 public class BiomeManager {
-    /** The one a level of Horizon's world has (HorizonBiomes.MANAGER). */
-    BiomeManager() {}
+    private final net.minecraft.world.level.BlockGetter level;
+
+    /** The one a level of Horizon's world has (HorizonBiomes.of). */
+    BiomeManager(net.minecraft.world.level.BlockGetter level) {
+        this.level = level;
+    }
 
     /** The biome at a position, as the level gives it. */
     public net.minecraft.core.Holder<Biome> getBiome(net.minecraft.core.BlockPos pos) {
-        return HorizonBiomes.at(pos);
+        return HorizonBiomes.at(level, pos);
     }
 
     /** Its supertypes alone. */

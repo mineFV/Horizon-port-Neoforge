@@ -18,6 +18,10 @@ public class BufferUploader {
 
     /** What a buffer's rectangles draw, in their order. */
     public static void draw(BufferBuilder buffer) {
+        if (buffer.mode == VertexFormat.Mode.TRIANGLE_STRIP && buffer.format == DefaultVertexFormat.POSITION_COLOR) {
+            strip(buffer);
+            return;
+        }
         if (buffer.mode != VertexFormat.Mode.QUADS) throw refused(buffer.mode.toString());
         String texture = null;
         if (buffer.format == DefaultVertexFormat.POSITION_TEX || buffer.format == DefaultVertexFormat.POSITION_TEX_COLOR || buffer.format == DefaultVertexFormat.PARTICLE) {
@@ -26,24 +30,39 @@ public class BufferUploader {
         } else if (buffer.format != DefaultVertexFormat.POSITION_COLOR) {
             throw refused("another format");
         }
-        for (int i = 0; i + 3 < buffer.corners.size(); i += 4) {
-            if (buffer.slanted) slanted(buffer, i);
-            else rectangle(buffer, i, texture);
+        if (buffer.slanted) {
+            int[][] around = new int[buffer.corners.size() / 4][];
+            for (int i = 0; i < around.length; i++) around[i] = new int[] {4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 3};
+            if (around.length > 0) quads(buffer, around);
+            return;
         }
+        for (int i = 0; i + 3 < buffer.corners.size(); i += 4) rectangle(buffer, i, texture);
     }
 
-    /** A quad of any slant, in the middle of its corners' colours. */
-    private static void slanted(BufferBuilder buffer, int at) {
-        float[] places = new float[9];
-        int[] sum = new int[4];
-        for (int i = 0; i < 4; i++) {
-            float[] c = buffer.corners.get(at + i);
-            places[2 * i] = c[0];
-            places[2 * i + 1] = c[1];
-            places[8] += c[2] / 4.0F;
-            for (int part = 0; part < 4; part++) sum[part] += buffer.colors.get(at + i) >>> 8 * part & 255;
+    /** A strip (a part of a ring): two of its triangles at a time are a quad, the corners i, i + 1, i + 3, i + 2 around it; in the middle of its corners' colours. */
+    private static void strip(BufferBuilder buffer) {
+        int size = buffer.corners.size();
+        if (size < 3) return;
+        int[][] around = new int[(size - 1) / 2][];
+        for (int i = 0; i < around.length; i++) around[i] = new int[] {2 * i, 2 * i + 1, Math.min(2 * i + 3, size - 1), 2 * i + 2};
+        quads(buffer, around);
+    }
+
+    /** Quads of any slant, each in the middle of its corners' colours. */
+    private static void quads(BufferBuilder buffer, int[][] around) {
+        float[] places = new float[8 * around.length];
+        int[] colors = new int[around.length];
+        for (int q = 0; q < around.length; q++) {
+            int[] sum = new int[4];
+            for (int i = 0; i < 4; i++) {
+                float[] c = buffer.corners.get(around[q][i]);
+                places[8 * q + 2 * i] = c[0];
+                places[8 * q + 2 * i + 1] = c[1];
+                for (int part = 0; part < 4; part++) sum[part] += buffer.colors.get(around[q][i]) >>> 8 * part & 255;
+            }
+            colors[q] = sum[3] / 4 << 24 | sum[2] / 4 << 16 | sum[1] / 4 << 8 | sum[0] / 4;
         }
-        HorizonDrawing.slanted(places, sum[3] / 4 << 24 | sum[2] / 4 << 16 | sum[1] / 4 << 8 | sum[0] / 4);
+        HorizonDrawing.quads(places, buffer.corners.get(0)[2], colors);
     }
 
     private static void rectangle(BufferBuilder buffer, int at, String texture) {

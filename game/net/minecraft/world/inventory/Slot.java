@@ -28,8 +28,10 @@ public class Slot {
         this.y = y;
     }
 
-    public void onQuickCraft(ItemStack before, ItemStack after) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.inventory.Slot.onQuickCraft");
+    /** Observed: told of what left it, when some did. */
+    public void onQuickCraft(ItemStack oldStack, ItemStack newStack) {
+        int gone = newStack.getCount() - oldStack.getCount();
+        if (gone > 0) onQuickCraft(newStack, gone);
     }
 
     protected void onQuickCraft(ItemStack stack, int amount) {}

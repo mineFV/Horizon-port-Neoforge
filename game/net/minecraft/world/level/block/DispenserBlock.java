@@ -28,6 +28,15 @@ public class DispenserBlock extends net.minecraft.world.level.block.BaseEntityBl
         }
     }
 
+    /** Not the game's API: the items one was registered for, by their ids' order. */
+    public static java.util.List<net.minecraft.world.item.Item> horizonRegistered() {
+        synchronized (REGISTERED) {
+            java.util.List<net.minecraft.world.item.Item> all = new java.util.ArrayList<>(REGISTERED.keySet());
+            all.sort(java.util.Comparator.comparing(i -> String.valueOf(i.horizonId())));
+            return all;
+        }
+    }
+
     /** Not the game's API: the behaviour registered here for an item, null when none was (the game's own aren't here). */
     public static net.minecraft.core.dispenser.DispenseItemBehavior horizonRegistered(net.minecraft.world.item.Item item) {
         synchronized (REGISTERED) {
@@ -50,5 +59,36 @@ public class DispenserBlock extends net.minecraft.world.level.block.BaseEntityBl
     @Override
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext context) {
         throw new UnsupportedOperationException("how a block of the game is placed is the game's own, Horizon's to do (horizon-port-neoforge)");
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected net.minecraft.world.level.block.RenderShape getRenderShape(net.minecraft.world.level.block.state.BlockState a0) {
+        return net.minecraft.world.level.block.RenderShape.MODEL;
+    }
+
+    /** Its own say in the game: Horizon's, for its game's blocks. */
+    @Override
+    protected boolean hasAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState state) {
+        throw new UnsupportedOperationException("whether comparators read a block of its kind isn't modelled (horizon-port-neoforge)");
+    }
+
+    /** Its own say in the game: Horizon's, for its game's blocks. */
+    @Override
+    protected int getAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+        throw new UnsupportedOperationException("what a comparator reads of a block of its kind isn't modelled (horizon-port-neoforge)");
+    }
+
+    /** Its own say in the game: Horizon's, for its game's blocks. */
+    @Override
+    protected net.minecraft.world.level.block.state.BlockState rotate(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.block.Rotation rotation) {
+        throw new UnsupportedOperationException("how a block of its kind is turned isn't modelled (horizon-port-neoforge)");
+    }
+
+    /** Its own say in the game: Horizon's, for its game's blocks. */
+    @Override
+    protected net.minecraft.world.level.block.state.BlockState mirror(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.block.Mirror mirror) {
+        throw new UnsupportedOperationException("how a block of its kind is mirrored isn't modelled (horizon-port-neoforge)");
     }
 }

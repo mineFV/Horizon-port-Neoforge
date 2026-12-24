@@ -2,6 +2,37 @@ package net.neoforged.neoforge.common.extensions;
 
 /** The stand-in for the game's IBlockExtension: its supertypes, a block's stack for a player's pick, what a neighbour's change does. */
 public interface IBlockExtension {
+    /** What a tool makes of it; null: nothing. */
+    default net.minecraft.world.level.block.state.BlockState getToolModifiedState(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.item.context.UseOnContext context,
+            net.neoforged.neoforge.common.ItemAbility itemAbility, boolean simulate) {
+        return net.minecraft.world.level.block.HorizonToolStates.of(state, context, itemAbility, simulate);
+    }
+
+    default net.minecraft.world.level.block.SoundType getSoundType(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.Entity entity) {
+        return ((net.minecraft.world.level.block.Block) this).horizonSound(state);
+    }
+
+    /** What one that finds its way makes of it; null: as the game makes it by its shape (observed: probe/ShownProbe). */
+    default net.minecraft.world.level.pathfinder.PathType getBlockPathType(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.Mob mob) {
+        return null;
+    }
+
+    /** Whether redstone dust beside it turns to it: when it gives a signal (observed: probe/ShownProbe). */
+    default boolean canConnectRedstone(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction direction) {
+        return state.isSignalSource() && direction != null;
+    }
+
+    /** Turned in the world: as its state is (observed: SaysProbe). */
+    default net.minecraft.world.level.block.state.BlockState rotate(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.LevelAccessor level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Rotation direction) {
+        return state.rotate(direction);
+    }
+
+    /** Whether a fluid beside it is drawn with its overlay: not beside a block of a mod's (observed: SaysProbe), but one that says so. */
+    default boolean shouldDisplayFluidOverlay(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockAndTintGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.material.FluidState fluidState) {
+        if (state.getBlock().horizonOther()) throw new UnsupportedOperationException("whether a fluid beside " + state + " is drawn with its overlay isn't modelled (horizon-port-neoforge)");
+        return false;
+    }
+
     /** Observed (probe/BlockItemProbe.java, neighbours): nothing, unless the block says otherwise. */
     default void onNeighborChange(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos, net.minecraft.core.BlockPos neighbor) {}
 
@@ -53,7 +84,7 @@ public interface IBlockExtension {
      * their hunger): whether it broke. NeoForge's own has its block told first (playerWillDestroy), then sets what fluid was there.
      */
     default boolean onDestroyedByPlayer(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player, boolean willHarvest, net.minecraft.world.level.material.FluidState fluid) {
-        return net.minecraft.world.level.HorizonWorld.playerBreaks(pos, player, willHarvest);
+        return net.minecraft.world.level.HorizonWorld.playerBreaks(level, pos, player, willHarvest);
     }
 
     /** The experience it gives broken: none; the game's own isn't modelled. */
@@ -64,7 +95,7 @@ public interface IBlockExtension {
 
     /** Something set it alight (observed: only TNT does anything: it is lit): Horizon's own TNT; another of the game's, nothing. */
     default void onCaughtFire(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction direction, net.minecraft.world.entity.LivingEntity igniter) {
-        if (state.getBlock().horizonOther() && String.valueOf(state.getBlock().horizonId()).equals("minecraft:tnt")) net.minecraft.world.level.HorizonWorld.lightTnt(pos, igniter);
+        if (state.getBlock().horizonOther() && String.valueOf(state.getBlock().horizonId()).equals("minecraft:tnt")) net.minecraft.world.level.HorizonWorld.lightTnt(level, pos, igniter);
     }
 
     /** Observed on each state of the game's (HorizonFire); a mod's own burns when it says so. */

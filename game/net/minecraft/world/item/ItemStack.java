@@ -160,6 +160,14 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
         return getMaxStackSize() > 1 && (!isDamageableItem() || !isDamaged());
     }
 
+    public float getDestroySpeed(net.minecraft.world.level.block.state.BlockState state) {
+        return getItem().getDestroySpeed(this, state);
+    }
+
+    public boolean isCorrectToolForDrops(net.minecraft.world.level.block.state.BlockState state) {
+        return getItem().isCorrectToolForDrops(this, state);
+    }
+
     public boolean isDamageableItem() {
         return has(net.minecraft.core.component.DataComponents.MAX_DAMAGE) && has(net.minecraft.core.component.DataComponents.DAMAGE);
     }
@@ -317,6 +325,12 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
     }
 
     /** Observed: a stack that can break and stack, then one of more than its most, refused. */
+    /** This stack, now with what that other of its item has. Not the game's API: Horizon says anew what a slot's stack is (HorizonPlayer). */
+    public void horizonBecomes(ItemStack other) {
+        count = other.count;
+        components.restorePatch(other.getComponentsPatch());
+    }
+
     private static com.mojang.serialization.DataResult<ItemStack> horizonStrict(ItemStack stack) {
         net.minecraft.core.component.DataComponentMap components = stack.getComponents();
         if (components.has(net.minecraft.core.component.DataComponents.MAX_DAMAGE)
@@ -341,6 +355,65 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
         net.minecraft.world.item.enchantment.EnchantmentHelper.updateEnchantments(this, all -> all.upgrade(enchantment, level));
     }
 
+    /** How rare its data say, an enchanted one's a step up (observed: VirtualsProbe). */
+    public Rarity getRarity() {
+        Rarity own = getOrDefault(net.minecraft.core.component.DataComponents.RARITY, Rarity.COMMON);
+        if (!isEnchanted()) return own;
+        return own == Rarity.COMMON || own == Rarity.UNCOMMON ? Rarity.RARE : own == Rarity.RARE ? Rarity.EPIC : own;
+    }
+
+    /** Whether it shines. */
+    public boolean hasFoil() {
+        return getItem().isFoil(this);
+    }
+
+    public int getUseDuration(net.minecraft.world.entity.LivingEntity entity) {
+        return getItem().getUseDuration(this, entity);
+    }
+
+    /** Counted for them, then its item's own doing. */
+    public void onCraftedBy(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, int amount) {
+        player.awardStat(net.minecraft.stats.Stats.ITEM_CRAFTED.get(getItem()), amount);
+        getItem().onCraftedBy(this, level, player);
+    }
+
+    public java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> getTooltipImage() {
+        return getItem().getTooltipImage(this);
+    }
+
+    /**
+     * Its name as its rarity colours it, then what its item adds (observed: VirtualsProbe). What its components add after that (its
+     * enchantments, its lore, what it changes of whoever has it, a potion's effects) isn't modelled: one with any of them refuses.
+     */
+    public java.util.List<net.minecraft.network.chat.Component> getTooltipLines(Item.TooltipContext context, net.minecraft.world.entity.player.Player player, TooltipFlag tooltipFlag) {
+        java.util.List<net.minecraft.network.chat.Component> said = net.minecraft.network.chat.HorizonLines.of(this, tooltipFlag);
+        if (said != null) return said;
+        for (net.minecraft.core.component.DataComponentType<?> type : getComponents().keySet()) {
+            String id = String.valueOf(net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type));
+            if (id.startsWith("minecraft:") && !PLAIN.contains(id.substring(10)) || type == net.minecraft.core.component.DataComponents.LORE && !get(net.minecraft.core.component.DataComponents.LORE).equals(net.minecraft.world.item.component.ItemLore.EMPTY)
+                    || type == net.minecraft.core.component.DataComponents.ENCHANTMENTS && isEnchanted()
+                    || type == net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS && !get(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS).equals(net.minecraft.world.item.component.ItemAttributeModifiers.EMPTY)) {
+                throw new UnsupportedOperationException("the tooltip of a stack with " + id + " isn't modelled (horizon-port-neoforge)");
+            }
+        }
+        java.util.List<net.minecraft.network.chat.Component> lines = new java.util.ArrayList<>();
+        net.minecraft.network.chat.MutableComponent name = net.minecraft.network.chat.Component.empty().append(getHoverName()).withStyle(getRarity().color());
+        if (has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) name.withStyle(net.minecraft.ChatFormatting.ITALIC);
+        lines.add(name);
+        getItem().appendHoverText(this, context, lines, tooltipFlag);
+        if (tooltipFlag.isAdvanced()) {
+            if (isDamaged()) lines.add(net.minecraft.network.chat.Component.translatable("item.durability", getMaxDamage() - getDamageValue(), getMaxDamage()));
+            lines.add(net.minecraft.network.chat.Component.literal(getItem().toString()).withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+            int components = getComponents().size();
+            if (components > 0) lines.add(net.minecraft.network.chat.Component.translatable("item.components", components).withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+        }
+        return lines;
+    }
+
+    /** The components that say nothing in a tooltip, or are looked at apart. */
+    private static final java.util.Set<String> PLAIN = java.util.Set.of("max_stack_size", "max_damage", "damage", "repair_cost", "rarity", "fire_resistant", "custom_name", "item_name", "tool", "lore", "enchantments", "attribute_modifiers",
+            "custom_data", "food");
+
     public boolean isEnchanted() {
         return !getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS, net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY).isEmpty();
     }
@@ -352,5 +425,15 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
 
     public net.minecraft.world.item.enchantment.ItemEnchantments getEnchantments() {
         return getTagEnchantments();
+    }
+
+    /** What it changes of whoever has it in that slot; what its enchantments do besides isn't modelled. */
+    public void forEachModifier(net.minecraft.world.entity.EquipmentSlot equipmentSLot, java.util.function.BiConsumer<net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute>, net.minecraft.world.entity.ai.attributes.AttributeModifier> action) {
+        if (isEnchanted()) throw new UnsupportedOperationException("what an enchanted stack changes of whoever has it isn't modelled (horizon-port-neoforge)");
+        getAttributeModifiers().forEach(equipmentSLot, action);
+    }
+
+    public UseAnim getUseAnimation() {
+        return getItem().getUseAnimation(this);
     }
 }

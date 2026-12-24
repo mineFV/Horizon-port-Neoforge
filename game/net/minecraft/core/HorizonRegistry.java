@@ -84,6 +84,20 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
      * or fluid of Horizon's that the game's ids weren't given (a later version's) is one like another; a member of
      * another registry that isn't registered is left out.
      */
+    @Override
+    public java.util.stream.Stream<net.minecraft.tags.TagKey<T>> getTagNames() {
+        java.util.List<net.minecraft.tags.TagKey<T>> all = new java.util.ArrayList<>();
+        for (ResourceLocation id : net.minecraft.tags.HorizonTags.names(key.location())) {
+            all.add(net.minecraft.tags.TagKey.create(key, id));
+        }
+        return all.stream();
+    }
+
+    @Override
+    public java.util.stream.Stream<com.mojang.datafixers.util.Pair<net.minecraft.tags.TagKey<T>, HolderSet.Named<T>>> getTags() {
+        return getTagNames().map(tag -> com.mojang.datafixers.util.Pair.of(tag, getOrCreateTag(tag)));
+    }
+
     synchronized java.util.List<Holder<T>> members(net.minecraft.tags.TagKey<T> tag) {
         int version = net.minecraft.tags.HorizonTags.version();
         Members<T> kept = members.get(tag);
@@ -266,8 +280,43 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
         values = java.util.Collections.unmodifiableList(filled);
     }
 
+    /** Who lists the whole of one of the game's (HorizonBridge); null when no one does. */
+    private static HorizonWhole lists;
+
+    public static void horizonLists(HorizonWhole whole) {
+        lists = whole;
+    }
+
+    /**
+     * The game's items or blocks, all of them as Horizon has them, in its registry's order; its fluids then the mod's (observed: BuiltInProbe). None where no world
+     * says ("items", "blocks"), or for another of the game's registries. For HorizonGameWhole alone.
+     */
+    void horizonList() {
+        String ids = kind.equals("item") ? net.minecraft.world.level.HorizonWorld.items() : kind.equals("block") ? net.minecraft.world.level.HorizonWorld.blocks() : null;
+        if (kind.equals("fluid")) {
+            StringBuilder all = new StringBuilder("minecraft:empty,minecraft:flowing_water,minecraft:water,minecraft:flowing_lava,minecraft:lava");
+            for (ResourceKey<?> of : HorizonRegistries.registeredKeys(key)) all.append(',').append(of.location());
+            ids = all.toString();
+        }
+        if (ids == null) return;
+        java.util.List<Holder.Reference<T>> holders = new java.util.ArrayList<>();
+        java.util.List<T> filled = new java.util.ArrayList<>();
+        for (String id : ids.split(",")) {
+            T value = id.isEmpty() ? null : find(ResourceLocation.parse(id));
+            if (value == null) continue;
+            holders.add(holder(value, ResourceLocation.parse(id)));
+            filled.add(value);
+        }
+        all = java.util.List.copyOf(holders);
+        values = java.util.Collections.unmodifiableList(filled);
+    }
+
     private java.util.List<Holder.Reference<T>> all() {
-        if (!own) throw whole();
+        if (!own) {
+            if (all == null && lists != null) lists.list(this);
+            if (all == null) throw whole();
+            return all;
+        }
         if (all == null || lacking != null) throw new UnsupportedOperationException("the whole of the registry " + key.location() + " isn't there: " + (lacking != null ? lacking : "it isn't filled yet") + " (horizon-port-neoforge)");
         return all;
     }
@@ -302,6 +351,7 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
     @Override
     @SuppressWarnings("unchecked")
     public java.util.Iterator<T> iterator() {
+        if (key.location().equals(ResourceLocation.withDefaultNamespace("root"))) return (java.util.Iterator<T>) HorizonRegistries.all();
         if (kind.equals("entity_type") && !own) return (java.util.Iterator<T>) java.util.Collections.unmodifiableList(HorizonRegistries.allEntityTypes()).iterator();
         return values().iterator();
     }

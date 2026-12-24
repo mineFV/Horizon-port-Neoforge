@@ -37,8 +37,17 @@ public interface VertexConsumer extends IVertexConsumerExtension {
         return setUv1(packedOverlay & 65535, packedOverlay >> 16 & 65535);
     }
 
+    default void addVertex(float x, float y, float z, int color, float u, float v, int packedOverlay, int packedLight, float normalX, float normalY, float normalZ) {
+        addVertex(x, y, z);
+        setColor(color);
+        setUv(u, v);
+        setOverlay(packedOverlay);
+        setLight(packedLight);
+        setNormal(normalX, normalY, normalZ);
+    }
+
     default void putBulkData(PoseStack.Pose pose, net.minecraft.client.renderer.block.model.BakedQuad quad, float red, float green, float blue, float alpha, int packedLight, int packedOverlay) {
-        throw net.minecraft.HorizonRefused.of("com.mojang.blaze3d.vertex.VertexConsumer.putBulkData");
+        putBulkData(pose, quad, red, green, blue, alpha, packedLight, packedOverlay, false);
     }
 
     default VertexConsumer addVertex(PoseStack.Pose pose, float x, float y, float z) {
@@ -51,6 +60,7 @@ public interface VertexConsumer extends IVertexConsumerExtension {
     }
 
     default VertexConsumer setNormal(PoseStack.Pose pose, float normalX, float normalY, float normalZ) {
-        throw net.minecraft.HorizonRefused.of("com.mojang.blaze3d.vertex.VertexConsumer.setNormal");
+        org.joml.Vector3f turned = pose.transformNormal(normalX, normalY, normalZ, new org.joml.Vector3f());
+        return setNormal(turned.x(), turned.y(), turned.z());
     }
 }

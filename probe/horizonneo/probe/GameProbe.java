@@ -37,7 +37,7 @@ public final class GameProbe {
     static net.minecraft.server.level.ServerLevel level() {
         if (LEVEL != null) return LEVEL;
         try {
-            return (net.minecraft.server.level.ServerLevel) Class.forName("net.minecraft.server.level.ServerLevel").getConstructor().newInstance();
+            return (net.minecraft.server.level.ServerLevel) Class.forName("net.minecraft.server.level.ServerLevel").getConstructor(String.class).newInstance("minecraft:overworld");
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("no level to ask: " + e);
         }
@@ -85,6 +85,7 @@ public final class GameProbe {
         FastutilProbe.run();
         FastutilMoreProbe.run();
         GuavaProbe.run();
+        StreamCodecProbe.run();
             BiMapProbe.run();
         BoxProbe.run();
         RandomProbe.run();
@@ -120,12 +121,17 @@ public final class GameProbe {
             ComponentProbe.run();
             CapabilityProbe.run();
             GearProbe.run();
+            CauldronProbe.run();
             ToolProbe.run();
             ModFluidProbe.run();
             BucketProbe.run();
             TextProbe.run();
             TextCodecProbe.run();
             TagProbe.run();
+            VirtualsProbe.run();
+            TabsProbe.run();
+            AttributeProbe.stacks();
+            CommandProbe.run();
             LogProbe.levels();
             BuiltInProbe.run();
             RegisterProbe.run();
@@ -169,6 +175,7 @@ public final class GameProbe {
             RegistryCodecProbe.run();
             IngredientProbe.run();
             RecipeProbe.run();
+            StationProbe.run();
             SetupProbe.run();
             AttachmentProbe.server();
         }
@@ -189,6 +196,7 @@ public final class GameProbe {
             p(k + " clockWise", () -> d.getClockWise().ordinal());
             p(k + " counterClockWise", () -> d.getCounterClockWise().ordinal());
             p(k + " 2D", d::get2DDataValue);
+            p(k + " 3D", d::get3DDataValue);
             p(k + " yRot", () -> Float.floatToIntBits(d.toYRot()));
             p(k + " class", () -> d.getClass().getName());
         }
@@ -355,6 +363,7 @@ public final class GameProbe {
         } catch (RuntimeException | LinkageError e) {
             // A NullPointerException's message is the JVM's, built from the bytecode (its variables' names): the
             // stand-ins don't reproduce it (lib/README.md), so only its class is compared.
+            if (key.equals(System.getProperty("horizonprobe.trace"))) e.printStackTrace();
             shown = "throws " + e.getClass().getName() + (e instanceof NullPointerException ? "" : ": " + e.getMessage());
         }
         OUT.println(key + " -> " + shown);

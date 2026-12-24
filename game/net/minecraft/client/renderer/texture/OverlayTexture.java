@@ -1,12 +1,31 @@
 package net.minecraft.client.renderer.texture;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class OverlayTexture implements java.lang.AutoCloseable {
-    public static final int NO_OVERLAY = net.minecraft.HorizonRefused.<Integer>value("net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY");
-    public OverlayTexture() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.texture.OverlayTexture.<init>");
+/** The stand-in for the game's OverlayTexture: the numbers for how white and how red what is drawn is (hurt, about to explode). */
+public class OverlayTexture implements AutoCloseable {
+    public static final int NO_WHITE_U = 0;
+    public static final int RED_OVERLAY_V = 3;
+    public static final int WHITE_OVERLAY_V = 10;
+    public static final int NO_OVERLAY = pack(0, 10);
+
+    /** Its texture is Horizon's. */
+    public OverlayTexture() {}
+
+    public static int u(float u) {
+        return (int) (u * 15.0F);
     }
-    public void close() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.texture.OverlayTexture.close");
+
+    public static int v(boolean hurt) {
+        return hurt ? 3 : 10;
     }
+
+    public static int pack(int u, int v) {
+        return u | v << 16;
+    }
+
+    public static int pack(float u, boolean hurt) {
+        return pack(u(u), v(hurt));
+    }
+
+    @Override
+    public void close() {}
 }

@@ -91,7 +91,22 @@ final class BlockItemProbe {
         ITEMS.addAlias(ResourceLocation.parse("horizonprobe:older_item"), ResourceLocation.parse("horizonprobe:old_item"));
         ITEMS.addAlias(ResourceLocation.parse("horizonprobe:lost_item"), ResourceLocation.parse("horizonprobe:missing_item"));
     }
-    static final DeferredBlock<Block> WITH = BLOCKS.register("with_item", () -> new Block(BlockBehaviour.Properties.of()));
+    static final DeferredBlock<Block> WITH = BLOCKS.register("with_item", () -> new Block(BlockBehaviour.Properties.of()) {
+        @Override
+        public void appendHoverText(net.minecraft.world.item.ItemStack stack, Item.TooltipContext context, java.util.List<net.minecraft.network.chat.Component> tooltip, net.minecraft.world.item.TooltipFlag flag) {
+            super.appendHoverText(stack, context, tooltip, flag);
+            tooltip.add(net.minecraft.network.chat.Component.literal("the block's " + tooltip.size() + flag.isAdvanced() + flag.isCreative()));
+        }
+    });
+    /** One that sounds as glass (VirtualsProbe). */
+    static final DeferredBlock<Block> SOUNDING = BLOCKS.register("sounding", () -> new Block(BlockBehaviour.Properties.of().sound(net.minecraft.world.level.block.SoundType.GLASS)));
+    /** One that faces the six ways, as a dispenser does (CauldronProbe). */
+    static final DeferredBlock<Block> FACED = BLOCKS.register("faced", () -> new Block(BlockBehaviour.Properties.of()) {
+        @Override
+        protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<Block, net.minecraft.world.level.block.state.BlockState> builder) {
+            builder.add(net.minecraft.world.level.block.DispenserBlock.FACING);
+        }
+    });
     static final DeferredBlock<Block> WITHOUT = BLOCKS.register("without_item", () -> new Block(BlockBehaviour.Properties.of()));
     /** A block lit by its properties (lightLevel), from its state (LightProbe). */
     static final DeferredBlock<Block> BRIGHT = BLOCKS.register("bright", () -> new Block(BlockBehaviour.Properties.of().lightLevel(s -> 9)));

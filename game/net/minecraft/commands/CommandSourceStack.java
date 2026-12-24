@@ -1,33 +1,84 @@
 package net.minecraft.commands;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+
+/** The stand-in for the game's CommandSourceStack: who a command is run by, where, and what they may do, as Horizon's dispatcher says (HorizonCommands); what it tells them is Horizon's to say (observed: essais' explore Commands1). */
 public class CommandSourceStack implements net.minecraft.commands.ExecutionCommandSource, net.minecraft.commands.SharedSuggestionProvider, net.neoforged.neoforge.common.extensions.ICommandSourceStackExtension {
-    protected CommandSourceStack() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.CommandSourceStack.<init>");
+    public static final SimpleCommandExceptionType ERROR_NOT_PLAYER = new SimpleCommandExceptionType(Component.translatable("permissions.requires.player"));
+    public static final SimpleCommandExceptionType ERROR_NOT_ENTITY = new SimpleCommandExceptionType(Component.translatable("permissions.requires.entity"));
+    /** Who hears of it: the player themselves; nothing for the console. */
+    public CommandSource source;
+    private final Vec3 position;
+    private final ServerLevel level;
+    private final int permissionLevel;
+    private final Entity entity;
+
+    /** Not the game's: its own takes who hears of it, how it is turned and more. */
+    public CommandSourceStack(Vec3 position, ServerLevel level, int permissionLevel, Entity entity) {
+        this.position = position;
+        this.level = level;
+        this.permissionLevel = permissionLevel;
+        this.entity = entity;
+        this.source = entity instanceof CommandSource heard ? heard : null;
     }
-    public net.minecraft.commands.CommandSource source;
-    public net.minecraft.world.entity.Entity getEntity() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.CommandSourceStack.getEntity");
+
+    public Vec3 getPosition() {
+        return position;
     }
-    public net.minecraft.server.level.ServerLevel getLevel() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.CommandSourceStack.getLevel");
+
+    public ServerLevel getLevel() {
+        return level;
     }
-    public net.minecraft.server.level.ServerPlayer getPlayerOrException() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.CommandSourceStack.getPlayerOrException");
+
+    public Entity getEntity() {
+        return entity;
     }
-    public net.minecraft.world.phys.Vec3 getPosition() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.CommandSourceStack.getPosition");
+
+    public Entity getEntityOrException() throws CommandSyntaxException {
+        if (entity == null) throw ERROR_NOT_ENTITY.create();
+        return entity;
     }
-    public net.minecraft.server.MinecraftServer getServer() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.CommandSourceStack.getServer");
+
+    public ServerPlayer getPlayer() {
+        return entity instanceof ServerPlayer player ? player : null;
     }
-    public boolean hasPermission(int p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.CommandSourceStack.hasPermission");
+
+    public ServerPlayer getPlayerOrException() throws CommandSyntaxException {
+        if (entity instanceof ServerPlayer player) return player;
+        throw ERROR_NOT_PLAYER.create();
     }
-    public void sendFailure(net.minecraft.network.chat.Component p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.CommandSourceStack.sendFailure");
+
+    public boolean isPlayer() {
+        return entity instanceof ServerPlayer;
     }
-    public void sendSuccess(java.util.function.Supplier p0, boolean p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.commands.CommandSourceStack.sendSuccess");
+
+    public MinecraftServer getServer() {
+        return level.getServer();
+    }
+
+    public boolean hasPermission(int level) {
+        return permissionLevel >= level;
+    }
+
+    /** Horizon's own way: heard by who ran it, told the operators when it says so. */
+    public void sendSuccess(Supplier<Component> messageSupplier, boolean allowLogging) {
+        HorizonCommands.tell(messageSupplier.get(), false);
+    }
+
+    public void sendFailure(Component message) {
+        HorizonCommands.tell(Component.empty().append(message).withStyle(ChatFormatting.RED), true);
+    }
+
+    public void sendSystemMessage(Component message) {
+        HorizonCommands.tell(message, false);
     }
 }

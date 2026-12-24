@@ -8,24 +8,34 @@ import net.minecraft.world.level.material.FluidState;
  * The stand-in for NeoForge's BaseFlowingFluid. Its properties are kept as a mod gives them (Properties, made where a
  * mod registers its fluids, each setter giving them back, observed). Its fluids (Source, Flowing) are made with them, as
  * a mod's buckets make them: their states (a flowing one's level, 7 first), amounts, whether they are sources, their
- * type, source and flowing fluid and whether another is the same (observed: FluidProbe); what they do in a world isn't
- * modelled (each other member refuses).
+ * type, source and flowing fluid, whether another is the same, the block of a state (observed: FluidProbe, ModFluidProbe); what they
+ * do in a world isn't modelled (each other member refuses).
  */
 public abstract class BaseFlowingFluid extends net.minecraft.world.level.material.FlowingFluid {
     private final Supplier<? extends FluidType> fluidType;
     private final Supplier<? extends Fluid> still;
     private final Supplier<? extends Fluid> flowing;
     private final Supplier<? extends net.minecraft.world.item.Item> bucket;
+    private final Supplier<? extends net.minecraft.world.level.block.LiquidBlock> block;
 
     protected BaseFlowingFluid(Properties properties) {
         this.fluidType = properties.fluidType;
         this.still = properties.still;
         this.flowing = properties.flowing;
         this.bucket = properties.bucket;
+        this.block = properties.block;
         this.explosionResistance = properties.explosionResistance == null ? 1.0F : properties.explosionResistance;
+        this.tickRate = properties.tickRate == null ? 5 : properties.tickRate;
     }
 
     private final float explosionResistance;
+    private final int tickRate;
+
+    /** As its properties say; 5 when they don't (observed: VirtualsProbe). */
+    @Override
+    public int getTickDelay(net.minecraft.world.level.LevelReader level) {
+        return tickRate;
+    }
 
     /** As its properties say; 1 when they don't (observed: probe/ModFluidProbe). */
     @Override
@@ -65,12 +75,14 @@ public abstract class BaseFlowingFluid extends net.minecraft.world.level.materia
 
     @Override
     public java.util.Optional<net.minecraft.sounds.SoundEvent> getPickupSound() {
-        throw refused("getPickupSound");
+        return java.util.Optional.ofNullable(getFluidType().getSound(net.neoforged.neoforge.common.SoundActions.BUCKET_FILL));
     }
 
     @Override
     protected net.minecraft.world.level.block.state.BlockState createLegacyBlock(FluidState state) {
-        throw refused("createLegacyBlock");
+        if (block == null) return net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        int level = state.isSource() ? 0 : 8 - Math.min(state.getAmount(), 8) + (state.getValue(FALLING) ? 8 : 0);
+        return block.get().defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, level);
     }
 
     /** The stand-in for BaseFlowingFluid.Properties: what a mod gives of its fluid, kept; each setter gives it back. */

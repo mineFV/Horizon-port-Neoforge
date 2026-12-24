@@ -4,11 +4,13 @@ import net.neoforged.neoforge.attachment.AttachmentHolder;
 import net.neoforged.neoforge.common.extensions.ILevelExtension;
 
 /**
- * The stand-in for the game's Level. The translation runs on the server's side (FMLEnvironment.dist is
- * DEDICATED_SERVER): every level it sees is a server's, so isClientSide is false, always; the translator counts on it
- * (MethodRust.sides). The world itself is Horizon's, reached through the hook points.
+ * The stand-in for the game's Level: a server's (ServerLevel), or the one the client of the player who plays here shows (ClientLevel). The world itself is Horizon's, reached through the hook points.
  */
 public abstract class Level extends AttachmentHolder implements LevelAccessor, AutoCloseable, ILevelExtension {
+    /** While a mod puts back what it had placed, or notes what it places: its own to set (NeoForge's BlockSnapshot). */
+    public boolean restoringBlockSnapshots;
+    public boolean captureBlockSnapshots;
+
     /** The game's three levels' keys (observed). */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static final net.minecraft.resources.ResourceKey<Level> OVERWORLD = (net.minecraft.resources.ResourceKey) net.minecraft.resources.ResourceKey.create((net.minecraft.resources.ResourceKey) net.minecraft.core.registries.Registries.DIMENSION, net.minecraft.resources.ResourceLocation.withDefaultNamespace("overworld"));
@@ -32,7 +34,59 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     }
 
     protected Level() {
-        this.isClientSide = false;
+        this(false);
+    }
+
+    protected Level(boolean isClientSide) {
+        this.isClientSide = isClientSide;
+    }
+
+    /** Whether rain falls there now: Horizon's own (its LevelRef::is_raining_at). */
+    public boolean isRainingAt(net.minecraft.core.BlockPos position) {
+        String answer = HorizonWorld.ask(this, "rainingat " + position.getX() + " " + position.getY() + " " + position.getZ());
+        if (answer == null) throw new IllegalStateException("no world says whether it rains there");
+        return answer.equals("true");
+    }
+
+    private static final net.minecraft.world.level.border.WorldBorder BORDER = new net.minecraft.world.level.border.WorldBorder();
+
+    /** Horizon's own, one for all its levels. */
+    public net.minecraft.world.level.border.WorldBorder getWorldBorder() {
+        return BORDER;
+    }
+
+    public boolean mayInteract(net.minecraft.world.entity.player.Player player, net.minecraft.core.BlockPos pos) {
+        return true;
+    }
+
+    /** Its clients told that a block changed there. */
+    public abstract void sendBlockUpdated(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState oldState, net.minecraft.world.level.block.state.BlockState newState, int flags);
+
+    public abstract net.minecraft.world.level.chunk.ChunkSource getChunkSource();
+
+    /** A client's flows nowhere. */
+    @Override
+    public void scheduleTick(net.minecraft.core.BlockPos pos, net.minecraft.world.level.material.Fluid fluid, int delay) {}
+
+    /** Whether its world runs now: its server's (ServerLevel), and in single player its client's too. */
+    public abstract net.minecraft.world.TickRateManager tickRateManager();
+
+    /** Particles are a client's own business (ClientLevel): on a server's level, nothing (observed: ParticleProbe). */
+    public void addParticle(net.minecraft.core.particles.ParticleOptions particleData, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed) {}
+
+    public void addParticle(net.minecraft.core.particles.ParticleOptions particle, boolean forceAlwaysRender, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed) {}
+
+    public void addAlwaysVisibleParticle(net.minecraft.core.particles.ParticleOptions particleData, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed) {}
+
+    public void addAlwaysVisibleParticle(net.minecraft.core.particles.ParticleOptions particleData, boolean ignoreRange, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed) {}
+
+    /** One that times nothing, as when no profiler is on. */
+    public net.minecraft.util.profiling.ProfilerFiller getProfiler() {
+        return net.minecraft.util.profiling.HorizonProfiler.INSTANCE;
+    }
+
+    public java.util.function.Supplier<net.minecraft.util.profiling.ProfilerFiller> getProfilerSupplier() {
+        return () -> net.minecraft.util.profiling.HorizonProfiler.INSTANCE;
     }
 
     /** False: a server's (see above). */
@@ -43,7 +97,7 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
 
     /** The state at a position, from Horizon's world (HorizonWorld): its block, in its default state. */
     public net.minecraft.world.level.block.state.BlockState getBlockState(net.minecraft.core.BlockPos pos) {
-        return HorizonWorld.blockState(pos);
+        return HorizonWorld.blockState(this, pos);
     }
 
     /**
@@ -62,7 +116,7 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
      * Horizon's: its own removal of the block does it.
      */
     public void removeBlockEntity(net.minecraft.core.BlockPos pos) {
-        net.minecraft.world.level.block.entity.HorizonBridge.removeBlockEntity(pos);
+        net.minecraft.world.level.block.entity.HorizonBridge.removeBlockEntity((net.minecraft.server.level.ServerLevel) this, pos);
     }
 
     /**
@@ -70,12 +124,12 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
      * Horizon's world answers it (HorizonWorld: "bounds").
      */
     public boolean isInWorldBounds(net.minecraft.core.BlockPos pos) {
-        return HorizonWorld.inWorldBounds(pos);
+        return HorizonWorld.inWorldBounds(this, pos);
     }
 
     /** Whether a position is inside the level's height and its chunk loaded, as Horizon's world answers it (HorizonWorld: "isloaded"). */
     public boolean isLoaded(net.minecraft.core.BlockPos pos) {
-        return HorizonWorld.isLoaded(pos);
+        return HorizonWorld.isLoaded(this, pos);
     }
 
     /** The fluid of the state there (observed: the same object). */
@@ -90,7 +144,7 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
      */
     @Override
     public boolean setBlock(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, int flags, int recursion) {
-        return HorizonWorld.setBlock(pos, state, flags);
+        return HorizonWorld.setBlock(this, pos, state, flags);
     }
 
     @Override
@@ -101,14 +155,14 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     /** The block there gone, Horizon's own removal, its fluid left. */
     @Override
     public boolean removeBlock(net.minecraft.core.BlockPos pos, boolean moving) {
-        return HorizonWorld.removeBlock(pos, moving);
+        return HorizonWorld.removeBlock(this, pos, moving);
     }
 
     /** The block there broken, Horizon's own way: its drops when asked, its particles and sound. By an entity: not modelled (none is known). */
     @Override
     public boolean destroyBlock(net.minecraft.core.BlockPos pos, boolean dropBlock, net.minecraft.world.entity.Entity entity, int recursion) {
         if (entity != null) throw new UnsupportedOperationException("a block broken by an entity isn't modelled (horizon-port-neoforge)");
-        return HorizonWorld.destroyBlock(pos, dropBlock);
+        return HorizonWorld.destroyBlock(this, pos, dropBlock);
     }
 
     // ---- its entities, Horizon's (HorizonEntities) ----
@@ -116,7 +170,7 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     @Override
     public java.util.List<net.minecraft.world.entity.Entity> getEntities(net.minecraft.world.entity.Entity entity, net.minecraft.world.phys.AABB area, java.util.function.Predicate<? super net.minecraft.world.entity.Entity> predicate) {
         java.util.List<net.minecraft.world.entity.Entity> found = new java.util.ArrayList<>();
-        for (net.minecraft.world.entity.Entity there : net.minecraft.world.entity.HorizonEntities.in(area)) if (there != entity && predicate.test(there)) found.add(there);
+        for (net.minecraft.world.entity.Entity there : net.minecraft.world.entity.HorizonEntities.in(this, area)) if (there != entity && predicate.test(there)) found.add(there);
         return found;
     }
 
@@ -124,7 +178,7 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     public <T extends net.minecraft.world.entity.Entity> java.util.List<T> getEntities(net.minecraft.world.level.entity.EntityTypeTest<net.minecraft.world.entity.Entity, T> entityTypeTest, net.minecraft.world.phys.AABB bounds,
             java.util.function.Predicate<? super T> predicate) {
         java.util.List<T> found = new java.util.ArrayList<>();
-        for (net.minecraft.world.entity.Entity there : net.minecraft.world.entity.HorizonEntities.in(bounds)) {
+        for (net.minecraft.world.entity.Entity there : net.minecraft.world.entity.HorizonEntities.in(this, bounds)) {
             T one = entityTypeTest.tryCast(there);
             if (one != null && predicate.test(one)) found.add(one);
         }
@@ -139,7 +193,7 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     /** What a ray meets first: Horizon's own (HorizonWorld.clip). */
     @Override
     public net.minecraft.world.phys.BlockHitResult clip(ClipContext context) {
-        return HorizonWorld.clip(context);
+        return HorizonWorld.clip(this, context);
     }
 
     /** The server's level's own (ServerLevel), the only one there is. */
@@ -158,7 +212,7 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
      * changed: the block given is that state's where a mod calls it (a machine, for its own position).
      */
     public void updateNeighbourForOutputSignal(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block) {
-        HorizonWorld.outputSignal(pos);
+        HorizonWorld.outputSignal(this, pos);
     }
 
     /** Its loaded chunks given as objects (getChunk), one for each position. */
@@ -183,15 +237,29 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
         if (status != net.minecraft.world.level.chunk.status.ChunkStatus.FULL || create) {
             throw new UnsupportedOperationException("a level's chunks as objects aren't modelled (horizon-port-neoforge): getChunk(" + x + ", " + z + ", " + status + ", " + create + ")");
         }
-        if (!hasChunk(x, z)) return null;
+        return hasChunk(x, z) ? horizonChunk(x, z) : null;
+    }
+
+    /** Not the game's: the object of one of its chunks, there now or not. */
+    public net.minecraft.world.level.chunk.LevelChunk horizonChunk(int x, int z) {
         synchronized (horizonChunks) {
             return horizonChunks.computeIfAbsent(net.minecraft.world.level.ChunkPos.asLong(x, z), k -> new net.minecraft.world.level.chunk.LevelChunk(this, new net.minecraft.world.level.ChunkPos(x, z)));
         }
     }
 
-    /** The key of the level Horizon runs this in (HorizonWorld: "dimension"). */
+    /** The key of a server's, one object for each (HorizonBridge); of a client's, that of the one it shows (HorizonWorld: "dimension"). */
+    private net.minecraft.resources.ResourceKey<Level> horizonKey;
+
     public net.minecraft.resources.ResourceKey<Level> dimension() {
-        return HorizonWorld.dimension();
+        return horizonKey != null ? horizonKey : HorizonWorld.dimension(this);
+    }
+
+    /** Not the game's: a server's, of that dimension. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    protected Level(String dimension) {
+        this(false);
+        horizonKey = (net.minecraft.resources.ResourceKey) net.minecraft.resources.ResourceKey.create((net.minecraft.resources.ResourceKey) net.minecraft.core.registries.Registries.DIMENSION,
+                net.minecraft.resources.ResourceLocation.parse(dimension));
     }
 
     /** The level's random generator (`random`). */
@@ -200,17 +268,19 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     }
 
     /** Horizon's world's light (LevelLightEngine: checking a block again is Horizon's), the same object each time. */
-    private final net.minecraft.world.level.lighting.LevelLightEngine horizonLight = net.minecraft.world.level.lighting.LevelLightEngine.horizonMade();
+    private final net.minecraft.world.level.lighting.LevelLightEngine horizonLight = net.minecraft.world.level.lighting.LevelLightEngine.horizonMade(this);
 
     @Override
     public net.minecraft.world.level.lighting.LevelLightEngine getLightEngine() {
         return horizonLight;
     }
 
+    private final net.minecraft.world.level.biome.BiomeManager horizonBiomes = net.minecraft.world.level.biome.HorizonBiomes.of(this);
+
     /** The biomes of Horizon's world (BiomeManager: the biome a position has, as getBiome gives it). */
     @Override
     public net.minecraft.world.level.biome.BiomeManager getBiomeManager() {
-        return net.minecraft.world.level.biome.HorizonBiomes.MANAGER;
+        return horizonBiomes;
     }
 
     /** The game time of Horizon's world (HorizonWorld: "time"). */
@@ -226,13 +296,13 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     /** The level's dimension type, as Horizon gives it (HorizonWorld: "dimensiontype"), the same object each time. */
     @Override
     public net.minecraft.world.level.dimension.DimensionType dimensionType() {
-        return HorizonWorld.dimensionType();
+        return HorizonWorld.dimensionType(this);
     }
 
     /** How much the sky light is lowered, as Horizon's world has it (HorizonWorld: "skydarken"). */
     @Override
     public int getSkyDarken() {
-        return HorizonWorld.skyDarken();
+        return HorizonWorld.skyDarken(this);
     }
 
     /**
@@ -241,29 +311,30 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
      */
     public float getRainLevel(float partialTick) {
         if (partialTick != 1.0F) throw new UnsupportedOperationException("the weather within a tick isn't known (horizon-port-neoforge): getRainLevel(" + partialTick + ")");
-        return HorizonWorld.rainLevel();
+        return HorizonWorld.rainLevel(this);
     }
 
     /** The thunder's level, the rain's counted in it, as getRainLevel. */
     public float getThunderLevel(float partialTick) {
         if (partialTick != 1.0F) throw new UnsupportedOperationException("the weather within a tick isn't known (horizon-port-neoforge): getThunderLevel(" + partialTick + ")");
-        return HorizonWorld.thunderLevel();
+        return HorizonWorld.thunderLevel(this);
     }
 
     /** Whether it rains in Horizon's world (HorizonWorld: "weather"). */
     public boolean isRaining() {
-        return HorizonWorld.isRaining();
+        return HorizonWorld.isRaining(this);
     }
 
     /** Whether it thunders in Horizon's world (HorizonWorld: "weather"). */
     public boolean isThundering() {
-        return HorizonWorld.isThundering();
+        return HorizonWorld.isThundering(this);
     }
 
     /** A server's level gives its server (ServerLevel); no other is made here. */
     @Override
+    /** None: a client's (ServerLevel has its own). */
     public net.minecraft.server.MinecraftServer getServer() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.Level.getServer");
+        return null;
     }
 
     public abstract net.minecraft.world.item.crafting.RecipeManager getRecipeManager();
@@ -297,6 +368,6 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     }
 
     public void playSound(net.minecraft.world.entity.player.Player player, double x, double y, double z, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource category, float volume, float pitch) {
-        HorizonWorld.sound(sound, category, x, y, z, volume, pitch);
+        HorizonWorld.sound(this, sound, category, x, y, z, volume, pitch);
     }
 }

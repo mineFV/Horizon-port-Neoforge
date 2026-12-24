@@ -23,9 +23,36 @@ public final class HorizonWorld {
         return HorizonAsk.ask(question);
     }
 
+    /** The level this turn's world answers of; null before any said which. */
+    private static net.minecraft.server.level.ServerLevel answers;
+
+    /** HorizonBridge's: that one, from now on. */
+    public static void answers(net.minecraft.server.level.ServerLevel level) {
+        answers = level;
+    }
+
+    /**
+     * What a question about a level begins with when it isn't the one this turn's world answers of ("in id "): nothing for that one, nor for a client's. Another of the mod's threads, which is answered
+     * as the server ticks, always says which.
+     */
+    public static String in(BlockGetter level) {
+        return level instanceof net.minecraft.server.level.ServerLevel server && answers != null && (server != answers || aside()) ? "in " + server.horizonName() + " " : "";
+    }
+
+    /** A question about a level. */
+    public static String ask(BlockGetter level, String question) {
+        String in = in(level);
+        return HorizonAsk.ask(in.isEmpty() ? question : in + question);
+    }
+
     /** The ids a tag of a registry ("item", "block", "fluid") holds in Horizon's data, in its order, commas between; null when no world answers. */
     public static String tag(String registry, String id) {
         return ask("tag " + registry + " " + id);
+    }
+
+    /** The ids of all the tags of a registry ("item", "block", "fluid") Horizon's data has files for, commas between; null when no world answers. */
+    public static String tagNames(String registry) {
+        return ask("tagnames " + registry);
     }
 
     /** Whether a registry of Horizon's game ("item", "block", "fluid") holds an id: "true" or "false"; null when no world answers. */
@@ -61,6 +88,11 @@ public final class HorizonWorld {
         return ask("items");
     }
 
+    /** The ids of every block of Horizon's game, commas between; null when no world answers. */
+    public static String blocks() {
+        return ask("blocks");
+    }
+
     /**
      * An item of Horizon's game: the id of the block it places ("-" for none), how many ticks it burns in a furnace (0
      * for no fuel), what it leaves in a crafting grid ("-" for nothing), then its components as `dump` gives the game's (HorizonRegistries.given), "other" when it has one of
@@ -74,8 +106,8 @@ public final class HorizonWorld {
      * The block light at a position checked again at the level's next light update (Horizon's LevelRef::check_light,
      * LevelLightEngine.checkBlock's): whether it was queued (not off the level being ticked, nor where it isn't loaded).
      */
-    public static boolean checkLight(net.minecraft.core.BlockPos pos) {
-        String answer = ask("checklight " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+    public static boolean checkLight(BlockGetter level, net.minecraft.core.BlockPos pos) {
+        String answer = ask(level, "checklight " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         if (answer == null) throw new IllegalStateException("no world answers for the light at " + pos);
         return answer.equals("true");
     }
@@ -85,11 +117,11 @@ public final class HorizonWorld {
      * in the state of the properties Horizon gives ("id[key=value,...]"), its default state when they don't match. Above
      * and below the world, where Horizon has none, void air, as the game gives (observed in a server, 2026-12-22).
      */
-    public static BlockState blockState(BlockPos pos) {
-        String answer = ask("block " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+    public static BlockState blockState(BlockGetter level, BlockPos pos) {
+        String answer = ask(level, "block " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         if (answer == null) {
-            String heights = ask("height");
-            if (heights != null && (pos.getY() < heights()[0] || pos.getY() >= heights()[0] + heights()[1])) return HorizonRegistries.block("minecraft:void_air").defaultBlockState();
+            String heights = ask(level, "height");
+            if (heights != null && (pos.getY() < heights(level)[0] || pos.getY() >= heights(level)[0] + heights(level)[1])) return HorizonRegistries.block("minecraft:void_air").defaultBlockState();
             throw new IllegalStateException("no world answers for " + pos);
         }
         return net.minecraft.world.level.block.HorizonGameBlocks.state(answer);
@@ -109,37 +141,37 @@ public final class HorizonWorld {
         return pos.getX() + " " + pos.getY() + " " + pos.getZ();
     }
 
-    private static boolean did(String question) {
-        String answer = ask(question);
+    private static boolean did(BlockGetter level, String question) {
+        String answer = ask(level, question);
         if (answer == null) throw new IllegalStateException("no world answers: " + question);
         return answer.equals("true");
     }
 
     /** Level.removeBlock, Horizon's own: the block gone, its fluid left; false where nothing changed. */
-    public static boolean removeBlock(BlockPos pos, boolean moving) {
-        return gone(pos, did("removeblock " + at(pos) + " " + moving), moving);
+    public static boolean removeBlock(BlockGetter level, BlockPos pos, boolean moving) {
+        return gone(level, pos, did(level, "removeblock " + at(pos) + " " + moving), moving);
     }
 
     /**
      * Level.destroyBlock, Horizon's own: the block broken, with its drops (`drop`) or without; false where nothing broke. One of
      * the mod's with a block entity isn't broken with its drops: what its drop holds is asked of the mod's Java, which waits.
      */
-    public static boolean destroyBlock(BlockPos pos, boolean drop) {
+    public static boolean destroyBlock(BlockGetter level, BlockPos pos, boolean drop) {
         if (drop) {
-            BlockState state = blockState(pos);
+            BlockState state = blockState(level, pos);
             if (!state.getBlock().horizonOther() && state.hasBlockEntity()) throw new UnsupportedOperationException(state + " broken by the mod itself, with its drops, isn't modelled (horizon-port-neoforge)");
         }
-        return gone(pos, did("destroyblock " + at(pos) + " " + drop), false);
+        return gone(level, pos, did(level, "destroyblock " + at(pos) + " " + drop), false);
     }
 
     /** The blocks around a position told that `block` changed there, but for the one beside a face (`except`, null for none): Horizon's own. */
-    public static void neighbours(BlockPos pos, Block block, net.minecraft.core.Direction except) {
-        did("neighbours " + at(pos) + " " + block.horizonId() + (except == null ? "" : " " + except.getSerializedName()));
+    public static void neighbours(BlockGetter level, BlockPos pos, Block block, net.minecraft.core.Direction except) {
+        did(level, "neighbours " + at(pos) + " " + block.horizonId() + (except == null ? "" : " " + except.getSerializedName()));
     }
 
     /** The game's block at a position told that `block` beside it changed ("neighbour x y z block": Horizon's own, Level.neighborChanged's). */
-    public static void neighbour(BlockPos pos, Block block) {
-        did("neighbour " + at(pos) + " " + block.horizonId());
+    public static void neighbour(BlockGetter level, BlockPos pos, Block block) {
+        did(level, "neighbour " + at(pos) + " " + block.horizonId());
     }
 
     /**
@@ -147,10 +179,10 @@ public final class HorizonWorld {
      * miss the game gives then (observed: where it ends, facing back); else the block, the face, where, whether from inside. The shapes are
      * those for no one: one that depends on who looks (what they hold) isn't told apart.
      */
-    public static net.minecraft.world.phys.BlockHitResult clip(ClipContext ray) {
+    public static net.minecraft.world.phys.BlockHitResult clip(BlockGetter level, ClipContext ray) {
         net.minecraft.world.phys.Vec3 from = ray.getFrom(), to = ray.getTo();
         if (ray.horizonBlock() != ClipContext.Block.OUTLINE && ray.horizonBlock() != ClipContext.Block.COLLIDER) throw new UnsupportedOperationException("a ray stopped by " + ray.horizonBlock() + " shapes isn't modelled (horizon-port-neoforge)");
-        String answer = ask("clip " + from.x + " " + from.y + " " + from.z + " " + to.x + " " + to.y + " " + to.z + " " + ray.horizonBlock().name().toLowerCase(java.util.Locale.ROOT) + " "
+        String answer = ask(level, "clip " + from.x + " " + from.y + " " + from.z + " " + to.x + " " + to.y + " " + to.z + " " + ray.horizonBlock().name().toLowerCase(java.util.Locale.ROOT) + " "
                 + ray.horizonFluid().name().toLowerCase(java.util.Locale.ROOT));
         if (answer == null) throw new IllegalStateException("no world answers for a ray from " + from + " to " + to);
         if (answer.equals("-")) {
@@ -167,18 +199,18 @@ public final class HorizonWorld {
     }
 
     /** A sound or particles the game has a number for ("levelevent"): the state it is about goes by its text, for those that are about one (Block.getId's number). */
-    public static void levelEvent(int type, BlockPos pos, int data) {
+    public static void levelEvent(BlockGetter level, int type, BlockPos pos, int data) {
         boolean ofState = type == 2001 || type == 2014 || type == 3008;
-        did("levelevent " + type + " " + at(pos) + " " + (ofState ? net.minecraft.world.level.block.HorizonGameBlocks.text(Block.stateById(data)) : Integer.toString(data)));
+        did(level, "levelevent " + type + " " + at(pos) + " " + (ofState ? net.minecraft.world.level.block.HorizonGameBlocks.text(Block.stateById(data)) : Integer.toString(data)));
     }
 
     /**
      * What the block there drops, broken with that (an empty stack: a hand) by that entity (null: none), nothing broken ("drops":
      * Horizon's own roll of its loot table, LevelRef::block_drops).
      */
-    public static java.util.List<net.minecraft.world.item.ItemStack> drops(BlockPos pos, net.minecraft.world.item.ItemStack tool, net.minecraft.world.entity.Entity breaker) {
+    public static java.util.List<net.minecraft.world.item.ItemStack> drops(BlockGetter level, BlockPos pos, net.minecraft.world.item.ItemStack tool, net.minecraft.world.entity.Entity breaker) {
         String saved = tool.isEmpty() ? "-" : tool.save(net.minecraft.core.HorizonAccess.INSTANCE).toString();
-        net.minecraft.nbt.Tag answer = HorizonAsk.tag("drops " + at(pos) + " " + (breaker == null || !breaker.horizonThere() ? "-" : breaker.horizonKey()) + " " + saved);
+        net.minecraft.nbt.Tag answer = HorizonAsk.tag(in(level) + "drops " + at(pos) + " " + (breaker == null || !breaker.horizonThere() ? "-" : breaker.horizonKey()) + " " + saved);
         if (!(answer instanceof net.minecraft.nbt.ListTag all)) throw new IllegalStateException("no world answers for the drops at " + pos);
         java.util.List<net.minecraft.world.item.ItemStack> out = new java.util.ArrayList<>();
         for (int i = 0; i < all.size(); i++) out.add(net.minecraft.world.item.ItemStack.parseOptional(net.minecraft.core.HorizonAccess.INSTANCE, all.getCompound(i)));
@@ -199,17 +231,17 @@ public final class HorizonWorld {
     }
 
     /** A section of a chunk whole ("section": HorizonSections). */
-    public static String section(int x, int y, int z) {
-        return ask("section " + (x << 4) + " " + (y << 4) + " " + (z << 4));
+    public static String section(BlockGetter level, int x, int y, int z) {
+        return ask(level, "section " + (x << 4) + " " + (y << 4) + " " + (z << 4));
     }
 
-    public static boolean sectionEmpty(int x, int y, int z) {
-        return did("sectionempty " + (x << 4) + " " + (y << 4) + " " + (z << 4));
+    public static boolean sectionEmpty(BlockGetter level, int x, int y, int z) {
+        return did(level, "sectionempty " + (x << 4) + " " + (y << 4) + " " + (z << 4));
     }
 
     /** What a state of the game's looks like there, or is met as ("shape": its boxes, a block's own measures); null when Horizon can't tell. */
-    public static net.minecraft.world.phys.shapes.VoxelShape shape(BlockState state, BlockPos pos, boolean collision) {
-        String said = ask("shape " + at(pos) + " " + (collision ? "collision" : "outline") + " " + net.minecraft.world.level.block.HorizonGameBlocks.text(state));
+    public static net.minecraft.world.phys.shapes.VoxelShape shape(BlockGetter level, BlockState state, BlockPos pos, boolean collision) {
+        String said = ask(level, "shape " + at(pos) + " " + (collision ? "collision" : "outline") + " " + net.minecraft.world.level.block.HorizonGameBlocks.text(state));
         if (said == null) return null;
         net.minecraft.world.phys.shapes.VoxelShape all = net.minecraft.world.phys.shapes.Shapes.empty();
         for (String box : said.split(";")) {
@@ -222,14 +254,14 @@ public final class HorizonWorld {
     }
 
     /** Whether the block there holds what is put on that face of it ("sturdy"). */
-    public static boolean sturdy(BlockPos pos, net.minecraft.core.Direction face) {
-        return did("sturdy " + at(pos) + " " + face.getSerializedName());
+    public static boolean sturdy(BlockGetter level, BlockPos pos, net.minecraft.core.Direction face) {
+        return did(level, "sturdy " + at(pos) + " " + face.getSerializedName());
     }
 
     /** A player breaks the block there, as they do with what they hold ("playerbreaks"): whether it broke. A fake one, whom Horizon doesn't have: it is broken by no one. */
-    public static boolean playerBreaks(BlockPos pos, net.minecraft.world.entity.player.Player player, boolean drops) {
-        if (!player.horizonThere()) return destroyBlock(pos, drops);
-        return gone(pos, net.minecraft.world.entity.HorizonEntities.did("playerbreaks " + player.horizonKey() + " " + at(pos) + " " + drops), false);
+    public static boolean playerBreaks(BlockGetter level, BlockPos pos, net.minecraft.world.entity.player.Player player, boolean drops) {
+        if (!player.horizonThere()) return destroyBlock(level, pos, drops);
+        return gone(level, pos, net.minecraft.world.entity.HorizonEntities.did(in(level) + "playerbreaks " + player.horizonKey() + " " + at(pos) + " " + drops), false);
     }
 
     /** What comes out of a block of the game's once the mod broke it, besides its drops: a silverfish of an infested one, which isn't modelled. */
@@ -238,40 +270,40 @@ public final class HorizonWorld {
     }
 
     /** TNT lit where its block is ("tnt": Horizon's own, primed there), by an entity of its world or none. */
-    public static void lightTnt(BlockPos pos, net.minecraft.world.entity.Entity by) {
-        did("tnt " + at(pos) + " " + new java.util.Random().nextDouble() * Math.PI * 2);
+    public static void lightTnt(BlockGetter level, BlockPos pos, net.minecraft.world.entity.Entity by) {
+        did(level, "tnt " + at(pos) + " " + new java.util.Random().nextDouble() * Math.PI * 2);
     }
 
     /** An explosion of the mod's, set off ("explode"). */
-    public static void explode(Explosion explosion) {
-        did("explode " + explosion.horizonSaid());
+    public static void explode(BlockGetter level, Explosion explosion) {
+        did(level, "explode " + explosion.horizonSaid());
     }
 
     /** A block an explosion of the mod's hit, which breaks and drops as Horizon's would ("explodeblock"). */
-    public static void explodeBlock(BlockPos pos, Explosion explosion) {
-        did("explodeblock " + at(pos) + " " + explosion.horizonSaid());
+    public static void explodeBlock(BlockGetter level, BlockPos pos, Explosion explosion) {
+        did(level, "explodeblock " + at(pos) + " " + explosion.horizonSaid());
     }
 
     /** Whether a place is within the world's border ("inborder"). */
     public static boolean inBorder(double x, double z) {
-        return did("inborder " + x + " " + z);
+        return did(null, "inborder " + x + " " + z);
     }
 
     /** Whether any of the blocks around powers the one there (SignalGetter.hasNeighborSignal, Horizon's own). */
-    public static boolean powered(BlockPos pos) {
-        return did("powered " + at(pos));
+    public static boolean powered(BlockGetter level, BlockPos pos) {
+        return did(level, "powered " + at(pos));
     }
 
     /** The strongest power that reaches the block there from those around (SignalGetter.getBestNeighborSignal, Horizon's own). */
-    public static int signal(BlockPos pos) {
-        String answer = ask("signal " + at(pos));
+    public static int signal(BlockGetter level, BlockPos pos) {
+        String answer = ask(level, "signal " + at(pos));
         if (answer == null) throw new IllegalStateException("no world answers for the redstone at " + pos);
         return Integer.parseInt(answer);
     }
 
     /** The power the block there gives that way ("signalto", "directsignal": Horizon's own). */
-    static int signal(String kind, BlockPos pos, net.minecraft.core.Direction direction) {
-        String answer = ask(kind + " " + at(pos) + " " + direction.getSerializedName());
+    static int signal(BlockGetter level, String kind, BlockPos pos, net.minecraft.core.Direction direction) {
+        String answer = ask(level, kind + " " + at(pos) + " " + direction.getSerializedName());
         if (answer == null) throw new IllegalStateException("no world answers for the redstone at " + pos);
         return Integer.parseInt(answer);
     }
@@ -280,26 +312,68 @@ public final class HorizonWorld {
      * A game event at a position's middle, of no entity's or a player's (null for none), with the state it is about (null for
      * none): Horizon's own, which sculk sensors and the like hear. One its game hasn't (a mod's) isn't heard.
      */
-    public static void gameEvent(String id, net.minecraft.world.phys.Vec3 at, BlockState about, net.minecraft.world.entity.player.Player by) {
-        did("gameevent " + id + " " + at.x + " " + at.y + " " + at.z + (about == null ? "" : " " + net.minecraft.world.level.block.HorizonGameBlocks.text(about)) + (by == null ? "" : " by " + by.getUUID()));
+    public static void gameEvent(BlockGetter level, String id, net.minecraft.world.phys.Vec3 at, BlockState about, net.minecraft.world.entity.Entity by) {
+        did(level, "gameevent " + id + " " + at.x + " " + at.y + " " + at.z + (about == null ? "" : " " + net.minecraft.world.level.block.HorizonGameBlocks.text(about)) + (by == null ? "" : " by " + by.getUUID()));
     }
 
     /**
      * A sound at a point, heard by the players near (Horizon's own): by all of them, where the game leaves out the one it is told of,
      * whose client plays it itself, running the mod's code there too: here it doesn't.
      */
-    public static void sound(net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource source, double x, double y, double z, float volume, float pitch) {
-        did("sound " + sound.getLocation() + " " + source.getName() + " " + x + " " + y + " " + z + " " + volume + " " + pitch);
+    public static void sound(BlockGetter level, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource source, double x, double y, double z, float volume, float pitch) {
+        did(level, "sound " + sound.getLocation() + " " + source.getName() + " " + x + " " + y + " " + z + " " + volume + " " + pitch);
+    }
+
+    /**
+     * What the block at a position holds up on each of its faces, as a shape ("support": each face's kind, in Direction's order: all of it, its middle, nothing): a whole block when they all hold all;
+     * else a pixel's layer on those that hold all, a post's end in the middle of those that hold what hangs there (Horizon's SupportType, MIT).
+     */
+    public static net.minecraft.world.phys.shapes.VoxelShape support(BlockGetter level, net.minecraft.core.BlockPos pos) {
+        String kinds = ask(level, "support " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        if (kinds == null || kinds.length() != 6) throw new IllegalStateException("no world answers what the block at " + pos + " holds up");
+        if (kinds.equals("ffffff")) return net.minecraft.world.phys.shapes.Shapes.block();
+        net.minecraft.world.phys.shapes.VoxelShape shape = net.minecraft.world.phys.shapes.Shapes.empty();
+        for (net.minecraft.core.Direction side : net.minecraft.core.Direction.values()) {
+            char kind = kinds.charAt(side.ordinal());
+            if (kind == '-') continue;
+            double in = kind == 'f' ? 0 : 0.4375;
+            double[] from = {in, in, in}, to = {1 - in, 1 - in, 1 - in};
+            int axis = side.getAxis().ordinal();
+            boolean far = side.getAxisDirection() == net.minecraft.core.Direction.AxisDirection.POSITIVE;
+            from[axis] = far ? 0.9375 : 0;
+            to[axis] = far ? 1 : 0.0625;
+            shape = net.minecraft.world.phys.shapes.Shapes.or(shape, net.minecraft.world.phys.shapes.Shapes.box(from[0], from[1], from[2], to[0], to[1], to[2]));
+        }
+        return shape;
     }
 
     /** Whether the block at a position conducts redstone (BlockState.isRedstoneConductor): Horizon's own answer. */
-    public static boolean conducts(net.minecraft.core.BlockPos pos) {
-        String answer = HorizonAsk.ask("conductor " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+    public static boolean conducts(BlockGetter level, net.minecraft.core.BlockPos pos) {
+        String answer = ask(level, "conductor " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         if (answer == null) throw new IllegalStateException("no world answers whether the block at " + pos + " conducts redstone");
         return answer.equals("true");
     }
 
     /** A game rule's value by its name in Horizon's game: "true", "false" or a number; null when no world answers or it isn't one. */
+    /** Whether a state hides all that is behind it: by its text, asked once ("solidrender"). */
+    private static final java.util.Map<String, Boolean> SOLID = new java.util.HashMap<>();
+
+    /** One above the highest block that counts for that map in a column ("surface"); the level's bottom for none. */
+    public static int surface(LevelReader level, net.minecraft.world.level.levelgen.Heightmap.Types map, int x, int z) {
+        String said = ask(level, "surface " + map + " " + x + " " + z);
+        if (said == null) throw new UnsupportedOperationException("no world says how high the ground is at " + x + " " + z + " (horizon-port-neoforge)");
+        return said.equals("-") ? level.getMinBuildHeight() : Integer.parseInt(said);
+    }
+
+    public static synchronized boolean solidRender(String state) {
+        Boolean known = SOLID.get(state);
+        if (known != null) return known;
+        String said = ask("solidrender " + state);
+        if (said == null) throw new UnsupportedOperationException("no world says whether " + state + " renders solid (horizon-port-neoforge)");
+        SOLID.put(state, said.equals("true"));
+        return said.equals("true");
+    }
+
     public static String gameRule(String name) {
         return ask("gamerule " + name);
     }
@@ -317,8 +391,8 @@ public final class HorizonWorld {
      * one object for each id, as the game's are.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    public static net.minecraft.resources.ResourceKey<Level> dimension() {
-        String answer = ask("dimension");
+    public static net.minecraft.resources.ResourceKey<Level> dimension(BlockGetter level) {
+        String answer = ask(level, "dimension");
         if (answer == null) throw new IllegalStateException("no world answers for its dimension");
         return (net.minecraft.resources.ResourceKey) net.minecraft.resources.ResourceKey.create((net.minecraft.resources.ResourceKey) net.minecraft.core.registries.Registries.DIMENSION,
                 net.minecraft.resources.ResourceLocation.parse(answer));
@@ -329,8 +403,8 @@ public final class HorizonWorld {
      * update_neighbors with OutputSignal, which it does for vanilla's Level.updateNeighbourForOutputSignal; "false"
      * where the position isn't loaded, which does nothing, as in the game).
      */
-    public static void outputSignal(BlockPos pos) {
-        String answer = ask("outputsignal " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+    public static void outputSignal(BlockGetter level, BlockPos pos) {
+        String answer = ask(level, "outputsignal " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         if (answer == null) throw new IllegalStateException("no world answers for the output signal at " + pos);
     }
 
@@ -377,8 +451,8 @@ public final class HorizonWorld {
      * The biome at a position ("biome x y z": Horizon's LevelRef::biome_at, the id LevelReader.getBiome selects with the
      * level's biome zoom), null where Horizon's world has none ("-": a column not loaded).
      */
-    public static String biome(BlockPos pos) {
-        String answer = ask("biome " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+    public static String biome(BlockGetter level, BlockPos pos) {
+        String answer = ask(level, "biome " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         if (answer == null) throw new IllegalStateException("no world answers for the biome at " + pos);
         return answer.equals("-") ? null : answer;
     }
@@ -398,15 +472,15 @@ public final class HorizonWorld {
      * The level's dimension type ("dimensiontype": Horizon's LevelRef::dimension_type, HorizonDimensions.of's text), the
      * same object for the same answer.
      */
-    public static net.minecraft.world.level.dimension.DimensionType dimensionType() {
-        String answer = ask("dimensiontype");
+    public static net.minecraft.world.level.dimension.DimensionType dimensionType(BlockGetter level) {
+        String answer = ask(level, "dimensiontype");
         if (answer == null) throw new IllegalStateException("no world answers for its dimension type");
         return net.minecraft.world.level.dimension.HorizonDimensions.of(answer);
     }
 
     /** How much the level's sky light is lowered ("skydarken": Horizon's LevelRef::get_sky_darken, Level.getSkyDarken's). */
-    public static int skyDarken() {
-        String answer = ask("skydarken");
+    public static int skyDarken(BlockGetter level) {
+        String answer = ask(level, "skydarken");
         if (answer == null) throw new IllegalStateException("no world answers for the sky's darkening");
         return Integer.parseInt(answer);
     }
@@ -422,28 +496,28 @@ public final class HorizonWorld {
      * The level's rain and thunder ("weather": Horizon's LevelRef::weather, Level.getRainLevel's and getThunderLevel's at
      * the tick's end, two floats' bits), then whether it rains and thunders (is_raining, is_thundering), as a text's four words.
      */
-    private static String[] weather() {
-        String answer = ask("weather");
+    private static String[] weather(BlockGetter level) {
+        String answer = ask(level, "weather");
         if (answer == null) throw new IllegalStateException("no world answers for the weather");
         return answer.split(" ");
     }
 
     /** The rain's level at the tick's end (weather). */
-    public static float rainLevel() {
-        return Float.intBitsToFloat(Integer.parseInt(weather()[0]));
+    public static float rainLevel(BlockGetter level) {
+        return Float.intBitsToFloat(Integer.parseInt(weather(level)[0]));
     }
 
     /** The thunder's level at the tick's end, the rain's counted in it (weather). */
-    public static float thunderLevel() {
-        return Float.intBitsToFloat(Integer.parseInt(weather()[1]));
+    public static float thunderLevel(BlockGetter level) {
+        return Float.intBitsToFloat(Integer.parseInt(weather(level)[1]));
     }
 
-    public static boolean isRaining() {
-        return weather()[2].equals("true");
+    public static boolean isRaining(BlockGetter level) {
+        return weather(level)[2].equals("true");
     }
 
-    public static boolean isThundering() {
-        return weather()[3].equals("true");
+    public static boolean isThundering(BlockGetter level) {
+        return weather(level)[3].equals("true");
     }
 
     /**
@@ -451,13 +525,13 @@ public final class HorizonWorld {
      * none to read, what the game gives (observed in a server of 1.21.1, 2026-12-22): never in a dimension without sky
      * light; in one with it, yes in a chunk that isn't loaded, and above the world. Below the world refuses.
      */
-    public static boolean canSeeSky(BlockPos pos) {
-        String answer = ask("cansee " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+    public static boolean canSeeSky(BlockGetter level, BlockPos pos) {
+        String answer = ask(level, "cansee " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         if (answer == null) throw new IllegalStateException("no world answers for the sky above " + pos);
         if (!answer.equals("-")) return answer.equals("true");
-        if (!dimensionType().hasSkyLight()) return false;
-        if (!hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) return true;
-        int[] heights = heights();
+        if (!dimensionType(level).hasSkyLight()) return false;
+        if (!hasChunk(level, pos.getX() >> 4, pos.getZ() >> 4)) return true;
+        int[] heights = heights(level);
         if (pos.getY() >= heights[0] + heights[1]) return true;
         throw new UnsupportedOperationException("the sky light below the world isn't known (horizon-port-neoforge): at " + pos);
     }
@@ -470,8 +544,8 @@ public final class HorizonWorld {
     }
 
     /** Whether the chunk at chunk coordinates is in Horizon's world ("loaded x z": "true" or "false"). */
-    public static boolean hasChunk(int x, int z) {
-        String answer = ask("loaded " + x + " " + z);
+    public static boolean hasChunk(BlockGetter level, int x, int z) {
+        String answer = ask(level, "loaded " + x + " " + z);
         if (answer == null) throw new IllegalStateException("no world answers for the chunk " + x + " " + z);
         return answer.equals("true");
     }
@@ -480,26 +554,26 @@ public final class HorizonWorld {
      * The lowest block of the level Horizon runs the block entity in ("height": its lowest y and its height, as
      * Horizon's LevelHeightAccessor.getMinY and getHeight give them).
      */
-    public static int minBuildHeight() {
-        return heights()[0];
+    public static int minBuildHeight(BlockGetter level) {
+        return heights(level)[0];
     }
 
     /** The height of the level Horizon runs the block entity in ("height"). */
-    public static int height() {
-        return heights()[1];
+    public static int height(BlockGetter level) {
+        return heights(level)[1];
     }
 
-    /** The last heights told: another of the mod's threads looks at a chunk between them block by block, and would wait a tick for each. */
-    private static volatile int[] told;
+    /** The last heights told of each level: another of the mod's threads looks at a chunk between them block by block, and would wait a tick for each. */
+    private static final java.util.Map<BlockGetter, int[]> TOLD = new java.util.concurrent.ConcurrentHashMap<>();
 
-    private static int[] heights() {
-        int[] last = told;
+    private static int[] heights(BlockGetter level) {
+        int[] last = TOLD.get(level);
         if (last != null && aside()) return last;
-        String answer = ask("height");
+        String answer = ask(level, "height");
         if (answer == null) throw new IllegalStateException("no world answers for its height");
         int space = answer.indexOf(' ');
         last = new int[] {Integer.parseInt(answer.substring(0, space)), Integer.parseInt(answer.substring(space + 1))};
-        told = last;
+        TOLD.put(level, last);
         return last;
     }
 
@@ -507,8 +581,8 @@ public final class HorizonWorld {
      * Level.isInWorldBounds, as Horizon's world answers it ("bounds x y z": within 30,000,000 blocks on x and z and
      * inside the level's build height).
      */
-    public static boolean inWorldBounds(BlockPos pos) {
-        String answer = ask("bounds " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+    public static boolean inWorldBounds(BlockGetter level, BlockPos pos) {
+        String answer = ask(level, "bounds " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         if (answer == null) throw new IllegalStateException("no world answers for the bounds at " + pos);
         return answer.equals("true");
     }
@@ -516,8 +590,8 @@ public final class HorizonWorld {
     /**
      * Level.isLoaded, as Horizon's world answers it ("isloaded x y z": inside the level's height, its chunk loaded).
      */
-    public static boolean isLoaded(BlockPos pos) {
-        String answer = ask("isloaded " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+    public static boolean isLoaded(BlockGetter level, BlockPos pos) {
+        String answer = ask(level, "isloaded " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         if (answer == null) throw new IllegalStateException("no world answers whether " + pos + " is loaded");
         return answer.equals("true");
     }
@@ -530,25 +604,28 @@ public final class HorizonWorld {
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     /** What was just done took a block of the mod's from there ("gone"): it and its block entity are told at once, as a level tells them. */
-    private static boolean gone(BlockPos pos, boolean done, boolean moved) {
-        if (done && "true".equals(ask("gone " + at(pos)))) net.minecraft.world.level.block.entity.HorizonBridge.removed(pos.getX(), pos.getY(), pos.getZ(), moved);
+    private static boolean gone(BlockGetter level, BlockPos pos, boolean done, boolean moved) {
+        if (done && "true".equals(ask(level, "gone " + at(pos)))) net.minecraft.world.level.block.entity.HorizonBridge.removed((net.minecraft.server.level.ServerLevel) level, pos, moved);
         return done;
     }
 
-    public static boolean setBlock(BlockPos pos, BlockState state, int flags) {
-        String answer = ask("block " + at(pos));
+    public static boolean setBlock(BlockGetter level, BlockPos pos, BlockState state, int flags) {
+        String answer = ask(level, "block " + at(pos));
         if (answer == null) return false;
         int bracket = answer.indexOf('[');
         String id = bracket < 0 ? answer : answer.substring(0, bracket);
         Block block = state.getBlock();
         if (block.horizonId() == null) return false;
         String whole = "setblock " + at(pos) + " " + net.minecraft.world.level.block.HorizonGameBlocks.text(state) + " " + flags;
-        if (!block.horizonId().toString().equals(id)) return gone(pos, did(whole), false);
+        if (!block.horizonId().toString().equals(id)) {
+            net.minecraft.world.level.block.entity.HorizonGameBlockEntity.spills((Level) level, pos, id);
+            return gone(level, pos, did(level, whole), false);
+        }
         boolean changed = false;
         for (java.util.Map.Entry<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> e : state.getValues().entrySet()) {
             net.minecraft.world.level.block.state.properties.Property p = e.getKey();
-            String said = ask("set " + at(pos) + " " + p.getName() + " " + p.getName((Comparable) e.getValue()) + " " + flags);
-            if (said == null) return did(whole);
+            String said = ask(level, "set " + at(pos) + " " + p.getName() + " " + p.getName((Comparable) e.getValue()) + " " + flags);
+            if (said == null) return did(level, whole);
             if (said.equals("true")) changed = true;
         }
         return changed;

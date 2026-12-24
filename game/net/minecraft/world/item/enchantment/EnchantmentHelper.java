@@ -35,6 +35,16 @@ public class EnchantmentHelper {
         return then;
     }
 
+    /** Whether it has them at all, be they none: a stack without the component has no place for them. */
+    public static boolean canStoreEnchantments(ItemStack stack) {
+        return stack.has(component(stack));
+    }
+
+    /** Those a station works with: a book's are those it would give. */
+    public static ItemEnchantments getEnchantmentsForCrafting(ItemStack stack) {
+        return stack.getOrDefault(component(stack), ItemEnchantments.EMPTY);
+    }
+
     public static void setEnchantments(ItemStack stack, ItemEnchantments enchantments) {
         stack.set(component(stack), enchantments);
     }

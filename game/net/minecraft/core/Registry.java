@@ -95,4 +95,9 @@ public interface Registry<T> extends com.mojang.serialization.Keyable, IdMap<T>,
     }
 
     java.util.stream.Stream<Holder.Reference<T>> holders();
+
+    /** Its tags, those that hold nothing too, each with its set. The game's own order isn't the same twice. */
+    java.util.stream.Stream<com.mojang.datafixers.util.Pair<net.minecraft.tags.TagKey<T>, HolderSet.Named<T>>> getTags();
+
+    java.util.stream.Stream<net.minecraft.tags.TagKey<T>> getTagNames();
 }

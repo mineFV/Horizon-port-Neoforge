@@ -1,9 +1,19 @@
 package net.minecraft.server;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.HorizonAsk;
+
+/** The stand-in for the game's ServerAdvancementManager: the advancements Horizon's data packs hold, by their ids; what one is made of isn't modelled (its value: null). */
 public class ServerAdvancementManager extends net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener {
-    public ServerAdvancementManager(net.minecraft.core.HolderLookup.Provider p0) {
+    ServerAdvancementManager() {
         super();
-        throw net.minecraft.HorizonRefused.of("net.minecraft.server.ServerAdvancementManager.<init>");
+    }
+
+    /** Null for one there isn't. */
+    public AdvancementHolder get(ResourceLocation id) {
+        String there = HorizonAsk.ask("advancement " + id);
+        if (there == null) throw new IllegalStateException("no world says whether there is an advancement " + id);
+        return there.equals("true") ? new AdvancementHolder(id, null) : null;
     }
 }

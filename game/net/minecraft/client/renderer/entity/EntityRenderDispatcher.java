@@ -1,15 +1,65 @@
 package net.minecraft.client.renderer.entity;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.HorizonPainter;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import org.joml.Quaternionf;
+
+/** The stand-in for the game's EntityRenderDispatcher: the renderers of the mod's own entity types; the game's entities are drawn by Horizon. */
 public class EntityRenderDispatcher implements net.minecraft.server.packs.resources.ResourceManagerReloadListener {
-    public net.minecraft.client.Camera camera;
-    public EntityRenderDispatcher(net.minecraft.client.Minecraft p0, net.minecraft.client.renderer.texture.TextureManager p1, net.minecraft.client.renderer.entity.ItemRenderer p2, net.minecraft.client.renderer.block.BlockRenderDispatcher p3, net.minecraft.client.gui.Font p4, net.minecraft.client.Options p5, net.minecraft.client.model.geom.EntityModelSet p6) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.entity.EntityRenderDispatcher.<init>");
+    /** Not the game's: the client's own (Minecraft.getEntityRenderDispatcher). */
+    public static final EntityRenderDispatcher HORIZON = new EntityRenderDispatcher();
+
+    private final Map<EntityType<?>, EntityRenderer<?>> renderers = new HashMap<>();
+    public Camera camera = net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher.HORIZON.camera;
+
+    private EntityRenderDispatcher() {}
+
+    public EntityRenderDispatcher(net.minecraft.client.Minecraft minecraft, net.minecraft.client.renderer.texture.TextureManager textureManager, ItemRenderer itemRenderer,
+            net.minecraft.client.renderer.block.BlockRenderDispatcher blockRenderDispatcher, net.minecraft.client.gui.Font font, net.minecraft.client.Options options,
+            net.minecraft.client.model.geom.EntityModelSet entityModels) {}
+
+    @SuppressWarnings("unchecked")
+    public <T extends Entity> EntityRenderer<? super T> getRenderer(T entity) {
+        EntityRenderer<?> found = entity instanceof net.minecraft.client.player.AbstractClientPlayer ? net.minecraft.client.HorizonWorn.renderer() : renderers.get(entity.getType());
+        if (found == null) throw net.minecraft.HorizonRefused.of("the renderer of an entity of the game's");
+        return (EntityRenderer<? super T>) found;
     }
-    public net.minecraft.client.renderer.entity.EntityRenderer getRenderer(net.minecraft.world.entity.Entity p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.entity.EntityRenderDispatcher.getRenderer");
+
+    /** Not the game's: the renderers, to be made anew. */
+    public Map<EntityType<?>, EntityRenderer<?>> horizonRenderers() {
+        return renderers;
     }
-    public void onResourceManagerReload(net.minecraft.server.packs.resources.ResourceManager p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.entity.EntityRenderDispatcher.onResourceManagerReload");
+
+    /** Not the game's: one of the mod's drawn from its feet, `yRot` where it looks to; false when nothing draws it. */
+    public boolean horizonRender(Entity entity, float yRot, float partialTick, int light) {
+        if (!renderers.containsKey(entity.getType())) return false;
+        EntityRenderer<? super Entity> renderer = getRenderer(entity);
+        PoseStack pose = new PoseStack();
+        net.minecraft.world.phys.Vec3 offset = renderer.getRenderOffset(entity, partialTick);
+        pose.translate(offset.x(), offset.y(), offset.z());
+        HorizonPainter.CLIENT.forget();
+        renderer.render(entity, yRot, partialTick, pose, HorizonPainter.CLIENT, light);
+        HorizonPainter.CLIENT.endBatch();
+        return true;
     }
+
+    public double distanceToSqr(Entity entity) {
+        return camera.getPosition().distanceToSqr(entity.position());
+    }
+
+    public double distanceToSqr(double x, double y, double z) {
+        return camera.getPosition().distanceToSqr(x, y, z);
+    }
+
+    public Quaternionf cameraOrientation() {
+        return camera.rotation();
+    }
+
+    @Override
+    public void onResourceManagerReload(net.minecraft.server.packs.resources.ResourceManager resourceManager) {}
 }

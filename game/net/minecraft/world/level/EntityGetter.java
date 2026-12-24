@@ -53,6 +53,16 @@ public interface EntityGetter {
         return getNearestPlayer(x, y, z, distance, creativePlayers ? EntitySelector.NO_CREATIVE_OR_SPECTATOR : EntitySelector.NO_SPECTATORS);
     }
 
+    /** Whether no one that stands in the way of building is in that shape, but `entity` and what rides with it (after Horizon's entity_obstruction; observed: probe/ShownProbe). */
+    default boolean isUnobstructed(Entity entity, net.minecraft.world.phys.shapes.VoxelShape shape) {
+        if (shape.isEmpty()) return true;
+        for (Entity e : getEntities(entity, shape.bounds())) {
+            if (e.isRemoved() || !e.horizonBlocksBuilding() || entity != null && e.isPassengerOfSameVehicle(entity)) continue;
+            if (net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(shape, net.minecraft.world.phys.shapes.Shapes.create(e.getBoundingBox()), net.minecraft.world.phys.shapes.BooleanOp.AND)) return false;
+        }
+        return true;
+    }
+
     default Player getPlayerByUUID(UUID uniqueId) {
         for (Player player : players()) if (uniqueId.equals(player.getUUID())) return player;
         return null;

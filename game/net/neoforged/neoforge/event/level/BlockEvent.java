@@ -45,4 +45,48 @@ public abstract class BlockEvent extends Event {
             return player;
         }
     }
+
+    /** The stand-in for BlockEvent.BlockToolModificationEvent: a tool is about to make something of a block, or is asked what it would (observed: ToolStateProbe). */
+    public static class BlockToolModificationEvent extends BlockEvent implements ICancellableEvent {
+        private final net.minecraft.world.item.context.UseOnContext context;
+        private final net.neoforged.neoforge.common.ItemAbility itemAbility;
+        private final boolean simulate;
+        private BlockState state;
+
+        public BlockToolModificationEvent(BlockState originalState, net.minecraft.world.item.context.UseOnContext context, net.neoforged.neoforge.common.ItemAbility itemAbility, boolean simulate) {
+            super(context.getLevel(), context.getClickedPos(), originalState);
+            this.context = context;
+            this.state = originalState;
+            this.itemAbility = itemAbility;
+            this.simulate = simulate;
+        }
+
+        public Player getPlayer() {
+            return context.getPlayer();
+        }
+
+        public net.minecraft.world.item.ItemStack getHeldItemStack() {
+            return context.getItemInHand();
+        }
+
+        public net.neoforged.neoforge.common.ItemAbility getItemAbility() {
+            return itemAbility;
+        }
+
+        public boolean isSimulated() {
+            return simulate;
+        }
+
+        public net.minecraft.world.item.context.UseOnContext getContext() {
+            return context;
+        }
+
+        public void setFinalState(BlockState finalState) {
+            this.state = finalState;
+        }
+
+        public BlockState getFinalState() {
+            return state;
+        }
+    }
 }

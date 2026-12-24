@@ -1,11 +1,13 @@
 package net.minecraft.client.renderer;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/** The stand-in for the game's RenderBuffers: what the world is drawn to: Horizon (HorizonPainter). */
 public class RenderBuffers {
-    public RenderBuffers(int p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.RenderBuffers.<init>");
-    }
-    public net.minecraft.client.renderer.MultiBufferSource.BufferSource bufferSource() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.renderer.RenderBuffers.bufferSource");
+    /** Not the game's: the client's own. */
+    public static final RenderBuffers HORIZON = new RenderBuffers(0);
+
+    public RenderBuffers(int sections) {}
+
+    public MultiBufferSource.BufferSource bufferSource() {
+        return HorizonPainter.CLIENT;
     }
 }

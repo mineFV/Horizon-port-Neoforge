@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shapeless","category":"redstone","group":"odd","ingredients":[{"item":"minecraft:barrier"},{"tag":"horizonprobe:woods"},[{"item":"minecraft:dirt"},{"item":"minecraft:barrier"}]],"result":{"id":"minecraft:diamond","count":3}}

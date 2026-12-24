@@ -5,6 +5,11 @@ package net.neoforged.neoforge.common.extensions;
  * loading and a model's refresh do (nothing), and its capabilities invalidated at its position (observed).
  */
 public interface IBlockEntityExtension {
+    /** What its model is drawn by: nothing, unless its class says (observed: probe/ShownProbe). */
+    default net.neoforged.neoforge.client.model.data.ModelData getModelData() {
+        return net.neoforged.neoforge.client.model.data.ModelData.EMPTY;
+    }
+
     /** Observed: nothing on a server's level, a block entity's own aside. */
     default void onLoad() {}
 

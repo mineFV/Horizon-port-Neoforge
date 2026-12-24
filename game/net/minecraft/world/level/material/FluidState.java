@@ -19,12 +19,24 @@ public final class FluidState extends net.minecraft.world.level.block.state.Stat
         return owner.isSource(this);
     }
 
+    public float getHeight(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+        return getType().getHeight(this, level, pos);
+    }
+
+    public float getOwnHeight() {
+        return getType().getOwnHeight(this);
+    }
+
     public int getAmount() {
         return owner.getAmount(this);
     }
 
     public boolean is(Fluid fluid) {
         return owner == fluid;
+    }
+
+    public boolean is(net.minecraft.tags.TagKey<Fluid> tag) {
+        return owner.builtInRegistryHolder().is(tag);
     }
 
     /** Its fluid's block of this state (observed on each state of the game's blocks: FlowProbe). */

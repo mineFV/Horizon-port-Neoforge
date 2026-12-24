@@ -174,6 +174,10 @@ public final class FluidStack implements MutableDataComponentHolder {
         return getFluidHolder().is(tag);
     }
 
+    public java.util.stream.Stream<net.minecraft.tags.TagKey<net.minecraft.world.level.material.Fluid>> getTags() {
+        return getFluidHolder().tags();
+    }
+
     public net.minecraft.core.Holder<Fluid> getFluidHolder() {
         return getFluid().builtInRegistryHolder();
     }

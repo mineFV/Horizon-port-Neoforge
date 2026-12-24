@@ -1,17 +1,37 @@
 package net.minecraft.client.model.geom;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+import net.minecraft.resources.ResourceLocation;
+
+/** The stand-in for the game's ModelLayerLocation: a layer of a model, by its names. */
 public final class ModelLayerLocation {
-    public ModelLayerLocation(net.minecraft.resources.ResourceLocation p0, java.lang.String p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.model.geom.ModelLayerLocation.<init>");
+    private final ResourceLocation model;
+    private final String layer;
+
+    public ModelLayerLocation(ResourceLocation model, String layer) {
+        this.model = model;
+        this.layer = layer;
     }
-    public boolean equals(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.model.geom.ModelLayerLocation.equals");
+
+    public ResourceLocation getModel() {
+        return model;
     }
+
+    public String getLayer() {
+        return layer;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return this == other || other instanceof ModelLayerLocation l && model.equals(l.model) && layer.equals(l.layer);
+    }
+
+    @Override
     public int hashCode() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.model.geom.ModelLayerLocation.hashCode");
+        return model.hashCode() * 31 + layer.hashCode();
     }
-    public java.lang.String toString() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.model.geom.ModelLayerLocation.toString");
+
+    @Override
+    public String toString() {
+        return model + "#" + layer;
     }
 }

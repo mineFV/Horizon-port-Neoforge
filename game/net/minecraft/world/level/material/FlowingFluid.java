@@ -30,4 +30,16 @@ public abstract class FlowingFluid extends Fluid {
     public FluidState getSource(boolean falling) {
         return getSource().defaultFluidState().setValue(FALLING, falling);
     }
+
+    /** As high as its block when the same is over it (observed: VirtualsProbe). */
+    @Override
+    public float getHeight(FluidState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+        return level.getFluidState(pos.above()).getType().isSame(state.getType()) ? 1.0F : getOwnHeight(state);
+    }
+
+    /** Ninths of a block, as many as it has of its eight parts. */
+    @Override
+    public float getOwnHeight(FluidState state) {
+        return state.getAmount() / 9.0F;
+    }
 }

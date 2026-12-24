@@ -7,7 +7,7 @@ import net.minecraft.sounds.SoundSource;
 /** The stand-in for the game's SimpleSoundInstance: a sound of the interface's (observed, ClientProbe: a quarter of the volume, unless it is given). */
 public class SimpleSoundInstance extends AbstractSoundInstance {
     private SimpleSoundInstance(SoundEvent soundEvent, float volume, float pitch) {
-        super(soundEvent, SoundSource.MASTER, null);
+        super(soundEvent, SoundSource.MASTER, net.minecraft.util.RandomSource.create());
         this.volume = volume;
         this.pitch = pitch;
         this.relative = true;

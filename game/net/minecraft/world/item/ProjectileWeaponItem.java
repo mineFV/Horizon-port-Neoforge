@@ -16,9 +16,9 @@ public abstract class ProjectileWeaponItem extends Item {
         return 1;
     }
 
-    /** What it shoots goes: the game's own, Horizon's to do as the bow is let go (HorizonItems.own). */
+    /** What it shoots goes. */
     protected void shoot(net.minecraft.server.level.ServerLevel level, net.minecraft.world.entity.LivingEntity shooter, net.minecraft.world.InteractionHand hand, ItemStack weapon, java.util.List<ItemStack> projectileItems,
             float velocity, float inaccuracy, boolean isCrit, net.minecraft.world.entity.LivingEntity target) {
-        HorizonItems.own("shooting " + weapon);
+        for (ItemStack one : projectileItems) if (!one.isEmpty()) HorizonBow.shoot(shooter, weapon, one, velocity, inaccuracy, isCrit);
     }
 }
