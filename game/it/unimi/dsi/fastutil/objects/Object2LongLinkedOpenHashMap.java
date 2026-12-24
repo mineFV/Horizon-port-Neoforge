@@ -1021,16 +1021,150 @@ public class Object2LongLinkedOpenHashMap<K> extends AbstractObject2LongSortedMa
         return entries;
     }
 
-    /** fastutil's is a view of its keys (its KeySet): not modelled. */
-    @Override
-    public ObjectSortedSet<K> keySet() {
-        throw new UnsupportedOperationException("fastutil's keys of a linked hash map (Object2LongLinkedOpenHashMap.keySet) aren't modelled (horizon-port-neoforge)");
+    /** Its keys as a set, in their order (fastutil's KeySet); a part of them isn't modelled. */
+    final class KeySet extends AbstractObjectSortedSet<K> {
+        @Override
+        public ObjectListIterator<K> iterator() {
+            return new KeyIterator();
+        }
+
+        @Override
+        public ObjectListIterator<K> iterator(K from) {
+            throw new UnsupportedOperationException("the keys of a fastutil linked hash map from one of them aren't modelled (horizon-port-neoforge)");
+        }
+
+        @Override
+        public int size() {
+            return size;
+        }
+
+        @Override
+        public boolean contains(Object k) {
+            return containsKey(k);
+        }
+
+        @Override
+        public boolean remove(Object k) {
+            int oldSize = size;
+            removeLong(k);
+            return size != oldSize;
+        }
+
+        @Override
+        public void clear() {
+            Object2LongLinkedOpenHashMap.this.clear();
+        }
+
+        @Override
+        public K first() {
+            if (size == 0) throw new java.util.NoSuchElementException();
+            return key[first];
+        }
+
+        @Override
+        public K last() {
+            if (size == 0) throw new java.util.NoSuchElementException();
+            return key[last];
+        }
+
+        @Override
+        public java.util.Comparator<? super K> comparator() {
+            return null;
+        }
+
+        @Override
+        public ObjectSortedSet<K> tailSet(K from) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public ObjectSortedSet<K> headSet(K to) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public ObjectSortedSet<K> subSet(K from, K to) {
+            throw new UnsupportedOperationException();
+        }
     }
 
-    /** fastutil's is a view of its values (an anonymous AbstractLongCollection): not modelled. */
+    /** Goes through its keys, both ways. */
+    final class KeyIterator extends MapIterator<Consumer<? super K>> implements ObjectListIterator<K> {
+        KeyIterator() {}
+
+        @Override
+        final void acceptOnIndex(Consumer<? super K> action, int index) {
+            action.accept(key[index]);
+        }
+
+        @Override
+        public K next() {
+            return key[nextEntry()];
+        }
+
+        @Override
+        public K previous() {
+            return key[previousEntry()];
+        }
+    }
+
+    /** Goes through its values, in the order of their keys, both ways. */
+    final class ValueIterator extends MapIterator<java.util.function.LongConsumer> implements it.unimi.dsi.fastutil.longs.LongListIterator {
+        ValueIterator() {}
+
+        @Override
+        final void acceptOnIndex(java.util.function.LongConsumer action, int index) {
+            action.accept(value[index]);
+        }
+
+        @Override
+        public long nextLong() {
+            return value[nextEntry()];
+        }
+
+        @Override
+        public long previousLong() {
+            return value[previousEntry()];
+        }
+    }
+
+    private KeySet keys;
+
+    @Override
+    public ObjectSortedSet<K> keySet() {
+        if (keys == null) keys = new KeySet();
+        return keys;
+    }
+
+    private it.unimi.dsi.fastutil.longs.LongCollection values;
+
+    /** Its values, in the order of their keys. */
     @Override
     public it.unimi.dsi.fastutil.longs.LongCollection values() {
-        throw new UnsupportedOperationException("fastutil's values of a linked hash map (Object2LongLinkedOpenHashMap.values) aren't modelled (horizon-port-neoforge)");
+        if (values == null) {
+            values = new it.unimi.dsi.fastutil.longs.AbstractLongCollection() {
+                @Override
+                public it.unimi.dsi.fastutil.longs.LongIterator iterator() {
+                    return new ValueIterator();
+                }
+
+                @Override
+                public int size() {
+                    return size;
+                }
+
+                @Override
+                public boolean contains(long v) {
+                    return containsValue(v);
+                }
+
+                @Override
+                public void clear() {
+                    Object2LongLinkedOpenHashMap.this.clear();
+                }
+            };
+        }
+        return values;
     }
 
     @SuppressWarnings("unchecked")

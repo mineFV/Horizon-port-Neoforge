@@ -1,73 +1,79 @@
 package it.unimi.dsi.fastutil;
 
-/**
- * Not fastutil's: the objects its refusing stand-ins hand out where a mod only makes them (an empty map, a view of
- * one): made, every question refusing (fastutil's own classes for them, nested in its *Maps classes, aren't stood in).
- */
+import it.unimi.dsi.fastutil.shorts.AbstractShort2ObjectMap;
+import it.unimi.dsi.fastutil.shorts.Short2ObjectMap;
+
+/** Not fastutil's: the views of its maps that a mod makes (fastutil's own classes for them are nested in its *Maps classes). */
 public final class HorizonFastutil {
     private HorizonFastutil() {}
 
-    static UnsupportedOperationException refused(String what) {
-        return new UnsupportedOperationException("fastutil's " + what + " isn't modelled (horizon-port-neoforge)");
-    }
+    /** One that one thread at a time uses (Short2ObjectMaps.synchronize). */
+    public static final class Short2ObjectView<V> extends AbstractShort2ObjectMap<V> {
+        private final Short2ObjectMap<V> viewed;
 
-    public static final class Short2ObjectView extends it.unimi.dsi.fastutil.shorts.AbstractShort2ObjectMap {
-        final Object viewed;
-        final String what;
-
-        public Short2ObjectView(Object viewed, String what) {
-            this.viewed = viewed;
-            this.what = what;
+        public Short2ObjectView(Short2ObjectMap<V> viewed) {
+            this.viewed = java.util.Objects.requireNonNull(viewed);
         }
 
         @Override
-        public Object apply(int key) {
-            throw refused(what + ".apply");
+        public V get(short key) {
+            synchronized (viewed) {
+                return viewed.get(key);
+            }
         }
 
         @Override
-        public boolean containsKey(Object key) {
-            throw refused(what + ".containsKey");
+        public V put(short key, V value) {
+            synchronized (viewed) {
+                return viewed.put(key, value);
+            }
+        }
+
+        @Override
+        public V remove(short key) {
+            synchronized (viewed) {
+                return viewed.remove(key);
+            }
+        }
+
+        @Override
+        public boolean containsKey(short key) {
+            synchronized (viewed) {
+                return viewed.containsKey(key);
+            }
+        }
+
+        @Override
+        public void defaultReturnValue(V rv) {
+            synchronized (viewed) {
+                viewed.defaultReturnValue(rv);
+            }
+        }
+
+        @Override
+        public V defaultReturnValue() {
+            synchronized (viewed) {
+                return viewed.defaultReturnValue();
+            }
         }
 
         @Override
         public int size() {
-            throw refused(what + ".size");
+            synchronized (viewed) {
+                return viewed.size();
+            }
         }
 
         @Override
-        public boolean isEmpty() {
-            throw refused(what + ".isEmpty");
+        public void clear() {
+            synchronized (viewed) {
+                viewed.clear();
+            }
         }
 
         @Override
-        public boolean containsValue(Object value) {
-            throw refused(what + ".containsValue");
-        }
-
-        @Override
-        public void putAll(java.util.Map map) {
-            throw refused(what + ".putAll");
-        }
-
-        @Override
-        public java.util.Set keySet() {
-            throw refused(what + ".keySet");
-        }
-
-        @Override
-        public java.util.Collection values() {
-            throw refused(what + ".values");
-        }
-
-        @Override
-        public java.util.Set entrySet() {
-            throw refused(what + ".entrySet");
-        }
-
-        @Override
-        public Object get(Object key) {
-            throw refused(what + ".get");
+        public java.util.Set<java.util.Map.Entry<Short, V>> entrySet() {
+            throw new UnsupportedOperationException("the entries of a fastutil map of shorts aren't modelled (horizon-port-neoforge)");
         }
     }
 }

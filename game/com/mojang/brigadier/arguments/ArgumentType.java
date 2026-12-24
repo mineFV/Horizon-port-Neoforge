@@ -1,5 +1,4 @@
 package com.mojang.brigadier.arguments;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public interface ArgumentType {
-}
+/** The stand-in for Brigadier's ArgumentType: what an argument is; Horizon's dispatcher reads it, by its kind there (HorizonCommands). */
+public interface ArgumentType<T> {}

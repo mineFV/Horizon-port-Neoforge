@@ -1,21 +1,49 @@
 package com.mojang.brigadier.tree;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class LiteralCommandNode extends com.mojang.brigadier.tree.CommandNode {
-    protected LiteralCommandNode() {
-        super();
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.tree.LiteralCommandNode.<init>");
+import com.mojang.brigadier.Command;
+import java.util.function.Predicate;
+
+/** The stand-in for Brigadier's LiteralCommandNode: a word of a command. */
+public class LiteralCommandNode<S> extends CommandNode<S> {
+    private final String literal;
+
+    /** Not Brigadier's: its own takes where the command goes on elsewhere, which isn't modelled. */
+    public LiteralCommandNode(String literal, Command<S> command, Predicate<S> requirement) {
+        super(command, requirement);
+        this.literal = literal;
     }
-    public boolean equals(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.tree.LiteralCommandNode.equals");
+
+    public String getLiteral() {
+        return literal;
     }
+
+    @Override
+    public String getName() {
+        return literal;
+    }
+
+    @Override
+    public String getUsageText() {
+        return literal;
+    }
+
+    @Override
+    protected String getSortedKey() {
+        return literal;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return this == o || o instanceof LiteralCommandNode<?> node && literal.equals(node.literal) && super.equals(o);
+    }
+
+    @Override
     public int hashCode() {
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.tree.LiteralCommandNode.hashCode");
+        return 31 * literal.hashCode() + super.hashCode();
     }
-    public java.lang.String toString() {
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.tree.LiteralCommandNode.toString");
-    }
-    public int compareTo(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.tree.LiteralCommandNode.compareTo");
+
+    @Override
+    public String toString() {
+        return "<literal " + literal + ">";
     }
 }

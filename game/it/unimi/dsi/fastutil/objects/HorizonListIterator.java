@@ -2,10 +2,10 @@ package it.unimi.dsi.fastutil.objects;
 
 /** Not fastutil's: what goes through a list of objects both ways, changing it through the list's own methods. */
 final class HorizonListIterator<K> implements ObjectListIterator<K> {
-    private final AbstractObjectList<K> list;
+    private final java.util.List<K> list;
     private int pos, last = -1;
 
-    HorizonListIterator(AbstractObjectList<K> list, int index) {
+    HorizonListIterator(java.util.List<K> list, int index) {
         this.list = list;
         this.pos = index;
     }

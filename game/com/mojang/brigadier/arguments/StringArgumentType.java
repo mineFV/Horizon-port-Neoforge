@@ -1,17 +1,34 @@
 package com.mojang.brigadier.arguments;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class StringArgumentType implements com.mojang.brigadier.arguments.ArgumentType {
-    protected StringArgumentType() {
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.arguments.StringArgumentType.<init>");
+import com.mojang.brigadier.context.CommandContext;
+
+/** The stand-in for Brigadier's StringArgumentType: one word, or the rest of the line. */
+public class StringArgumentType implements ArgumentType<String> {
+    private final String kind;
+
+    private StringArgumentType(String kind) {
+        this.kind = kind;
     }
-    public static java.lang.String getString(com.mojang.brigadier.context.CommandContext p0, java.lang.String p1) {
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.arguments.StringArgumentType.getString");
+
+    public static StringArgumentType word() {
+        return new StringArgumentType("word");
     }
-    public java.lang.String toString() {
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.arguments.StringArgumentType.toString");
+
+    public static StringArgumentType greedyString() {
+        return new StringArgumentType("text");
     }
-    public static com.mojang.brigadier.arguments.StringArgumentType word() {
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.arguments.StringArgumentType.word");
+
+    /** Not Brigadier's: "word" or "text", Horizon's kinds. */
+    public String horizonKind() {
+        return kind;
+    }
+
+    public static String getString(CommandContext<?> context, String name) {
+        return context.getArgument(name, String.class);
+    }
+
+    @Override
+    public String toString() {
+        return "string()";
     }
 }

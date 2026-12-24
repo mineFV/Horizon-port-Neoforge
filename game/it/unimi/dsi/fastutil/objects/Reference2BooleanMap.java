@@ -33,22 +33,25 @@ public interface Reference2BooleanMap<K> extends Reference2BooleanFunction<K>, M
     // Both fastutil's Function and Map give these: the map's own, as fastutil's Reference2BooleanMap redeclares them.
     @Override
     default Boolean put(K key, Boolean value) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanMap.put");
+        boolean had = containsKey(key), before = put(key, value.booleanValue());
+        return had ? Boolean.valueOf(before) : null;
     }
 
     @Override
     default Boolean get(Object key) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanMap.get");
+        boolean v = getBoolean(key);
+        return v != defaultReturnValue() || containsKey(key) ? Boolean.valueOf(v) : null;
     }
 
     @Override
     default Boolean remove(Object key) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanMap.remove");
+        return containsKey(key) ? Boolean.valueOf(removeBoolean(key)) : null;
     }
 
     @Override
     default Boolean getOrDefault(Object key, Boolean defaultValue) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanMap.getOrDefault");
+        boolean v = getBoolean(key);
+        return v != defaultReturnValue() || containsKey(key) ? Boolean.valueOf(v) : defaultValue;
     }
 
     @Override
@@ -61,7 +64,7 @@ public interface Reference2BooleanMap<K> extends Reference2BooleanFunction<K>, M
 
     @Override
     default boolean containsValue(Object value) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanMap.containsValue(Object)");
+        return value != null && containsValue(((Boolean) value).booleanValue());
     }
 
     @Override
@@ -87,12 +90,12 @@ public interface Reference2BooleanMap<K> extends Reference2BooleanFunction<K>, M
 
         @Override
         default Boolean getValue() {
-            throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanMap$Entry.getValue");
+            return Boolean.valueOf(getBooleanValue());
         }
 
         @Override
         default Boolean setValue(Boolean value) {
-            throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanMap$Entry.setValue");
+            return Boolean.valueOf(setValue(value.booleanValue()));
         }
     }
 

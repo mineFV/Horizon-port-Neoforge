@@ -1,11 +1,10 @@
 package it.unimi.dsi.fastutil.shorts;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, but its synchronized view, made (using it refuses). */
+/** The stand-in for fastutil's Short2ObjectMaps: a map that one thread at a time uses. */
 public final class Short2ObjectMaps {
-    public Short2ObjectMaps() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectMaps.<init>");
-    }
-    public static it.unimi.dsi.fastutil.shorts.Short2ObjectMap synchronize(it.unimi.dsi.fastutil.shorts.Short2ObjectMap p0) {
-        return new it.unimi.dsi.fastutil.HorizonFastutil.Short2ObjectView(p0, "Short2ObjectMaps.synchronize");
+    private Short2ObjectMaps() {}
+
+    public static <V> Short2ObjectMap<V> synchronize(Short2ObjectMap<V> m) {
+        return new it.unimi.dsi.fastutil.HorizonFastutil.Short2ObjectView<>(m);
     }
 }

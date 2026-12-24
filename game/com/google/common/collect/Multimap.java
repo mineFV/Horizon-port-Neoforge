@@ -27,6 +27,8 @@ public interface Multimap<K, V> {
 
     java.util.Set<K> keySet();
 
+    Multiset<K> keys();
+
     java.util.Collection<V> values();
 
     @Override

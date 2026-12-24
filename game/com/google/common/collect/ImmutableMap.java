@@ -117,4 +117,50 @@ public abstract class ImmutableMap<K, V> implements Map<K, V>, java.io.Serializa
 
     @Override
     public abstract Collection<V> values();
+
+    public static <K, V> Builder<K, V> builder() {
+        return new Builder<>();
+    }
+
+    /** The stand-in for ImmutableMap.Builder: its entries in the order given; two of one key refused as it is built. */
+    public static class Builder<K, V> {
+        private final java.util.ArrayList<Map.Entry<K, V>> entries = new java.util.ArrayList<>();
+
+        public Builder() {}
+
+        public Builder<K, V> put(K key, V value) {
+            if (key == null) throw new NullPointerException("null key in entry: null=" + value);
+            if (value == null) throw new NullPointerException("null value in entry: " + key + "=null");
+            entries.add(Map.entry(key, value));
+            return this;
+        }
+
+        public Builder<K, V> put(Map.Entry<? extends K, ? extends V> entry) {
+            return put(entry.getKey(), entry.getValue());
+        }
+
+        public Builder<K, V> putAll(Map<? extends K, ? extends V> map) {
+            for (Map.Entry<? extends K, ? extends V> e : map.entrySet()) put(e.getKey(), e.getValue());
+            return this;
+        }
+
+        public ImmutableMap<K, V> build() {
+            return buildOrThrow();
+        }
+
+        public ImmutableMap<K, V> buildOrThrow() {
+            LinkedHashMap<K, V> made = new LinkedHashMap<>();
+            for (Map.Entry<K, V> e : entries) {
+                V was = made.putIfAbsent(e.getKey(), e.getValue());
+                if (was != null) throw new IllegalArgumentException("Multiple entries with same key: " + e.getKey() + "=" + was + " and " + e.getKey() + "=" + e.getValue());
+            }
+            return copyOf(made);
+        }
+
+        public ImmutableMap<K, V> buildKeepingLast() {
+            LinkedHashMap<K, V> made = new LinkedHashMap<>();
+            for (Map.Entry<K, V> e : entries) made.put(e.getKey(), e.getValue());
+            return copyOf(made);
+        }
+    }
 }

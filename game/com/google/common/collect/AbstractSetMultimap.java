@@ -16,12 +16,12 @@ abstract class AbstractSetMultimap<K, V> extends AbstractMapBasedMultimap<K, V> 
 
     @Override
     public java.util.Set<V> removeAll(Object key) {
-        throw net.minecraft.HorizonRefused.of("com.google.common.collect.AbstractSetMultimap.removeAll");
+        return java.util.Collections.unmodifiableSet((java.util.Set<V>) horizonTaken(key));
     }
 
     @Override
     public java.util.Set<java.util.Map.Entry<K, V>> entries() {
-        throw net.minecraft.HorizonRefused.of("com.google.common.collect.AbstractSetMultimap.entries");
+        return new HorizonMultimapPairs<>(this);
     }
 
     @Override
@@ -31,6 +31,6 @@ abstract class AbstractSetMultimap<K, V> extends AbstractMapBasedMultimap<K, V> 
 
     @Override
     public boolean equals(Object o) {
-        throw net.minecraft.HorizonRefused.of("com.google.common.collect.AbstractSetMultimap.equals");
+        return super.equals(o);
     }
 }

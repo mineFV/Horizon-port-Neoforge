@@ -2,10 +2,12 @@ package io.netty.buffer;
 
 /**
  * The stand-in for Netty's ByteBuf: the type of the network's buffers, with what the mod reads and writes of them.
- * The mod's payloads to clients are dropped before they are encoded (PacketDistributor), so no buffer is written or
- * read here: a subclass's methods refuse.
+ * The mod's payloads are handed over as they are (HorizonPayloads); what it writes in a buffer by itself (what a menu tells its client) is held as it is too (HorizonValues).
  */
 public abstract class ByteBuf implements io.netty.util.ReferenceCounted, Comparable<ByteBuf>, ByteBufConvertible {
+    /** What it holds. Not Netty's. */
+    public HorizonValues horizonValues = new HorizonValues();
+
     protected ByteBuf() {}
 
     public abstract ByteBuf writeBoolean(boolean value);

@@ -26,22 +26,25 @@ public abstract class AbstractObject2BooleanMap<K> extends AbstractObject2Boolea
 
     @Override
     public void putAll(java.util.Map<? extends K, ? extends Boolean> m) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.AbstractObject2BooleanMap.putAll");
+        for (java.util.Map.Entry<? extends K, ? extends Boolean> e : m.entrySet()) put(e.getKey(), e.getValue().booleanValue());
     }
 
     @Override
     public java.util.Collection<Boolean> values() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.AbstractObject2BooleanMap.values");
+        return new HorizonBooleanValues(this);
     }
 
     @Override
     public boolean equals(Object o) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.AbstractObject2BooleanMap.equals");
+        if (o == this) return true;
+        return o instanceof java.util.Map<?, ?> m && m.size() == size() && object2BooleanEntrySet().containsAll(m.entrySet());
     }
 
     @Override
     public int hashCode() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.AbstractObject2BooleanMap.hashCode");
+        int h = 0;
+        for (Entry<K> e : object2BooleanEntrySet()) h += e.hashCode();
+        return h;
     }
 
     @Override

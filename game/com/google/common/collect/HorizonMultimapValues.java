@@ -3,9 +3,8 @@ package com.google.common.collect;
 /**
  * Not Guava's: the values of one key of a map-based multimap (get), read through as Guava's view of them reads them
  * (AbstractMapBasedMultimap.WrappedSet): the key's collection while it has one, else none, so values put afterwards
- * show; its text, equality and hash the collection's. Changing the multimap through it refuses, and so does an
- * iterator once the key's collection is another than the one it began with (Guava's throws then; modelling it isn't
- * done). Within one collection, its iterator is the collection's (a change behind it throws as the collection's does).
+ * show; its text, equality and hash the collection's. What is added or taken out through it is in the multimap, or out of it (observed). An
+ * iterator throws once the key's collection is another than the one it began with. Within one collection, its iterator is the collection's (a change behind it throws as the collection's does).
  */
 final class HorizonMultimapValues<K, V> extends java.util.AbstractSet<V> {
     private final AbstractMapBasedMultimap<K, V> multimap;
@@ -40,11 +39,10 @@ final class HorizonMultimapValues<K, V> extends java.util.AbstractSet<V> {
     public java.util.Iterator<V> iterator() {
         java.util.Collection<V> started = multimap.horizonValues(key);
         java.util.Iterator<V> values = started == null ? java.util.Collections.emptyIterator() : started.iterator();
-        return new java.util.Iterator<V>() {
+        return started == null ? values : new java.util.Iterator<V>() {
             private void same() {
-                if (multimap.horizonValues(key) != started) {
-                    throw net.minecraft.HorizonRefused.of("com.google.common.collect.AbstractMapBasedMultimap$WrappedCollection$WrappedIterator, its key's values replaced");
-                }
+                java.util.Collection<V> there = multimap.horizonValues(key);
+                if (there != started && !(there == null && started.isEmpty())) throw new java.util.ConcurrentModificationException();
             }
 
             @Override
@@ -61,14 +59,29 @@ final class HorizonMultimapValues<K, V> extends java.util.AbstractSet<V> {
 
             @Override
             public void remove() {
-                throw net.minecraft.HorizonRefused.of("com.google.common.collect.AbstractMapBasedMultimap$WrappedCollection$WrappedIterator.remove");
+                values.remove();
+                multimap.horizonLess(1);
+                if (started.isEmpty()) multimap.horizonMap().remove(key);
             }
         };
     }
 
     @Override
     public boolean add(V value) {
-        throw net.minecraft.HorizonRefused.of("com.google.common.collect.AbstractMapBasedMultimap$WrappedCollection.add");
+        return multimap.put(key, value);
+    }
+
+    @Override
+    public boolean remove(Object value) {
+        return multimap.remove(key, value);
+    }
+
+    @Override
+    public void clear() {
+        java.util.Collection<V> values = multimap.horizonMap().remove(key);
+        if (values == null) return;
+        multimap.horizonLess(values.size());
+        values.clear();
     }
 
     @Override

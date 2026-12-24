@@ -7,10 +7,33 @@ package com.google.common.collect;
 public abstract class ImmutableList<E> extends ImmutableCollection<E> implements java.util.List<E>, java.util.RandomAccess {
     ImmutableList() {}
 
+    /** The same elements, none null; itself, when it is one already. */
+    @SuppressWarnings("unchecked")
+    public static <E> ImmutableList<E> copyOf(java.util.Collection<? extends E> elements) {
+        if (elements instanceof ImmutableList<?> same) return (ImmutableList<E>) same;
+        return copyOfArray(elements.toArray());
+    }
+
     @SuppressWarnings("unchecked")
     static <E> ImmutableList<E> copyOfArray(Object[] elements) {
         for (int i = 0; i < elements.length; i++) if (elements[i] == null) throw new NullPointerException("at index " + i);
         return new RegularImmutableList<>(elements.clone());
+    }
+
+    public static <E> ImmutableList<E> of() {
+        return new RegularImmutableList<>(new Object[0]);
+    }
+
+    public static <E> ImmutableList<E> of(E element) {
+        return ImmutableList.<E>builder().add(element).build();
+    }
+
+    public static <E> ImmutableList<E> of(E e1, E e2) {
+        return ImmutableList.<E>builder().add(e1).add(e2).build();
+    }
+
+    public static <E> ImmutableList<E> of(E e1, E e2, E e3) {
+        return ImmutableList.<E>builder().add(e1).add(e2).add(e3).build();
     }
 
     public static <E> Builder<E> builder() {

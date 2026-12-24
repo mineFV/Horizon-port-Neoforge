@@ -13,6 +13,11 @@ import java.util.function.ToIntFunction;
  * and a view's values (fastutil's IntSets and IntCollections aren't modelled).
  */
 public final class Object2IntMaps {
+    /** What Mekanism's mappings for ProjectE alone ask, a mod that isn't there. */
+    public static <K> Object2IntMap<K> singleton(K key, int value) {
+        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Object2IntMaps.singleton");
+    }
+
     private Object2IntMaps() {}
 
     /** Its entries, one entry object reused if its entry set is a FastEntrySet. */

@@ -1,29 +1,83 @@
 package org.joml;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class Vector4f implements java.io.Externalizable, java.lang.Cloneable, org.joml.Vector4fc {
+/** The stand-in for JOML's Vector4f, after its code (MIT). Its text isn't modelled. */
+public class Vector4f implements java.io.Externalizable, java.lang.Cloneable, Vector4fc {
     public float x;
     public float y;
     public float z;
+    public float w;
+
     public Vector4f() {
-        throw net.minecraft.HorizonRefused.of("org.joml.Vector4f.<init>");
+        w = 1.0F;
     }
-    public java.lang.Object clone() {
-        throw net.minecraft.HorizonRefused.of("org.joml.Vector4f.clone");
+
+    public Vector4f(float x, float y, float z, float w) {
+        set(x, y, z, w);
     }
-    public boolean equals(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("org.joml.Vector4f.equals");
+
+    @Override
+    public float x() {
+        return x;
     }
+
+    @Override
+    public float y() {
+        return y;
+    }
+
+    @Override
+    public float z() {
+        return z;
+    }
+
+    @Override
+    public float w() {
+        return w;
+    }
+
+    public Vector4f set(float x, float y, float z, float w) {
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        this.w = w;
+        return this;
+    }
+
+    public Vector4f mul(Matrix4fc mat) {
+        return mat.transform(x, y, z, w, this);
+    }
+
+    @Override
     public int hashCode() {
-        throw net.minecraft.HorizonRefused.of("org.joml.Vector4f.hashCode");
+        int result = 31 + Float.floatToIntBits(w);
+        result = 31 * result + Float.floatToIntBits(x);
+        result = 31 * result + Float.floatToIntBits(y);
+        return 31 * result + Float.floatToIntBits(z);
     }
-    public java.lang.String toString() {
+
+    @Override
+    public boolean equals(Object obj) {
+        return obj instanceof Vector4f o && Float.floatToIntBits(x) == Float.floatToIntBits(o.x) && Float.floatToIntBits(y) == Float.floatToIntBits(o.y)
+                && Float.floatToIntBits(z) == Float.floatToIntBits(o.z) && Float.floatToIntBits(w) == Float.floatToIntBits(o.w);
+    }
+
+    @Override
+    public Object clone() throws CloneNotSupportedException {
+        return super.clone();
+    }
+
+    @Override
+    public String toString() {
         throw net.minecraft.HorizonRefused.of("org.joml.Vector4f.toString");
     }
-    public void readExternal(java.io.ObjectInput p0) {
+
+    @Override
+    public void readExternal(java.io.ObjectInput in) {
         throw net.minecraft.HorizonRefused.of("org.joml.Vector4f.readExternal");
     }
-    public void writeExternal(java.io.ObjectOutput p0) {
+
+    @Override
+    public void writeExternal(java.io.ObjectOutput out) {
         throw net.minecraft.HorizonRefused.of("org.joml.Vector4f.writeExternal");
     }
 }

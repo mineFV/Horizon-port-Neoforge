@@ -26,6 +26,11 @@ public final class JsonObject extends JsonElement {
         members.put(property, value == null ? JsonNull.INSTANCE : value);
     }
 
+    /** A view of its members, in their order. */
+    public Map<String, JsonElement> asMap() {
+        return members;
+    }
+
     public JsonElement remove(String property) {
         return members.remove(property);
     }

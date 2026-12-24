@@ -149,7 +149,7 @@ public class Reference2BooleanOpenHashMap<K> extends AbstractReference2BooleanMa
 
     @Override
     public void putAll(java.util.Map<? extends K, ? extends Boolean> m) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanOpenHashMap.putAll");
+        super.putAll(m);
     }
 
     public boolean putIfAbsent(K k, boolean v) {
@@ -210,7 +210,7 @@ public class Reference2BooleanOpenHashMap<K> extends AbstractReference2BooleanMa
         return size == 0;
     }
 
-    /** An entry: the map's slot it reads and writes. Its equality isn't modelled. */
+    /** An entry: the map's slot it reads and writes. */
     final class MapEntry implements Entry<K>, java.util.Map.Entry<K, Boolean>, ReferenceBooleanPair<K> {
         int index;
 
@@ -249,7 +249,7 @@ public class Reference2BooleanOpenHashMap<K> extends AbstractReference2BooleanMa
 
         @Override
         public boolean equals(Object o) {
-            throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanOpenHashMap$MapEntry.equals");
+            return o instanceof java.util.Map.Entry<?, ?> e && key[index] == e.getKey() && value[index] == ((Boolean) e.getValue()).booleanValue();
         }
 
         @Override
@@ -387,7 +387,7 @@ public class Reference2BooleanOpenHashMap<K> extends AbstractReference2BooleanMa
         }
     }
 
-    /** The entries: their equality with other entries (contains, remove) isn't modelled. */
+    /** The entries. */
     private final class MapEntrySet extends AbstractObjectSet<Entry<K>> implements FastEntrySet<K> {
         @Override
         public ObjectIterator<Entry<K>> iterator() {
@@ -401,12 +401,16 @@ public class Reference2BooleanOpenHashMap<K> extends AbstractReference2BooleanMa
 
         @Override
         public boolean contains(Object o) {
-            throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanOpenHashMap$MapEntrySet.contains");
+            if (!(o instanceof java.util.Map.Entry<?, ?> e) || !(e.getValue() instanceof Boolean v)) return false;
+            int pos = find(e.getKey());
+            return pos >= 0 && value[pos] == v.booleanValue();
         }
 
         @Override
         public boolean remove(Object o) {
-            throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanOpenHashMap$MapEntrySet.remove");
+            if (!contains(o)) return false;
+            Reference2BooleanOpenHashMap.this.removeBoolean(((java.util.Map.Entry<?, ?>) o).getKey());
+            return true;
         }
 
         @Override

@@ -33,6 +33,14 @@ public interface LongList extends List<Long>, Comparable<List<? extends Long>>, 
 
     boolean addAll(int index, LongCollection c);
 
+    default boolean addAll(int index, LongList l) {
+        return addAll(index, (LongCollection) l);
+    }
+
+    default boolean addAll(LongList l) {
+        return addAll(size(), l);
+    }
+
     long set(int index, long k);
 
     long getLong(int index);

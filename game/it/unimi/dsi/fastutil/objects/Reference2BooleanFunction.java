@@ -36,21 +36,24 @@ public interface Reference2BooleanFunction<K> extends it.unimi.dsi.fastutil.Func
 
     @Override
     default Boolean put(K key, Boolean value) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanFunction.put");
+        boolean had = containsKey(key), before = put(key, value.booleanValue());
+        return had ? Boolean.valueOf(before) : null;
     }
 
     @Override
     default Boolean get(Object key) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanFunction.get");
+        boolean v = getBoolean(key);
+        return v != defaultReturnValue() || containsKey(key) ? Boolean.valueOf(v) : null;
     }
 
     @Override
     default Boolean getOrDefault(Object key, Boolean defaultValue) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanFunction.getOrDefault");
+        boolean v = getBoolean(key);
+        return v != defaultReturnValue() || containsKey(key) ? Boolean.valueOf(v) : defaultValue;
     }
 
     @Override
     default Boolean remove(Object key) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.Reference2BooleanFunction.remove");
+        return containsKey(key) ? Boolean.valueOf(removeBoolean(key)) : null;
     }
 }

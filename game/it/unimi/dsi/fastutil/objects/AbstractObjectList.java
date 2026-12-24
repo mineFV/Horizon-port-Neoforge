@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * The stand-in for fastutil's AbstractObjectList: what a list of objects does from get, size and its changes: its iterators, its equality, hash,
- * order and text (read in fastutil, Apache 2.0; observed, FastutilMoreProbe). Its parts as views aren't modelled.
+ * order and text, its parts as views (read in fastutil, Apache 2.0; observed, FastutilMoreProbe).
  */
 public abstract class AbstractObjectList<K> extends AbstractObjectCollection<K> implements ObjectList<K>, it.unimi.dsi.fastutil.Stack<K> {
     protected AbstractObjectList() {}
@@ -97,7 +97,10 @@ public abstract class AbstractObjectList<K> extends AbstractObjectCollection<K> 
 
     @Override
     public ObjectList<K> subList(int from, int to) {
-        throw new UnsupportedOperationException("a part of a fastutil list as a view isn't modelled (horizon-port-neoforge)");
+        ensureIndex(from);
+        ensureIndex(to);
+        if (from > to) throw new IndexOutOfBoundsException("Start index (" + from + ") is greater than end index (" + to + ")");
+        return new HorizonObjectPart<>(this, from, to);
     }
 
     @Override

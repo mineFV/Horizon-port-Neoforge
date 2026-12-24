@@ -19,7 +19,13 @@ public final class HorizonLogger implements Logger {
     private static void write(String level, FormattingTuple t) {
         if (level.equals("TRACE") || level.equals("DEBUG")) return;
         String text = t.getMessage();
-        if (t.getThrowable() != null) text = text + "\n" + t.getThrowable();
+        // What is thrown and its causes, as a server's log has them; not where each was thrown: the translation keeps no trace.
+        String before = "\n";
+        Throwable e = t.getThrowable();
+        for (int i = 0; i < 16 && e != null; i++, e = e.getCause()) {
+            text = text + before + e;
+            before = "\nCaused by: ";
+        }
         HorizonLog.write(level, text);
     }
 

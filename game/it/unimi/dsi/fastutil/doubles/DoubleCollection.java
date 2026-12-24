@@ -6,7 +6,7 @@ import java.util.function.Predicate;
 
 /**
  * The stand-in for fastutil's DoubleCollection: a collection of doubles, whose boxed methods take a Double (null is in
- * no such collection; another object is a ClassCastException). Not here: its streams (DoubleStream isn't modelled).
+ * no such collection; another object is a ClassCastException).
  */
 public interface DoubleCollection extends Collection<Double>, DoubleIterable {
     @Override
@@ -69,4 +69,11 @@ public interface DoubleCollection extends Collection<Double>, DoubleIterable {
     }
 
     boolean retainAll(DoubleCollection c);
+
+    /** Its elements in its iterator's order. */
+    default java.util.stream.DoubleStream doubleStream() {
+        java.util.List<Double> all = new java.util.ArrayList<>();
+        for (DoubleIterator i = iterator(); i.hasNext();) all.add(i.nextDouble());
+        return all.stream().mapToDouble(x -> x);
+    }
 }

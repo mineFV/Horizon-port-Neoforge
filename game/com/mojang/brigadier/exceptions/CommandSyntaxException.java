@@ -1,12 +1,28 @@
 package com.mojang.brigadier.exceptions;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class CommandSyntaxException extends java.lang.Exception {
-    public CommandSyntaxException(com.mojang.brigadier.exceptions.CommandExceptionType p0, com.mojang.brigadier.Message p1) {
-        super();
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.exceptions.CommandSyntaxException.<init>");
+import com.mojang.brigadier.Message;
+
+/** The stand-in for Brigadier's CommandSyntaxException: why a command failed; where in its line isn't known here. */
+public class CommandSyntaxException extends Exception {
+    private final transient CommandExceptionType type;
+    private final transient Message message;
+
+    public CommandSyntaxException(CommandExceptionType type, Message message) {
+        super((String) null);
+        this.type = type;
+        this.message = message;
     }
-    public java.lang.String getMessage() {
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.exceptions.CommandSyntaxException.getMessage");
+
+    @Override
+    public String getMessage() {
+        return message.getString();
+    }
+
+    public Message getRawMessage() {
+        return message;
+    }
+
+    public CommandExceptionType getType() {
+        return type;
     }
 }

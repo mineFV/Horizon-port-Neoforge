@@ -1,56 +1,108 @@
 package it.unimi.dsi.fastutil.shorts;
 
-/**
- * Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run, but its
- * constructor (an empty map: Mekanism's transmitters' shape cache, made when their blocks are).
- */
-public class Short2ObjectOpenHashMap extends it.unimi.dsi.fastutil.shorts.AbstractShort2ObjectMap implements java.io.Serializable, java.lang.Cloneable, it.unimi.dsi.fastutil.Hash {
+import it.unimi.dsi.fastutil.Hash;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+
+/** The stand-in for fastutil's Short2ObjectOpenHashMap, asked by its keys: the order its table gives its entries isn't modelled, and going through them refuses. */
+public class Short2ObjectOpenHashMap<V> extends AbstractShort2ObjectMap<V> implements java.io.Serializable, Cloneable, Hash {
+    private HashMap<Short, V> kept = new HashMap<>();
+
+    public Short2ObjectOpenHashMap(int expected, float f) {
+        if (f <= 0 || f >= 1) throw new IllegalArgumentException("Load factor must be greater than 0 and smaller than 1");
+        if (expected < 0) throw new IllegalArgumentException("The expected number of elements must be nonnegative");
+    }
+
+    public Short2ObjectOpenHashMap(int expected) {
+        this(expected, DEFAULT_LOAD_FACTOR);
+    }
+
     public Short2ObjectOpenHashMap() {
-        super();
+        this(DEFAULT_INITIAL_SIZE, DEFAULT_LOAD_FACTOR);
     }
-    public int hashCode() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.hashCode");
+
+    @Override
+    public void putAll(Map<? extends Short, ? extends V> m) {
+        super.putAll(m);
     }
-    public java.lang.Object apply(int p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.apply");
+
+    @Override
+    public V put(short k, V v) {
+        boolean had = kept.containsKey((Short) k);
+        V before = kept.put(k, v);
+        return had ? before : defRetValue;
     }
-    public java.lang.Object apply(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.apply");
+
+    @Override
+    public V remove(short k) {
+        boolean had = kept.containsKey((Short) k);
+        V before = kept.remove((Short) k);
+        return had ? before : defRetValue;
     }
+
+    @Override
+    public V get(short k) {
+        V v = kept.get((Short) k);
+        return v != null || kept.containsKey((Short) k) ? v : defRetValue;
+    }
+
+    @Override
+    public boolean containsKey(short k) {
+        return kept.containsKey((Short) k);
+    }
+
+    @Override
+    public boolean containsValue(Object v) {
+        return kept.containsValue(v);
+    }
+
+    @Override
+    public V getOrDefault(short k, V defaultValue) {
+        return kept.containsKey((Short) k) ? kept.get((Short) k) : defaultValue;
+    }
+
+    @Override
     public void clear() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.clear");
+        kept.clear();
     }
-    public boolean containsKey(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.containsKey");
-    }
-    public boolean containsValue(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.containsValue");
-    }
-    public java.util.Set entrySet() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.entrySet");
-    }
-    public java.lang.Object get(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.get");
-    }
-    public boolean isEmpty() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.isEmpty");
-    }
-    public java.util.Set keySet() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.keySet");
-    }
-    public java.lang.Object put(java.lang.Object p0, java.lang.Object p1) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.put");
-    }
-    public void putAll(java.util.Map p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.putAll");
-    }
-    public java.lang.Object remove(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.remove");
-    }
+
+    @Override
     public int size() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.size");
+        return kept.size();
     }
-    public java.util.Collection values() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap.values");
+
+    @Override
+    public boolean isEmpty() {
+        return kept.isEmpty();
+    }
+
+    @Override
+    public Set<Short> keySet() {
+        throw entries();
+    }
+
+    @Override
+    public Collection<V> values() {
+        throw entries();
+    }
+
+    @Override
+    public Set<Map.Entry<Short, V>> entrySet() {
+        throw entries();
+    }
+
+    @Override
+    public Short2ObjectOpenHashMap<V> clone() {
+        Short2ObjectOpenHashMap<V> c = new Short2ObjectOpenHashMap<>();
+        c.defRetValue = defRetValue;
+        c.kept = new HashMap<>(kept);
+        return c;
+    }
+
+    @Override
+    public int hashCode() {
+        throw entries();
     }
 }

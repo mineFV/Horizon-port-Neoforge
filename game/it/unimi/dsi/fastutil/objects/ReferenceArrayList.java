@@ -1,82 +1,148 @@
 package it.unimi.dsi.fastutil.objects;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public class ReferenceArrayList extends it.unimi.dsi.fastutil.objects.AbstractReferenceList implements java.util.RandomAccess, java.lang.Cloneable, java.io.Serializable {
+/**
+ * The stand-in for fastutil's ReferenceArrayList: ObjectArrayList's (see there), its elements told apart by identity; what it takes out for another collection (removeAll) is what that one
+ * says it contains (observed against fastutil, FastutilMoreProbe).
+ */
+public class ReferenceArrayList<K> extends AbstractReferenceList<K> implements java.util.RandomAccess, Cloneable, java.io.Serializable {
+    public static final int DEFAULT_INITIAL_CAPACITY = 10;
+    private final java.util.ArrayList<K> held;
+
+    public ReferenceArrayList(int capacity) {
+        if (capacity < 0) throw new IllegalArgumentException("Initial capacity (" + capacity + ") is negative");
+        held = new java.util.ArrayList<>(capacity);
+    }
+
     public ReferenceArrayList() {
-        super();
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.<init>");
+        held = new java.util.ArrayList<>();
     }
-    public ReferenceArrayList(int p0) {
-        super();
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.<init>");
+
+    public ReferenceArrayList(java.util.Collection<? extends K> c) {
+        held = new java.util.ArrayList<>(c);
     }
-    public boolean add(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.add");
+
+    public ReferenceArrayList(ReferenceCollection<? extends K> c) {
+        held = new java.util.ArrayList<>(c);
     }
+
+    public ReferenceArrayList(ReferenceList<? extends K> l) {
+        held = new java.util.ArrayList<>(l);
+    }
+
+    @Override
+    public void add(int index, K k) {
+        ensureIndex(index);
+        held.add(index, k);
+    }
+
+    @Override
+    public boolean add(K k) {
+        return held.add(k);
+    }
+
+    @Override
+    public K get(int index) {
+        if (index >= size()) throw new IndexOutOfBoundsException("Index (" + index + ") is greater than or equal to list size (" + size() + ")");
+        return held.get(index);
+    }
+
+    @Override
+    public int indexOf(Object k) {
+        return super.indexOf(k);
+    }
+
+    @Override
+    public int lastIndexOf(Object k) {
+        return super.lastIndexOf(k);
+    }
+
+    @Override
+    public K remove(int index) {
+        if (index >= size()) throw new IndexOutOfBoundsException("Index (" + index + ") is greater than or equal to list size (" + size() + ")");
+        return held.remove(index);
+    }
+
+    @Override
+    public boolean remove(Object k) {
+        int index = indexOf(k);
+        if (index == -1) return false;
+        held.remove(index);
+        return true;
+    }
+
+    @Override
+    public K set(int index, K k) {
+        if (index >= size()) throw new IndexOutOfBoundsException("Index (" + index + ") is greater than or equal to list size (" + size() + ")");
+        return held.set(index, k);
+    }
+
+    @Override
     public void clear() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.clear");
+        held.clear();
     }
-    public boolean equals(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.equals");
-    }
-    public boolean isEmpty() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.isEmpty");
-    }
-    public boolean remove(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.remove");
-    }
-    public boolean removeAll(java.util.Collection p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.removeAll");
-    }
+
+    @Override
     public int size() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.size");
+        return held.size();
     }
-    public java.lang.Object[] toArray() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.toArray");
+
+    @Override
+    public void size(int size) {
+        super.size(size);
     }
-    public java.lang.Object[] toArray(java.lang.Object[] p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.toArray");
+
+    @Override
+    public Object[] toArray() {
+        return held.toArray();
     }
-    public void add(int p0, java.lang.Object p1) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.add");
+
+    @Override
+    public <T> T[] toArray(T[] a) {
+        return held.toArray(a);
     }
-    public boolean addAll(int p0, java.util.Collection p1) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.addAll");
+
+    @Override
+    public ReferenceList<K> subList(int from, int to) {
+        return super.subList(from, to);
     }
-    public java.lang.Object get(int p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.get");
+
+    public void sort(java.util.Comparator<? super K> comparator) {
+        held.sort(comparator);
     }
-    public int indexOf(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.indexOf");
+
+    @Override
+    public void forEach(java.util.function.Consumer<? super K> action) {
+        held.forEach(action);
     }
-    public it.unimi.dsi.fastutil.objects.ObjectIterator iterator() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.iterator");
+
+    @Override
+    public boolean addAll(int index, java.util.Collection<? extends K> c) {
+        ensureIndex(index);
+        return held.addAll(index, c);
     }
-    public int lastIndexOf(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.lastIndexOf");
+
+    @Override
+    public boolean removeAll(java.util.Collection<?> c) {
+        return held.removeAll(c);
     }
-    public java.util.ListIterator listIterator() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.listIterator");
+
+    @Override
+    public ObjectListIterator<K> listIterator(int index) {
+        return super.listIterator(index);
     }
-    public java.util.ListIterator listIterator(int p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.listIterator");
+
+    @Override
+    public boolean equals(Object o) {
+        return super.equals(o);
     }
-    public java.lang.Object pop() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.pop");
+
+    @Override
+    public ReferenceArrayList<K> clone() {
+        return new ReferenceArrayList<>(this);
     }
-    public void push(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.push");
-    }
-    public java.lang.Object remove(int p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.remove");
-    }
-    public java.util.List reversed() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.reversed");
-    }
-    public java.lang.Object set(int p0, java.lang.Object p1) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.set");
-    }
-    public java.util.List subList(int p0, int p1) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.objects.ReferenceArrayList.subList");
+
+    @Override
+    public boolean isEmpty() {
+        return held.isEmpty();
     }
 }

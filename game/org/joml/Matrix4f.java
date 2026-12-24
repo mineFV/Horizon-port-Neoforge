@@ -147,7 +147,86 @@ public class Matrix4f implements java.io.Externalizable, Cloneable, Matrix4fc {
 
     @Override
     public Vector4f transform(float x, float y, float z, float w, Vector4f dest) {
-        throw new UnsupportedOperationException("a Vector4f under a matrix isn't modelled (horizon-port-neoforge)");
+        return dest.set(m00 * x + (m10 * y + (m20 * z + m30 * w)), m01 * x + (m11 * y + (m21 * z + m31 * w)), m02 * x + (m12 * y + (m22 * z + m32 * w)),
+                m03 * x + (m13 * y + (m23 * z + m33 * w)));
+    }
+
+    public Vector4f transform(Vector4f v) {
+        return transform(v.x, v.y, v.z, v.w, v);
+    }
+
+    public Vector3f transformPosition(float x, float y, float z, Vector3f dest) {
+        return dest.set(m00 * x + (m10 * y + (m20 * z + m30)), m01 * x + (m11 * y + (m21 * z + m31)), m02 * x + (m12 * y + (m22 * z + m32)));
+    }
+
+    public Vector3f transformPosition(Vector3f v) {
+        return transformPosition(v.x, v.y, v.z, v);
+    }
+
+    /** Turned by a quaternion, after what it does already. */
+    public Matrix4f rotate(Quaternionfc quat) {
+        float w2 = quat.w() * quat.w(), x2 = quat.x() * quat.x(), y2 = quat.y() * quat.y(), z2 = quat.z() * quat.z();
+        float zw = quat.z() * quat.w(), dzw = zw + zw, xy = quat.x() * quat.y(), dxy = xy + xy, xz = quat.x() * quat.z(), dxz = xz + xz;
+        float yw = quat.y() * quat.w(), dyw = yw + yw, yz = quat.y() * quat.z(), dyz = yz + yz, xw = quat.x() * quat.w(), dxw = xw + xw;
+        float r00 = w2 + x2 - z2 - y2, r01 = dxy + dzw, r02 = dxz - dyw, r10 = -dzw + dxy, r11 = y2 - z2 + w2 - x2, r12 = dyz + dxw, r20 = dyw + dxz, r21 = dyz - dxw, r22 = z2 - y2 - x2 + w2;
+        float n00 = m00 * r00 + m10 * r01 + m20 * r02;
+        float n01 = m01 * r00 + m11 * r01 + m21 * r02;
+        float n02 = m02 * r00 + m12 * r01 + m22 * r02;
+        float n03 = m03 * r00 + m13 * r01 + m23 * r02;
+        float n10 = m00 * r10 + m10 * r11 + m20 * r12;
+        float n11 = m01 * r10 + m11 * r11 + m21 * r12;
+        float n12 = m02 * r10 + m12 * r11 + m22 * r12;
+        float n13 = m03 * r10 + m13 * r11 + m23 * r12;
+        float n20 = m00 * r20 + m10 * r21 + m20 * r22;
+        float n21 = m01 * r20 + m11 * r21 + m21 * r22;
+        float n22 = m02 * r20 + m12 * r21 + m22 * r22;
+        float n23 = m03 * r20 + m13 * r21 + m23 * r22;
+        m00 = n00;
+        m01 = n01;
+        m02 = n02;
+        m03 = n03;
+        m10 = n10;
+        m11 = n11;
+        m12 = n12;
+        m13 = n13;
+        m20 = n20;
+        m21 = n21;
+        m22 = n22;
+        m23 = n23;
+        return this;
+    }
+
+    /** Turned about a point. */
+    public Matrix4f rotateAround(Quaternionfc quat, float ox, float oy, float oz) {
+        float x = m00 * ox + m10 * oy + m20 * oz + m30, y = m01 * ox + m11 * oy + m21 * oz + m31, z = m02 * ox + m12 * oy + m22 * oz + m32;
+        rotate(quat);
+        m30 = -m00 * ox - m10 * oy - m20 * oz + x;
+        m31 = -m01 * ox - m11 * oy - m21 * oz + y;
+        m32 = -m02 * ox - m12 * oy - m22 * oz + z;
+        return this;
+    }
+
+    /** This one after another: what the other does, first. */
+    public Matrix4f mul(Matrix4fc right) {
+        Vector4f a = transform(right.m00(), right.m01(), right.m02(), right.m03(), new Vector4f()), b = transform(right.m10(), right.m11(), right.m12(), right.m13(), new Vector4f()),
+                c = transform(right.m20(), right.m21(), right.m22(), right.m23(), new Vector4f()), d = transform(right.m30(), right.m31(), right.m32(), right.m33(), new Vector4f());
+        m00 = a.x;
+        m01 = a.y;
+        m02 = a.z;
+        m03 = a.w;
+        m10 = b.x;
+        m11 = b.y;
+        m12 = b.z;
+        m13 = b.w;
+        m20 = c.x;
+        m21 = c.y;
+        m22 = c.z;
+        m23 = c.w;
+        m30 = d.x;
+        m31 = d.y;
+        m32 = d.z;
+        m33 = d.w;
+        return this;
     }
 
     @Override

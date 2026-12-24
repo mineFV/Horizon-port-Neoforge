@@ -84,6 +84,14 @@ public class Vector3f implements java.io.Externalizable, Cloneable, Vector3fc {
         return sub(v.x(), v.y(), v.z(), dest);
     }
 
+    public Vector3f div(float scalar, Vector3f dest) {
+        float inv = 1.0f / scalar;
+        dest.x = x * inv;
+        dest.y = y * inv;
+        dest.z = z * inv;
+        return dest;
+    }
+
     public Vector3f mul(float scalar) {
         return mul(scalar, scalar, scalar, this);
     }
@@ -179,14 +187,12 @@ public class Vector3f implements java.io.Externalizable, Cloneable, Vector3fc {
                 && Float.floatToIntBits(z) == Float.floatToIntBits(other.z);
     }
 
-    /** Turned by a quaternion: JOML's quaternions aren't modelled (a client's renderers turn vectors so), so it refuses. */
     public Vector3f rotate(Quaternionfc quat) {
-        throw new UnsupportedOperationException("turning a Vector3f by a quaternion isn't modelled (horizon-port-neoforge)");
+        return rotate(quat, this);
     }
 
-    /** As rotate(quat), into dest: refused. */
     public Vector3f rotate(Quaternionfc quat, Vector3f dest) {
-        throw new UnsupportedOperationException("turning a Vector3f by a quaternion isn't modelled (horizon-port-neoforge)");
+        return quat.transform(x, y, z, dest);
     }
 
     /** JOML writes it with a NumberFormat: not modelled. */

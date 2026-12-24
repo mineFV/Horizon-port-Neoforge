@@ -1,14 +1,74 @@
 package com.mojang.brigadier.tree;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public abstract class CommandNode implements java.lang.Comparable {
-    protected CommandNode() {
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.tree.CommandNode.<init>");
+import com.mojang.brigadier.Command;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Predicate;
+
+/** The stand-in for Brigadier's CommandNode: a word or an argument of a command, what it does when it ends there, and those after it by their names (observed: CommandProbe). */
+public abstract class CommandNode<S> implements Comparable<CommandNode<S>> {
+    private final Map<String, CommandNode<S>> children = new LinkedHashMap<>();
+    private final Predicate<S> requirement;
+    private Command<S> command;
+
+    protected CommandNode(Command<S> command, Predicate<S> requirement) {
+        this.command = command;
+        this.requirement = requirement;
     }
-    public boolean equals(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.tree.CommandNode.equals");
+
+    public Command<S> getCommand() {
+        return command;
     }
+
+    public Collection<CommandNode<S>> getChildren() {
+        return children.values();
+    }
+
+    public CommandNode<S> getChild(String name) {
+        return children.get(name);
+    }
+
+    public boolean canUse(S source) {
+        return requirement.test(source);
+    }
+
+    public Predicate<S> getRequirement() {
+        return requirement;
+    }
+
+    /** One of the same name takes its command when it has one, and what comes after it. */
+    public void addChild(CommandNode<S> node) {
+        if (node instanceof RootCommandNode) throw new UnsupportedOperationException("Cannot add a RootCommandNode as a child to any other CommandNode");
+        CommandNode<S> child = children.get(node.getName());
+        if (child == null) {
+            children.put(node.getName(), node);
+            return;
+        }
+        if (node.command != null) child.command = node.command;
+        for (CommandNode<S> grandchild : node.getChildren()) child.addChild(grandchild);
+    }
+
+    public abstract String getName();
+
+    public abstract String getUsageText();
+
+    protected abstract String getSortedKey();
+
+    @Override
+    public boolean equals(Object o) {
+        return this == o || o instanceof CommandNode<?> node && children.equals(node.children) && java.util.Objects.equals(command, node.command);
+    }
+
+    @Override
     public int hashCode() {
-        throw net.minecraft.HorizonRefused.of("com.mojang.brigadier.tree.CommandNode.hashCode");
+        return 31 * children.hashCode() + (command != null ? command.hashCode() : 0);
+    }
+
+    /** The words first, then the arguments, each by its name. */
+    @Override
+    public int compareTo(CommandNode<S> o) {
+        if (this instanceof LiteralCommandNode == o instanceof LiteralCommandNode) return getSortedKey().compareTo(o.getSortedKey());
+        return o instanceof LiteralCommandNode ? 1 : -1;
     }
 }

@@ -2,9 +2,9 @@ package com.google.common.collect;
 
 /**
  * The stand-in for Guava's AbstractMapBasedMultimap: a map from each key to the collection of its values (made by
- * createCollection when the key comes), a key gone with its last value, the number of pairs kept; a key's values read
- * through (get, HorizonMultimapValues); its text the map's. Observed against Guava 32 (`standins`, GuavaProbe). Not
- * modelled, refusing: removeAll, replacing a key's values, adding through a key's values, entries and the other views.
+ * createCollection when the key comes), a key gone with its last value, the number of pairs kept; a key's values (get, HorizonMultimapValues), its keys, all its
+ * values and its pairs seen through, which change it (HorizonMultimapKeys, HorizonMultimapAll); its text, equality and hash the map's. Observed against Guava 32 (`standins`, GuavaProbe). Not
+ * modelled, refusing: its keys as a multiset.
  */
 abstract class AbstractMapBasedMultimap<K, V> extends AbstractMultimap<K, V> implements java.io.Serializable {
     private final java.util.Map<K, java.util.Collection<V>> map;
@@ -19,6 +19,16 @@ abstract class AbstractMapBasedMultimap<K, V> extends AbstractMultimap<K, V> imp
     /** The key's collection, or null: what a key's values read (HorizonMultimapValues). */
     final java.util.Collection<V> horizonValues(Object key) {
         return map.get(key);
+    }
+
+    /** The map itself, what its views read. Not Guava's. */
+    final java.util.Map<K, java.util.Collection<V>> horizonMap() {
+        return map;
+    }
+
+    /** So many pairs fewer, taken out through a view. Not Guava's. */
+    final void horizonLess(int pairs) {
+        totalSize -= pairs;
     }
 
     @Override
@@ -71,7 +81,22 @@ abstract class AbstractMapBasedMultimap<K, V> extends AbstractMultimap<K, V> imp
 
     @Override
     public java.util.Collection<V> removeAll(Object key) {
-        throw net.minecraft.HorizonRefused.of("com.google.common.collect.AbstractMapBasedMultimap.removeAll");
+        return java.util.Collections.unmodifiableCollection(horizonTaken(key));
+    }
+
+    /** A key's values, in a collection of their own, gone from here. */
+    final java.util.Collection<V> horizonTaken(Object key) {
+        java.util.Collection<V> own = createCollection(), values = map.remove(key);
+        if (values == null) return own;
+        own.addAll(values);
+        totalSize -= values.size();
+        values.clear();
+        return own;
+    }
+
+    @Override
+    public java.util.Set<K> keySet() {
+        return new HorizonMultimapKeys<>(this);
     }
 
     @Override
@@ -88,7 +113,7 @@ abstract class AbstractMapBasedMultimap<K, V> extends AbstractMultimap<K, V> imp
 
     @Override
     public java.util.Collection<V> values() {
-        throw net.minecraft.HorizonRefused.of("com.google.common.collect.AbstractMapBasedMultimap.values");
+        return new HorizonMultimapAll<>(this, (key, value) -> value);
     }
 
     @Override

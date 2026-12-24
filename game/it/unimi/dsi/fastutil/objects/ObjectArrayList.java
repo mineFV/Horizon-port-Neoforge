@@ -103,6 +103,10 @@ public class ObjectArrayList<K> extends AbstractObjectList<K> implements java.ut
         return super.subList(from, to);
     }
 
+    public void sort(java.util.Comparator<? super K> comparator) {
+        held.sort(comparator);
+    }
+
     @Override
     public void forEach(java.util.function.Consumer<? super K> action) {
         held.forEach(action);

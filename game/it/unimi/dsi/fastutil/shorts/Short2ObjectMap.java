@@ -1,20 +1,53 @@
 package it.unimi.dsi.fastutil.shorts;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public interface Short2ObjectMap extends it.unimi.dsi.fastutil.shorts.Short2ObjectFunction, java.util.Map {
-    // Both fastutil's Function and Map give these: the map's own, as fastutil's Short2ObjectMap redeclares them.
-    default java.lang.Object put(java.lang.Object p0, java.lang.Object p1) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectMap.put");
-    }
-    default java.lang.Object remove(java.lang.Object p0) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectMap.remove");
-    }
-    default java.lang.Object getOrDefault(java.lang.Object p0, java.lang.Object p1) {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectMap.getOrDefault");
-    }
-    default void clear() {
-        throw net.minecraft.HorizonRefused.of("it.unimi.dsi.fastutil.shorts.Short2ObjectMap.clear");
-    }
-    boolean containsKey(java.lang.Object p0);
+import java.util.Map;
+
+/** The stand-in for fastutil's Short2ObjectMap: what is asked of it by its keys. Going through its entries isn't modelled. */
+public interface Short2ObjectMap<V> extends Short2ObjectFunction<V>, Map<Short, V> {
+    @Override
     int size();
+
+    @Override
+    default void clear() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    void defaultReturnValue(V rv);
+
+    @Override
+    V defaultReturnValue();
+
+    @Override
+    @Deprecated
+    default V put(Short key, V value) {
+        return Short2ObjectFunction.super.put(key, value);
+    }
+
+    @Override
+    @Deprecated
+    default V get(Object key) {
+        return Short2ObjectFunction.super.get(key);
+    }
+
+    @Override
+    @Deprecated
+    default V remove(Object key) {
+        return Short2ObjectFunction.super.remove(key);
+    }
+
+    @Override
+    boolean containsKey(short key);
+
+    @Override
+    @Deprecated
+    default boolean containsKey(Object key) {
+        return Short2ObjectFunction.super.containsKey(key);
+    }
+
+    @Override
+    @Deprecated
+    default V getOrDefault(Object key, V defaultValue) {
+        return Short2ObjectFunction.super.getOrDefault(key, defaultValue);
+    }
 }
