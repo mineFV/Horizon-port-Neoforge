@@ -10,8 +10,8 @@ mod, behaving as it does on NeoForge.
 ███████████████████████████████████████▉  99.99 %
 ```
 
-That is 24,146 of its 24,149 methods, written in Rust with nothing left that refuses to run (2026-12-24); the three others
-don't run in a game. It counts code, not behaviour: what has really been played is just below.
+That is 24,147 of its 24,149 methods, written in Rust with nothing left that refuses to run (2026-12-24); the two others
+only help other mods' authors generate files. It counts code, not behaviour: what has really been played is just below.
 
 ## Where Mekanism stands
 

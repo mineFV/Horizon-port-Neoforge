@@ -237,7 +237,7 @@ DataFixerUpper's. Not modelled: Dynamic, compressed maps (KeyCompressor), conver
 compound lists, simple maps, sized strings, and a field's own lifecycles. The compositions of encoders,
 decoders and codecs are in HorizonCodecs (and a record's map codec in HorizonRecords, NbtOps' lists in
 HorizonListCollectors): a stand-in's anonymous class would be named as one of the game's (Codec$3) whose supertypes
-differ. The network's codecs (StreamCodec, ByteBufCodecs) are objects that say the network isn't modelled if run; the
+differ. The network's codecs (StreamCodec, ByteBufCodecs) run over buffers of values (below); the
 game's codec fields (ItemStack.CODEC...) are codecs of no structure, by name, which refuse to run. Those a mod builds a
 stack's own codec from run since 2026-12-18 (Mekanism's SerializerHelper writes and reads the items in a machine's slots
 with one: an item's id that isn't air, a count of any size, the changed components): ResourceLocation.CODEC (read(String)'s
@@ -570,10 +570,10 @@ in a HashSet of 4, so that keys and values are gone through in Guava's orders, a
 sizes show in the orders of chosen hashes); null keys and values taken, a pair put twice kept once, a key gone with its
 last value, its size the pairs', clear emptying each key's values; a key's values (get) read through as Guava's view
 reads them (HorizonMultimapValues: the key's values while it has any, so values put afterwards show), their text,
-equality and hash the values'; its text the map's. Observed against Guava 32 (GuavaProbe). Refusing: removeAll,
-replaceValues, entries and the other views, its equality and hash, changing it through a key's values, and an
-iterator over them once that key's values are another collection than the one it began with (Guava's throws
-ConcurrentModificationException there).
+equality and hash the values'; its text the map's. Since 2026-12-24 (Mekanism's QIO files its items by tag in two of them)
+its views too, which change it: its keys, all its values, its pairs, a key's values added to and taken from, removeAll, its
+equality and hash. Observed against Guava 32 (GuavaProbe: hundreds of random changes through each view). Refusing: its keys as a
+multiset, replaceValues, and a LinkedHashMultimap's values and pairs all together, whose order is that of the pairs.
 
 Particles (net/minecraft/core/particles, 2026-11-23): the kinds a mod names (Mekanism's: smoke, portal and redstone's
 dust), one object each, whether they ignore the particle limit, dust's color and its scale clamped between its bounds,
@@ -1032,7 +1032,7 @@ their abilities, food, cooldowns, statistics. An entity the mod makes itself has
 (addFreshEntity: items, lightning). What harms (damagesource) is read in the data's files the first time it is asked for
 (HorizonDamageTypes), the tags of it and of the entities' types asked one by one ("intag"). Shields, falls, deaths, blows: NeoForge's
 events carry what they say (observed: LivingShieldBlockEvent's shield damage follows what it blocks until it is set). Not here: what a
-horse, a boat or a minecart holds; what a mod attaches to an entity isn't saved; one dimension.
+horse, a boat or a minecart holds; what a mod attaches to an entity isn't saved.
 
 What enchants (2026-12-23; item/enchantment, EnchantProbe): the enchantments of the data, each read from its file
 (HorizonEnchantments): its name, what it goes on, how high, what it doesn't go with, which effects it has; what they do is
@@ -1057,6 +1057,57 @@ Who may do what (NeoForge's PermissionAPI, with its own handler): what each node
 them (PermissionGatherEvent.Nodes). Small tools, observed by the numbers (MatcherProbe): which input goes with which test of a
 shapeless recipe (40 000 at random: each test in its turn takes the first input it can), the angle to a point (the game's table is made
 with HotSpot's cosine, ten entries of which aren't StrictMath's), numbers at random, ranges of blocks (betweenClosed).
+
+The levels (2026-12-24): each of Horizon's is one ServerLevel, made the first time the mod's Java meets it (HorizonBridge.of), with
+its saved data, its tickets, its block entities; a turn of the Java's runs in one of them. A question to the world about another
+begins with its name ("in minecraft:the_nether block 1 2 3", HorizonWorld.in), and one from a thread the mod made always says it.
+MinecraftServer.getLevel and getAllLevels are those of Horizon's server ("levels", "haslevel"), an entity's level the one Horizon
+says it is in.
+
+What the game asks of a mod's classes (2026-12-24; level/block/entity/HorizonSays, SaysProbe): how fast an item digs and what it
+harvests, whether a new stack of it moves the hand, what it becomes when it is worn out, what piglins and endermen make of it; what a
+block gives a comparator, whether redstone turns to it, the light and the blast resistance of one whose block entity says them, its
+turned and mirrored states, its path, its experience, the state it is put down in. Horizon asks each of its own hook of the same
+name (src/horizonneo/SaysRust), for the items and blocks whose class overrides the method (SdkPack.USES and BLOCK_USES); what the
+game's own answer is comes from the stand-ins' defaults, observed on all of the game's items and blocks (essais' explore Says). A
+bin's stack, a cable's water, a Robit's health and a sorter's wall are asked the same way.
+
+One program, two menus where it takes two (2026-12-24): a mod's client and server share the menu its server made, but where the
+client's keeps something of its own (Mekanism's QIO viewers: what the frequency holds, sorted and searched), the client makes its
+own as the game's does, by the menu's type and what the opener wrote (HorizonScreens.own, ServerPlayer.openMenu's writer), over the
+same slots of the player's (Inventory.horizonOver). What a menu tells its client by a payload of the mod's is done as it is sent, for
+what only that client keeps (HorizonPayloads.atOnce, HorizonMekanism.menuTold). Each open menu looks for what changed once a tick
+(broadcastChanges), as a player's tick has it do. A stack a message of the screen's puts on the cursor goes to Horizon's as the tick
+ends ("cursors").
+
+The network (net/minecraft/network, io/netty; StreamCodecProbe): a buffer holds the values written, not bytes (HorizonValues),
+read back in their order; a codec made of others (composite, optional, list, map, dispatch, unit, an enum's) writes and reads with
+each of them in the game's order, observed; one of a value the game writes in many parts (a stack, its components) hands it over
+whole, a copy where it can change. FriendlyByteBufUtil.writeCustomData gives an array that stands for what was written, known by
+itself. A text's or an array's longest length isn't kept.
+
+Tags (HorizonTags): the tags one of the game's values is in are all the data's (2026-12-24): Horizon says what a tag holds, and a
+reload listener of the package's which there are ("tagnames"); without a world, those the facts list.
+
+Commands (net/minecraft/commands, CommandProbe): a mod's tree of literals and arguments (Brigadier's, its signatures) is given to
+Horizon's own dispatcher as usages (HorizonCommands), which reads what a player types and completes it; the mod's code for the words and
+arguments it found is run. Advancements (HorizonCriteria): the mod's triggers, fired by its Java, their conditions tested here on what its codec
+reads, granted by Horizon. A bow of the mod's (HorizonBow, after Horizon's own code for its bow, MIT).
+
+What a mod's renderers draw (net/minecraft/client; DrawProbe, ModelProbe): poses and corners as the game's, to the bit; models read from their
+files and made faces of, after Horizon's own reader and baker (MIT), NeoForge's OBJ and the mod's own loaders among them. Once a frame a renderer of the mod's
+writes down its corners, one way of drawing after another (HorizonPainter, HorizonVertices), and Horizon draws them: a block entity's, an entity's, its
+particles' (its own by its own engine, the game's by Horizon), what it draws over a player's body (HorizonWorn: each part put by itself, unturned, since Horizon turns it after), an
+item's by its own renderer (HorizonItemLooks), an outline, the fog, the layers over the hotbar.
+
+What a mod adds to the game's creative tabs (BuildCreativeModeTabContentsEvent, 2026-12-24, TabsProbe): its listeners are sent the event of each tab
+Horizon fills, in Horizon's place for it, and the stacks they accept go after the tab's own; one for the search's tab alone is left out. What the
+tab held isn't known to them. The whole of the game's items and blocks is Horizon's ("items", "blocks"); of its fluids, 1.21.1's five then the mod's.
+
+What shears cut of the game's own (IShearable: "shearable", "shear"): a sheep, a bogged, a snow golem, a mooshroom, after Horizon's own dispenser (MIT):
+its sound and its loot are Horizon's, what falls is handed to the mod's code, which drops it.
+
+The process (HorizonDist, 2026-12-24): FMLEnvironment.dist is what Horizon says at registration, a client's in a world played alone.
 
 What isn't here, and what it costs: BlockPos's getCenter and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),
