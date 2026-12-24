@@ -33,11 +33,13 @@ public class DecimalFormat extends NumberFormat {
         for (int i = 0; i < pattern.length() && plain; i++) plain = i == point || pattern.charAt(i) == '#' || i == whole - 1 && pattern.charAt(i) == '0';
         if (!plain) throw new UnsupportedOperationException("the number format's pattern " + pattern + " isn't modelled (horizon-port-neoforge)");
         String[] of = symbols.of.fields();
-        this.key = symbols.of.key + '\u0001' + pattern;
+        // Two that read the same are equal, however they were written ("##0.#" and "#.#").
+        String read = "#0" + (point < 0 ? "" : pattern.substring(point));
+        this.key = symbols.of.key + '\u0001' + read;
         this.integer = false;
         this.fields = of.clone();
         fields[MAXIMUM_FRACTION] = String.valueOf(point < 0 ? 0 : pattern.length() - point - 1);
-        fields[PATTERN] = "#0" + (point < 0 ? "" : pattern.substring(point));
+        fields[PATTERN] = read;
         fields[GROUPING] = "0";
         if (!of[POSITIVE_PREFIX].isEmpty() || !of[POSITIVE_SUFFIX].isEmpty() || !of[NEGATIVE_SUFFIX].isEmpty()) {
             throw new UnsupportedOperationException("a pattern of one's own in the locale " + symbols.of.key + " isn't modelled (horizon-port-neoforge)");

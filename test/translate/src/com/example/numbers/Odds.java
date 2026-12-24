@@ -245,7 +245,8 @@ public final class Odds {
                 for (String pattern : new String[] {"#.####", "0", "##0.#", "###.##"}) {
                     java.text.DecimalFormat format = new java.text.DecimalFormat(pattern, symbols);
                     b.append(' ').append(format.toPattern()).append(format.getMaximumFractionDigits());
-                    for (double d : new double[] {0, -0.0, 0.5, -0.75, 1, 1.5, 12345.678, 0.00004, 0.00015, 0.99995, 123456789.12345, 1e15, 16, 0.0625, 2.00005, Double.NaN, Double.NEGATIVE_INFINITY}) {
+                    // A half rounded to no digit at all is Java 21's or 25's own way: the model refuses it.
+                    for (double d : new double[] {0, -0.0, pattern.equals("0") ? 0.25 : 0.5, -0.75, 1, 1.5, 12345.678, 0.00004, 0.00015, 0.99995, 123456789.12345, 1e15, 16, 0.0625, 2.00005, Double.NaN, Double.NEGATIVE_INFINITY}) {
                         try {
                             b.append(' ').append(format.format(d));
                         } catch (UnsupportedOperationException e) {

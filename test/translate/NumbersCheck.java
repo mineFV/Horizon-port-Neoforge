@@ -361,7 +361,7 @@ public final class NumbersCheck {
     }
 
     /**
-     * The result, or "throws" and the exception: its class, and its message but for a NullPointerException or a
+     * The result, or "throws" and the exception, then what brought it about, and what that (", caused by"): its class, and its message but for a NullPointerException or a
      * ClassCastException, whose messages the translation doesn't reproduce (lib/README.md).
      */
     static void p(String name, Object args, Call call) {
@@ -369,8 +369,12 @@ public final class NumbersCheck {
         try {
             shown = String.valueOf(call.run());
         } catch (Throwable t) {
-            boolean bare = t instanceof NullPointerException || t instanceof ClassCastException || t.getMessage() == null;
-            shown = "throws " + t.getClass().getName() + (bare ? "" : ": " + t.getMessage());
+            StringBuilder said = new StringBuilder("throws ");
+            for (Throwable now = t; now != null; now = now.getCause()) {
+                boolean bare = now instanceof NullPointerException || now instanceof ClassCastException || now.getMessage() == null;
+                said.append(now == t ? "" : ", caused by ").append(now.getClass().getName()).append(bare ? "" : ": " + now.getMessage());
+            }
+            shown = said.toString();
         }
         System.out.println(name + " " + args + " -> " + shown);
     }

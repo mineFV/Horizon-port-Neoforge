@@ -1340,7 +1340,7 @@ if command -v rustc > /dev/null; then
       # Objects that hold only one another, which counting references would keep, let go; none that something else holds.
       says "$TR/rust-said.txt" "cycles: let go of"
     else
-      echo "  FAIL: Java and the translation differ:"; diff "$TR/java.txt" "$TR/rust.txt" | head -20; failures=$((failures + 1))
+      echo "  FAIL: Java and the translation differ:"; diff "$TR/java.txt" "$TR/rust.txt" | head -20 || true; failures=$((failures + 1))
     fi
     # Another mod's class that isn't there: the same throws, at the same places, as the JVM's (observed in a server).
     if TRANSLATED_DIR="$PWD/$TR/absent-out" rustc --edition 2021 -o "$TR/absent-check" test/translate/absent_check.rs > "$TR/absent-rustc.txt" 2>&1; then
@@ -1349,7 +1349,7 @@ if command -v rustc > /dev/null; then
       if $WITHIN "$TR/absent-check" > "$TR/absent-rust.txt" && cmp -s "$TR/absent-java.txt" "$TR/absent-rust.txt"; then
         echo "  ok: Java and the translation give the same $(wc -l < "$TR/absent-java.txt") results naming a class that isn't there"
       else
-        echo "  FAIL: naming a class that isn't there, Java and the translation differ:"; diff "$TR/absent-java.txt" "$TR/absent-rust.txt" | head -20; failures=$((failures + 1))
+        echo "  FAIL: naming a class that isn't there, Java and the translation differ:"; diff "$TR/absent-java.txt" "$TR/absent-rust.txt" | head -20 || true; failures=$((failures + 1))
       fi
       says "$TR/absent-java.txt" "call -> java.lang.NoClassDefFoundError: com/othermod/Gadget | cause java.lang.ClassNotFoundException: com.othermod.Gadget | its cause null"
       says "$TR/absent-java.txt" "castNull -> gives null"
@@ -1371,7 +1371,7 @@ if command -v rustc > /dev/null; then
       if HORIZONNEO_MADE="$PWD/$TR/made-refusing" $WITHIN "$TR/check-refusing" > "$TR/rust-refusing.txt" && cmp -s "$TR/java.txt" "$TR/rust-refusing.txt"; then
         echo "  ok: refusing when run, Java and the translation give the same $(wc -l < "$TR/java.txt") results"
       else
-        echo "  FAIL: refusing when run, Java and the translation differ:"; diff "$TR/java.txt" "$TR/rust-refusing.txt" | head -20; failures=$((failures + 1))
+        echo "  FAIL: refusing when run, Java and the translation differ:"; diff "$TR/java.txt" "$TR/rust-refusing.txt" | head -20 || true; failures=$((failures + 1))
       fi
       $WITHIN "$TR/check-refusing" refusals > "$TR/rust-refusing-refusals.txt"
       says "$TR/rust-refusing-refusals.txt" 'lazyRun  -> refused: com.example.numbers.Lazy.lambda$static$0()Ljava/lang/String; isn'"'"'t translated there: it splits a text by a regular expression (only a constant separator of one plain character is translated) (horizon-port-neoforge)'
@@ -1628,7 +1628,7 @@ pump: Block{minecraft:air}: minecraft:empty 0 air, replaced true false -> Block{
     if [ "$(grep '^pump: ' "$BR/ran.txt")" = "$PUMP" ]; then
       echo "  ok: a pump takes the game's fluids and puts blocks in their place as in NeoForge"
     else
-      echo "  FAIL: a pump finds otherwise:"; grep '^pump: ' "$BR/ran.txt" | head -20; failures=$((failures + 1))
+      echo "  FAIL: a pump finds otherwise:"; grep '^pump: ' "$BR/ran.txt" | head -20 || true; failures=$((failures + 1))
     fi
     says "$BR/ran.txt" "set 30 99 30 waterlogged false 3; gameevent minecraft:fluid_pickup 30.5 99.5 30.5; destroyblock 30 99 30 false; destroyblock 30 99 30 false; setblock 30 99 30 counter:pusher 3; neighbours 30 99 30 counter:pusher; neighbours 30 99 30 counter:pusher up;"
     # A counter that comes and goes (CounterBlock, CounterBlockEntity's goings): what it is told, in NeoForge's order (a
@@ -1661,7 +1661,7 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     if [ "$(grep '^goings\|^broken' "$BR/ran.txt")" = "$GOINGS" ]; then
       echo "  ok: a counter comes and goes as in NeoForge, and its broken item takes what its loot table copies"
     else
-      echo "  FAIL: a counter comes and goes otherwise:"; grep '^goings\|^broken' "$BR/ran.txt" | head -20; failures=$((failures + 1))
+      echo "  FAIL: a counter comes and goes otherwise:"; grep '^goings\|^broken' "$BR/ran.txt" | head -20 || true; failures=$((failures + 1))
     fi
     # Horizon calling the bridge while the Java waits for its answer: not run (it would wait for ever), the tick going on.
     says "$BR/ran.txt" "called back while it waits: None"
