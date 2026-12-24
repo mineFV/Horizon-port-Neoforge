@@ -206,7 +206,7 @@ final class Reflection {
         StringBuilder b = new StringBuilder("\n// ---- the members of the jar's classes found by their names (java.lang.reflect), and its scanned annotations ----\n");
         b.append("\n/// Each one's class, its name and its access flags (0x10000 more: a method).\n#[allow(dead_code)]\nstatic JMEMBERS: &[(u32, &str, i32)] = &[\n").append(owners).append("];\n");
         b.append("\n/// A field's type; what a method gives, then what it takes.\n#[allow(dead_code)]\nfn jmember_types(i: i32) -> &'static [u32] {\n    match i {\n").append(types).append("        _ => &[],\n    }\n}\n");
-        b.append("\n/// Where a field is in its object.\n#[allow(dead_code)]\nfn jmember_slot(i: i32) -> JR<usize> {\n    Ok(match i {\n").append(slots)
+        b.append("\n/// Where a field is in its object.\n#[allow(dead_code, unreachable_code)]\nfn jmember_slot(i: i32) -> JR<usize> {\n    Ok(match i {\n").append(slots)
                 .append("        _ => return Err(jexception(JID_UNSUPPORTED, Some(\"no field of that number (horizon-port-neoforge)\"))),\n    })\n}\n");
         Map<Character, String> gives = Map.of('V', "()", 'I', "i32", 'J', "i64", 'F', "f32", 'D', "f64", 'A', "Ref");
         calls.forEach((k, text) -> b.append("\n/// A method of these called, its one parameter the value of its kind.\n#[allow(dead_code, unused_variables, clippy::too_many_arguments)]\nfn jmember_call_").append(Character.toLowerCase(k))
