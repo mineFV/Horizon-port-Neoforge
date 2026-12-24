@@ -40,6 +40,15 @@ final class LongPipeline implements LongStream {
         return new IntPipeline(p.map(x -> mapper.applyAsInt(x)));
     }
 
+    public DoubleStream mapToDouble(java.util.function.LongToDoubleFunction mapper) {
+        Objects.requireNonNull(mapper);
+        return new DoublePipeline(p.map(x -> mapper.applyAsDouble(x)));
+    }
+
+    public DoubleStream asDoubleStream() {
+        return mapToDouble(x -> x);
+    }
+
     public Stream<Long> boxed() {
         return mapToObj(Long::valueOf);
     }

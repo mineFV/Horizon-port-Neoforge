@@ -6,8 +6,9 @@ package java.text;
  * its digits grouped; a double's (observed against the JDK 21 and 25, lib/README.md) is Double.toString's digits
  * rounded half-even to the fraction digits, a 5 that is their last digit rounded by the double's exact value; -0 and
  * what rounds to zero below it keep their sign. From 1e16 up the JDK's digits aren't Double.toString's: refused.
- * equals is the same locale and instance; hashCode, observed, 423132 and the positive prefix's. Not modelled:
- * patterns of one's own, the symbols' object, the setters, parsing.
+ * equals is the same locale and instance; hashCode, observed, 423132 and the positive prefix's. One of a pattern of one's own is
+ * modelled for the plainest: as many digits as there are, at most so many after the point (`#.####`). Not modelled: other
+ * patterns, the setters, parsing.
  */
 public class DecimalFormat extends NumberFormat {
     private static final int PATTERN = 0, POSITIVE_PREFIX = 1, POSITIVE_SUFFIX = 2, NEGATIVE_PREFIX = 3, NEGATIVE_SUFFIX = 4,
@@ -24,6 +25,23 @@ public class DecimalFormat extends NumberFormat {
         this.integer = integer;
         String record = key.startsWith("!") ? null : jData(key);
         this.fields = record == null ? null : split(split(record, '\u0001')[integer ? 0 : 1], '\u0002');
+    }
+
+    public DecimalFormat(String pattern, DecimalFormatSymbols symbols) {
+        int point = pattern.indexOf('.'), whole = point < 0 ? pattern.length() : point;
+        boolean plain = whole > 0 && (point >= 0 && point + 1 < pattern.length() || pattern.charAt(whole - 1) == '0');
+        for (int i = 0; i < pattern.length() && plain; i++) plain = i == point || pattern.charAt(i) == '#' || i == whole - 1 && pattern.charAt(i) == '0';
+        if (!plain) throw new UnsupportedOperationException("the number format's pattern " + pattern + " isn't modelled (horizon-port-neoforge)");
+        String[] of = symbols.of.fields();
+        this.key = symbols.of.key + '\u0001' + pattern;
+        this.integer = false;
+        this.fields = of.clone();
+        fields[MAXIMUM_FRACTION] = String.valueOf(point < 0 ? 0 : pattern.length() - point - 1);
+        fields[PATTERN] = "#0" + (point < 0 ? "" : pattern.substring(point));
+        fields[GROUPING] = "0";
+        if (!of[POSITIVE_PREFIX].isEmpty() || !of[POSITIVE_SUFFIX].isEmpty() || !of[NEGATIVE_SUFFIX].isEmpty()) {
+            throw new UnsupportedOperationException("a pattern of one's own in the locale " + symbols.of.key + " isn't modelled (horizon-port-neoforge)");
+        }
     }
 
     private static String[] split(String text, char separator) {
@@ -44,6 +62,11 @@ public class DecimalFormat extends NumberFormat {
         }
         throw new UnsupportedOperationException("the number format of the locale " + key
                 + " isn't in the model: the JDK has none, or Java 21's and 25's differ (horizon-port-neoforge)");
+    }
+
+    String[] jSymbols() {
+        String[] f = fields();
+        return new String[] {f[ZERO], f[DECIMAL_SEPARATOR], f[GROUPING_SEPARATOR], f[GROUPING]};
     }
 
     public String getPositivePrefix() {
@@ -118,7 +141,11 @@ public class DecimalFormat extends NumberFormat {
     }
 
     public Object clone() {
-        return new DecimalFormat(key, integer);
+        try {
+            return super.clone();
+        } catch (CloneNotSupportedException e) {
+            throw new InternalError(e);
+        }
     }
 
     public boolean equals(Object obj) {
@@ -171,6 +198,7 @@ public class DecimalFormat extends NumberFormat {
                 if (next > '5' || (next == '5' && keep + 1 < digits.length())) {
                     up = true;
                 } else if (next == '5') {
+                    if (keep == 0 && key.indexOf('\u0001') >= 0) throw new UnsupportedOperationException("Java 21 and 25 round " + number + " otherwise to " + f[PATTERN] + " (horizon-port-neoforge)");
                     // The 5 is the digits' last: the double's exact value says which way.
                     int scale = digits.length() - point;
                     int c = jCompare(a, Long.parseLong(digits), scale);

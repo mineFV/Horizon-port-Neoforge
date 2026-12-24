@@ -69,6 +69,11 @@ public abstract class NumberFormat extends Format {
 
     public abstract boolean isParseIntegerOnly();
 
+    /** Not the JDK's: a locale's zero digit, decimal separator, grouping separator and grouping size (the default format locale's, for null), for String.format. */
+    public static String[] jSymbols(Locale locale) {
+        return new DecimalFormat(locale == null ? jDefaultKey() : key(locale), false).jSymbols();
+    }
+
     /** The default format locale's key, or "!" and why it can't be told (Library, jnative_number_default_key). */
     static native String jDefaultKey();
 

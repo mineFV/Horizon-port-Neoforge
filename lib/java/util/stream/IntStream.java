@@ -26,6 +26,10 @@ public interface IntStream extends BaseStream<Integer, IntStream> {
 
     LongStream asLongStream();
 
+    DoubleStream mapToDouble(java.util.function.IntToDoubleFunction mapper);
+
+    DoubleStream asDoubleStream();
+
     Stream<Integer> boxed();
 
     IntStream distinct();

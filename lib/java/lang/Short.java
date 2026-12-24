@@ -2,6 +2,8 @@ package java.lang;
 
 /** The model of java.lang.Short: boxes (valueOf's cache from -128 to 127 included). */
 public final class Short extends Number implements Comparable<Short> {
+    public static final short MIN_VALUE = -32768, MAX_VALUE = 32767;
+
     @SuppressWarnings("unchecked")
     public static final Class<Short> TYPE = (Class<Short>) Class.jPrimitive('S');
 

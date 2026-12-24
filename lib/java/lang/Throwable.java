@@ -2,8 +2,8 @@ package java.lang;
 
 /**
  * The model of java.lang.Throwable: its message and its cause, as the API specifies them (a cause not yet given is
- * the throwable itself, so that initCause can tell). No stack trace is kept: printStackTrace and getStackTrace
- * aren't modelled, and fillInStackTrace does nothing.
+ * the throwable itself, so that initCause can tell). No stack trace is kept: printStackTrace says what was thrown and what
+ * brought it about, not where, getStackTrace isn't modelled, and fillInStackTrace does nothing.
  */
 public class Throwable implements java.io.Serializable {
     private String detailMessage;
@@ -78,5 +78,13 @@ public class Throwable implements java.io.Serializable {
         String s = jClassName();
         String message = getLocalizedMessage();
         return message != null ? s.concat(": ").concat(message) : s;
+    }
+
+    /** To the program's errors, as the JDK prints it, without the lines saying where. */
+    public void printStackTrace() {
+        String said = toString().concat("\n");
+        Throwable e = getCause();
+        for (int i = 0; i < 100 && e != null; i++, e = e.getCause()) said = said.concat("Caused by: ").concat(e.toString()).concat("\n");
+        System.err.print(said);
     }
 }

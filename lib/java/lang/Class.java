@@ -8,7 +8,7 @@ package java.lang;
  * (ClassLoader) and Java's (none); another library's or the game's isn't. ServiceLoader makes the providers the mod's
  * jar lists (META-INF/services) from a table the translator writes.
  */
-public final class Class<T> implements java.io.Serializable {
+public final class Class<T> implements java.io.Serializable, java.lang.reflect.Type {
     private final int id;
 
     private Class(int id) {
@@ -159,6 +159,22 @@ public final class Class<T> implements java.io.Serializable {
     /** Assertions are off, as a JVM's are unless it is told otherwise. */
     public boolean desiredAssertionStatus() {
         return false;
+    }
+
+    /** Those of the mod's that its code finds by their names (JarMembers); any other says that it isn't among them. */
+    public java.lang.reflect.Field getDeclaredField(String name) throws NoSuchFieldException {
+        return java.lang.reflect.Field.jDeclared(this, name);
+    }
+
+    public java.lang.reflect.Method getDeclaredMethod(String name, Class<?>... parameterTypes) throws NoSuchMethodException {
+        return java.lang.reflect.Method.jDeclared(this, name, parameterTypes == null ? new Class<?>[0] : parameterTypes);
+    }
+
+    /** A class of the mod's found by its name and initialized: one that has a member found so, or that the scan of its annotations names. */
+    public static Class<?> forName(String className) throws ClassNotFoundException {
+        Class<?> found = java.lang.reflect.JarMembers.named(className);
+        if (found == null) throw new UnsupportedOperationException("the class ".concat(className).concat(" isn't among those the translation finds by their names (horizon-port-neoforge)"));
+        return found;
     }
 
     public String toString() {

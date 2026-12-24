@@ -44,6 +44,15 @@ final class IntPipeline implements IntStream {
         return mapToLong(x -> x);
     }
 
+    public DoubleStream mapToDouble(java.util.function.IntToDoubleFunction mapper) {
+        Objects.requireNonNull(mapper);
+        return new DoublePipeline(p.map(x -> mapper.applyAsDouble(x)));
+    }
+
+    public DoubleStream asDoubleStream() {
+        return mapToDouble(x -> x);
+    }
+
     public Stream<Integer> boxed() {
         return mapToObj(Integer::valueOf);
     }

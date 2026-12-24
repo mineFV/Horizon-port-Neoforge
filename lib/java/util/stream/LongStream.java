@@ -24,6 +24,10 @@ public interface LongStream extends BaseStream<Long, LongStream> {
 
     IntStream mapToInt(java.util.function.LongToIntFunction mapper);
 
+    DoubleStream mapToDouble(java.util.function.LongToDoubleFunction mapper);
+
+    DoubleStream asDoubleStream();
+
     Stream<Long> boxed();
 
     LongStream distinct();

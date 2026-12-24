@@ -6,7 +6,8 @@ package java.lang;
  * game's) gets an object the first time it asks for its current thread, named as the system names it. An exception
  * run() lets out is printed to the standard error as the JDK's default handler does (without the stack trace, which
  * isn't kept). Ids count from 1 for the first thread asked about: a JVM's own threads take ids of their own, so no
- * program can count on them. Not modelled: interrupts, priorities, groups, handlers, virtual threads.
+ * program can count on them. A thread told to stop (interrupt) hears of it when it asks, or as it sleeps; one
+ * that waits otherwise, once it is done. Not modelled: priorities, groups, handlers, virtual threads.
  */
 public class Thread implements Runnable {
     private static int threadInitNumber;
@@ -119,9 +120,33 @@ public class Thread implements Runnable {
         }
     }
 
+    private volatile boolean interrupted;
+
+    public void interrupt() {
+        interrupted = true;
+    }
+
+    public boolean isInterrupted() {
+        return interrupted;
+    }
+
+    /** Whether it was told to stop since it last asked. */
+    public static boolean interrupted() {
+        Thread now = currentThread();
+        boolean was = now.interrupted;
+        now.interrupted = false;
+        return was;
+    }
+
     public static void sleep(long millis) throws InterruptedException {
         if (millis < 0) throw new IllegalArgumentException("timeout value is negative");
-        jSleep(millis);
+        long end = System.nanoTime() + millis * 1000000;
+        long left = millis;
+        do {
+            if (interrupted()) throw new InterruptedException("sleep interrupted");
+            jSleep(Math.min(left, 20));
+            left = (end - System.nanoTime() + 999999) / 1000000;
+        } while (left > 0);
     }
 
     public static void onSpinWait() {}

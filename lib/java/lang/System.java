@@ -1,10 +1,12 @@
 package java.lang;
 
 /**
- * The model of java.lang.System: arraycopy, the time, identity hashes. Not modelled: the streams (out, err, in),
- * properties, the environment, exit.
+ * The model of java.lang.System: arraycopy, the time, identity hashes, the output and the errors (out, err).
+ * Not modelled: in, properties, the environment, exit.
  */
 public final class System {
+    public static final java.io.PrintStream out = java.io.PrintStream.jOf(false), err = java.io.PrintStream.jOf(true);
+
     private System() {}
 
     public static native void arraycopy(Object src, int srcPos, Object dest, int destPos, int length);

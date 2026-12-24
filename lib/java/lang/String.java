@@ -4,7 +4,7 @@ package java.lang;
  * The model of java.lang.String: its UTF-16 units in a char array, its hash as the API specifies it. The exceptions
  * it throws carry the messages of the JDK the tests run on. Case conversions are the root locale's (the model's
  * Locale has no other rules), with the JDK's final sigma; the no-argument ones (the default locale) aren't
- * modelled, nor formatting, regular expressions, decoding.
+ * modelled, nor regular expressions, decoding; formatting is Formats'.
  */
 public final class String implements java.io.Serializable, Comparable<String>, CharSequence {
     private final char[] value;
@@ -313,6 +313,18 @@ public final class String implements java.io.Serializable, Comparable<String>, C
     }
 
     /** As the root locale lowers it: the same String when nothing changes and it holds no surrogate (as the JDK's). */
+    public static String format(String format, Object... args) {
+        return Formats.format(null, false, format, args);
+    }
+
+    public static String format(java.util.Locale l, String format, Object... args) {
+        return Formats.format(l, true, format, args);
+    }
+
+    public String formatted(Object... args) {
+        return Formats.format(null, false, this, args);
+    }
+
     public String toLowerCase(java.util.Locale locale) {
         if (locale == null) throw new NullPointerException();
         int len = value.length;
@@ -447,6 +459,16 @@ public final class String implements java.io.Serializable, Comparable<String>, C
     }
 
     /** Every occurrence, from the left; an empty target puts the replacement around every unit. */
+    /** Of a regular expression that is a plain text, and a replacement that is one: any other isn't modelled. */
+    public String replaceFirst(String regex, String replacement) {
+        for (int i = 0; i < regex.length(); i++) {
+            if (".$|()[]{}^?*+\\".indexOf(regex.charAt(i)) >= 0) throw new UnsupportedOperationException("the regular expression " + regex + " isn't modelled (horizon-port-neoforge)");
+        }
+        if (replacement.indexOf('$') >= 0 || replacement.indexOf('\\') >= 0) throw new UnsupportedOperationException("the replacement " + replacement + " isn't modelled (horizon-port-neoforge)");
+        int at = indexOf(regex);
+        return at < 0 ? this : substring(0, at) + replacement + substring(at + regex.length());
+    }
+
     public String replace(CharSequence target, CharSequence replacement) {
         String trgtStr = target.toString();
         String replStr = replacement.toString();

@@ -164,6 +164,11 @@ class ReferencePipeline<T> implements Stream<T> {
     }
 
     @SuppressWarnings("unchecked")
+    public DoubleStream mapToDouble(java.util.function.ToDoubleFunction<? super T> mapper) {
+        Objects.requireNonNull(mapper);
+        return new DoublePipeline(this.<Double>map(x -> mapper.applyAsDouble(x)));
+    }
+
     public LongStream mapToLong(ToLongFunction<? super T> mapper) {
         Objects.requireNonNull(mapper);
         return new LongPipeline(new ReferencePipeline<Long>(this, flags & ~(DISTINCT | SORTED), (f, down) -> new Sink.Chained(down) {

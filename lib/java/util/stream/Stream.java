@@ -20,7 +20,7 @@ import java.util.function.ToLongFunction;
 /**
  * The model of java.util.stream.Stream, run one element after another as the JDK runs a sequential stream (a
  * parallel one too: a sequential run is one of the runs it allows). Not modelled: limit, skip, takeWhile, dropWhile,
- * mapMulti, iterate, generate, mapToDouble and DoubleStream.
+ * mapMulti, iterate, generate.
  */
 public interface Stream<T> extends BaseStream<T, Stream<T>> {
     Stream<T> filter(Predicate<? super T> predicate);
@@ -30,6 +30,8 @@ public interface Stream<T> extends BaseStream<T, Stream<T>> {
     IntStream mapToInt(ToIntFunction<? super T> mapper);
 
     LongStream mapToLong(ToLongFunction<? super T> mapper);
+
+    DoubleStream mapToDouble(java.util.function.ToDoubleFunction<? super T> mapper);
 
     <R> Stream<R> flatMap(Function<? super T, ? extends Stream<? extends R>> mapper);
 
