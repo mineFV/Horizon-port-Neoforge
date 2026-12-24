@@ -28,7 +28,7 @@ final class ScreenTextures {
     record Read(Map<String, Path> files, List<Sprite> atlas, Map<String, int[]> sizes) {}
 
     private static final Pattern INTERFACE = Pattern.compile("assets/([a-z0-9_.-]+)/gui/(.+\\.png)");
-    private static final String ATLAS = "assets/minecraft/atlases/blocks.json";
+    static final String ATLAS = "assets/minecraft/atlases/blocks.json";
 
     static Read of(Map<String, Path> resources, Set<String> owned) throws IOException {
         Map<String, Path> files = new TreeMap<>();

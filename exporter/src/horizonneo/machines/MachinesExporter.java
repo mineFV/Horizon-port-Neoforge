@@ -118,6 +118,8 @@ public final class MachinesExporter {
             types.add(id.toString(), t);
         }
         o.add("block_entity_types", types);
+        o.add("entity_types", entities(level, namespaces));
+        o.add("fluid_types", fluidTypes(server, namespaces));
 
         JsonArray menus = new JsonArray();
         for (ResourceLocation id : new TreeSet<>(BuiltInRegistries.MENU.keySet())) if (namespaces.contains(id.getNamespace())) menus.add(id.toString());
@@ -269,6 +271,131 @@ public final class MachinesExporter {
         o.addProperty("block_items", String.join(";", blockItems));
         o.addProperty("entity_type", entityTypes());
         return o;
+    }
+
+    /**
+     * The mods' own fluids, each source by its id: its flowing one, its bucket and its block, the numbers of its FluidType and of how it flows (what asks for an entity is asked for none: a type whose
+     * answer needs one is left unread), and the values its own class of FluidType holds for all to see: a client's textures and colour of it are nowhere else on a server.
+     */
+    static JsonObject fluidTypes(MinecraftServer server, Set<String> namespaces) {
+        JsonObject all = new JsonObject();
+        ServerLevel level = server.overworld();
+        for (net.minecraft.world.level.material.Fluid fluid : BuiltInRegistries.FLUID) {
+            ResourceLocation id = BuiltInRegistries.FLUID.getKey(fluid);
+            if (!namespaces.contains(id.getNamespace()) || !fluid.isSource(fluid.defaultFluidState())) continue;
+            net.neoforged.neoforge.fluids.FluidType type = fluid.getFluidType();
+            JsonObject f = new JsonObject(), unread = new JsonObject();
+            read(f, unread, "light_level", () -> number(type.getLightLevel()));
+            read(f, unread, "density", () -> number(type.getDensity()));
+            read(f, unread, "viscosity", () -> number(type.getViscosity()));
+            read(f, unread, "temperature", () -> number(type.getTemperature()));
+            read(f, unread, "motion_scale", () -> number(type.motionScale(null)));
+            read(f, unread, "fall_distance_modifier", () -> number(type.getFallDistanceModifier(null)));
+            read(f, unread, "can_push_entity", () -> yes(type.canPushEntity(null)));
+            read(f, unread, "can_swim", () -> yes(type.canSwim(null)));
+            read(f, unread, "can_drown", () -> yes(type.canDrownIn(null)));
+            read(f, unread, "can_extinguish", () -> yes(type.canExtinguish((net.minecraft.world.entity.Entity) null)));
+            read(f, unread, "can_convert_to_source", () -> yes(type.canConvertToSource(fluid.defaultFluidState(), level, AT)));
+            read(f, unread, "supports_boating", () -> yes(type.supportsBoating(null)));
+            read(f, unread, "can_hydrate", () -> yes(type.canHydrate((net.minecraft.world.entity.Entity) null)));
+            read(f, unread, "tick_rate", () -> number(fluid.getTickDelay(level)));
+            read(f, unread, "slope_find_distance", () -> number((Number) kept(net.minecraft.world.level.material.FlowingFluid.class, "getSlopeFindDistance", fluid, level)));
+            read(f, unread, "level_decrease_per_block", () -> number((Number) kept(net.minecraft.world.level.material.FlowingFluid.class, "getDropOff", fluid, level)));
+            read(f, unread, "explosion_resistance", () -> number((Number) kept(net.minecraft.world.level.material.Fluid.class, "getExplosionResistance", fluid, null)));
+            if (fluid instanceof net.minecraft.world.level.material.FlowingFluid flowing) f.addProperty("flowing", BuiltInRegistries.FLUID.getKey(flowing.getFlowing()).toString());
+            if (fluid.getBucket() != net.minecraft.world.item.Items.AIR) f.addProperty("bucket", BuiltInRegistries.ITEM.getKey(fluid.getBucket()).toString());
+            BlockState block = fluid.defaultFluidState().createLegacyBlock();
+            if (!block.isAir()) f.addProperty("block", BuiltInRegistries.BLOCK.getKey(block.getBlock()).toString());
+            JsonObject held = new JsonObject();
+            for (java.lang.reflect.Field field : type.getClass().getFields()) {
+                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+                try {
+                    Object value = field.get(type);
+                    if (value instanceof ResourceLocation) held.addProperty(field.getName(), value.toString());
+                    else if (value instanceof Number n) held.addProperty(field.getName(), n);
+                } catch (IllegalAccessException e) {
+                    unread.addProperty(field.getName(), String.valueOf(e));
+                }
+            }
+            f.addProperty("class", type.getClass().getName());
+            f.add("fields", held);
+            if (unread.size() > 0) f.add("unread", unread);
+            all.add(id.toString(), f);
+        }
+        return all;
+    }
+
+    /** What a method the game keeps to itself answers for a fluid (given the level, when it is asked by one). */
+    private static Object kept(Class<?> of, String name, Object fluid, ServerLevel level) {
+        try {
+            java.lang.reflect.Method m = level == null ? of.getDeclaredMethod(name) : of.getDeclaredMethod(name, net.minecraft.world.level.LevelReader.class);
+            m.setAccessible(true);
+            return level == null ? m.invoke(fluid) : m.invoke(fluid, level);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static JsonElement number(Number n) {
+        return new com.google.gson.JsonPrimitive(n);
+    }
+
+    private static JsonElement yes(boolean b) {
+        return new com.google.gson.JsonPrimitive(b);
+    }
+
+    /** The mods' own entity types: how each is made, and whether what it makes lives (NeoForge asks such a type's attributes as the game loads). */
+    static JsonObject entities(ServerLevel level, Set<String> namespaces) {
+        JsonObject all = new JsonObject();
+        for (net.minecraft.world.entity.EntityType<?> t : BuiltInRegistries.ENTITY_TYPE) {
+            ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(t);
+            if (!namespaces.contains(id.getNamespace())) continue;
+            JsonObject e = new JsonObject();
+            e.addProperty("living", net.minecraft.world.entity.ai.attributes.DefaultAttributes.hasSupplier(t));
+            e.addProperty("width", t.getWidth());
+            e.addProperty("height", t.getHeight());
+            e.addProperty("eyes", t.getDimensions().eyeHeight());
+            e.addProperty("saved", t.canSerialize());
+            e.addProperty("summoned", t.canSummon());
+            e.addProperty("fire_immune", t.fireImmune());
+            // In chunks, as the game counts it.
+            e.addProperty("tracking_range", t.clientTrackingRange());
+            e.addProperty("update_interval", t.updateInterval());
+            if (net.minecraft.world.entity.ai.attributes.DefaultAttributes.hasSupplier(t)) {
+                @SuppressWarnings("unchecked")
+                net.minecraft.world.entity.ai.attributes.AttributeSupplier made = net.minecraft.world.entity.ai.attributes.DefaultAttributes.getSupplier(
+                        (net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.LivingEntity>) t);
+                JsonObject attributes = new JsonObject();
+                BuiltInRegistries.ATTRIBUTE.holders().forEach(a -> {
+                    if (made.hasAttribute(a)) attributes.addProperty(a.key().location().toString(), made.getBaseValue(a));
+                });
+                e.add("attributes", attributes);
+                if (t.create(level) instanceof net.minecraft.world.entity.Mob mob) e.add("sounds", sounds(level, mob));
+            }
+            all.add(id.toString(), e);
+        }
+        return all;
+    }
+
+    /** The sounds a mob makes by itself, as its class gives them (none: it is silent there): what a mob tells no one outside (protected in the game). */
+    private static JsonObject sounds(ServerLevel level, net.minecraft.world.entity.Mob mob) {
+        JsonObject all = new JsonObject();
+        try {
+            java.lang.reflect.Method ambient = net.minecraft.world.entity.Mob.class.getDeclaredMethod("getAmbientSound");
+            java.lang.reflect.Method hurt = net.minecraft.world.entity.LivingEntity.class.getDeclaredMethod("getHurtSound", net.minecraft.world.damagesource.DamageSource.class);
+            java.lang.reflect.Method death = net.minecraft.world.entity.LivingEntity.class.getDeclaredMethod("getDeathSound");
+            for (java.lang.reflect.Method m : List.of(ambient, hurt, death)) m.setAccessible(true);
+            sound(all, "ambient", ambient.invoke(mob));
+            sound(all, "hurt", hurt.invoke(mob, level.damageSources().generic()));
+            sound(all, "death", death.invoke(mob));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            all.addProperty("unread", String.valueOf(e));
+        }
+        return all;
+    }
+
+    private static void sound(JsonObject all, String when, Object sound) {
+        if (sound instanceof net.minecraft.sounds.SoundEvent s) all.addProperty(when, s.getLocation().toString());
     }
 
     /**

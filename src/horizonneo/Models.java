@@ -24,8 +24,9 @@ import java.util.function.Predicate;
  * Mekanism 10.7.19): the loader reads the groups `frame` and, for each relative side, `<side>LEDs` and `<side>Port`;
  * the baked model draws the frame, and for each side its LEDs unlit when the side is inactive, its port too when it is
  * active, its LEDs lit (another part of their texture, full bright) when energy goes out there. Without model data
- * every side is inactive: the frame and the six sides' unlit LEDs. Its item (RenderEnergyCubeItem) draws that block
- * model with the side states its stored configuration gives, then the energy core: here, the model without data.
+ * every side is inactive: the frame and the six sides' unlit LEDs. Here its model is the frame, and each side's pieces are models of their own, drawn by
+ * its block entity from what the mod's Java says of its model data (lib.rs, looks.rs). Its item (RenderEnergyCubeItem) draws that block
+ * model with the side states its stored configuration gives, then the energy core: ItemModels.
  *
  * Mekanism's `mekanism:data_based` (DATA_BASED) is written as the model it draws without data.
  *
@@ -38,14 +39,19 @@ import java.util.function.Predicate;
 final class Models {
     private Models() {}
 
-    /** Each model loader known, with the groups of elements it draws when the block entity gives no data. */
+    static final String ENERGY_CUBE = "mekanism:energy_cube";
+
+    /** Each model loader known, with the groups of elements it draws whatever its block entity says; the energy cube's sides are drawn by it (Sided). */
     static final Map<String, List<String>> STATIC = Map.of(
-            "mekanism:energy_cube", List.of("frame", "bottomLEDs", "topLEDs", "frontLEDs", "backLEDs", "rightLEDs", "leftLEDs"));
+            ENERGY_CUBE, List.of("frame"));
 
     /** The groups of a known loader's model that aren't elements of Minecraft's: they go, the static ones as `elements`. */
     static final Map<String, List<String>> GROUPS = Map.of(
-            "mekanism:energy_cube", List.of("frame", "bottomLEDs", "topLEDs", "frontLEDs", "backLEDs", "rightLEDs", "leftLEDs",
+            ENERGY_CUBE, List.of("frame", "bottomLEDs", "topLEDs", "frontLEDs", "backLEDs", "rightLEDs", "leftLEDs",
                     "bottomPort", "topPort", "frontPort", "backPort", "rightPort", "leftPort"));
+
+    /** Mekanism's RelativeSide, in its order, as the loader's groups name them. */
+    static final List<String> RELATIVE = List.of("front", "left", "right", "back", "top", "bottom");
 
     /**
      * Mekanism's transmitter loader. It reads an OBJ as NeoForge's obj loader does (`model`, `flip_v`...), and a second
@@ -86,8 +92,34 @@ final class Models {
      */
     record Transmitter(String block, String parts, boolean diversion) {}
 
-    /** The files rewritten, by their path in the package, and what was done, said once each; the transmitters drawn by their block entity. */
-    record Rewritten(Map<String, byte[]> files, List<String> notes, List<Transmitter> transmitters, List<Layered> layered) {}
+    /**
+     * A block drawn through the energy cube's loader, its sides by its block entity: the folder of their models (`<parts>/<side>_leds`, `_leds_lit`, `_port`, `_port_lit`), and how its
+     * blockstate turns its model for each `facing`, about x then y in degrees.
+     */
+    record Sided(String block, String parts, Map<String, int[]> turns) {}
+
+    /** The files rewritten, by their path in the package, and what was done, said once each; the transmitters drawn by their block entity; the blocks whose sides are. */
+    record Rewritten(Map<String, byte[]> files, List<String> notes, List<Transmitter> transmitters, List<Layered> layered, List<Sided> sided) {}
+
+    /** `types.rs`'s table of those, and an item the mod's own renderer draws the fluid of (ItemModels), for how high it does. */
+    static String table(List<Sided> sided, String fluidItem) {
+        StringBuilder b = new StringBuilder();
+        b.append("/// The blocks whose sides are drawn by their block entity's data (Models.Sided): each with the folder of its sides' models, and how its\n");
+        b.append("/// blockstate turns its model, about x then y in degrees, for each `facing`.\n");
+        b.append("#[allow(clippy::type_complexity)]\npub const SIDED: &[(&str, &str, &[(&str, i32, i32)])] = &[\n");
+        for (Sided d : sided) {
+            b.append("    (").append(Machines.rust(d.block())).append(", ").append(Machines.rust(d.parts())).append(", &[");
+            String between = "";
+            for (Map.Entry<String, int[]> t : d.turns().entrySet()) {
+                b.append(between).append("(").append(Machines.rust(t.getKey())).append(", ").append(t.getValue()[0]).append(", ").append(t.getValue()[1]).append(")");
+                between = ", ";
+            }
+            b.append("]),\n");
+        }
+        b.append("];\n\n/// An item whose fluid the mod's own renderer of items draws (ItemModels).\n");
+        b.append("pub const FLUID_ITEM: Option<&str> = ").append(fluidItem == null ? "None" : "Some(" + Machines.rust(fluidItem) + ")").append(";\n");
+        return b.toString();
+    }
 
     /**
      * A block entity drawn by a renderer of the mod's that draws an entity model layer, its block's own model drawing
@@ -139,24 +171,6 @@ final class Models {
             notes.add(rewritten.size() + " model" + (rewritten.size() == 1 ? "" : "s") + " drawn through " + String.join(", ", new TreeSet<>(rewritten.values()))
                     + ", written with the elements its loader draws without the block entity's data (" + String.join(", ", rewritten.keySet()) + ")");
         }
-        // The items the mod draws itself from such a block model: given that model.
-        List<String> items = new ArrayList<>();
-        for (Map.Entry<String, Map<String, Object>> e : models.entrySet()) {
-            String id = e.getKey();
-            int slash = id.indexOf(":item/");
-            if (slash < 0 || !"builtin/entity".equals(Json.text(e.getValue(), "parent"))) continue;
-            String item = id.substring(0, slash) + ":" + id.substring(slash + ":item/".length());
-            String block = blockModel(content, item);
-            if (block == null || !reaches(block, rewritten, models)) continue;
-            Map<String, Object> out = new LinkedHashMap<>(e.getValue());
-            out.put("parent", block);
-            files.put(fileOf.get(id), (Json.write(out) + "\n").getBytes(StandardCharsets.UTF_8));
-            items.add(item);
-        }
-        if (!items.isEmpty()) {
-            notes.add(items.size() + " item" + (items.size() == 1 ? "" : "s") + " the mod draws itself from its block's model given that model (" + String.join(", ", items)
-                    + "); what its renderer adds (the side configuration's ports and LEDs, an energy core) isn't drawn");
-        }
         // Mekanism's data-based models: the one drawn without data.
         List<String> dataBased = new ArrayList<>();
         for (Map.Entry<String, Map<String, Object>> e : models.entrySet()) {
@@ -182,7 +196,91 @@ final class Models {
                         + ") with " + l.sprite() + ", the lid closed: a lid opening isn't drawn");
             }
         }
-        return new Rewritten(files, notes, transmitters, layered);
+        return new Rewritten(files, notes, transmitters, layered, sided(content, models, rewritten, files, notes));
+    }
+
+    /** The energy cube loader's blocks (ENERGY_CUBE): each side's pieces written as models of their own, over the block's model for their textures. */
+    private static List<Sided> sided(Map<String, Path> content, Map<String, Map<String, Object>> models, Map<String, String> rewritten, Map<String, byte[]> files, List<String> notes) throws IOException {
+        List<Sided> drawn = new ArrayList<>();
+        for (Map.Entry<String, Path> e : content.entrySet()) {
+            String block = blockstateId(e.getKey());
+            if (block == null || !(read(e.getValue()) instanceof Map<?, ?> state) || !(state.get("variants") instanceof Map<?, ?> variants)) continue;
+            String model = null;
+            Map<String, int[]> turns = new TreeMap<>();
+            boolean one = !variants.isEmpty();
+            for (Map.Entry<?, ?> v : variants.entrySet()) {
+                String key = String.valueOf(v.getKey());
+                if (!(v.getValue() instanceof Map<?, ?> m) || !(m.get("model") instanceof String name) || model != null && !model.equals(name) || !key.isEmpty() && !key.startsWith("facing=") || key.contains(",")) {
+                    one = false;
+                    break;
+                }
+                model = name;
+                turns.put(key.substring(key.indexOf('=') + 1), new int[] {degrees(m.get("x")), degrees(m.get("y"))});
+            }
+            if (!one || !reaches(model, rewritten, models)) continue;
+            Map<String, Object> groups = null;
+            Map<String, Object> textures = new TreeMap<>();
+            String id = model.contains(":") ? model : "minecraft:" + model;
+            for (int depth = 0; id != null && models.containsKey(id) && depth < 32; depth++) {
+                Map<String, Object> m = models.get(id);
+                Json.object(m.get("textures")).forEach(textures::putIfAbsent);
+                if (groups == null && ENERGY_CUBE.equals(Json.text(m, "loader"))) groups = m;
+                String parent = Json.text(m, "parent");
+                id = parent == null || parent.contains(":") ? parent : "minecraft:" + parent;
+            }
+            if (groups == null) continue;
+            String parts = parts(model.contains(":") ? model : "minecraft:" + model);
+            for (String side : RELATIVE) {
+                List<Object> leds = Json.array(groups.get(side + "LEDs")), port = Json.array(groups.get(side + "Port"));
+                files.put(modelFile(parts + "/" + side + "_leds"), bytes(elements(model, leds)));
+                files.put(modelFile(parts + "/" + side + "_leds_lit"), bytes(elements(model, lit(leds, textures, true))));
+                files.put(modelFile(parts + "/" + side + "_port"), bytes(elements(model, port)));
+                files.put(modelFile(parts + "/" + side + "_port_lit"), bytes(elements(model, lit(port, textures, false))));
+            }
+            drawn.add(new Sided(block, parts, turns));
+        }
+        if (!drawn.isEmpty()) notes.add(drawn.size() + " block" + (drawn.size() == 1 ? "" : "s") + " whose sides are drawn by their block entity, as the side configuration the server sends has them ("
+                + String.join(", ", drawn.stream().map(Sided::block).toList()) + ")");
+        return drawn;
+    }
+
+    private static int degrees(Object n) {
+        return n instanceof Number d ? d.intValue() : 0;
+    }
+
+    private static Map<String, Object> elements(String model, List<Object> elements) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("parent", model);
+        m.put("elements", elements);
+        return m;
+    }
+
+    /**
+     * Elements as EnergyCubeBakedModel has them where energy goes out: LEDs (`leds`) two texels to the left in their texture and full bright (LED_TRANSFORMS); of a port, the faces
+     * whose texture's path has "led" in it alone full bright (QuadTransformation.filtered_fullbright).
+     */
+    private static List<Object> lit(List<Object> elements, Map<String, Object> textures, boolean leds) {
+        List<Object> out = new ArrayList<>();
+        for (Object o : elements) {
+            Map<String, Object> element = Json.object(o), bright = new LinkedHashMap<>(), dark = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> f : Json.object(element.get("faces")).entrySet()) {
+                Map<String, Object> face = new LinkedHashMap<>(Json.object(f.getValue()));
+                String texture = String.valueOf(face.get("texture"));
+                for (int depth = 0; texture.startsWith("#") && depth < 8; depth++) texture = String.valueOf(textures.get(texture.substring(1)));
+                if (leds && face.get("uv") instanceof List<?> uv && uv.size() == 4 && uv.get(0) instanceof Number u0 && uv.get(2) instanceof Number u1) {
+                    face.put("uv", List.of(u0.doubleValue() - 2.0, uv.get(1), u1.doubleValue() - 2.0, uv.get(3)));
+                }
+                (leds || texture.substring(texture.indexOf(':') + 1).contains("led") ? bright : dark).put(f.getKey(), face);
+            }
+            for (Map<String, Object> faces : List.of(dark, bright)) {
+                if (faces.isEmpty()) continue;
+                Map<String, Object> part = new LinkedHashMap<>(element);
+                part.put("faces", faces);
+                if (faces == bright) part.put("light_emission", 15);
+                out.add(part);
+            }
+        }
+        return out;
     }
 
     /**
