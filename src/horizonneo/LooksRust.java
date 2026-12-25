@@ -300,12 +300,55 @@ final class LooksRust {
                 whole
             }
 
+            /// The models of the coloured faces of the blocks whose block entity draws them (types.rs, TINTED).
+            pub fn tinted_models() -> Vec<String> {
+                let mut all: Vec<String> = types::TINTED.iter().flat_map(|t| t.1).flat_map(|f| [f.1, f.2]).filter(|m| !m.is_empty()).map(str::to_string).collect();
+                all.sort();
+                all.dedup();
+                all
+            }
+
+            /// Such a block's coloured faces, drawn by its block entity: those of its state's variant, turned as its blockstate turns its model, each in its model's own way, in the colour the
+            /// mod's Java gave (HorizonBridge.save: by the faces' tint index, the first it gives one for); in none, as they are. Whether all were.
+            pub fn draw_tinted(draw: &mut dyn BlockEntityDrawContext, faces: &[(&str, &str, &str, i32, i32)], state: &dyn Fn(&str) -> Option<String>, nbt: &Compound) -> bool {
+                let its = |key: &str| key.is_empty() || key.split(',').all(|pair| pair.split_once('=').is_some_and(|(name, value)| state(name).as_deref() == Some(value)));
+                let Some(&(_, model, other, x, y)) = faces.iter().find(|f| its(f.0)) else {
+                    return true;
+                };
+                // Its data has the property of its data-based model (HorizonModelData).
+                let name = if !other.is_empty() && look_text(nbt) == "1" { other } else { model };
+                if name.is_empty() {
+                    return true;
+                }
+                let Some(&piece) = crate::PIECES.lock().unwrap_or_else(|e| e.into_inner()).get(name) else {
+                    return false;
+                };
+                let mut options = TerrainModelOptions::default();
+                if let Some(Tag::IntArray(colors)) = nbt.get(&crate::key("horizon:tint")) {
+                    if let Some(color) = colors.iter().find(|c| **c != -1) {
+                        options = options.with_tint(*color as u32 & 0xFFFFFF);
+                    }
+                }
+                draw.push();
+                draw.rotate_about([0.0, 1.0, 0.0], -y as f32, [0.5; 3]);
+                draw.rotate_about([1.0, 0.0, 0.0], -x as f32, [0.5; 3]);
+                let drawn = draw.terrain_model(piece, options);
+                draw.pop();
+                if let Err(e) = &drawn {
+                    bridge::said(format!("{name}: a block's coloured faces couldn't be drawn: {e:?}"));
+                }
+                drawn.is_ok()
+            }
+
             /// What the server tells the clients of such a block (HorizonBridge.save).
             pub fn look(nbt: &Compound) -> Option<Compound> {
-                let tag = nbt.get(&crate::key("horizon:look"))?;
                 let mut out = Compound::new();
-                out.insert(crate::key("horizon:look"), tag.clone());
-                Some(out)
+                for name in ["horizon:look", "horizon:tint"] {
+                    if let Some(tag) = nbt.get(&crate::key(name)) {
+                        out.insert(crate::key(name), tag.clone());
+                    }
+                }
+                (!out.is_empty()).then_some(out)
             }
 
             pub fn look_text(nbt: &Compound) -> String {

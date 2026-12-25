@@ -99,11 +99,38 @@ final class Models {
     record Sided(String block, String parts, Map<String, int[]> turns) {}
 
     /** The files rewritten, by their path in the package, and what was done, said once each; the transmitters drawn by their block entity; the blocks whose sides are. */
-    record Rewritten(Map<String, byte[]> files, List<String> notes, List<Transmitter> transmitters, List<Layered> layered, List<Sided> sided) {}
+    record Rewritten(Map<String, byte[]> files, List<String> notes, List<Transmitter> transmitters, List<Layered> layered, List<Sided> sided, List<Tinted> tinted) {}
+
+    /**
+     * A block with a block entity some of whose faces take a colour (a `tintindex`): the mod's Java gives it (RegisterColorHandlersEvent.Block: Mekanism's fluid tanks' by their tier, its QIO
+     * blocks' by their frequency), and Horizon asks a block's colour where no Java can be asked. So its block entity draws those faces, in the colour its data has (HorizonBridge.save), and its
+     * blockstate names a model without them. For each of the blockstate's variants.
+     */
+    record Tinted(String block, List<Faces> faces) {}
+
+    /**
+     * The faces of one variant, by its key ("facing=north,active=true"): their model, null for none; the one in its place when its model is a data-based one (DATA_BASED) and the block entity's
+     * data has that model's property, null for another; how the blockstate turns them, about x then y in degrees.
+     */
+    record Faces(String key, String model, String other, int x, int y) {}
 
     /** `types.rs`'s table of those, and an item the mod's own renderer draws the fluid of (ItemModels), for how high it does. */
-    static String table(List<Sided> sided, String fluidItem) {
+    static String table(List<Sided> sided, List<Tinted> tinted, String fluidItem) {
         StringBuilder b = new StringBuilder();
+        b.append("/// The blocks whose coloured faces are drawn by their block entity (Models.Tinted): for each variant of their blockstate, by its key, the model of those faces, the one\n");
+        b.append("/// drawn when its data has its data-based model's property, and how the blockstate turns them, about x then y in degrees.\n");
+        b.append("#[allow(clippy::type_complexity)]\npub const TINTED: &[(&str, &[(&str, &str, &str, i32, i32)])] = &[\n");
+        for (Tinted t : tinted) {
+            b.append("    (").append(Machines.rust(t.block())).append(", &[");
+            String between = "";
+            for (Faces f : t.faces()) {
+                b.append(between).append("(").append(Machines.rust(f.key())).append(", ").append(Machines.rust(f.model() == null ? "" : f.model())).append(", ")
+                        .append(Machines.rust(f.other() == null ? "" : f.other())).append(", ").append(f.x()).append(", ").append(f.y()).append(")");
+                between = ", ";
+            }
+            b.append("]),\n");
+        }
+        b.append("];\n\n");
         b.append("/// The blocks whose sides are drawn by their block entity's data (Models.Sided): each with the folder of its sides' models, and how its\n");
         b.append("/// blockstate turns its model, about x then y in degrees, for each `facing`.\n");
         b.append("#[allow(clippy::type_complexity)]\npub const SIDED: &[(&str, &str, &[(&str, i32, i32)])] = &[\n");
@@ -139,8 +166,11 @@ final class Models {
     static final List<Layered> LAYERED = List.of(new Layered("mekanism:personal_chest", "minecraft:chest#main",
             "mekanism:block/models/personal_chest", List.of("lid", "lock", "bottom")));
 
-    /** The models of `content` (assets/<namespace>/models/...) drawn through a known loader, rewritten, and the items drawn from them. */
-    static Rewritten rewrite(Map<String, Path> content) throws IOException {
+    /**
+     * The models of `content` (assets/<namespace>/models/...) drawn through a known loader, rewritten, and the items drawn from them; those of the blocks that have a block entity
+     * (`entities`) without their coloured faces.
+     */
+    static Rewritten rewrite(Map<String, Path> content, Set<String> entities) throws IOException {
         Map<String, String> fileOf = new TreeMap<>();
         Map<String, Map<String, Object>> models = new TreeMap<>();
         for (Map.Entry<String, Path> e : content.entrySet()) {
@@ -182,7 +212,7 @@ final class Models {
         }
         if (!dataBased.isEmpty()) {
             notes.add(dataBased.size() + " model" + (dataBased.size() == 1 ? "" : "s") + " drawn through " + DATA_BASED + ", written as the model drawn without the block entity's data ("
-                    + String.join(", ", dataBased) + "); the models drawn with it (a QIO redstone adapter emitting a signal: its lit one) aren't");
+                    + String.join(", ", dataBased) + "); the models drawn with it are drawn by its block entity where the tool can tell their faces apart (Tinted)");
         }
         List<Transmitter> transmitters = transmitters(content, models, fileOf, files, notes);
         // The renderers drawing an entity model layer: those whose block and texture the content has.
@@ -196,7 +226,140 @@ final class Models {
                         + ") with " + l.sprite() + ", the lid closed: a lid opening isn't drawn");
             }
         }
-        return new Rewritten(files, notes, transmitters, layered, sided(content, models, rewritten, files, notes));
+        List<Sided> sided = sided(content, models, rewritten, files, notes);
+        Set<String> already = new TreeSet<>();
+        for (Transmitter t : transmitters) already.add(t.block());
+        for (Layered l : layered) already.add(l.block());
+        for (Sided s : sided) already.add(s.block());
+        return new Rewritten(files, notes, transmitters, layered, sided, tinted(content, models, entities, already, files, notes));
+    }
+
+    /** A model as its parents leave it: its elements, its textures, its render type; `known`: every parent is the content's or the game's, none drawn through a loader. */
+    private record Whole(String id, List<Object> elements, Map<String, Object> textures, String renderType, boolean known) {}
+
+    private static Whole whole(String model, Map<String, Map<String, Object>> models) {
+        List<Object> elements = null;
+        Map<String, Object> textures = new TreeMap<>();
+        String render = null, id = model;
+        boolean known = true;
+        for (int depth = 0; id != null && depth < 32; depth++) {
+            Map<String, Object> m = models.get(id);
+            // The game's own: no element of theirs is coloured but the plants', and the child's elements hide them.
+            if (m == null) break;
+            if (Json.text(m, "loader") != null) known = false;
+            Json.object(m.get("textures")).forEach(textures::putIfAbsent);
+            if (elements == null && m.get("elements") instanceof List<?> all && !all.isEmpty()) elements = Json.array(all);
+            if (render == null) render = Json.text(m, "render_type");
+            String parent = Json.text(m, "parent");
+            id = parent == null || parent.contains(":") ? parent : "minecraft:" + parent;
+        }
+        return new Whole(model, elements == null ? List.of() : elements, textures, render, known);
+    }
+
+    /** What a face's texture stands for, through the names it goes by. */
+    private static String texture(Object face, Map<String, Object> textures) {
+        String name = Json.text(Json.object(face), "texture");
+        for (int i = 0; name != null && name.startsWith("#") && i < 32; i++) name = textures.get(name.substring(1)) instanceof String next ? next : null;
+        return String.valueOf(name);
+    }
+
+    private static boolean coloured(Object face) {
+        return Json.object(face).get("tintindex") instanceof Number n && n.intValue() >= 0;
+    }
+
+    /** An element with those of its faces alone; null when it has none. */
+    private static Map<String, Object> with(Map<String, Object> element, java.util.function.Predicate<String> sides) {
+        Map<String, Object> faces = new LinkedHashMap<>();
+        Json.object(element.get("faces")).forEach((side, face) -> {
+            if (sides.test(side)) faces.put(side, face);
+        });
+        if (faces.isEmpty()) return null;
+        Map<String, Object> out = new LinkedHashMap<>(element);
+        out.put("faces", faces);
+        return out;
+    }
+
+    /** A model's elements that way, over it for its textures; null when there are none. */
+    private static Map<String, Object> only(Whole of, java.util.function.BiPredicate<Integer, String> sides) {
+        List<Object> elements = new ArrayList<>();
+        for (int i = 0; i < of.elements().size(); i++) {
+            int n = i;
+            Map<String, Object> kept = with(Json.object(of.elements().get(i)), side -> sides.test(n, side));
+            if (kept != null) elements.add(kept);
+        }
+        if (elements.isEmpty()) return null;
+        Map<String, Object> m = elements(of.id(), elements);
+        if (of.renderType() != null) m.put("render_type", of.renderType());
+        return m;
+    }
+
+    /** The blocks whose coloured faces their block entity draws (Tinted). */
+    private static List<Tinted> tinted(Map<String, Path> content, Map<String, Map<String, Object>> models, Set<String> entities, Set<String> already, Map<String, byte[]> files,
+            List<String> notes) throws IOException {
+        List<Tinted> drawn = new ArrayList<>();
+        for (Map.Entry<String, Path> e : content.entrySet()) {
+            String block = blockstateId(e.getKey());
+            if (block == null || !entities.contains(block) || already.contains(block) || !(read(e.getValue()) instanceof Map<?, ?> state) || !(state.get("variants") instanceof Map<?, ?> variants)) continue;
+            List<Faces> faces = new ArrayList<>();
+            Map<String, byte[]> made = new TreeMap<>();
+            Map<String, Object> now = new LinkedHashMap<>();
+            boolean whole = true, any = false;
+            for (Map.Entry<?, ?> v : variants.entrySet()) {
+                if (!(v.getValue() instanceof Map<?, ?> m) || !(m.get("model") instanceof String name)) {
+                    whole = false;
+                    break;
+                }
+                String key = String.valueOf(v.getKey()), id = name.contains(":") ? name : "minecraft:" + name;
+                // A data-based model: the one drawn without data, and the one of its property.
+                Map<String, Object> based = models.get(id);
+                String second = null;
+                if (based != null && DATA_BASED.equals(Json.text(based, "loader"))) {
+                    List<String> others = based.keySet().stream().filter(k -> !Set.of("loader", "no_data", "parent", "textures", "display").contains(k)).toList();
+                    if (others.size() == 1 && based.get(others.get(0)) instanceof String one) second = one;
+                    if (Json.text(based, "no_data") != null) id = Json.text(based, "no_data");
+                }
+                Whole one = whole(id, models), other = second == null ? null : whole(second, models);
+                if (!one.known() || other != null && (!other.known() || other.elements().size() != one.elements().size())) {
+                    whole = false;
+                    break;
+                }
+                // Drawn by the block entity: the coloured faces, and those that aren't the same in the other model.
+                java.util.function.BiPredicate<Integer, String> its = (n, side) -> {
+                    Map<String, Object> a = Json.object(one.elements().get(n)), b = other == null ? a : Json.object(other.elements().get(n));
+                    Object f = Json.object(a.get("faces")).get(side), g = Json.object(b.get("faces")).get(side);
+                    return f != null && coloured(f) || g != null && coloured(g)
+                            || other != null && (!java.util.Objects.equals(f, g) || !java.util.Objects.equals(a.get("neoforge_data"), b.get("neoforge_data")) || f != null && !texture(f, one.textures()).equals(texture(g, other.textures())));
+                };
+                Map<String, Object> piece = only(one, its), instead = other == null ? null : only(other, its), rest = only(one, its.negate());
+                if (piece == null) {
+                    faces.add(new Faces(key, null, null, 0, 0));
+                    now.put(key, m);
+                    continue;
+                }
+                if (rest == null) {
+                    whole = false;
+                    break;
+                }
+                any = true;
+                String parts = parts(id);
+                made.put(modelFile(parts + "/plain"), bytes(rest));
+                made.put(modelFile(parts + "/coloured"), bytes(piece));
+                if (instead != null) made.put(modelFile(parts + "/coloured_with"), bytes(instead));
+                faces.add(new Faces(key, parts + "/coloured", instead == null ? null : parts + "/coloured_with", degrees(m.get("x")), degrees(m.get("y"))));
+                Map<String, Object> variant = new LinkedHashMap<>(Json.object(m));
+                variant.put("model", parts + "/plain");
+                now.put(key, variant);
+            }
+            if (!whole || !any) continue;
+            files.putAll(made);
+            Map<String, Object> out = new LinkedHashMap<>(Json.object(state));
+            out.put("variants", now);
+            files.put(e.getKey(), bytes(out));
+            drawn.add(new Tinted(block, faces));
+        }
+        if (!drawn.isEmpty()) notes.add(drawn.size() + " block" + (drawn.size() == 1 ? "" : "s") + " whose coloured faces are drawn by their block entity, in the colour the mod's Java gives ("
+                + String.join(", ", drawn.stream().map(Tinted::block).toList()) + ")");
+        return drawn;
     }
 
     /** The energy cube loader's blocks (ENERGY_CUBE): each side's pieces written as models of their own, over the block's model for their textures. */

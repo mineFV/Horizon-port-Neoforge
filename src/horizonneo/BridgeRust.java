@@ -1132,6 +1132,9 @@ final class BridgeRust {
                 k.next = (next != k.saved).then_some(next);
             }
 
+            /// Whether the mod's Java asked whom to tell of something since the last tick's end, but as one of the block entities ticked (Kept.told).
+            static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
             /// What is saved of it and not in Horizon's compound yet, to write there now.
             fn write_now(pos: At, k: &mut Kept) -> Option<Write> {
                 let after = k.next.take()?;
@@ -1142,14 +1145,14 @@ final class BridgeRust {
             /// The end of a server's tick, after the mods heard of it: the block entities whose turn it is saved (`stopping`: all).
             fn save_due(kept: &mut HashMap<At, Kept>, stopping: bool) -> Vec<Write> {
                 let now = TICKS.load(Ordering::Relaxed);
-                // The mod asked whom to tell of something: what clients draw may have changed.
-                let told = {told}().unwrap_or(true);
+                // The mod asked whom to tell of something: what clients draw may have changed. Of what it told as one of them ticked (Kept.told), that one's alone.
+                let told = {told}().unwrap_or(true) | TOLD.swap(false, Ordering::Relaxed);
                 let mut due: Vec<At> = kept
                     .iter()
                     .filter(|(pos, k)| {
                         let turn = (now + (pos[0] >> 4).wrapping_mul(31).wrapping_add(pos[2] >> 4).rem_euclid(SAVE_EVERY as i32) as u64) % SAVE_EVERY == 0;
                         // One that doesn't tick may still be changed by those that do: its chunk's turn comes for it too.
-                        stopping || turn || k.new || k.ticker.is_some() && (k.unsaved && (k.ticked < now || told && k.drawn) || k.next.is_some() && k.ticked < now)
+                        stopping || turn || k.new || k.ticker.is_some() && (k.unsaved && (k.ticked < now || k.drawn && (told || k.told)) || k.next.is_some() && k.ticked < now)
                     })
                     .map(|(pos, _)| *pos)
                     .collect();
@@ -1160,6 +1163,7 @@ final class BridgeRust {
                         continue;
                     };
                     save_here(pos, k);
+                    k.told = false;
                     if stopping || k.ticked < now {
                         writes.extend(write_now(pos, k));
                     }
@@ -2357,6 +2361,8 @@ final class BridgeRust {
                 unsaved: bool,
                 new: bool,
                 drawn: bool,
+                /// Whether its Java asked whom to tell of something as it last ticked: what clients draw of it may have changed.
+                told: bool,
                 /// Horizon's item slots as they stood when they last agreed with the Java's, each in Horizon's own form
                 /// of a saved stack (None: empty), and the Java's, a copy of each stack (HorizonBridge.slotsSeen's array): a slot of
                 /// Horizon's that isn't what it was was changed there (a click, a hopper) and goes to the Java before it ticks;
@@ -3482,6 +3488,9 @@ final class BridgeRust {
                         n
                     }
                 };
+                if {told}().unwrap_or(false) {
+                    TOLD.store(true, Ordering::Relaxed);
+                }
                 if let Err(e) = {tickWith}(k.ticker.clone(), k.object.clone()) {
                     // The game would stop the server with a crash report; here the block entity is made again from its
                     // compound at the next tick, and what it threw is said once.
@@ -3490,6 +3499,7 @@ final class BridgeRust {
                     return Some(out);
                 }
                 (k.ticked, k.unsaved, k.drawn) = (TICKS.load(Ordering::Relaxed), true, drawn);
+                k.told |= {told}().unwrap_or(false);
                 // Its compound: its Java as the server's last tick left it, when that was saved then (save_due).
                 if let Some(next) = k.next.take() {
                     k.saved = next;
@@ -3645,7 +3655,7 @@ final class BridgeRust {
                     }
                 }
                 Ok(Some(Kept { id: id.to_string(), object, ticker: None, loaded: false, saved: nbt.clone(), keys: BTreeSet::new(), next: None, ticked: 0, unsaved: true, new: true,
-                    drawn: false, horizon: Vec::new(), java: None, slots: 0 }))
+                    drawn: false, told: false, horizon: Vec::new(), java: None, slots: 0 }))
             }
 
             /// A tag of Horizon's as the mod's.

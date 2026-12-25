@@ -332,7 +332,7 @@ final class SdkRust {
                     for &(id, blocks, ticker) in types::TYPES {
                         let key = registrar.block_entity_type(id).blocks(blocks).build();
                         let transmitter = blocks.iter().any(|b| types::TRANSMITTERS.iter().any(|t| t.0 == *b));
-                        let sided = blocks.iter().any(|b| types::SIDED.iter().any(|s| s.0 == *b));
+                        let sided = blocks.iter().any(|b| types::SIDED.iter().any(|s| s.0 == *b) || types::TINTED.iter().any(|t| t.0 == *b));
                         if let Err(e) = registrar.block_entity_part(&key, Machine { id, block: ticker, transmitter, sided }) {
                             eprintln!("[{MOD}] {id}: its part couldn't be attached: {e:?}");
                         }
@@ -481,7 +481,7 @@ final class SdkRust {
                 /// The pieces of the transmitters' models (types.rs, TRANSMITTERS), which no blockstate names: baked for their
                 /// block entities to draw.
                 fn standalone_models(&self, _: &RegistrationContext, event: &mut StandaloneModelsEvent<'_>) {
-                    for model in transmitter_models().into_iter().chain(looks::sided_models()) {
+                    for model in transmitter_models().into_iter().chain(looks::sided_models()).chain(looks::tinted_models()) {
                         if !event.models.contains(&model) {
                             event.models.push(model);
                         }
@@ -528,7 +528,7 @@ final class SdkRust {
                     drop(layers);
                     let mut models = PIECES.lock().unwrap_or_else(|e| e.into_inner());
                     models.clear();
-                    for name in transmitter_models().into_iter().chain(looks::sided_models()) {
+                    for name in transmitter_models().into_iter().chain(looks::sided_models()).chain(looks::tinted_models()) {
                         match Identifier::try_from(name.clone()).map(|id| host.render_assets().model(&id)) {
                             Ok(Ok(model)) => {
                                 models.insert(name, model);
@@ -2675,7 +2675,7 @@ final class SdkRust {
                 id: &'static str,
                 block: Option<&'static str>,
                 transmitter: bool,
-                /// Whether its blocks' sides are drawn by its data (types.rs, SIDED).
+                /// Whether its blocks' sides, or their coloured faces, are drawn by its data (types.rs, SIDED and TINTED).
                 sided: bool,
             }
 
@@ -2817,20 +2817,20 @@ final class SdkRust {
                     let slots = event.entity.items.len();
                     let as_left = slots == 0 || slots_kept().get(&at).is_some_and(|kept| same_slots(kept, &event.entity.items));
                     let mut world = |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true);
-                    let again = if as_left { bridge::tick_again(&id, at, &event.entity.nbt, slots, energy, self.transmitter, &mut world) } else { None };
+                    let again = if as_left { bridge::tick_again(&id, at, &event.entity.nbt, slots, energy, self.transmitter || self.sided, &mut world) } else { None };
                     let whole = again.is_none();
                     let ticked = again.unwrap_or_else(|| {
                         let items: Vec<Option<Compound>> = event.entity.items.iter().map(|s| s.as_ref().and_then(|s| s.to_nbt(&*host))).collect();
                         let mut world = |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true);
-                        bridge::tick_slots(block, &id, at, &event.entity.nbt, items, energy, self.transmitter, &mut world)
+                        bridge::tick_slots(block, &id, at, &event.entity.nbt, items, energy, self.transmitter || self.sided, &mut world)
                     });
                     let mut changed = false;
                     // A transmitter whose connections changed is sent to the clients again, as Mekanism sends its update
-                    // packet then: they draw it from them.
+                    // packet then: they draw it from them. So is a block whose sides or coloured faces its data draws, once it says otherwise.
                     let mut look = false;
                     let made = whole && self.transmitter;
                     if let Some(saved) = ticked.nbt {
-                        look = self.transmitter && transmitter_look(&event.entity.nbt) != transmitter_look(&saved);
+                        look = self.transmitter && transmitter_look(&event.entity.nbt) != transmitter_look(&saved) || self.sided && looks::look(&event.entity.nbt) != looks::look(&saved);
                         event.entity.nbt = saved;
                         changed = true;
                     }
@@ -2871,7 +2871,7 @@ final class SdkRust {
                     if look {
                         host.block_entity_sync(event.pos);
                     }
-                    if look || made {
+                    if self.transmitter && (look || made) {
                         let arms: String = transmitter_connections(&transmitter_look(&event.entity.nbt)).iter().zip("dunswe".chars()).filter(|(kind, _)| **kind != 3).map(|(_, side)| side).collect();
                         host.set_block_property_with(event.pos, ARMS, if arms.is_empty() { "none" } else { &arms }, 18);
                     }
@@ -2909,6 +2909,12 @@ final class SdkRust {
                         if looks::draw_sides(&mut *event.draw, sided, facing, &looks::look_text(&event.entity.nbt)) && own != Some(true) {
                             event.draw.keep();
                         }
+                    } else if let Some(tinted) = types::TINTED.iter().find(|t| t.0 == event.block) {
+                        let states = host.block_states();
+                        let of = |name: &str| event.state.property(&states, name).ok().flatten().map(str::to_string);
+                        if looks::draw_tinted(&mut *event.draw, tinted.1, &of, &event.entity.nbt) && own != Some(true) {
+                            event.draw.keep();
+                        }
                     } else if let Some(&(block, layer, sprite, parts)) = types::LAYERED.iter().find(|l| l.0 == event.block).filter(|_| own != Some(true)) {
                         let states = host.block_states();
                         let facing = event.state.property(&states, "facing").ok().flatten();
@@ -2933,7 +2939,7 @@ final class SdkRust {
                 /// A transmitter is drawn as far as its chunk is, as NeoForge draws it with the chunk's blocks: 512 blocks, the
                 /// game's longest render distance (32 chunks).
                 fn block_entity_view_distance(&self, _: &dyn ClientHost, event: &mut BlockEntityViewDistanceEvent<'_>) {
-                    if types::TRANSMITTERS.iter().any(|t| t.0 == event.block) || types::SIDED.iter().any(|s| s.0 == event.block) {
+                    if types::TRANSMITTERS.iter().any(|t| t.0 == event.block) || types::SIDED.iter().any(|s| s.0 == event.block) || types::TINTED.iter().any(|t| t.0 == event.block) {
                         event.distance = 512.0;
                     } else if let Some(far) = draws::distance(self.id) {
                         event.distance = f64::from(far);

@@ -167,8 +167,10 @@ final class SdkPack {
         // The entity types of the mod's own (Entities): the content declares those that live.
         List<Entities.Kind> kinds = Entities.read(code.resolve(Entities.FILE), owned);
         for (Entities.Kind k : kinds) if (k.living()) made.put(Entities.file(k), Entities.text(k).getBytes(StandardCharsets.UTF_8));
-        // Models drawn through a loader of the mod's that the tool knows: their static elements (Models).
-        Models.Rewritten models = Models.rewrite(resources);
+        // Models drawn through a loader of the mod's that the tool knows: their static elements (Models); and the coloured faces of the blocks with a block entity.
+        Set<String> entities = new TreeSet<>();
+        for (SdkRust.Type t : types) entities.addAll(t.blocks());
+        Models.Rewritten models = Models.rewrite(resources, entities);
         made.putAll(models.files());
         // The transmitters' shape, their arms by their state (Arms).
         List<String> armless = new ArrayList<>();
@@ -234,7 +236,7 @@ final class SdkPack {
         String english = "assets/" + id + "/lang/en_us.json";
         String lang = "/// The mod's texts in English: what its Java reads of them on a server.\npub const LANG: &str = " + (resources.containsKey(english) || made.containsKey(english) ? "include_str!(\"../" + english + "\")" : "\"{}\"") + ";\n";
         sources.put(SdkRust.TYPES, (SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks, models.transmitters(), models.layered(),
-                drops(types, content2), kept.bare(), drawn) + "\n" + Entities.table(kinds) + "\n" + WorldTextures.table(world, squared) + "\n" + Models.table(models.sided(), items.fluidItem()) + "\n" + logged(logged) + "\n" + lang + "\n" + fluids.table()).getBytes(StandardCharsets.UTF_8));
+                drops(types, content2), kept.bare(), drawn) + "\n" + Entities.table(kinds) + "\n" + WorldTextures.table(world, squared) + "\n" + Models.table(models.sided(), models.tinted(), items.fluidItem()) + "\n" + logged(logged) + "\n" + lang + "\n" + fluids.table()).getBytes(StandardCharsets.UTF_8));
         sources.put("README.md", readme(id, content2, tabs, modelNotes, kept, tags).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
         for (byte[] b : sources.values()) sourceBytes += b.length;

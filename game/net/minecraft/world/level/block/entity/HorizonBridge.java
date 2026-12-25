@@ -1137,7 +1137,17 @@ public final class HorizonBridge {
         // What its model is drawn by, for the clients (lib.rs, block_entity_update_tag).
         String look = net.neoforged.neoforge.client.model.data.HorizonModelData.text(entity.getModelData());
         if (!look.isEmpty()) tag.putString("horizon:look", look);
+        int[] tints = tints(entity);
+        if (tints != null) tag.putIntArray("horizon:tint", tints);
         return tag;
+    }
+
+    /** The colours the mod gives the faces of that one's block (HorizonClient.tints), where a player's game runs: its client's code is there to say them. */
+    private static int[] tints(BlockEntity entity) {
+        if (own() == null || !net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) return null;
+        String mod = own().getModId();
+        net.minecraft.client.HorizonClient.colours(event -> client(mod, event));
+        return net.minecraft.client.HorizonClient.tints(entity);
     }
 
     /**

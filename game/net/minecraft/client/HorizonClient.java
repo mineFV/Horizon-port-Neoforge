@@ -106,6 +106,29 @@ public final class HorizonClient {
         }
     }
 
+    private static boolean coloured;
+
+    /** The colours the mod gives its blocks (RegisterColorHandlersEvent.Block), asked once: as it is first drawn, or before, as one of its block entities is saved. */
+    public static void colours(Consumer<Event> post) {
+        if (coloured) return;
+        coloured = true;
+        post.accept(new RegisterColorHandlersEvent.Block(BLOCK_COLORS));
+    }
+
+    /** What the mod's colours are where a block entity stands, by the faces' tint index, the first four; null when it gives its block none, or none there. */
+    public static int[] tints(net.minecraft.world.level.block.entity.BlockEntity entity) {
+        net.minecraft.world.level.block.state.BlockState state = entity.getBlockState();
+        net.minecraft.client.color.block.BlockColor color = BLOCK_COLORS.horizonColor(state.getBlock());
+        if (color == null || entity.getLevel() == null) return null;
+        int[] tints = new int[4];
+        boolean any = false;
+        for (int i = 0; i < tints.length; i++) {
+            tints[i] = color.getColor(state, entity.getLevel(), entity.getBlockPos(), i);
+            any |= tints[i] != -1;
+        }
+        return any ? tints : null;
+    }
+
     /** How its fluids and its sprites look, asked once, by its screens or by its renderers, whichever come first. */
     public static void looks(Consumer<Event> post) {
         if (looked) return;
@@ -288,7 +311,7 @@ public final class HorizonClient {
         looks(post);
         post.accept(new RegisterClientReloadListenersEvent(LISTENERS));
         post.accept(new EntityRenderersEvent.RegisterRenderers());
-        post.accept(new RegisterColorHandlersEvent.Block(BLOCK_COLORS));
+        colours(post);
         post.accept(new RegisterColorHandlersEvent.Item(ITEM_COLORS, BLOCK_COLORS));
         post.accept(new RegisterParticleProvidersEvent(client.particleEngine));
         named(post);

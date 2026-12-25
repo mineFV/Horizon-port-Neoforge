@@ -7,6 +7,8 @@ public final class HorizonModelData {
     public static String text(ModelData data) {
         if (data == null || data.getProperties().size() != 1) return "";
         Object value = data.get((ModelProperty<?>) data.getProperties().iterator().next());
+        // One that is there, with nothing to say (a ModelProperty<Void>).
+        if (value == null) return "1";
         if (value instanceof Enum<?> one) return Integer.toString(one.ordinal());
         if (value instanceof Boolean yes) return yes ? "1" : "0";
         if (!(value instanceof Enum<?>[] all)) return "";
