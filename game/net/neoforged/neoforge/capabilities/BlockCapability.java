@@ -71,6 +71,6 @@ public final class BlockCapability<T, C> extends BaseCapability<T, C> {
             T found = p.getCapability(level, pos, state, blockEntity, context);
             if (found != null) return found;
         }
-        return null;
+        return HorizonCapabilities.neoForges(this, level, pos, state, context);
     }
 }

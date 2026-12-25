@@ -74,6 +74,17 @@ public final class HorizonCapabilities {
     private static final java.util.Set<String> HORSES = java.util.Set.of("minecraft:camel", "minecraft:donkey", "minecraft:horse", "minecraft:llama", "minecraft:mule", "minecraft:skeleton_horse", "minecraft:trader_llama",
             "minecraft:zombie_horse");
 
+    /**
+     * What NeoForge itself gives for a block that isn't the mod's and that no mod's provider gave anything for: the items of a container of the game's (or another mod's), a cauldron's fluid. On a
+     * client's level none is asked for: what it shows of them is its server's to say.
+     */
+    @SuppressWarnings("unchecked")
+    static <T> T neoForges(BlockCapability<T, ?> capability, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, Object side) {
+        if (level.isClientSide || state.isAir() || !state.getBlock().horizonOther()) return null;
+        if (capability == Capabilities.ItemHandler.BLOCK) return (T) HorizonBlockItems.of(level, pos, (net.minecraft.core.Direction) side);
+        return capability == Capabilities.FluidHandler.BLOCK ? (T) HorizonCauldronFluids.of(level, pos, state) : null;
+    }
+
     /** A new event of registration, for the bridge to fire. */
     public static RegisterCapabilitiesEvent event() {
         return new RegisterCapabilitiesEvent();

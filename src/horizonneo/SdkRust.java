@@ -1532,6 +1532,9 @@ final class SdkRust {
                 if let Some(about) = question.strip_prefix("drop ") {
                     return Some(drop_stack(host, about)?.to_string().encode_utf16().collect());
                 }
+                if let Some(about) = question.strip_prefix("store ") {
+                    return Some(stored(host, level?, about)?.encode_utf16().collect());
+                }
                 if let Some(about) = question.strip_prefix("craftgrid ") {
                     return Some(craft_grid(host, level, about)?.encode_utf16().collect());
                 }
@@ -2431,6 +2434,71 @@ final class SdkRust {
                 let dimension = host.dimension();
                 let mut world = |question: &[u16]| answer(&mut *host, Some(level), Some(dimension), question, true);
                 bridge::used(bridge::at(dimension, click.pos), (player.uuid(), name), flags, main, off, click.hit.point, face as i32, &mut world)
+            }
+
+            /// What a block that isn't the mod's holds, as one of its sides reaches it (HorizonBlockItems: "store WHAT X Y Z SIDE" and what about, the side in Direction's order, "-" for none in
+            /// particular): Horizon's own handler of items there, by its container's sides, both halves of a chest as one; "-" where there is none. "size", its slots; "all", what they hold; "limit",
+            /// what one takes of anything; "fits", whether a stack may be there; "put" and "take", how much of it went in or came out, taken back when it was only tried.
+            fn stored(host: &mut dyn ServerHost, level: LevelRef, about: &str) -> Option<String> {
+                let mut words = about.splitn(8, ' ');
+                let what = words.next()?;
+                let mut pos = [0; 3];
+                for at in &mut pos {
+                    *at = words.next()?.parse().ok()?;
+                }
+                let side = match words.next()? {
+                    "-" => None,
+                    n => Some(*[Direction::Down, Direction::Up, Direction::North, Direction::South, Direction::West, Direction::East].get(n.parse::<usize>().ok()?)?),
+                };
+                let Some(store) = level.capability(host, &mod_api::ITEMS, pos, side) else {
+                    return Some("-".to_string());
+                };
+                let size = store.size(host);
+                if what == "size" {
+                    return Some(size.to_string());
+                }
+                if what == "all" {
+                    let mut all = Compound::new();
+                    for i in 0..size {
+                        let held = store.resource(host, i).and_then(|kind| kind.to_stack(store.amount(host, i))).and_then(|stack| stack.to_nbt(&*host));
+                        if let Some(saved) = held {
+                            all.insert(i.to_string().as_str().into(), Tag::Compound(saved));
+                        }
+                    }
+                    bridge::hand(Tag::Compound(all));
+                    return Some("tag".to_string());
+                }
+                let slot: usize = words.next()?.parse().ok()?;
+                if slot >= size {
+                    return Some("0".to_string());
+                }
+                if what == "limit" {
+                    // Its container's own, which for what goes by 64 Horizon cuts to that: the game's is 99 then.
+                    let stone = ItemResource::of(&ItemStack::of(host.item_key(&Identifier::parse("minecraft:stone").ok()?)?));
+                    let most = store.capacity(host, slot, &stone);
+                    return Some(if most == 64 { 99 } else { most }.to_string());
+                }
+                // What follows is one text: a stack's may have spaces.
+                let rest = words.collect::<Vec<_>>().join(" ");
+                if what == "fits" {
+                    let kind = ItemResource::of(&host.item_from_snbt(&rest)?);
+                    return Some(store.is_valid(host, slot, &kind).to_string());
+                }
+                let (now, rest) = rest.split_once(' ')?;
+                let (kind, amount) = if what == "put" {
+                    let stack = host.item_from_snbt(rest)?;
+                    (ItemResource::of(&stack), stack.count() as u32)
+                } else {
+                    match store.resource(host, slot) {
+                        Some(kind) => (kind, rest.parse().ok()?),
+                        None => return Some("0".to_string()),
+                    }
+                };
+                let moved = host.transaction(|host, tx| {
+                    let moved = if what == "put" { store.insert(host, tx, slot, &kind, amount) } else { store.extract(host, tx, slot, &kind, amount) };
+                    if now == "true" { Ok(moved) } else { Err(moved) }
+                });
+                Some(moved.unwrap_or_else(|tried| tried).to_string())
             }
 
             /// A stack a player throws before them ("drop uuid thrown snbt", `thrown` whether it is known to be theirs): whether it was.
