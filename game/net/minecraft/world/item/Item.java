@@ -21,6 +21,11 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
     }
 
     /** A block's item, else air (observed): the game's blocks' as given, the mod's once its items are all made. */
+    /** Observed: its number in the registry's order. */
+    public static int getId(Item item) {
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM.getId(item);
+    }
+
     public static Item byBlock(net.minecraft.world.level.block.Block block) {
         return net.neoforged.neoforge.registries.HorizonRegistries.itemOf(block);
     }

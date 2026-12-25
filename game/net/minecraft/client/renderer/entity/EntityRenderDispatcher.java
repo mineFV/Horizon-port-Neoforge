@@ -17,6 +17,9 @@ public class EntityRenderDispatcher implements net.minecraft.server.packs.resour
     private final Map<EntityType<?>, EntityRenderer<?>> renderers = new HashMap<>();
     public Camera camera = net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher.HORIZON.camera;
 
+    /** The renderer of a stack on the ground, for one the mod has drawn itself. */
+    private ItemEntityRenderer items;
+
     private EntityRenderDispatcher() {}
 
     public EntityRenderDispatcher(net.minecraft.client.Minecraft minecraft, net.minecraft.client.renderer.texture.TextureManager textureManager, ItemRenderer itemRenderer,
@@ -27,6 +30,7 @@ public class EntityRenderDispatcher implements net.minecraft.server.packs.resour
     public <T extends Entity> EntityRenderer<? super T> getRenderer(T entity) {
         EntityRenderer<?> found = entity instanceof net.minecraft.client.player.AbstractClientPlayer ? net.minecraft.client.HorizonWorn.renderer() : renderers.get(entity.getType());
         if (found == null && entity instanceof net.minecraft.world.entity.LivingEntity mob) found = net.minecraft.client.HorizonWorn.renderer(mob);
+        if (found == null && entity instanceof net.minecraft.world.entity.item.ItemEntity) found = items == null ? items = new ItemEntityRenderer(new EntityRendererProvider.Context()) : items;
         if (found == null) throw net.minecraft.HorizonRefused.of("the renderer of an entity of the game's");
         return (EntityRenderer<? super T>) found;
     }

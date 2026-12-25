@@ -3,6 +3,7 @@ package net.minecraft.client.renderer.entity;
 import java.util.List;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.ItemOverrides;
+import net.minecraft.client.renderer.block.model.ItemTransforms;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.BakedModel;
@@ -12,7 +13,10 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Not the game's: an item's model as Horizon has it: the sprite its crumbs are of, by the item's own files (items/, then the model it names); its faces aren't given. */
+/**
+ * Not the game's: an item's model as Horizon has it: the sprite its crumbs are of, how it is placed where it is shown and whether it is a block's or a flat one, by the item's own files (items/, then
+ * the model it names); its faces aren't given.
+ */
 final class HorizonItemModel implements BakedModel {
     private final ItemStack stack;
 
@@ -30,9 +34,44 @@ final class HorizonItemModel implements BakedModel {
         return false;
     }
 
+    /** All but those made of their picture. */
     @Override
     public boolean isGui3d() {
-        throw net.minecraft.HorizonRefused.of("whether an item's model of Horizon's is a block's");
+        return placed().solid;
+    }
+
+    @Override
+    public ItemTransforms getTransforms() {
+        return placed().transforms;
+    }
+
+    private Placed placed() {
+        return PLACED.computeIfAbsent(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()), Placed::new);
+    }
+
+    private static final java.util.Map<ResourceLocation, Placed> PLACED = new java.util.HashMap<>();
+
+    /** How an item's model is placed, each way by the first of its files that says it, and whether its last isn't the one that makes a model of a picture. */
+    private static final class Placed {
+        final ItemTransforms transforms;
+        final boolean solid;
+
+        Placed(ResourceLocation item) {
+            com.google.gson.JsonObject display = new com.google.gson.JsonObject();
+            String model = model(item);
+            boolean flat = false;
+            for (int i = 0; i < 32 && model != null; i++) {
+                flat = model.equals("builtin/generated") || model.equals("minecraft:builtin/generated");
+                com.google.gson.JsonObject file = flat ? null : file(model, "models");
+                if (file == null) break;
+                if (file.has("display")) {
+                    for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : file.getAsJsonObject("display").entrySet()) if (!display.has(e.getKey())) display.add(e.getKey(), e.getValue());
+                }
+                model = file.has("parent") ? file.get("parent").getAsString() : null;
+            }
+            this.solid = !flat;
+            this.transforms = net.minecraft.client.renderer.block.model.HorizonModelFiles.display(display);
+        }
     }
 
     @Override
@@ -73,6 +112,8 @@ final class HorizonItemModel implements BakedModel {
         if (!of.isJsonObject()) return null;
         com.google.gson.JsonObject o = of.getAsJsonObject();
         if (o.has("model") && o.get("model").isJsonPrimitive()) return o.get("model").getAsString();
+        // One the game draws by itself (a chest, a shield) is placed by a file beside it.
+        if (o.has("base") && o.get("base").isJsonPrimitive()) return o.get("base").getAsString();
         for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : o.entrySet()) {
             String found = model(e.getValue());
             if (found != null) return found;
@@ -80,10 +121,14 @@ final class HorizonItemModel implements BakedModel {
         return null;
     }
 
+    private static String model(ResourceLocation item) {
+        com.google.gson.JsonObject definition = file(item.toString(), "items");
+        return definition == null ? item.withPrefix("item/").toString() : model(definition);
+    }
+
     /** What a model's file says it is broken into ("particle"), else its first layer, through its parents. */
     private static ResourceLocation sprite(ResourceLocation item) {
-        com.google.gson.JsonObject definition = file(item.toString(), "items");
-        String model = definition == null ? item.withPrefix("item/").toString() : model(definition);
+        String model = model(item);
         java.util.Map<String, String> textures = new java.util.HashMap<>();
         for (int i = 0; i < 32 && model != null; i++) {
             com.google.gson.JsonObject file = file(model, "models");

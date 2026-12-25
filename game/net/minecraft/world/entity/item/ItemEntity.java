@@ -114,6 +114,11 @@ public class ItemEntity extends Entity implements net.minecraft.world.entity.Tra
         setPickUpDelay(INFINITE_PICKUP_DELAY);
     }
 
+    /** Observed: how far it has turned, in radians: a twentieth of its age. */
+    public float getSpin(float partialTicks) {
+        return (getAge() + partialTicks) / 20.0F + bobOffs;
+    }
+
     public int getAge() {
         return horizonThere() ? says(1) : age;
     }

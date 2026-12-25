@@ -127,7 +127,8 @@ public final class HorizonModelFiles {
                 !of.has("ambient_occlusion") || of.get("ambient_occlusion").getAsBoolean());
     }
 
-    private static ItemTransforms display(JsonObject json) {
+    /** How an item of the model is placed each way it is shown. */
+    public static ItemTransforms display(JsonObject json) {
         ItemTransform right3 = placed(json, "thirdperson_righthand"), left3 = json.has("thirdperson_lefthand") ? placed(json, "thirdperson_lefthand") : right3;
         ItemTransform right1 = placed(json, "firstperson_righthand"), left1 = json.has("firstperson_lefthand") ? placed(json, "firstperson_lefthand") : right1;
         if (left3 == ItemTransform.NO_TRANSFORM) left3 = right3;

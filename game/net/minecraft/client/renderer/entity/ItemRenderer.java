@@ -49,6 +49,12 @@ public class ItemRenderer implements net.minecraft.server.packs.resources.Resour
         return new HorizonItemModel(stack);
     }
 
+    /** With its own model alone, which is Horizon's to draw. */
+    public void render(ItemStack itemStack, ItemDisplayContext displayContext, boolean leftHand, PoseStack poseStack, MultiBufferSource bufferSource, int combinedLight, int combinedOverlay, BakedModel model) {
+        if (leftHand || !(model instanceof HorizonItemModel)) throw net.minecraft.HorizonRefused.of("an item drawn with another model than its own, or in a left hand");
+        renderStatic(itemStack, displayContext, combinedLight, combinedOverlay, poseStack, bufferSource, null, 0);
+    }
+
     public void renderStatic(ItemStack stack, ItemDisplayContext displayContext, int combinedLight, int combinedOverlay, PoseStack poseStack, MultiBufferSource bufferSource, Level level, int seed) {
         if (!(bufferSource instanceof HorizonPainter to)) throw net.minecraft.HorizonRefused.of("an item drawn anywhere but in the world");
         to.item(stack, displayContext, combinedLight, poseStack, seed);
