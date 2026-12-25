@@ -97,7 +97,8 @@ final class HorizonEvents {
     }
 
     static DamageSource source(CompoundTag about) {
-        Entity direct = about.getInt("direct") == 0 ? null : HorizonEntities.byNumber(about.getInt("direct")), causing = about.getInt("causing") == 0 ? null : HorizonEntities.byNumber(about.getInt("causing"));
+        Entity direct = about.getInt("direct") == 0 ? null : HorizonEntities.whoever(about.getInt("direct"));
+        Entity causing = about.getInt("causing") == 0 ? null : about.getInt("causing") == about.getInt("direct") ? direct : HorizonEntities.whoever(about.getInt("causing"));
         Vec3 at = about.contains("x") ? new Vec3(about.getDouble("x"), about.getDouble("y"), about.getDouble("z")) : null;
         return new DamageSource(HorizonDamageTypes.REGISTRY.getHolderOrThrow(ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.parse(about.getString("type")))), direct, causing, at);
     }

@@ -258,6 +258,16 @@ public final class HorizonEntities {
         return facts == null ? null : of(facts);
     }
 
+    /** By its number, where there may be no world to ask of it: the one known, or one that says nothing of itself (HorizonUnknown); null when Horizon says it has none. */
+    public static Entity whoever(int number) {
+        Entity known = known(number);
+        if (known != null) return known;
+        String says = HorizonAsk.ask("entity " + number);
+        if (says == null) return new HorizonUnknown(number);
+        HorizonFacts facts = HorizonFacts.of(says);
+        return facts == null ? null : of(facts);
+    }
+
     static void made(int number, Entity entity) {
         MADE.put(number, entity);
     }

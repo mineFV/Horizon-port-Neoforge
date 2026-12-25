@@ -24,6 +24,12 @@ public final class HorizonDamageTypes {
         throw new IllegalArgumentException("no " + name);
     }
 
+    /** As a server's tick begins, once for a set of data (HorizonTags.ahead): all of them read, since somebody may be hurt where Horizon answers nothing (events.rs, incoming_damage). */
+    public static synchronized void ahead() {
+        String all = net.minecraft.world.level.HorizonAsk.ask("entries damage_type");
+        if (all != null) for (String id : all.split(",")) if (!id.isEmpty()) type(ResourceLocation.parse(id));
+    }
+
     /** That of an id; null for none. */
     public static synchronized DamageType type(ResourceLocation id) {
         if (version != net.minecraft.tags.HorizonTags.version()) {

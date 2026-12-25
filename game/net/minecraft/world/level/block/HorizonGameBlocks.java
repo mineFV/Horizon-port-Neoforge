@@ -87,6 +87,22 @@ public final class HorizonGameBlocks {
 
     private static Set<String> yielding;
 
+    /** The game's blocks that occlude without being drawn as whole opaque cubes, by how their names end: every one of 1.21.1's so named does (essais' explore Occlude). */
+    private static final String[] PARTLY = {"_stairs", "_slab", "_wall", "_fence", "_fence_gate", "_carpet", "candle_cake", "_skull", "_head", "anvil", "chest", "sculk_sensor"};
+    /** And the others, by their names. */
+    private static final java.util.Set<String> PARTLY_NAMED = java.util.Set.of("bell", "big_dripleaf", "cactus", "cake", "comparator", "composter", "daylight_detector", "dirt_path", "enchanting_table",
+            "end_portal_frame", "farmland", "grindstone", "heavy_core", "lectern", "piston", "powder_snow", "repeater", "sculk_shrieker", "snow", "sticky_piston", "stonecutter");
+
+    /** Whether a block of the game's occludes (canOcclude): each that some state of draws as a whole opaque cube does (Horizon's is_solid_render), and those above; no other of 1.21.1's. */
+    public static boolean occludes(BlockState state) {
+        String id = String.valueOf(state.getBlock().horizonId()), name = id.substring(id.indexOf(':') + 1);
+        if (id.startsWith("minecraft:")) {
+            if (PARTLY_NAMED.contains(name)) return true;
+            for (String end : PARTLY) if (name.endsWith(end)) return true;
+        }
+        return state.isSolidRender(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO);
+    }
+
     /** Whether a fluid takes the place of a block of the game's that a block doesn't replace. One Minecraft has had since 1.21.1, or another mod's, isn't known. */
     public static synchronized boolean fluidReplaces(Block block) {
         if (yielding == null) yielding = new java.util.HashSet<>(Arrays.asList(YIELDING.split(",")));

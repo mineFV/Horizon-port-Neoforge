@@ -105,7 +105,8 @@ public final class HorizonTags {
             throw new IllegalStateException("what the tag " + tag + " held before the data was read again isn't known: nothing had asked it (horizon-port-neoforge)");
         }
         String answer = net.minecraft.world.level.HorizonWorld.tag(registry, tag);
-        if (answer == null) return null;
+        // Where no world can be asked: one that none of the data's files is for holds nothing.
+        if (answer == null) return namesOf == version && NAMES.get(registry) != null && !NAMES.get(registry).contains(tag) && !TAGS.containsKey(registry) ? Set.of() : null;
         members = new LinkedHashSet<>();
         for (String m : answer.split(",")) if (!m.isEmpty()) members.add(m);
         Set<String> files = TAGS.containsKey(registry) ? TAGS.get(registry).get(tag) : null;
@@ -130,6 +131,13 @@ public final class HorizonTags {
     public static synchronized void ahead() {
         java.util.Collection<TagKey<?>> named = TagKey.horizonMade();
         if (!live || unbound || reading || aheadOf == version && aheadWith == named.size()) return;
+        // All of the kinds of harm's, whichever the mod names as somebody is first hurt.
+        java.util.Set<String> harms = aheadOf == version ? null : named("damage_type");
+        if (harms != null) for (String tag : List.copyOf(harms)) live("damage_type", tag);
+        // The mod's own of the kinds of entities (which take no harm of its radiation): it may name one for the first time there.
+        java.util.Set<String> kinds = aheadOf == version ? null : named("entity_type");
+        if (kinds != null) for (String tag : List.copyOf(kinds)) if (OURS.contains(tag.substring(0, Math.max(tag.indexOf(':'), 0)))) live("entity_type", tag);
+        if (aheadOf != version) net.minecraft.world.damagesource.HorizonDamageTypes.ahead();
         aheadOf = version;
         aheadWith = named.size();
         for (TagKey<?> tag : List.copyOf(named)) {
@@ -174,7 +182,7 @@ public final class HorizonTags {
     private static int namesOf = -1;
 
     private static Set<String> named(String registry) {
-        if (!live || !(registry.equals("item") || registry.equals("block") || registry.equals("fluid"))) return null;
+        if (!live || !(registry.equals("item") || registry.equals("block") || registry.equals("fluid") || registry.equals("damage_type") || registry.equals("entity_type"))) return null;
         if (namesOf != version) {
             NAMES.clear();
             OF.clear();

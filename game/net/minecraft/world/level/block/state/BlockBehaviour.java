@@ -546,8 +546,9 @@ public abstract class BlockBehaviour implements FeatureElement {
             return own("whether it is a liquid").liquid;
         }
 
-        /** Observed: unless Properties.noOcclusion() or noCollission(). */
+        /** Observed: unless Properties.noOcclusion() or noCollission(); of the game's blocks, by HorizonGameBlocks.occludes. */
         public boolean canOcclude() {
+            if (others()) return net.minecraft.world.level.block.HorizonGameBlocks.occludes((BlockState) this);
             Properties p = own("whether it occludes");
             return !p.noOcclusion && !p.noCollission;
         }

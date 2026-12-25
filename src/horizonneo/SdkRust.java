@@ -1209,8 +1209,9 @@ final class SdkRust {
             static BURNING: std::sync::Mutex<Option<Vec<String>>> = std::sync::Mutex::new(None);
 
             /// The registries whose tags the mod's Java looks for a value's in, and the names of all the tags the data last read has files for, of each (`data`, "tagnames").
-            const TAGGED: [&str; 3] = ["item", "block", "fluid"];
-            static TAG_NAMES: std::sync::Mutex<[Option<Vec<String>>; 3]> = std::sync::Mutex::new([None, None, None]);
+            /// The kinds of harm's too: one is asked of as somebody is hurt, where Horizon says nothing of them.
+            const TAGGED: [&str; 4] = ["item", "block", "fluid", "damage_type"];
+            static TAG_NAMES: std::sync::Mutex<[Option<Vec<String>>; 4]> = std::sync::Mutex::new([None, None, None, None]);
 
             /// Reads the names of one of those's, as the server's data is.
             struct TagNames(usize);
