@@ -160,7 +160,7 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `apis/` (not in `src/`), `game/.../HorizonMekanism.java` | The glue for Mekanism's own API: what its menu slot takes, its energy; compiled against `apis/` (the API's signatures alone, left out of the model by `build.sh`), in Mekanism's translation alone (`Library.glue`) |
 | `EntitiesRust`, `game/.../HorizonEntities.java` | `src/entities.rs` of a package (2026-12-23): what the mod's Java asks of Horizon's entities, players, rays, drops, blasts and chunks, answered through Horizon's API; the tags among the answers handed as they are (`bridge::hand`). Type-check it after each change (`essais/tools/counter_api.sh`) |
 | `ScreensRust`, `ScreenTextures`, `game/.../HorizonScreens.java`, `HorizonDrawing` | The mod's own screens (2026-12-23): its Java draws a frame on a GuiGraphics that writes down the pieces, `bridge.rs` gives them to the package's `screens.rs`, which paints them through Horizon's API under and over the slots, hands the mouse and the keys to the screen first, and sends its server the clicks on slots Horizon's menu has none of (a menu button's number); the textures they draw, where Horizon's screens find a mod's |
-| `Entities` | The mod's own entity types, as `dump` read them: a living one is a content type on a mob of the game's whose behaviour is all goals (they go as it comes, the mod's Java having its own), any other a general entity type; both tick in Java (`HorizonOwnEntity`) |
+| `Entities` | The mod's own entity types, as `dump` read them: a living one is a content type on a mob of the game's whose behaviour is all goals (they go as it comes, the mod's Java having its own), any other its Java's alone (below); both tick in Java (`HorizonOwnEntity`) |
 | `DrawsRust`, `WorldTextures`, `game/.../HorizonPainter.java`, `HorizonClient.java` | `src/draws.rs` of a package: what the mod's own renderers draw in the world once a frame, block entities, entities, particles, its laser and lightning, drawn through Horizon's API (what lets nothing through as the block's faces, the rest by a render pipeline for each picture); the pictures they draw, put where Horizon's atlas has them |
 | `LooksRust`, `ItemModels`, `game/.../HorizonItemLooks.java`, `HorizonWorn.java` | `src/looks.rs`: items drawn by the mod's own code or changed by numbers of its (`<mod>:drawn`, `<mod>:overrides`), the sides a block entity's data draws (`Models.Sided`: Mekanism's energy cubes), its worn gear, its arm in first person |
 | `EventsRust`, `game/.../HorizonEvents.java` | `src/events.rs`: what happens in the game, told as NeoForge's events when a listener of the mod's hears them, what they make of it given back. `essais/tools/events.py` says which of those a mod listens to are never sent |
@@ -754,6 +754,84 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 - **What Horizon's API doesn't let a mod do** (read in its surface at 2b77287, 2026-12-24): a portal's frame of another block than obsidian (`IBlockExtension.isPortalFrame`: Mekanism's refined obsidian), walking on powder
   snow with other boots than leather's (`canWalkOnPowderedSnow`), doing something when an item entity is destroyed (`onDestroyed`: a burnt personal chest drops nothing).
 
+- **Horizon says the redstone of the level that ticks, and of no other** (2026-12-24, seen in the game with machines in two levels): `signal` and its kin answer None
+  for another level's, `has_neighbor_signal` false. What a block hears of its neighbours (Happened::Beside) waits for a turn of its own level's, `level_tick_pre` or
+  one of its block entities'; its removal and its chunk's unloading don't.
+- **A glider is one its item is, less what its stack says** (2026-12-24, tried at 2b77287): `minecraft:glider` put on a stack does nothing there, whoever puts it (a
+  diamond chestplate's by a command too), and `!minecraft:glider` takes an item's own away. An item whose class says itself whether one flies with it
+  (canElytraFly) is declared a glider, and its stack says it isn't one while its Java says no (ItemContent, says.rs `glides`).
+- **A stack put on a player's cursor from the server isn't told their client** (2026-12-24, seen at 2b77287): it is there (closing the menu gives it back), and
+  `MenuRef::carried` gives none on the client. For the menus of here.rs the screen is given what the server's last tick left there (`here::carried`).
+- **One language for the client and its server** (2026-12-24): in one process NeoForge has one (Language.getInstance): a QIO sorts its items by their names on
+  the server. A tick of the client's hands its language's files to HorizonLanguage, which reads them when a server's turn first asks for a text.
+- **A block's colour from its block entity** (Mekanism's fluid tanks by their tier, its QIO blocks by their frequency; 2026-12-24): Horizon asks a tint on its
+  meshing workers, where no Java can be asked, and nothing tells them it changed. The faces with a `tintindex` are drawn by the block entity
+  instead (Models.Tinted), in the colour its data has (`horizon:tint`, HorizonBridge.save).
+- **What a client draws is saved as its Java tells of it** (2026-12-24): a block entity's compound goes to Horizon a chunk at a time, a hundred ticks apart; one whose data draws it goes the tick
+  its own Java asked whom to tell (Kept.told), and its clients are sent it when what draws it changed.
+- **Horizon's general entities stay where they are put** (2026-12-25, tried at 2b77287 on ones in a running game): `EntityRef::teleport_to` and `discard` answer true and do
+  nothing, `kind` says nothing, no renderer draws them. Mekanism's flames, declared so, piled up without ever ticking, and nothing said it. A mod's entity that doesn't live is its
+  Java's alone (Entity.horizonAlone, HorizonEntities.tickAlone, HorizonClient.entities): Horizon's commands don't see it, and it goes with its chunk instead of being saved with it.
+- **A picture isn't a check** (2026-12-25): a flamethrower that burnt nothing, an electric bow that wasn't drawn and a suit that let a monster's first blow through had been "played"
+  for days, their pictures looked at. What a test in the game says is right or wrong by what became of the world (essais/tools/ingame_checks.py).
+- **surface.json hides the parameters' names; rustdoc has them**: run over the launcher's prebuilt `mod_api` (essais/tools/apidoc.sh, two seconds). Two of one type side by side are
+  easily given the wrong way round: `EntityRef::hurt` takes what deals the harm, then whose it is.
+- **A screen of the mod's may close without Horizon saying whose it was** (2026-12-25): a menu with no block is closed by its server first, and `screen_closing` names the chest it was
+  shown as. The Java kept its screen open, and Mekanism does nothing of a key while one is (its jetpack, its wheel of modes). `screens.rs` keeps whether the Java has one (SHOWN), and
+  tells it none is open as soon as Horizon plays with nothing over the world.
+- **The mod's client is set up once** (HorizonBridge.clientLoad): by the first who needs it, an icon drawn or a frame of the world. Each time again added its listeners again: the
+  jetpack pushed four times.
+- **Horizon tells a player's client of a value when it isn't the one it told last**, and that client goes on counting by itself: air held at 300 by a scuba tank ran out on the screen
+  alone (`entities.rs`, set_air).
+- **Who harms a player is a number, where no world can be asked** (`living_incoming_damage`): HorizonEntities.whoever gives one that says nothing of itself rather than stop the
+  listener, which most often looks at the kind of harm alone. Those kinds, their tags and their numbers are read as a server's tick begins (HorizonDamageTypes.ahead).
+- **A server's turn has none of the client's files** (2026-12-25): particles the mod's server sends are made at the client's next tick (HorizonParticles.come), as a packet comes. Made at once,
+  a laser's stopped on the picture it looked for, and with it the laser, each tick. A line `[mod] … threw` in the game's log is a machine that doesn't work: read them all after each play.
+- **What the mod's own code takes down gives what a player breaking it gets** (Block.getDrops, HorizonBridge.takes): the item takes what the loot table copies, and Horizon's container
+  gives up the slots that went into it before the block goes, or it would spill them besides.
+- **A block's item may let the click through** (a fluid tank used as a bucket): Horizon puts the block down after any answer but one that ends the click, so its use in the air is run there
+  and then (lib.rs, use_on), and its client is told not to show the block (HorizonBridge.THROUGH).
+- **An item over one of the game's own classes with doings of its own** (a bow): none of Horizon's templates gives them to a mod's item; the stand-in's count as the mod's (SdkPack.STOOD_FOR).
+- **Some of what a host answers ends the game while it reads its configs** (2026-12-25, v51 never started): `ConfigHost::instance_dir` panics then ("unavailable during Config"), and neither
+  the API's types nor the tests' stand-ins for it say so. What is needed is taken when the mod registers (RegistrationContext). A small package (testmod/counter) started in the real game
+  shows it in four minutes, before a large one is built for twenty-five (essais/tools/smoke.sh).
+- **Of a picture wider than high the atlas keeps the first square alone**, for an item's own model as for what is drawn in the world (WorldTextures.squared, ItemModels, looks.rs): a jetpack's
+  icon had lost its body, and nothing said it.
+- **A mod asks NeoForge for the game's blocks too** (2026-12-25): a chest beside a machine has an item handler no mod registered. Every test of the transporters, the sorter and the ejectors had
+  been between Mekanism's own blocks, and with a chest none of them had ever moved anything. HorizonCapabilities.neoForges gives what NeoForge itself does: a container of the game's (or
+  another mod's) through Horizon's own handler of it ("store", HorizonBlockItems), a cauldron's fluid by the bucket (HorizonCauldronFluids). Try each thing with the game's blocks too.
+- **And the game's hoppers ask for the mod's** (2026-12-25): Horizon's reach a mod's block entity through its ITEMS capability; declared as a plain container it lets nothing through any
+  side. The package answers with the Java's own handler of that side (lib.rs, SideItems; bridge.rs, reach). Horizon's slots stay the truth: the Java is given them first, what it changes is
+  written there in the transaction, and one taken back undoes the Java at its next turn. One without slots of Horizon's (a transporter) is handed its stack at its next tick, and gives what is
+  taken of it then.
+- **What gives something is announced, not only there** (2026-12-25): NeoForge tells a level's capability listeners when a block with a block entity comes or goes, when a chest turns or
+  becomes half of two, of cauldrons and composters, and when a chunk comes or goes (observed: essais' explore Invalid). Mekanism's transporters learn of a chest by that alone: one put
+  down after them was joined to in the picture and never served. ServerLevel.horizonChanged says it as a neighbour is told (HorizonBridge.besideChanged).
+- **A click a block takes is taken from the hand too** (2026-12-25; lib.rs, `takes`): Horizon's client doesn't know that a block of the mod's took it, and uses what is held as well.
+  Every machine opened with an ender pearl in the hand threw it, and emptied a bundle. Nobody had opened one holding anything: try each thing with something in the hand.
+- **What is worn is drawn over whoever wears it** (2026-12-25; HorizonWorn, draws.rs `Over`): another player, or one of the game's twelve mobs that wear armour, each by a layer of its own.
+  26.3's young are shaped otherwise than 1.21.1's: what is over a grown part is fitted to theirs. The armour stand takes no layer of a mod's.
+- **Horizon's reader of OBJs passes over the colour a material's faces take** (`forge_TintIndex`): a painted transporter's glass was there, and grey. Obj writes its rectangles as a plain
+  model's elements, whose faces say it themselves.
+- **A picture of the game's is named, never copied** (Fluids.shaped): the bucket of a fluid that is drawn as water had no icon, for want of a picture to cut. It is a model now, a box for each line
+  of the shape, over the game's own sprite. All the mod's icons side by side show such a hole at once (essais/tools/ingame_icons.py).
+- **A client doesn't know all of its own player** (2026-12-25; entities.rs, facts_known): whether they sprint, stand on something or are in the water is None there, and None was read as no. In a
+  world played alone the server's answer is taken for those.
+- **What may still refuse can be listed** (essais/tools/may_refuse.py): the stand-ins' methods with a refusal somewhere in them that the mod calls by name. Seventy-three for Mekanism; most
+  are of files it generates or of other mods. An item on its way in a transporter was one: its renderer asks for the game's own of a dropped stack (ItemEntityRenderer).
+- **A rule nobody may read can be observed until none is left unexplained** (2026-12-25; HorizonFocus): where Tab and the arrows take the focus was found from five hundred layouts drawn by
+  chance, asked of the client's own classes (essais' client explore Focus): each guess was counted against all 16,422 answers, and kept once none differed. Then the stand-ins were asked the same.
+- **A part that can't be drawn mustn't take the rest with it** (2026-12-25; HorizonDrawing.unseen): the picture in a tooltip, a bundle's, refused, and stopped the whole screen it was over.
+  It is left out, and the log says so once.
+- **An attribute of NeoForge's that Horizon hasn't is declared as the package's own** (2026-12-25; SdkPack.ATTRIBUTES, entities.rs): the MekaSuit flies by `neoforge:creative_flight`, which
+  nobody applied, so nobody flew. Horizon sums the items' modifiers and writes their tooltip lines; `flies` gives those who have it the ability to take off, `swims` and `living_speed`
+  make water travel as many times as fast.
+- **What `/data` reads of a machine may be a hundred ticks old**: its compound is saved a chunk at a time, and `/data merge` puts back the machine as it was then. Seen in Horizon's log or by a
+  command, look again five seconds later.
+- **The mod's config files are Horizon's to keep** (2026-12-25; `register_configs`, `config_loading`, `config_reloading`): the mod loads with each value its default, then takes what
+  the files say; what its own code changes and saves is written there (`configsave`). Horizon takes none outside `config/<the mod's id>/`, so Mekanism's folder has no capital there
+  (`config_at`; its log says "is not one of its files", in no line of the mod's). One of the "startup" kind isn't offered: the content was made with what it says by default, as
+  the ores were with the world's.
 - **What a mod names of the game may be private there** (2026-12-24): NeoForge opens fields to mods as it loads the game (its access
   transformers), CreativeModeTabs' keys among them: a probe that names one compiles against the stand-ins, not against the server's jar.
   It reads it by reflection.
@@ -784,10 +862,8 @@ build, the game):
   tells a client goes through memory, not a network;
 - Horizon's API has no place for: a Nether portal framed with another block than obsidian, powder snow a mod's item
   walks on, layers drawn over an armour stand, Item.onDestroyed;
-- known and left: gear drawn over other players and mobs, two hidden advancements whose item predicates are the mod's
-  own, lava beside a block (its fluid log's third state), a key's name on another keyboard layout, the lit QIO
-  redstone adapter, a painted transporter's glass, the wider ends of a transporter that pushes or pulls, the bounding
-  blocks' own particles;
+- known and left: lava beside a block (its fluid log's third state), a key's name on another keyboard layout, the shape of a transporter's end that pushes or pulls (a pixel wider), the
+  slanted rim of a painted one's glass, the bounding blocks' own particles;
 - the listener helpers the tool writes for the native path have never been compiled against Horizon itself, and that
   path has no format any more (`.hnmod` was retired);
 - the tests run `dump` against a stand-in for the oracle, never a server, and the machines exporter only compiles and

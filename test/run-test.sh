@@ -102,8 +102,7 @@ none_in() {
   fi
 }
 
-# lacks <file> <text>: the file doesn't hold the text.
-# A line of these two ends with a number between, that number at least so much: what grows with the stand-ins.
+# counts <file> <text> <number> <text>: a line of these two texts with a number between, that number at least so much: what grows with the stand-ins.
 counts() {
   local line n
   line=$(grep -F -- "$2" "$1" | grep -F -- "$4" | head -1 || true)
@@ -116,12 +115,23 @@ counts() {
   fi
 }
 
+# lacks <file> <text>: the file doesn't hold the text.
 lacks() {
   if grep -qF -- "$2" "$1"; then
     echo "  FAIL: '$2' is in $1"
     failures=$((failures + 1))
   else
     echo "  ok: no $2"
+  fi
+}
+
+# same_text <what it is> <text> <the text wanted>
+same_text() {
+  if [ "$2" = "$3" ]; then
+    echo "  ok: $1"
+  else
+    echo "  FAIL: $1: $2"
+    failures=$((failures + 1))
   fi
 }
 
@@ -154,7 +164,7 @@ jar --create --file "$B/jars/tidy.jar" -C "$B/tidy" . -C test/fixture/tidy/resou
 
 echo; echo "== unit tests"
 javac --release 21 -Xlint:all -Werror -cp build/classes -d "$B/classes" test/java/horizonneo/*.java
-for t in TomlTest JsonTest MetadataTest LicenceCheckTest ClassDataTest AnalyzerTest ReportTest StandInTest BundleTest EventTableTest WiringTest ContentTest RustTextTest PackTest DumpTest DeclarationsTest MachinesTest TranslatorTest BlockersTest SdkTest DropsTest EntitiesTest ScreensTest ServerTagsTest WorldgenTest AdvancementsTest ArmsTest AdjustedTest; do
+for t in TomlTest JsonTest MetadataTest LicenceCheckTest ClassDataTest AnalyzerTest ReportTest StandInTest BundleTest EventTableTest WiringTest ContentTest RustTextTest PackTest DumpTest DeclarationsTest MachinesTest TranslatorTest BlockersTest SdkTest DropsTest EntitiesTest ScreensTest ServerTagsTest WorldgenTest AdvancementsTest ItemContentTest TintedTest ItemModelsTest ObjTest FluidsTest ArmsTest AdjustedTest; do
   # Their arguments, for the tests that read them: the first mod's classes, its jar, the stand-ins' jar, the second mod's jar.
   java -cp "build/classes:$B/classes" "horizonneo.$t" "$B/mod" "$J" "$B/jars/neoforge-stubs.jar" "$B/jars/oddities.jar" || failures=$((failures + 1))
 done
@@ -1510,7 +1520,7 @@ cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
 # All but Counter.chance, which calls Math.random: the model refuses it, its method reference refusing when run.
-says "$OUT" "counter.jar: 320 of 321 methods translated from their bytecode"
+says "$OUT" "counter.jar: 334 of 335 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1541,6 +1551,7 @@ if command -v rustc > /dev/null; then
     says "$BR/ran.txt" "round trip: true"
     # Its config file as Horizon writes a new one (NeoForge's text), then read again with 10 ticks a second: 45 ticks, 4 seconds.
     says "$BR/ran.txt" 'config: common counter-common.toml "#Ticks in a second\n# Default: 20\n# Range: 1 ~ 1000\nticks_per_second = 20\n"'
+    says "$BR/ran.txt" "configs kept at: counter/screens.toml counter-common.toml counter/other.toml"
     says "$BR/ran.txt" "reloaded: true false; "
     says "$BR/ran.txt" "seconds=Long(4) ticks=Int(45)"
     # Its two item slots, kept by Horizon: three diamonds put in the first go to its Java, which moves one a second to the
@@ -1717,11 +1728,15 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     says "$BR/ran.txt" 'herd   setitem 11 {count:1,id:"counter:counter"}'
     # The mod's own entities (Beings): one it made falls by its own tick, its place told as each ends, and goes; one saved goes on from what it was
     # saved with; one that lives says what it means to do, its body the world's. As the server stops, what they save.
-    says "$BR/ran.txt" "beings, added: addown counter:spark at [1012.5, 102.0, 1000.5] going [0.125, 0.5, 0.0]"
-    says "$BR/ran.txt" "beings, the added one ticks, saves {life:Int(1)}: moveown 60 at [1012.625, 102.25, 1000.5] going [0.125, 0.25, 0.0]"
-    says "$BR/ran.txt" "beings, the added one ticks, saves nothing: moveown 60 at [1013.0, 101.5, 1000.5] going [0.125, -0.5, 0.0]; discard 60"
-    says "$BR/ran.txt" "beings, one that had two ticks ticks, saves {life:Int(3)}: moveown 51 at [1.0, 49.75, 1.0] going [0.0, -0.25, 0.0]"
-    says "$BR/ran.txt" "beings, one that had two ticks ticks, saves nothing: moveown 51 at [1.0, 49.25, 1.0] going [0.0, -0.5, 0.0]; discard 51"
+    # One that doesn't live is its Java's alone: Horizon isn't told of it, and it goes on as its own level ticks, until its fourth.
+    lacks "$BR/ran.txt" "addown counter:spark"
+    # What it draws over a body (PlumeLayer): nothing over the player, bare-headed; a plume at the head of a zombie that wears something there.
+    says "$BR/ran.txt" 'drawn: over the player: hidden [], arms [], 0 pieces'
+    says "$BR/ran.txt" 'drawn: over the zombie: hidden [], arms [], 1 pieces'
+    says "$BR/ran.txt" 'drawn: over the zombie: 20 "counter:textures/entity/glow.png" stack None under  at 64.000 -0.500 0.000 0.000 0.000 64.000 -1.500 0.000 0.000 1.000 64.000 -1.500 1.000 1.000 1.000 64.000 -0.500 1.000 1.000 0.000 with [c, ffffffff, f000f0, ffffffff, f000f0, ffffffff, f000f0, ffffffff, f000f0]'
+    says "$BR/ran.txt" "drawn: the next: by itself 20 \"counter:textures/entity/glow.png\" stack None under  at 952.000 38.000 942.500 0.000 0.000 952.000 38.000 943.500"
+    same_text "one that is its Java's alone goes on as its own level ticks, until it goes" "$(grep "^spark, " "$BR/ran.txt" | sed 's/^spark, //' | tr '\n' ';')" \
+      "minecraft:the_nether ticks: ;minecraft:overworld ticks: levelevent 1501 1012 102 1000 10225;minecraft:overworld ticks: levelevent 1502 1012 102 1000 10225;minecraft:overworld ticks: levelevent 1503 1012 102 1000 10200;minecraft:overworld ticks: levelevent 1504 1013 101 1000 10150;minecraft:overworld ticks: ;"
     says "$BR/ran.txt" "beings, the helper ticks, saves {trips:Int(1)}: nogoals 52; navfloat 52 true; navto 52 7.5 50 4.5 1.0"
     says "$BR/ran.txt" "beings, the helper ticks, saves {trips:Int(2)}: navto 52 7.5 50 4.5 1.0"
     says "$BR/ran.txt" "beings there: [52]"
@@ -1746,6 +1761,16 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     says "$BR/ran.txt" 'one taken: 191, {count:Int(63),id:"minecraft:diamond"}'
     says "$BR/ran.txt" 'one put in: 192, {count:Int(63),id:"minecraft:diamond"}, sent back 1; as it is: sent back 0'
     says "$BR/ran.txt" 'made again, one taken: 191, {count:Int(63),id:"minecraft:diamond"}'
+    # Through its top, as a hopper of Horizon's reaches it: Horizon's slot stays the truth, whole piles of it.
+    says "$BR/ran.txt" 'its side: none; its top: 1, 191 of {count:Int(1),id:"minecraft:diamond"}'
+    says "$BR/ran.txt" 'a diamond fits: 1, room 64; a nugget: 0'
+    says "$BR/ran.txt" 'ten taken: 10, -10 of {count:Int(1),id:"minecraft:diamond"} in the slot 0; three put in: 3, 3 of {count:Int(1),id:"minecraft:diamond"} in the slot 0'
+    says "$BR/ran.txt" 'nothing changed: 1, 191 of {count:Int(1),id:"minecraft:diamond"}'
+    says "$BR/ran.txt" 'ten fewer in the slot: 1, 181 of {count:Int(1),id:"minecraft:diamond"}'
+    says "$BR/ran.txt" 'taken back: 1, 191 of {count:Int(1),id:"minecraft:diamond"}'
+    says "$BR/ran.txt" 'given by its Java: 3, 1, 194 of {count:Int(1),id:"minecraft:diamond"}'
+    says "$BR/ran.txt" 'shown by its Java: 5, drawn: 5, 1, 189 of {count:Int(1),id:"minecraft:diamond"}'
+    says "$BR/ran.txt" 'nowhere: true'
     says "$BR/ran.txt" 'the counter beside it: Some(Long(17))'
     says "$BR/ran.txt" 'written: counter:counter'
     # A crafting recipe of a kind of the mod's own (KitRecipe), its ingredients a tag of the world's: matched as the game matches a shaped one, its result its Java's.
@@ -1758,13 +1783,12 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     says "$BR/ran.txt" 'a recipe that can'\''t be read: nothing'
     # The bridge's words: Counter's listener whose lambda refuses (Counter.chance), passed by; the stack whose start its
     # codec refuses, as the game says it reading such a stack (ItemStack.parse); the call made while it waited, of an item whose bar is Horizon's; the server ticks' two of one class whose
-    # order is unknown, said once; an entity the world no longer has, asked to be drawn; the recipe its serializer refuses and
+    # order is unknown, said once; the recipe its serializer refuses and
     # the item its data map names that isn't there, each time they are read, as the game says them, how many recipes were read, and the crafting recipe that can't be. Nothing else.
     SAID="[WARN] ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: a lambda's method isn't translated: com.example.counter.Counter.chance(Lnet/neoforged/neoforge/event/ModifyDefaultComponentsEvent;)V (horizon-port-neoforge)
 [ERROR] Tried to load invalid item: 'seconds below 0: -5 missed input: {\"counter:start\":{seconds:-5L}}'
 [counter] an item: its bar couldn't be drawn: java.lang.UnsupportedOperationException: an item's own bar is Horizon's: isBarVisible (horizon-port-neoforge)
 [WARN] ServerTickEvent.Pre: passed by, the others ran: two @SubscribeEvent methods of com.example.counter.ServerTicks\$Twins listen to net.neoforged.neoforge.event.tick.ServerTickEvent\$Pre at NORMAL: NeoForge calls them in the order getDeclaredMethods gives, which isn't known (horizon-port-neoforge)
-[counter] an entity of the mod's: left out, the mod's Java stopped: java.lang.IllegalStateException: Horizon's world no longer has the entity 7 (minecraft:player)
 [ERROR] Parsing error loading recipe counter:broken: Value 0 outside of range [1:1000]
 [ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist
 [WARN] 4 of 5 recipes read

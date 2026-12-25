@@ -19,7 +19,7 @@ only help other mods' authors generate files. It counts code, not behaviour: wha
 |---|---|
 | **Played in Horizon** | Machines, their recipes, menus and own screens; cables, pipes, tubes and transporters; tanks and energy cubes; boiler, evaporation plant, induction matrix, SPS and dynamic tank; Meka-Tool, MekaSuit, jetpack, scuba gear, flamethrower, Robit; ores, advancements, `/mek` |
 | **Tried outside the game only** | QIO storage with items in it, formulaic assemblicator, chunk loading, dispensers, machines in the Nether and the End, blocks under water |
-| **Missing** | Gear drawn on other players and mobs, two hidden advancements; multiplayer was never tried |
+| **Missing** | Gear drawn on other players and mobs; multiplayer was never tried |
 | **Waiting for Horizon's API** | Nether portals framed with refined obsidian, walking on powder snow, gear on armour stands |
 
 ## Roadmap

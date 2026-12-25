@@ -328,7 +328,8 @@ NeoForge reads them (before loading, an error; once read, the same value until t
 its default once the bridge loads the configs the mod registered (ModConfigEvent.Loading fired for each, in their
 order). Its file, `config/<modid>-<kind>.toml`, is NeoForge's (HorizonConfigToml: a new one's text as NeoForge
 writes it, read and corrected as it reads it, a number out of range its nearest end, a list its valid elements):
-Horizon writes the new file, reads it and hands its text over, again when it changes (API 397).
+Horizon writes the new file, reads it and hands its text over, again when it changes (API 397). A config the mod's own code
+saves (ModConfigSpec.save) is written there again with its values as they are now, as NeoForge writes it (observed).
 
 fastutil (it/unimi/dsi/fastutil, 2026-11-18, decision 5): ObjectOpenHashSet and Object2ObjectOpenHashMap, their open
 hash tables as fastutil's (each key at its mixed hash or the next free slot, removals shifting back, growing and
@@ -859,9 +860,9 @@ capabilities at its position are invalidated, as NeoForge does when a block enti
 documentation, "Block capability invalidation"; below, by its clearRemoved and setRemoved). BlockCapability.getCapability finds what it
 isn't given as NeoForge's API has it (the state at the position, then the block entity there when the state has one),
 and ILevelExtension's getCapability asks it. BlockCapabilityCache asks its level each time it is asked (none where the
-level isn't loaded): the invalidations a level hears here (the bridge's block entities kept or let go) aren't all the
-game's (a chunk loaded, a block without a block entity placed or broken), so one kept could go stale; it tells its own
-listener of the first invalidation after it was asked, as the game's (observed: never before). Level.isLoaded and isInWorldBounds, and LevelReader's lowest block and height, are
+level isn't loaded): one kept could go stale where nothing tells of a change. It tells its own
+listener of the first invalidation after it was asked, as the game's (observed: never before). A level hears of the bridge's block entities kept or let go, of the game's own blocks that give
+something as they come, go or change beside one of the mod's (ServerLevel.horizonChanged, observed: essais' explore Invalid), and of chunks that come and go (HorizonEvents). Level.isLoaded and isInWorldBounds, and LevelReader's lowest block and height, are
 Horizon's own answers for the level the block entity ticks in (HorizonWorld: "isloaded", "bounds", "height");
 LevelHeightAccessor's defaults (the highest block, sections, isOutsideBuildHeight) observed on the probe's own heights,
 edges and overflows among them; a chunk's heights refuse. Level.updateNeighbourForOutputSignal, which a machine calls
@@ -1087,7 +1088,11 @@ whole, a copy where it can change. FriendlyByteBufUtil.writeCustomData gives an 
 itself. A text's or an array's longest length isn't kept.
 
 Tags (HorizonTags): the tags one of the game's values is in are all the data's (2026-12-24): Horizon says what a tag holds, and a
-reload listener of the package's which there are ("tagnames"); without a world, those the facts list.
+reload listener of the package's which there are ("tagnames"); without a world, those the facts list. Those of the kinds of harm are all asked as a
+server's tick begins: Horizon says nothing of them while somebody is hurt.
+
+Whether a block of the game's occludes (canOcclude; essais' explore Occlude, all of 1.21.1's): each that some state of draws as a whole opaque cube, and
+twelve families and twenty-one blocks more by their names. A client's level where no chunk is there holds void air (observed).
 
 Commands (net/minecraft/commands, CommandProbe): a mod's tree of literals and arguments (Brigadier's, its signatures) is given to
 Horizon's own dispatcher as usages (HorizonCommands), which reads what a player types and completes it; the mod's code for the words and
@@ -1100,12 +1105,23 @@ writes down its corners, one way of drawing after another (HorizonPainter, Horiz
 particles' (its own by its own engine, the game's by Horizon), what it draws over a player's body (HorizonWorn: each part put by itself, unturned, since Horizon turns it after), an
 item's by its own renderer (HorizonItemLooks), an outline, the fog, the layers over the hotbar.
 
+An advancement on what a player holds may name a predicate of the mod's own (ItemSubPredicate, 2026-12-24): the package writes its criterion under
+horizon_port:inventory_changed, and as a player's tick ends with their inventory otherwise than after the last one, each thing it asks for is looked for in it by
+the mod's code (HorizonCriteria.inventory).
+
+What NeoForge itself gives for a block that isn't the mod's (HorizonCapabilities.neoForges, 2026-12-25): a container's items, through Horizon's own handler of them there
+(HorizonBlockItems: "store"), and a cauldron's fluid (HorizonCauldronFluids), each as observed on every block of 1.21.1's (essais' explore Handlers and Cauldron2): how many slots a
+side of a furnace has, 99 for a slot's limit, a cauldron filled and emptied by the bucket alone. None on a client's level.
+
 What a mod adds to the game's creative tabs (BuildCreativeModeTabContentsEvent, 2026-12-24, TabsProbe): its listeners are sent the event of each tab
 Horizon fills, in Horizon's place for it, and the stacks they accept go after the tab's own; one for the search's tab alone is left out. What the
 tab held isn't known to them. The whole of the game's items and blocks is Horizon's ("items", "blocks"); of its fluids, 1.21.1's five then the mod's.
 
 What shears cut of the game's own (IShearable: "shearable", "shear"): a sheep, a bogged, a snow golem, a mooshroom, after Horizon's own dispenser (MIT):
 its sound and its loot are Horizon's, what falls is handed to the mod's code, which drops it.
+
+A block's colours (RegisterColorHandlersEvent.Block, 2026-12-24): what the mod's handler gives for a block entity's place, the first four tint indexes, is saved with it
+(`horizon:tint`, HorizonClient.tints), where a player's game runs. A block's model of the mod's own that its data chooses (a ModelProperty with no value) is "1" (HorizonModelData).
 
 The process (HorizonDist, 2026-12-24): FMLEnvironment.dist is what Horizon says at registration, a client's in a world played alone.
 

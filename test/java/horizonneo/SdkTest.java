@@ -101,11 +101,11 @@ final class SdkTest {
                 && lib.contains("if let HostSide::Server(host) = side {\n            let at = bridge::at(host.dimension(), event.pos);\n            slots_kept().remove(&at);\n            bridge::unloaded(at);"));
         c.yes("what the Java saved written back, else nothing changed",
                 lib.contains("if let Some(saved) = ticked.nbt {") && lib.contains("event.entity.nbt = saved;\n            changed = true;") && lib.contains("if !changed {\n            *event.reply = BlockEntityTickReply::Unchanged;"));
-        c.yes("Horizon's item slots given to the bridge, in Horizon's own form", lib.contains("bridge::tick_slots(block, &id, at, &event.entity.nbt, items, energy, self.transmitter, &mut world)")
+        c.yes("Horizon's item slots given to the bridge, in Horizon's own form", lib.contains("bridge::tick_slots(block, &id, at, &event.entity.nbt, items, energy, self.transmitter || self.sided, &mut world)")
                 && lib.contains("s.as_ref().and_then(|s| s.to_nbt(&*host))"));
         c.yes("one whose compound and slots are as its last tick left them ticked with nothing copied",
                 lib.contains("let as_left = slots == 0 || slots_kept().get(&at).is_some_and(|kept| same_slots(kept, &event.entity.items));")
-                && lib.contains("if as_left { bridge::tick_again(&id, at, &event.entity.nbt, slots, energy, self.transmitter, &mut world) } else { None };")
+                && lib.contains("if as_left { bridge::tick_again(&id, at, &event.entity.nbt, slots, energy, self.transmitter || self.sided, &mut world) } else { None };")
                 && lib.contains("slots_kept().entry(at).or_insert_with(|| event.entity.items.to_vec());"));
         c.yes("the slots the Java changed written, then told to the bridge", lib.contains("ItemStack::from_nbt(&*host, &saved)") && lib.contains("bridge::wrote(at, &now);"));
         c.yes("what the bridge saves at a server's tick's end written, what of it Horizon has kept", lib.contains("let ended = bridge::server_tick(post, running, &mut world);") && lib.contains("            ended\n        };\n        written(host, ended);")
@@ -142,11 +142,12 @@ final class SdkTest {
                 lib.contains("options.material = TerrainMaterial::Cutout;") && lib.contains("options.shade = TerrainShade::Model;") && lib.contains("if whole {\n        draw.keep();"));
         c.yes("clients get a transmitter's connections, nothing of the others",
                 lib.contains("fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {")
-                && lib.contains("for name in [\"connections\", \"acceptors\", \"connection\"] {") && lib.contains("if !self.transmitter {\n            return None;"));
-        c.yes("sent again when they change in a tick", lib.contains("look = self.transmitter && transmitter_look(&event.entity.nbt) != transmitter_look(&saved);")
+                && lib.contains("for name in [\"connections\", \"acceptors\", \"connection\", \"horizon:tint\"] {") && lib.contains("if !self.transmitter {\n            return None;"));
+        c.yes("sent again when they change in a tick", lib.contains("look = self.transmitter && transmitter_look(&event.entity.nbt) != transmitter_look(&saved)"
+                + " || self.sided && looks::look(&event.entity.nbt) != looks::look(&saved);")
                 && lib.contains("if look {\n            host.block_entity_sync(event.pos);"));
         c.yes("drawn by the transmitters, the others kept empty",
-                lib.contains("if let Some(&(_, parts, diversion)) = types::TRANSMITTERS.iter().find(|t| t.0 == event.block) {")
+                lib.contains("if let Some(&(_, parts, diversion, glass)) = types::TRANSMITTERS.iter().find(|t| t.0 == event.block) {")
                 && lib.contains("} else if own == Some(false) {\n            event.draw.keep();"));
         // A block drawn as its renderer draws an entity model layer (Mekanism's personal chest).
         c.yes("the layers baked once each load", lib.contains("match host.bake_layer(layer) {") && lib.contains("layers.clear();")
@@ -183,9 +184,10 @@ final class SdkTest {
         c.yes("the client's texts, for the gauge's text and the tooltip alike", lib.contains("fn texts(host: &dyn ClientHost) -> impl FnMut(&[u16]) -> Option<Vec<u16>> + '_ {")
                 && lib.contains("let text = bridge::energy_text(stored, max, &mut texts(host));"));
         c.yes("using the block opens its menu, as the mod's own code does (Horizon's world opens only the game's containers')",
-                lib.contains("let opened = player.open_menu(&mut *host, entity);") && lib.contains("if open(host, level, player, pos, answered.and_then(|a| a.2)) {\n            return Some(InteractionResult::Consume);"));
-        c.yes("asked of the mod's Java first, which may open its own", lib.contains("let answered = used(&mut *host, level, player, event.click);") && lib.contains("Some((true, false, _)) => return Some(InteractionResult::Consume),")
+                lib.contains("let opened = player.open_menu(&mut *host, entity);") && lib.contains("if open(host, level, player, pos, answered.and_then(|a| a.2)) {\n            takes(&*host, uuid);\n            return Some(InteractionResult::Consume);"));
+        c.yes("asked of the mod's Java first, which may open its own", lib.contains("let answered = used(&mut *host, level, player, event.click);") && lib.contains("Some((true, false, _)) => {\n                takes(&*host, uuid);\n                return Some(InteractionResult::Consume);\n            }")
                 && lib.contains("screens::opens(&block, screen);"));
+        c.yes("a click the block took isn't the item's in the hand too", lib.contains("if took(&*host, event.click.player) {\n                *event.cancellation_result = InteractionResult::Consume;"));
         c.yes("a block entity the Java asks for before it ticks: what the world has of it, without Horizon's own copy of its slots", lib.contains("bridge::found(state.split('[').next()?.to_string(), id, own_data(entity.data(&*host)));")
                 && lib.contains("filter(|(key, _)| String::from_utf16_lossy(&key.0) != \"Items\")"));
         c.yes("a crafting kind of the mod's own: its Java says what a grid gives, asked when it holds as many stacks as the pattern has symbols", lib.contains("registrar.register_crafting_recipe_serializer(serializer, Crafting(serializer));")
@@ -239,6 +241,10 @@ final class SdkTest {
         c.yes("and its constructor", sdk.contains("fn JavaString(units: Vec<u16>) -> JavaString {"));
         c.yes("the translation at crate::java", sdk.contains("use crate::java as j;"));
         c.yes("its configs loaded new", sdk.contains("const CONFIG_FILES: bool = false;"));
+        c.yes("then as their files say, each of its kind, but one read before the mod loads", lib.contains("event.configs.push(Config::new(\"m\", kind, &text).file(&file));") && lib.contains("\"server\" => ConfigKind::Server,\n")
+                && lib.contains("                            _ => continue,") == false && lib.contains("_ => continue,"));
+        c.yes("read again as the game runs", lib.contains("bridge::config(&event.config.file, &event.config.text, false);") && lib.contains("bridge::config(&event.config.file, &event.config.text, true);"));
+        c.yes("written again by the mod's own code, inside config/ alone", sdk.contains("fn config_saved(question: &[u16]) -> Option<bool> {") && sdk.contains("matches!(c, std::path::Component::Normal(_))"));
         c.yes("no placeholder left", !sdk.contains("{NBT}") && !sdk.contains("{JAVA}") && !sdk.contains("{dataLoaded}") && !sdk.contains("{levelTick}"));
         c.yes("the data's reading and a level's ticks run the mod's Java, once it is loaded", sdk.contains("pub fn data_loaded(reload: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {")
                 && sdk.contains("j::f_dataLoaded(reload)") && sdk.contains("pub fn level_tick(post: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {") && sdk.contains("j::f_levelTick(post)"));
@@ -469,12 +475,12 @@ final class SdkTest {
             String typesWithUses = SdkRust.types(List.of(), List.of(), List.of(), List.of(), hooked, List.of(), List.of(), new SdkPack.ItemLooks(List.of(), List.of(), Map.of("m:wrench", 9)));
             c.yes("the items whose code says what using them does, by which ways, in types.rs", typesWithUses.contains("pub const USED_ITEMS: &[(&str, u32)] = &[\n    (\"m:wrench\", 9),\n];")
                     && typesWithLooks.contains("pub const USED_ITEMS: &[(&str, u32)] = &[\n];"));
-            c.yes("no transmitters without them", typesWithLooks.contains("pub const TRANSMITTERS: &[(&str, &str, bool)] = &[\n];"));
+            c.yes("no transmitters without them", typesWithLooks.contains("pub const TRANSMITTERS: &[(&str, &str, bool, &str)] = &[\n];"));
             String typesWithTransmitters = SdkRust.types(List.of(), List.of(), List.of(), List.of(), hooked, List.of(), List.of(), SdkPack.ItemLooks.NONE,
-                    List.of(new Models.Transmitter("m:pipe", "m:horizon_port/block/pipe/basic", false), new Models.Transmitter("mekanism:diversion_transporter", "mekanism:horizon_port/d", true)));
-            c.yes("each transmitter with its pieces' folder and whether it is the diversion transporter",
-                    typesWithTransmitters.contains("pub const TRANSMITTERS: &[(&str, &str, bool)] = &[\n    (\"m:pipe\", \"m:horizon_port/block/pipe/basic\", false),\n"
-                            + "    (\"mekanism:diversion_transporter\", \"mekanism:horizon_port/d\", true),\n];"));
+                    List.of(new Models.Transmitter("m:pipe", "m:horizon_port/block/pipe/basic", false, "m:horizon_port/g"), new Models.Transmitter("mekanism:diversion_transporter", "mekanism:horizon_port/d", true, null)));
+            c.yes("each transmitter with its pieces' folder, whether it is the diversion transporter, and its glass'",
+                    typesWithTransmitters.contains("pub const TRANSMITTERS: &[(&str, &str, bool, &str)] = &[\n    (\"m:pipe\", \"m:horizon_port/block/pipe/basic\", false, \"m:horizon_port/g\"),\n"
+                            + "    (\"mekanism:diversion_transporter\", \"mekanism:horizon_port/d\", true, \"\"),\n];"));
             c.yes("no block drawn as a model layer without them", typesWithTransmitters.contains("pub const LAYERED: &[(&str, &str, &str, &[&str])] = &[\n];"));
             String typesWithLayers = SdkRust.types(List.of(), List.of(), List.of(), List.of(), hooked, List.of(), List.of(), SdkPack.ItemLooks.NONE, List.of(), Models.LAYERED);
             c.yes("each block drawn as a model layer, with its layer, texture and parts", typesWithLayers.contains("pub const LAYERED: &[(&str, &str, &str, &[&str])] = &[\n"
@@ -494,6 +500,10 @@ final class SdkTest {
             // Item's own but NeoForge's: useOn, use; how long, how, its ticks, let go, its end; carried, hit, dug with, on a living thing, after a hit; how fast it digs, what it harvests.
             int own = 1 | 2 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 16384 | 1 << 16 | 1 << 24;
             c.same("which ways of using it their code says, by their bits", Map.of("m:block", own), itemLooks.uses());
+            // A bow's: what the stand-in of the game's class does of it, which no template of Horizon's gives a mod's (seen in the game: it wasn't drawn at all, 2026-12-25).
+            ClassData bow = ClassData.parse(empty("m/Bow", "net/minecraft/world/item/BowItem"));
+            SdkPack.writeItemLooks(savedDir, Files.writeString(savedDir.resolve("bow-facts.json"), "{\"items\": {\"m:bow\": {\"class\": \"m.Bow\"}}}"), Map.of("m/Bow", bow));
+            c.same("a bow used, for how long, how, and let go", Map.of("m:bow", 2 | 16 | 32 | 128), SdkPack.itemLooks(savedDir.resolve(SdkPack.ITEM_LOOKS), Set.of("m:bow")).uses());
             c.same("the mod's items with their own bar", List.of("m:block"), itemLooks.bars());
             c.same("and with their own tooltip lines", List.of("m:block"), itemLooks.tooltips());
             c.same("only those the content declares", List.of(), SdkPack.itemLooks(savedDir.resolve(SdkPack.ITEM_LOOKS), Set.of()).bars());
@@ -549,7 +559,7 @@ final class SdkTest {
                 Files.createDirectories(file.getParent());
                 assets.put(one[0], Files.writeString(file, one[1]));
             }
-            Models.Rewritten rewritten = Models.rewrite(assets);
+            Models.Rewritten rewritten = Models.rewrite(assets, java.util.Set.of());
             Set<String> cubeFiles = Set.of("assets/m/models/block/cube/base.json");
             c.yes("the cube's base rewritten", rewritten.files().keySet().containsAll(cubeFiles));
             c.same("its sides' pieces, four each", 24L, rewritten.files().keySet().stream().filter(n -> n.startsWith("assets/m/models/horizon_port/block/cube/basic/")).count());
@@ -586,15 +596,18 @@ final class SdkTest {
             String state = new String(rewritten.files().get("assets/m/blockstates/basic_pipe.json"));
             c.yes("the block names the empty model", state.contains("\"model\": \"m:horizon_port/block/pipe/basic/empty\""));
             c.same("the blocks drawn by their block entity, the diversion transporter's model data said, a turned one not",
-                    List.of(new Models.Transmitter("m:basic_pipe", "m:horizon_port/block/pipe/basic", false),
-                            new Models.Transmitter("mekanism:diversion_transporter", "m:horizon_port/block/pipe/basic", true)), rewritten.transmitters());
+                    List.of(new Models.Transmitter("m:basic_pipe", "m:horizon_port/block/pipe/basic", false, "m:horizon_port/block/pipe/glass"),
+                            new Models.Transmitter("mekanism:diversion_transporter", "m:horizon_port/block/pipe/basic", true, "m:horizon_port/block/pipe/glass")), rewritten.transmitters());
+            String glass = new String(rewritten.files().get("assets/m/models/horizon_port/block/pipe/glass/west_none_side.json"));
+            c.yes("a painted one's glass, the same objects with its own materials, translucent", glass.contains("\"loader\": \"neoforge:obj\"") && glass.contains("\"minecraft:translucent\"")
+                    && glass.contains("\"westNONE\": true") && glass.contains("\"center_glass_west\": \"#side_glass\"") && !glass.contains("parent"));
             c.yes("the turned one said", rewritten.notes().stream().anyMatch(n -> n.contains("drawn as the model without data (m:turned_pipe)")));
             c.same("a data-based model written as the one drawn without data", "{\n  \"parent\": \"m:block/adapter_unlit\"\n}",
                     new String(rewritten.files().get("assets/m/models/block/adapter.json")).strip());
             c.same("the personal chest drawn as its renderer draws the chest layer", Models.LAYERED, rewritten.layered());
             c.same("what was done, said", 6, rewritten.notes().size());
             Files.delete(assets.remove("assets/mekanism/textures/block/models/personal_chest.png"));
-            c.same("not without its texture", List.of(), Models.rewrite(assets).layered());
+            c.same("not without its texture", List.of(), Models.rewrite(assets, java.util.Set.of()).layered());
         } finally {
             Port.delete(tabsDir);
         }
@@ -606,5 +619,23 @@ final class SdkTest {
         c.yes("a version Cargo wouldn't take replaced", SdkPack.cargo("m", "1.21.1-10.7").contains("version = \"0.0.0\""));
 
         System.exit(c.done());
+    }
+
+    /** A class file of that name with nothing in it. */
+    private static byte[] empty(String name, String above) throws java.io.IOException {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(bytes)) {
+            out.writeInt(0xCAFEBABE);
+            out.writeInt(65);
+            out.writeShort(5);
+            for (int i = 0; i < 2; i++) {
+                out.writeByte(1);
+                out.writeUTF(i == 0 ? name : above);
+                out.writeByte(7);
+                out.writeShort(i * 2 + 1);
+            }
+            for (int number : new int[] {0x21, 2, 4, 0, 0, 0, 0}) out.writeShort(number);
+        }
+        return bytes.toByteArray();
     }
 }
