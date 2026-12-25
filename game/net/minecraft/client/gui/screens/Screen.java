@@ -63,14 +63,30 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
         for (Renderable renderable : renderables) renderable.render(guiGraphics, mouseX, mouseY, partialTick);
     }
 
-    /** Escape closes it, which Horizon does; the keys that move the focus are Horizon's too. */
+    /** Escape closes it, which Horizon does. A key the one with the focus doesn't take may move it: Tab, from the last back to the first, shift held the other way; the arrows, no further than the last. */
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == 256 && shouldCloseOnEsc()) {
             HorizonScreens.pass();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        if (super.keyPressed(keyCode, scanCode, modifiers)) return true;
+        FocusNavigationEvent event = switch (keyCode) {
+            case 258 -> new FocusNavigationEvent.TabNavigation(!hasShiftDown());
+            case 262 -> new FocusNavigationEvent.ArrowNavigation(net.minecraft.client.gui.navigation.ScreenDirection.RIGHT);
+            case 263 -> new FocusNavigationEvent.ArrowNavigation(net.minecraft.client.gui.navigation.ScreenDirection.LEFT);
+            case 264 -> new FocusNavigationEvent.ArrowNavigation(net.minecraft.client.gui.navigation.ScreenDirection.DOWN);
+            case 265 -> new FocusNavigationEvent.ArrowNavigation(net.minecraft.client.gui.navigation.ScreenDirection.UP);
+            default -> null;
+        };
+        if (event == null) return false;
+        ComponentPath path = nextFocusPath(event);
+        if (path == null && keyCode == 258) {
+            clearFocus();
+            path = nextFocusPath(event);
+        }
+        if (path != null) changeFocus(path);
+        return false;
     }
 
     protected void setInitialFocus() {

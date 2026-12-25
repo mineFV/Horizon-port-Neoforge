@@ -8,8 +8,8 @@ import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 /**
  * The stand-in for the game's ContainerEventHandler: what holds elements and hands them the mouse and the keys, observed
  * (ClientProbe): a press to the first child that takes it, which then has the focus and, by the left button, is dragged; a drag and
- * its release to the focused one; the wheel to the one under the mouse; the keys to the focused one. Moving the focus by the
- * keyboard (Tab, the arrows) isn't modelled: it refuses.
+ * its release to the focused one; the wheel to the one under the mouse; the keys to the focused one. Tab and the arrows move the
+ * focus (HorizonFocus), first within the one that has it.
  */
 public interface ContainerEventHandler extends GuiEventListener {
     List<? extends GuiEventListener> children();
@@ -93,14 +93,18 @@ public interface ContainerEventHandler extends GuiEventListener {
 
     @Override
     default ComponentPath nextFocusPath(FocusNavigationEvent event) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.gui.components.events.ContainerEventHandler.nextFocusPath");
+        GuiEventListener focused = getFocused();
+        ComponentPath within = focused == null ? null : focused.nextFocusPath(event);
+        if (within != null) return ComponentPath.path(this, within);
+        if (event instanceof FocusNavigationEvent.TabNavigation tab) return handleTabNavigation(tab);
+        return event instanceof FocusNavigationEvent.ArrowNavigation arrow ? handleArrowNavigation(arrow) : null;
     }
 
     default ComponentPath handleTabNavigation(FocusNavigationEvent.TabNavigation event) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.gui.components.events.ContainerEventHandler.handleTabNavigation");
+        return HorizonFocus.tab(this, event);
     }
 
     default ComponentPath handleArrowNavigation(FocusNavigationEvent.ArrowNavigation event) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.gui.components.events.ContainerEventHandler.handleArrowNavigation");
+        return HorizonFocus.arrow(this, event);
     }
 }
