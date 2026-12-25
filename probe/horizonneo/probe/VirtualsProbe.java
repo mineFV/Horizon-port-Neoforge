@@ -36,6 +36,9 @@ final class VirtualsProbe {
         for (Direction d : Direction.values()) {
             p("rotation " + d, () -> Float.floatToRawIntBits(d.getRotation().x) + " " + Float.floatToRawIntBits(d.getRotation().y) + " " + Float.floatToRawIntBits(d.getRotation().z) + " " + Float.floatToRawIntBits(d.getRotation().w));
         }
+        for (String id : new String[] {"oak_stairs", "chest", "comparator", "repeater", "snow"}) {
+            p("occludes " + id, () -> BuiltInRegistries.BLOCK.get(ResourceLocation.withDefaultNamespace(id)).defaultBlockState().canOcclude());
+        }
         for (Rarity r : Rarity.values()) p("rarity " + r, () -> r.color() + " " + r.getStyleModifier().apply(net.minecraft.network.chat.Style.EMPTY));
         FakePlayer player = new FakePlayer(GameProbe.level(), new com.mojang.authlib.GameProfile(new java.util.UUID(5, 6), "probed"));
         p("items that shine", () -> {

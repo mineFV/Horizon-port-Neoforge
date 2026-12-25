@@ -1194,6 +1194,7 @@ final class BridgeRust {
             /// The block entity at `pos` saved now, whatever its turn, and what is left to write: for who reads its compound at once.
             pub fn settled(pos: At, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Write> {
                 let settled = move || {
+                    let _side = Side::or(1);
                     let mut kept = lock(&KEPT);
                     let k = kept.get_mut(&pos)?;
                     save_here(pos, k);
@@ -1881,6 +1882,7 @@ final class BridgeRust {
                     if LOADED.is_err() {
                         return None;
                     }
+                    let _side = Side::or(1);
                     match to_java(&Tag::Compound(stack.clone())).and_then(|tag| stack_says_of(what, tag, &about)) {
                         Ok(told) => told,
                         Err(e) => {
@@ -2223,6 +2225,7 @@ final class BridgeRust {
                     if LOADED.is_err() {
                         return None;
                     }
+                    let _side = Side::or(1);
                     match to_java(&Tag::Compound(stack.clone())).and_then(enchantments_of) {
                         Ok(told) => told,
                         Err(e) => {
@@ -2242,6 +2245,7 @@ final class BridgeRust {
                     if LOADED.is_err() {
                         return None;
                     }
+                    let _side = Side::or(1);
                     match to_java(&Tag::Compound(stack.clone())).and_then(|tag| attributes_of(tag, &given)) {
                         Ok(told) => told,
                         Err(e) => {
@@ -2423,6 +2427,15 @@ final class BridgeRust {
             impl Side {
                 fn enter(which: i32) -> Side {
                     Side({side}(which).unwrap_or(0))
+                }
+
+                /// That one where none is yet: what either asks, a stack's bonuses, in the middle of something of the other's.
+                fn or(which: i32) -> Side {
+                    let before = {side}(which).unwrap_or(0);
+                    if before != 0 {
+                        let _ = {side}(before);
+                    }
+                    Side(before)
                 }
             }
 
@@ -2763,6 +2776,7 @@ final class BridgeRust {
                 if LOADED.is_err() {
                     return None;
                 }
+                let _side = Side::enter(2);
                 let tag = to_java(&Tag::Compound(stack.clone())).ok()?;
                 match item_bar_of(tag) {
                     Ok(bar) => bar,
@@ -2786,6 +2800,7 @@ final class BridgeRust {
                 if LOADED.is_err() {
                     return None;
                 }
+                let _side = Side::enter(2);
                 let tag = to_java(&Tag::Compound(stack.clone())).ok()?;
                 let text = match item_tooltip_of(tag, advanced) {
                     Ok(text) => text?,
@@ -3154,6 +3169,7 @@ final class BridgeRust {
                 if LOADED.is_err() {
                     return None;
                 }
+                let _side = Side::enter(2);
                 match energy_text_of(energy, max) {
                     Ok(text) => text,
                     Err(e) => {
@@ -3169,6 +3185,7 @@ final class BridgeRust {
                 }
                 let kept = lock(&KEPT);
                 let k = kept.get(&pos)?;
+                let _side = Side::or(1);
                 let tag = to_java(&Tag::Compound(stack.clone())).ok()?;
                 match takes_of(&k.object, slot, tag) {
                     Ok(n) => n.map(|n| n.max(0) as u32),

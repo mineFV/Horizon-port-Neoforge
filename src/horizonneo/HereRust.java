@@ -34,6 +34,8 @@ final class HereRust {
             }
 
             static OPEN: Mutex<BTreeMap<u128, Open>> = Mutex::new(BTreeMap::new());
+            /// What each has on the cursor, as the last tick of the server left it: Horizon doesn't tell its client of a stack put there (seen in the game at 2b77287).
+            static CURSOR: Mutex<BTreeMap<u128, Compound>> = Mutex::new(BTreeMap::new());
             /// What the client's screen clicked of slots Horizon doesn't draw, for the server's next tick.
             static PRESSED: Mutex<Vec<(u128, i32)>> = Mutex::new(Vec::new());
 
@@ -165,6 +167,11 @@ final class HereRust {
                 lock(&OPEN).contains_key(&uuid)
             }
 
+            /// What is on the cursor of one of them, for the screen of the player who has it open; None for another menu's.
+            pub fn carried(uuid: u128) -> Option<Compound> {
+                is_open(uuid).then(|| lock(&CURSOR).get(&uuid).cloned().unwrap_or_default())
+            }
+
             /// The mod's screen clicked a slot that Horizon has none of (a window's), by HorizonScreens.click's number.
             pub fn press(uuid: u128, number: i32) {
                 lock(&PRESSED).push((uuid, number));
@@ -203,9 +210,12 @@ final class HereRust {
                         Some(player) => {
                             let level = player.level(&*host);
                             show(host, level, player, ticks % 10 == 0);
+                            let now = player.container_menu(&*host).and_then(|menu| menu.carried(&*host)).flatten().and_then(|stack| stack.to_nbt(&*host)).unwrap_or_default();
+                            lock(&CURSOR).insert(uuid, now);
                         }
                         None => {
                             lock(&OPEN).remove(&uuid);
+                            lock(&CURSOR).remove(&uuid);
                         }
                     }
                 }
@@ -238,12 +248,14 @@ final class HereRust {
                     return false;
                 }
                 open.remove(&uuid);
+                lock(&CURSOR).remove(&uuid);
                 true
             }
 
             /// The server has stopped.
             pub fn gone() {
                 lock(&OPEN).clear();
+                lock(&CURSOR).clear();
                 lock(&PRESSED).clear();
             }
             """;
