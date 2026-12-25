@@ -1103,6 +1103,7 @@ public final class HorizonBridge {
      */
     public static void besideChanged(int x, int y, int z, String block, int fromX, int fromY, int fromZ, boolean moved) {
         BlockPos pos = new BlockPos(x, y, z), from = new BlockPos(fromX, fromY, fromZ);
+        LEVEL.horizonChanged(from);
         LEVEL.getBlockState(pos).handleNeighborChanged(LEVEL, pos, HorizonRegistries.block(block), from, moved);
         // What it makes of its neighbour's new state (updateShape), as the game asks of it: another state of its own, or nothing left of it (an alarm on a wall that is gone).
         net.minecraft.core.Direction side = null;

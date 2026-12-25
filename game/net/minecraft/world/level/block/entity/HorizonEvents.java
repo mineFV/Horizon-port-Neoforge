@@ -82,6 +82,8 @@ final class HorizonEvents {
         ALL.forEach((name, event) -> {
             // After its tick, what a player holds is looked at too, for the mod's own predicates.
             boolean looks = name.equals("player_tick_post") && net.minecraft.advancements.critereon.HorizonCriteria.asks();
+            // A chunk that comes or goes is told to those who asked for a capability in it, whoever hears its event.
+            looks |= name.equals("chunk_load") || name.equals("chunk_unload");
             if (looks || !(NeoForge.EVENT_BUS instanceof HorizonEventBus bus) || bus.heard(event)) names.append(names.length() == 0 ? "" : ",").append(name);
         });
         return names.toString();
@@ -198,8 +200,14 @@ final class HorizonEvents {
                 if (!then.equals(about.getCompound("made"))) out.put("made", then);
             }
             case "chunk_ticket" -> send(new ChunkTicketLevelUpdatedEvent(HorizonBridge.serverLevel(), net.minecraft.world.level.ChunkPos.asLong(about.getInt("x"), about.getInt("z")), about.getInt("old"), about.getInt("new"), null));
-            case "chunk_load" -> send(new net.neoforged.neoforge.event.level.ChunkEvent.Load(chunk(about), about.getBoolean("new")));
-            case "chunk_unload" -> send(new net.neoforged.neoforge.event.level.ChunkEvent.Unload(chunk(about)));
+            case "chunk_load" -> {
+                HorizonBridge.serverLevel().invalidateCapabilities(new net.minecraft.world.level.ChunkPos(about.getInt("x"), about.getInt("z")));
+                send(new net.neoforged.neoforge.event.level.ChunkEvent.Load(chunk(about), about.getBoolean("new")));
+            }
+            case "chunk_unload" -> {
+                send(new net.neoforged.neoforge.event.level.ChunkEvent.Unload(chunk(about)));
+                HorizonBridge.serverLevel().invalidateCapabilities(new net.minecraft.world.level.ChunkPos(about.getInt("x"), about.getInt("z")));
+            }
             default -> client(name, about, out);
         }
         return out;

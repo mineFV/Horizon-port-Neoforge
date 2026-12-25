@@ -314,6 +314,46 @@ public class ServerLevel extends Level implements WorldGenLevel {
         }
     }
 
+    /** What a block that isn't the mod's was last seen to give at each position with listeners; none kept for one never looked at. */
+    private final java.util.Map<net.minecraft.core.BlockPos, java.util.Optional<String>> horizonGives = new java.util.HashMap<>();
+
+    /**
+     * Not the game's: a block that isn't the mod's may have changed there, as its neighbours are told: its listeners are, of one that gave something and is gone and of one that comes. Observed
+     * (essais' explore Invalid): a block with a block entity, whatever its state but a chest's side and half, a cauldron whatever is in it, a composter. The mod's own say so themselves.
+     */
+    public void horizonChanged(net.minecraft.core.BlockPos pos) {
+        synchronized (this) {
+            if (!capabilityListeners.containsKey(pos)) {
+                horizonGives.remove(pos);
+                return;
+            }
+        }
+        java.util.Optional<String> before = horizonGives.get(pos), now = java.util.Optional.ofNullable(horizonGiven(getBlockState(pos)));
+        if (now.equals(before)) return;
+        horizonGives.put(pos.immutable(), now);
+        if (before == null || before.isPresent()) invalidateCapabilities(pos);
+        if (before != null && now.isPresent()) invalidateCapabilities(pos);
+    }
+
+    private static String horizonGiven(net.minecraft.world.level.block.state.BlockState state) {
+        if (state.isAir() || !state.getBlock().horizonOther()) return null;
+        // As the game writes a state: Block{minecraft:chest}[facing=north,type=single,waterlogged=false].
+        String text = state.toString(), id = text.substring(text.indexOf('{') + 1, text.indexOf('}'));
+        if (id.startsWith("minecraft:") && id.endsWith("cauldron")) return "cauldron";
+        if (id.equals("minecraft:composter")) return id;
+        if (!state.hasBlockEntity()) return null;
+        String half = horizonSays(text, "type");
+        return half.equals("single") || half.equals("left") || half.equals("right") ? id + " " + half + " " + horizonSays(text, "facing") : id;
+    }
+
+    /** A property's value in a state's text; "" for none of that name. */
+    private static String horizonSays(String text, String name) {
+        int at = Math.max(text.indexOf("[" + name + "="), text.indexOf("," + name + "="));
+        if (at < 0) return "";
+        int from = at + name.length() + 2, end = text.indexOf(',', from);
+        return text.substring(from, end < 0 ? text.indexOf(']', from) : end);
+    }
+
     /** Every position of the chunk with listeners, as invalidateCapabilities(BlockPos) does each. */
     @Override
     public void invalidateCapabilities(net.minecraft.world.level.ChunkPos chunk) {
