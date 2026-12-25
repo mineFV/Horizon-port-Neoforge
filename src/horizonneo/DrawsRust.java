@@ -274,7 +274,8 @@ final class DrawsRust {
             /// A frame of the world begins: the mod's Java draws what was in view.
             pub fn frame(host: &dyn ClientHost, event: &CameraPoseEvent<'_>) {
                 OUTLINED.store(false, Ordering::Relaxed);
-                let Some(player) = host.local_player() else {
+                // A frame between its player's death and their return may have no level to ask of: nothing of the mod's in it.
+                let Some(player) = host.local_player().filter(|p| p.level(host).is_some()) else {
                     return;
                 };
                 let first = {

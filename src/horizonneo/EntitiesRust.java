@@ -601,7 +601,8 @@ final class EntitiesRust {
                     ("fed", [key]) => player(host, key).and_then(|p| p.food(&*host)).map(|f| format!("{} {} {}", f.level, f.saturation.to_bits() as i32, f.exhaustion.to_bits() as i32)),
                     ("levels", [key]) => player(host, key).and_then(|p| p.experience(&*host)).map(|e| e.level.to_string()),
                     ("givelevels", [key, n]) => player(host, key).and_then(|p| Some(p.give_levels(&mut *host, n.parse().ok()?).to_string())),
-                    ("feed", [key, how, amount @ ..]) => player(host, key).and_then(|p| feed(host, p, how, amount)).map(|done| done.to_string()),
+                    // Of one who just died (radiation tires whom it kills) Horizon keeps nothing of it, and nobody asks for it again: who comes back is fed anew.
+                    ("feed", [key, how, amount @ ..]) => player(host, key).map(|p| (feed(host, p, how, amount) == Some(true) || host.living(p.entity()).and_then(|l| l.alive(&*host)) == Some(false)).to_string()),
                     ("cooldown", [key, item]) => player(host, key).and_then(|p| {
                         let group = host.item_cooldown_group(&ItemStack::of(host.item_key(&Identifier::parse(item).ok()?)?));
                         Some((p.item_cooldown_percent(&*host, &group)?.to_bits() as i32).to_string())
