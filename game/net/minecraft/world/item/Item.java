@@ -199,9 +199,8 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
 
     public void onCraftedPostProcess(ItemStack stack, net.minecraft.world.level.Level level) {}
 
-    /** The picture in its tooltip: none; a bundle's isn't modelled. */
+    /** The picture in its tooltip: none here; a bundle's is Horizon's to draw, over its own slots: a list of the mod's own shows its lines alone. */
     public java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> getTooltipImage(ItemStack stack) {
-        if (horizonGames() && horizonId.getPath().equals("bundle")) throw new UnsupportedOperationException("a bundle's tooltip isn't modelled (horizon-port-neoforge)");
         return java.util.Optional.empty();
     }
 

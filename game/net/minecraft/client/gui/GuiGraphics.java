@@ -281,7 +281,8 @@ public class GuiGraphics implements IGuiGraphicsExtension {
     }
 
     public void renderTooltip(Font font, List<Component> tooltipLines, Optional<TooltipComponent> visualTooltipComponent, int mouseX, int mouseY) {
-        if (visualTooltipComponent.isPresent()) throw net.minecraft.HorizonRefused.of("net.minecraft.client.gui.GuiGraphics.renderTooltip, an image in it");
+        // The picture isn't modelled: the lines are drawn all the same.
+        visualTooltipComponent.ifPresent(image -> HorizonDrawing.unseen("a picture in a tooltip, " + image.getClass().getName()));
         renderComponentTooltip(font, tooltipLines, mouseX, mouseY);
     }
 

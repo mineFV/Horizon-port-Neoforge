@@ -68,6 +68,13 @@ public final class HorizonDrawing {
     private static final float[] NOWHERE = {};
     private static final int[] NO_NUMBERS = {};
 
+    private static final java.util.Set<String> UNSEEN = new java.util.HashSet<>();
+
+    /** What isn't drawn of what a screen draws, the rest of it drawn: said once. */
+    static void unseen(String what) {
+        if (UNSEEN.add(what)) com.mojang.logging.LogUtils.getLogger().warn("not drawn: " + what + " (horizon-port-neoforge)");
+    }
+
     /** What is drawn from here on is that of the layer over the world of that name (HorizonClient.hud). */
     public static void layer(String id) {
         HorizonPieces.draw(LAYER, id, null, NOWHERE, NOWHERE, NO_NUMBERS);
