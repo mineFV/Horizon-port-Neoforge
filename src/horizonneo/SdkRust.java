@@ -2002,7 +2002,16 @@ final class SdkRust {
                 /// On a block that let the click through: its useOn. Its client says nothing of it: it doesn't run the mod's code.
                 fn use_on(&self, side: HostSide<'_>, event: &mut UseOnEvent<'_>) -> Option<InteractionResult> {
                     match side {
-                        HostSide::Server(host) if self.uses & 1 != 0 => item_used(host, 2, event.player, event.hand, event.pos, Some(&event.hit)),
+                        HostSide::Server(host) if self.uses & 1 != 0 => {
+                            let done = item_used(host, 2, event.player, event.hand, event.pos, Some(&event.hit));
+                            // The item of a block, whose code lets the click through (a tank that is a bucket now): Horizon would put the block down. Its use in the air comes next, as in the game.
+                            if self.placed && matches!(done, Some(InteractionResult::Pass)) {
+                                let used = if self.uses & 2 != 0 { item_used(host, 3, event.player, event.hand, [0; 3], None) } else { None };
+                                return Some(used.filter(|done| !matches!(done, InteractionResult::Pass)).unwrap_or(InteractionResult::Fail));
+                            }
+                            done
+                        }
+                        HostSide::Client(host) if self.placed && self.uses & 3 == 3 => stack_says(&*host, event.stack, 3, "").filter(|through| *through == 1).map(|_| InteractionResult::Consume),
                         _ => None,
                     }
                 }

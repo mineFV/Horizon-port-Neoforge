@@ -16,5 +16,7 @@ For its screens' gauges, `mekanism.client.ClientRegistrationUtil`'s registration
 For what a menu tells its client that the client alone keeps (HorizonMekanism.menuTold, HorizonTracked): its menus' class and their
 tracked values (`mekanism.common.inventory.container`), the payload that carries them, a QIO dashboard's menu and its machine.
 
+For a click that goes through a block's item to its use in the air (a fluid tank that is a bucket now): that item and its mode.
+
 They hold no behaviour and no code of the mod's: a type's name and the signatures of the members named (a class's
 methods only throw, so that javac takes them).

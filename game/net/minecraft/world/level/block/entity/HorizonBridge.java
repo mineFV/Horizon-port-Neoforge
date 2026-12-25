@@ -1503,12 +1503,16 @@ public final class HorizonBridge {
 
     // ---- the mod's items, carried, used, hit and dug with ----
 
+    /** The mod's glue: which stacks of a block's item let a click on a block through to their use in the air, the block not put down (HorizonMekanism.client): its client doesn't put it there then. */
+    static final java.util.List<java.util.function.Predicate<net.minecraft.world.item.ItemStack>> THROUGH = new java.util.ArrayList<>();
+
     /** What is asked of a stack of the mod's alone, by its saved form: 0, for how many ticks it is used (Item.getUseDuration); 1, how it is held meanwhile (getUseAnimation, its place among them); 2, whether it can do that (canPerformAction: 1). */
     public static int stackSays(int what, CompoundTag tag, String about) {
         net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag);
         return switch (what) {
             case 0 -> stack.getItem().getUseDuration(stack, null);
             case 1 -> stack.getUseAnimation().ordinal();
+            case 3 -> THROUGH.stream().anyMatch(lets -> lets.test(stack)) ? 1 : 0;
             default -> stack.canPerformAction(net.neoforged.neoforge.common.ItemAbility.get(about)) ? 1 : 0;
         };
     }
