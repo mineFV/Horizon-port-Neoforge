@@ -195,6 +195,7 @@ final class BridgeRust {
             new String[] {"clientKeys", "()Ljava/lang/String;"},
             new String[] {"clientLayers", "()Ljava/lang/String;"},
             new String[] {"clientWorn", "(JJZF)Ljava/lang/String;"},
+            new String[] {"clientWornBy", "(JJIZF)Ljava/lang/String;"},
             new String[] {"clientHud", "(JJIIFIII)V"},
             new String[] {"clientKeysNow", "(JJLjava/lang/String;)V"});
 
@@ -338,6 +339,11 @@ final class BridgeRust {
                     Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
                 }
 
+                fn client_worn_by_of(player: u128, id: i32, slim: bool, partial: f32) -> j::JR<Option<String>> {
+                    let told = {clientWornBy}((player >> 64) as i64, player as i64, id, slim, partial)?;
+                    Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
+                }
+
                 fn client_layers_of() -> j::JR<Option<String>> {
                     let told = {clientLayers}()?;
                     Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
@@ -382,6 +388,10 @@ final class BridgeRust {
                 }
 
                 fn client_worn_of(_: u128, _: bool, _: f32) -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn client_worn_by_of(_: u128, _: i32, _: bool, _: f32) -> j::JR<Option<String>> {
                     Ok(None)
                 }
 
@@ -889,15 +899,21 @@ final class BridgeRust {
             /// What the mod draws over the body of `player`, whose client it is (HorizonWorn): the parts of their own it hides under it, and what it draws, that of each part by itself, far from
             /// the others', and of their arms as they see them, which it draws itself as said. None when it adds nothing.
             #[allow(clippy::type_complexity)]
-            pub fn worn(player: u128, slim: bool, partial: f32, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<(Vec<String>, Vec<String>, Vec<Painted>)> {
+            ///
+            /// `other`: by its number, another player or a mob that wears armour, whose own arms are nobody's to see.
+            pub fn worn(player: u128, other: Option<u32>, slim: bool, partial: f32, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<(Vec<String>, Vec<String>, Vec<Painted>)> {
                 run(move || {
-                    let what = "what the mod draws over a player";
+                    let what = if other.is_none() { "what the mod draws over a player" } else { "what the mod draws over others" };
                     if LOADED.is_err() || gives_up(what) {
                         return None;
                     }
                     let _side = Side::enter(2);
                     j::jdrawn();
-                    match client_worn_of(player, slim, partial) {
+                    let hidden = match other {
+                        Some(id) => client_worn_by_of(player, id as i32, slim, partial),
+                        None => client_worn_of(player, slim, partial),
+                    };
+                    match hidden {
                         Ok(hidden) => {
                             let drawn = painted();
                             let hidden = hidden?;
@@ -2459,7 +2475,7 @@ final class BridgeRust {
                     return None;
                 }
                 let question = String::from_utf16_lossy(&question[ASKED.len()..]);
-                let (file, content) = question.split_once('\n')?;
+                let (file, content) = question.split_once('\\n')?;
                 let Some((folder, _)) = lock(&FOLDER).clone() else {
                     return Some(false);
                 };
@@ -3581,7 +3597,7 @@ final class BridgeRust {
                 let _side = Side::enter(1);
                 let placed = lock(&PLACED).remove(&pos);
                 let mut kept = lock(&KEPT);
-                tell(&mut kept);
+                tell(&mut kept, true);
                 let fresh = placed.is_some() || kept.get(&pos).is_none_or(|k| given.is_some_and(|g| k.id != g.id || k.saved != g.nbt));
                 let mut late = None;
                 if fresh {

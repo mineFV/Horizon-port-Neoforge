@@ -26,6 +26,7 @@ public class EntityRenderDispatcher implements net.minecraft.server.packs.resour
     @SuppressWarnings("unchecked")
     public <T extends Entity> EntityRenderer<? super T> getRenderer(T entity) {
         EntityRenderer<?> found = entity instanceof net.minecraft.client.player.AbstractClientPlayer ? net.minecraft.client.HorizonWorn.renderer() : renderers.get(entity.getType());
+        if (found == null && entity instanceof net.minecraft.world.entity.LivingEntity mob) found = net.minecraft.client.HorizonWorn.renderer(mob);
         if (found == null) throw net.minecraft.HorizonRefused.of("the renderer of an entity of the game's");
         return (EntityRenderer<? super T>) found;
     }

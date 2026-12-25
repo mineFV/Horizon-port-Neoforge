@@ -286,6 +286,11 @@ static YARD: std::sync::Mutex<std::collections::BTreeMap<u32, Being>> = std::syn
 static YARD_TOLD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 fn yard(words: &[&str], question: &str) -> Option<String> {
+    // Where the spark says it is.
+    if words.first() == Some(&"levelevent") && words.get(1).is_some_and(|n| n.starts_with("15")) {
+        YARD_TOLD.lock().unwrap().push(question.to_string());
+        return Some("true".to_string());
+    }
     let mut all = YARD.lock().unwrap();
     let bits = |v: &f64| (v.to_bits() as i64).to_string();
     let number = |v: &str| v.parse::<f64>().unwrap();
@@ -325,12 +330,6 @@ fn yard(words: &[&str], question: &str) -> Option<String> {
         ["ownsaved", _] => {
             bridge::hand(Tag::Compound(being.saved.clone()));
             "tag".to_string()
-        }
-        ["moveown", _, x, y, z, _, _, mx, my, mz] => {
-            being.at = [number(x), number(y), number(z)];
-            being.motion = [number(mx), number(my), number(mz)];
-            YARD_TOLD.lock().unwrap().push(format!("moveown {id} at {:?} going {:?}", being.at, being.motion));
-            "true".to_string()
         }
         ["discard", _] => {
             YARD_TOLD.lock().unwrap().push(question.to_string());
@@ -511,11 +510,23 @@ fn client(question: &[u16]) -> Option<Vec<u16>> {
         "textwidth" => (6 * letters(about).chars().count()).to_string(),
         "textsplit" => about.split_once(' ')?.1.to_string(),
         "bidi" | "keydown" => "false".to_string(),
+        "light" => (7 << 4 | 15 << 20).to_string(),
         "soundstart" => {
             println!("dial: a sound: {about}");
             "1".to_string()
         }
         "soundstate" => "over".to_string(),
+        // A zombie beside them, with a diamond on its head, as the client has it.
+        "entity" if about == "77" => format!("77 minecraft:zombie 0 77 _LMAG {}", [62.5, 61.0, 60.5, 62.2, 61.0, 60.2, 62.8, 62.95, 60.8].map(|v: f64| (v.to_bits() as i64).to_string()).join(" ")),
+        "entitymore" if about == "77" => format!("0 0 0 0 0 0 0 {} -1 300 300 5 {} {} 0 hostile", 1.74f32.to_bits() as i32, 20f32.to_bits() as i32, 20f32.to_bits() as i32),
+        "equipment" if about == "77 head" => {
+            bridge::hand(Tag::Compound(stack("minecraft:diamond", 1)));
+            "tag".to_string()
+        }
+        "equipment" => {
+            bridge::hand(Tag::Compound(Compound::new()));
+            "tag".to_string()
+        }
         "entity" => format!("7 minecraft:player {} {} _PLAG {}", (0x41c82c87_7afb_4024_ba57_13d2c99cae77_u128 >> 64) as i64, 0x41c82c87_7afb_4024_ba57_13d2c99cae77_u128 as i64,
             [60.5, 61.0, 60.5, 60.2, 61.0, 60.2, 60.8, 62.8, 60.8].map(|v: f64| (v.to_bits() as i64).to_string()).join(" ")),
         "particle" => {
@@ -548,23 +559,24 @@ fn drawn(d: &bridge::Drawn) -> String {
     format!("{what}{scale}{at}{}", d.clip.map_or(String::new(), |c| format!(" cut to {c:?}")))
 }
 
-/// The mod's own entities (Beings): the spark it added falls by its own tick until it goes; one saved with a life goes on from it; a helper means
-/// what its goals say, its body the world's.
+/// The spark the mod added (Beings), which is its Java's alone: it falls as its own level ticks, until it goes.
+fn spark() {
+    for on in ["minecraft:the_nether", "minecraft:overworld", "minecraft:overworld", "minecraft:overworld", "minecraft:overworld", "minecraft:overworld"] {
+        *LEVEL.lock().unwrap() = on;
+        bridge::level_tick(false, &mut world);
+        println!("spark, {on} ticks: {}", std::mem::take(&mut *YARD_TOLD.lock().unwrap()).join("; "));
+    }
+}
+
+/// The mod's own entities (Beings): a helper means what its goals say, its body the world's.
 fn beings() {
     let told = |what: &str| {
         let all: Vec<String> = std::mem::take(&mut *YARD_TOLD.lock().unwrap());
         println!("beings, {what}: {}", all.join("; "));
     };
     told("added");
-    YARD.lock().unwrap().insert(51, Being { kind: "counter:spark".to_string(), uuid: (0, 51), at: [1.0, 50.0, 1.0], motion: [0.0; 3], saved: Compound::from([("life".into(), Tag::Int(2))]) });
     YARD.lock().unwrap().insert(52, Being { kind: "counter:helper".to_string(), uuid: (0, 52), at: [4.5, 50.0, 4.5], motion: [0.0; 3], saved: Compound::new() });
     let shown = |saved: Option<Compound>| saved.map_or("nothing".to_string(), |c| text(&c));
-    for (what, id) in [("the added one", 60), ("one that had two ticks", 51)] {
-        for _ in 0..5 {
-            let saved = shown(bridge::entity_tick(id, &mut world));
-            told(&format!("{what} ticks, saves {saved}"));
-        }
-    }
     for _ in 0..6 {
         let saved = shown(bridge::entity_tick(52, &mut world));
         told(&format!("the helper ticks, saves {saved}"));
@@ -667,6 +679,8 @@ fn main() {
     for (kind, file, text) in bridge::configs() {
         println!("config: {} {} {:?}", kind, file, text);
     }
+    bridge::configs_in(std::env::temp_dir().join("counter-game"), "counter");
+    println!("configs kept at: {} {} {}", bridge::config_at("Counter/screens.toml"), bridge::config_at("counter-common.toml"), bridge::config_at("other.toml"));
     let found = bridge::config("counter-common.toml", "ticks_per_second = 10\n", true);
     let missing = bridge::config("nope.toml", "", false);
     let mut fast = Compound::new();
@@ -677,7 +691,7 @@ fn main() {
     // item ids, and the diamond's components (a stack placed below reads them), given first, as `dump`'s facts give them.
     // Its compound saves no items: they are Horizon's slots.
     let given = |s: &str| java::jbridge_string(&s.encode_utf16().collect::<Vec<u16>>());
-    for (registry, ids) in [("block", "minecraft:air,minecraft:stone,minecraft:chest"), ("item", "minecraft:diamond"), ("item_blocks", ""), ("block_items", ""), ("component", "minecraft:enchantments"),
+    for (registry, ids) in [("entity_type", "minecraft:zombie=MONSTER,1,1,0,0,1058642330,1073322394,8,3"), ("block", "minecraft:air,minecraft:stone,minecraft:chest"), ("item", "minecraft:diamond"), ("item_blocks", ""), ("block_items", ""), ("component", "minecraft:enchantments"),
         ("components", "minecraft:diamond=max_stack_size:64,lore:empty,enchantments:empty,repair_cost:0,attribute_modifiers:empty,rarity:common")] {
         java::horizon_bridge__known(given(registry), given(ids)).expect("the game's ids given");
     }
@@ -1054,6 +1068,16 @@ fn main() {
             }
         }
     }
+    // What the mod draws over a body: the player's own, bare-headed, and a zombie's; each part by itself, 64 blocks from the one before.
+    for (whose, other) in [("the player", None), ("the zombie", Some(77))] {
+        match bridge::worn(who, other, false, 0.5, &mut client) {
+            None => println!("drawn: over {whose}: nothing to draw with"),
+            Some((hidden, arms, pieces)) => {
+                println!("drawn: over {whose}: hidden {hidden:?}, arms {arms:?}, {} pieces", pieces.len());
+                pieces.iter().for_each(|p| println!("drawn: over {whose}: {}", painted(p)));
+            }
+        }
+    }
     SMOKED.store(0, std::sync::atomic::Ordering::Relaxed);
     for _ in 0..400 {
         bridge::world_frame(who, [60.5, 64.0, 58.0], [0.0, 10.0], 0.5, 5, Default::default(), Vec::new(), &mut client);
@@ -1093,6 +1117,7 @@ fn main() {
     };
     println!("data: {}", data);
     println!("asked of the data: {}", DATA_ASKED.lock().unwrap().join("; "));
+    spark();
     // What the mod adds to two of the game's creative tabs, and to the first as an operator sees it.
     for (tab, permissions) in [("minecraft:ingredients", 0), ("minecraft:combat", 0), ("minecraft:ingredients", 1)] {
         let about = Compound::from([("tab".into(), Tag::String(tab.into())), ("permissions".into(), Tag::Byte(permissions))]);
@@ -1248,6 +1273,26 @@ fn built() {
     slot = Some(stack("minecraft:diamond", 62));
     turn(&mut nbt, &mut slot);
     println!("made again, one taken: {}, {}", many(&nbt), shown(&slot));
+    // Through a side of it, as a hopper of Horizon's reaches it (lib.rs, SideItems): what goes in and comes out, whole piles of it. What Horizon takes back with its transaction, its slot as it was,
+    // its Java gives up at its next turn.
+    let side = |slot: &Option<Compound>, side: i32, what: bridge::Reach| -> String {
+        let Some(done) = bridge::reach(o(PILE), side, vec![slot.clone()], what, &mut world) else {
+            return "none".to_string();
+        };
+        let holds: Vec<String> = done.holds.iter().map(|h| h.as_ref().map_or("nothing".to_string(), |(c, n)| format!("{n} of {}", text(c)))).collect();
+        format!("{}{}{}", done.number, holds.iter().map(|h| format!(", {h}")).collect::<String>(), done.moves.map_or(String::new(), |(i, by, c)| format!(", {by} of {} in the slot {i}", text(&c))))
+    };
+    println!("its side: {}; its top: {}", side(&slot, 2, bridge::Reach::All), side(&slot, 1, bridge::Reach::All));
+    println!("a diamond fits: {}, room {}; a nugget: {}", side(&slot, 1, bridge::Reach::Fits(0, stack("minecraft:diamond", 1))), side(&slot, 1, bridge::Reach::Room(0, stack("minecraft:diamond", 1))),
+        side(&slot, 1, bridge::Reach::Try(0, stack("minecraft:copper_nugget", 1))));
+    println!("ten taken: {}; three put in: {}", side(&slot, 1, bridge::Reach::Take(0, 10)), side(&slot, 1, bridge::Reach::Put(0, stack("minecraft:diamond", 3))));
+    println!("nothing changed: {}", side(&slot, 1, bridge::Reach::All));
+    // What Horizon's slot says of it goes to its Java, there and back.
+    println!("ten fewer in the slot: {}", side(&Some(stack("minecraft:diamond", 53)), 1, bridge::Reach::All));
+    println!("taken back: {}", side(&slot, 1, bridge::Reach::All));
+    println!("given by its Java: {}, {}", side(&slot, 1, bridge::Reach::Give(0, stack("minecraft:diamond", 3))), side(&slot, 1, bridge::Reach::All));
+    println!("shown by its Java: {}, drawn: {}, {}", side(&slot, 1, bridge::Reach::Show(0, 5)), side(&slot, 1, bridge::Reach::Draw(0, 5)), side(&slot, 1, bridge::Reach::All));
+    println!("nowhere: {}", bridge::reach(o([70, 8, 9]), 1, Vec::new(), bridge::Reach::All, &mut world).is_none());
     // The counter beside it was kept, though it never ticks here: its seconds are written when the server stops.
     let ended = bridge::server_stopping(&mut world);
     let seconds = ended.writes.iter().find(|w| w.pos == o(counter)).and_then(|w| w.after.get(&JavaString::from("seconds")).cloned());

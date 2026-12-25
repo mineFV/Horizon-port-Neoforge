@@ -150,10 +150,10 @@ public final class HorizonEntities {
                 entity.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
                 continue;
             }
-            if (level.tickRateManager().isEntityFrozen(entity)) continue;
+            if (level.getServer() != null && level.tickRateManager().isEntityFrozen(entity)) continue;
             try {
                 level.tickNonPassenger(entity);
-            } catch (UnsupportedOperationException | LinkageError e) {
+            } catch (RuntimeException | LinkageError e) {
                 String reason = EntityType.getKey(entity.getType()) + ": gone, its tick stopped: " + net.minecraft.HorizonRefused.why(e);
                 if (STOPPED.add(reason)) com.mojang.logging.LogUtils.getLogger().warn(reason);
                 entity.discard();
@@ -279,6 +279,7 @@ public final class HorizonEntities {
         if (ALONE.containsKey(number)) return ALONE.get(number);
         HorizonFacts facts = facts(Integer.toString(number));
         if (facts == null) return null;
+        if (facts.kind.equals("minecraft:player")) return net.minecraft.client.player.RemotePlayer.horizonOf(facts);
         Entity known = KNOWN.get(facts.id);
         return !facts.kind.startsWith("minecraft:") && (known == null || !known.getUUID().equals(facts.uuid)) ? null : of(facts);
     }

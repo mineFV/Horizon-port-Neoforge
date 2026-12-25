@@ -31,7 +31,7 @@ final class DrawsRust {
 
             use mod_api::text::Text;
             use mod_api::{
-                BlockEntityDrawContext, BlockEntityRenderBoundingBoxEvent, BlockEntitySubmitEvent, CameraPoseEvent, ClientHost, Compound, CrosshairTarget, EquipmentSlot, EntityLayers, EntityRenderLayer, EntityRenderState, EntityRenderer, FogData, GameMode, HumanoidPart, Identifier, LayerTarget, PartPose, PlayerModel, PlayerRef, PosedParts, RenderArmEvent, RenderLivingPreEvent, ItemDisplayContext, ItemResource,
+                BlockEntityDrawContext, BlockEntityRenderBoundingBoxEvent, BlockEntitySubmitEvent, CameraPoseEvent, ClientHost, Compound, CrosshairTarget, EntityRef, EquipmentSlot, EntityLayers, EntityRenderLayer, EntityRenderState, EntityRenderer, FogData, GameMode, HumanoidPart, Identifier, LayerTarget, PartPose, PlayerModel, PlayerRef, PosedParts, RenderArmEvent, RenderLivingPreEvent, ItemDisplayContext, ItemResource,
                 ItemStack, LightLayer, ModelPart, PackType, ParticleKey, ParticleOptions, PipelineBlend, PipelineQuad, PipelineTexture, RegisterEntityRenderersEvent, Registrar, RegisterRenderPipelinesEvent, RenderLevelStage, RenderLevelStageEvent,
                 RenderPipeline, RenderPipelineRef, Tag, TooltipElement, WorldDepth, WorldLine, WorldQuad,
             };
@@ -61,8 +61,9 @@ final class DrawsRust {
                 seen: BTreeMap<u32, Seen>,
                 entities: HashMap<u32, Vec<Made>>,
                 places: HashMap<u32, [[f64; 3]; 2]>,
-                /// What the player who plays here wears of the mod's, as its Java draws it over them.
+                /// What the player who plays here wears of the mod's, as its Java draws it over them; and what others do, by their numbers, that were drawn lately.
                 worn: Worn,
+                others: HashMap<u32, Worn>,
                 /// How much the sky lights what it is on, and where the eye is, in this frame.
                 sky: f32,
                 eye: [f64; 3],
@@ -80,9 +81,10 @@ final class DrawsRust {
 
             #[derive(Default)]
             struct Worn {
-                /// The player's number; the arms of the model Horizon drew them with, once it did.
+                /// The player's number; the arms of the model Horizon drew them with, once it did (false, a mob's); the client's tick it last did.
                 player: Option<u32>,
                 slim: Option<bool>,
+                seen: u32,
                 /// What they wore as it was last asked, and the client's tick then.
                 of: Vec<Option<Compound>>,
                 at: u32,
@@ -298,7 +300,8 @@ final class DrawsRust {
                 let eye = *event.position;
                 // Where each entity is: between its last two places, as Horizon draws it.
                 let own = player.entity().id();
-                let now: Vec<(u32, [f64; 3])> = seen.keys().chain(std::iter::once(&own)).filter_map(|id| Some((*id, host.entity(*id)?.position(host)?))).collect();
+                let others: Vec<u32> = world().as_ref().map(|w| w.others.keys().copied().collect()).unwrap_or_default();
+                let now: Vec<(u32, [f64; 3])> = seen.keys().chain(std::iter::once(&own)).chain(&others).filter_map(|id| Some((*id, host.entity(*id)?.position(host)?))).collect();
                 let Some(drawn) = bridge::world_frame(player.uuid(), eye, [event.yaw, event.pitch], event.partial, ticks, wanted, seen.into_values().collect(), &mut answers) else {
                     return;
                 };
@@ -348,44 +351,63 @@ final class DrawsRust {
                 worn(host, player, event.partial);
             }
 
-            /// What the player wears of the mod's, asked again when that is something else, and now and then for what changes by itself.
+            /// What the player wears of the mod's, and those drawn lately beside them.
             fn worn(host: &dyn ClientHost, player: PlayerRef, partial: f32) {
                 let now = ticks();
-                let slim = {
+                let others: Vec<u32> = {
                     let mut kept = world();
                     let Some(w) = kept.as_mut() else {
                         return;
                     };
                     w.worn.player = Some(player.entity().id());
-                    w.worn.slim
+                    w.others.retain(|id, worn| Some(*id) != w.worn.player && now.wrapping_sub(worn.seen) < 40);
+                    w.others.keys().copied().collect()
                 };
-                let Some(slim) = slim else {
+                dressed(host, player, player.entity(), None, partial);
+                for id in others {
+                    if let Some(entity) = host.entity(id) {
+                        dressed(host, player, entity, Some(id), partial);
+                    }
+                }
+            }
+
+            fn worn_of(w: &mut World, other: Option<u32>) -> Option<&mut Worn> {
+                match other {
+                    None => Some(&mut w.worn),
+                    Some(id) => w.others.get_mut(&id),
+                }
+            }
+
+            /// What one of them wears of the mod's, asked again when that is something else, and now and then for what changes by itself.
+            fn dressed(host: &dyn ClientHost, player: PlayerRef, entity: EntityRef, other: Option<u32>, partial: f32) {
+                let now = ticks();
+                let Some(slim) = world().as_mut().and_then(|w| worn_of(w, other)?.slim) else {
                     return;
                 };
-                let living = host.living(player.entity());
+                let living = host.living(entity);
                 let has = |slot| living.and_then(|l| l.equipment(host, slot)).and_then(|stack| stack.to_nbt(host));
                 let of: Vec<Option<Compound>> = [EquipmentSlot::Feet, EquipmentSlot::Legs, EquipmentSlot::Chest, EquipmentSlot::Head].map(has).into();
                 let own = of.iter().flatten().any(|stack| matches!(stack.get(&"id".into()), Some(Tag::String(id)) if id.to_string_lossy().starts_with("{MOD}:")));
                 {
                     let mut kept = world();
-                    let Some(w) = kept.as_mut() else {
+                    let Some(worn) = kept.as_mut().and_then(|w| worn_of(w, other)) else {
                         return;
                     };
                     if !own {
-                        w.worn = Worn { player: w.worn.player, slim: w.worn.slim, ..Default::default() };
+                        *worn = Worn { player: worn.player, slim: worn.slim, seen: worn.seen, ..Default::default() };
                         return;
                     }
                     // Of what is used up a little each tick, every quarter of a second is enough; what is put on is seen at once.
                     let id = |of: &[Option<Compound>]| of.iter().map(|s| s.as_ref().and_then(|s| s.get(&"id".into()).cloned())).collect::<Vec<_>>();
-                    let same = id(&of) == id(&w.worn.of);
-                    let since = now.wrapping_sub(w.worn.at);
-                    if same && !w.worn.parts.is_empty() && since < if of == w.worn.of { 20 } else { 5 } {
+                    let same = id(&of) == id(&worn.of);
+                    let since = now.wrapping_sub(worn.at);
+                    if same && !worn.parts.is_empty() && since < if of == worn.of { 20 } else { 5 } {
                         return;
                     }
                 }
-                let drawn = bridge::worn(player.uuid(), slim, partial, &mut client(host));
+                let drawn = bridge::worn(player.uuid(), other, slim, partial, &mut client(host));
                 let mut kept = world();
-                let Some(w) = kept.as_mut() else {
+                let Some(worn) = kept.as_mut().and_then(|w| worn_of(w, other)) else {
                     return;
                 };
                 // After the parts, the two arms as they see them.
@@ -418,21 +440,69 @@ final class DrawsRust {
                 let hidden = hidden.iter().filter_map(|name| HumanoidPart::ALL.into_iter().find(|part| part.model_name() == name)).collect();
                 let mut seen = parts.split_off(PARTS.len()).into_iter();
                 let arms = ["right", "left"].map(|arm| seen.next().filter(|_| own_arms.iter().any(|own| own == arm)));
-                w.worn = Worn { player: w.worn.player, slim: w.worn.slim, of, at: now, hidden, parts, arms };
+                *worn = Worn { player: worn.player, slim: worn.slim, seen: worn.seen, of, at: now, hidden, parts, arms };
             }
 
-            /// Over every player (EntityRenderersEvent.AddLayers): what the one who plays here wears of the mod's.
+            /// The game's mobs that wear armour, how much larger than their model each is drawn, and its young (26.3's entity models, HorizonWorn.CLOTHED; the armour stand takes no layer).
+            const CLOTHED: [(&str, f32, Option<&[[f32; 6]; 6]>); 13] = [
+                ("bogged", 1.0, None),
+                ("drowned", 1.0, Some(&YOUNG)),
+                ("giant", 6.0, None),
+                ("husk", 1.0625, Some(&YOUNG)),
+                ("parched", 1.0, None),
+                ("piglin", 1.0, Some(&YOUNG_PIGLIN)),
+                ("piglin_brute", 1.0, None),
+                ("skeleton", 1.0, None),
+                ("stray", 1.0, None),
+                ("wither_skeleton", 1.2, None),
+                ("zombie", 1.0, Some(&YOUNG)),
+                ("zombie_villager", 1.0, Some(&YOUNG_VILLAGER)),
+                ("zombified_piglin", 1.0, Some(&YOUNG_PIGLIN)),
+            ];
+
+            /// The boxes of a grown body's parts and of some young ones', from each part's own place, in sixteenths (26.3's entity models): the young of that game are shaped otherwise, so what is over
+            /// a grown part is over theirs, as much smaller as it is.
+            const GROWN: [[f32; 6]; 6] = [
+                [-4.0, -8.0, -4.0, 4.0, 0.0, 4.0], [-4.0, 0.0, -2.0, 4.0, 12.0, 2.0], [-3.0, -2.0, -2.0, 1.0, 10.0, 2.0], [-1.0, -2.0, -2.0, 3.0, 10.0, 2.0], [-2.0, 0.0, -2.0, 2.0, 12.0, 2.0],
+                [-2.0, 0.0, -2.0, 2.0, 12.0, 2.0],
+            ];
+            const YOUNG: [[f32; 6]; 6] = [
+                [-3.0, -6.25, -3.0, 3.0, -0.25, 3.0], [-2.0, -2.5, -1.0, 2.0, 2.5, 1.0], [-1.0, -0.5, -1.0, 1.0, 4.5, 1.0], [-1.0, -0.5, -1.0, 1.0, 4.5, 1.0], [-1.0, 0.0, -1.0, 1.0, 4.0, 1.0],
+                [-1.0, 0.0, -1.0, 1.0, 4.0, 1.0],
+            ];
+            const YOUNG_VILLAGER: [[f32; 6]; 6] = [
+                [-4.0, -8.0, -3.5, 4.0, 0.0, 3.5], [-2.0, -2.75, -1.5, 2.0, 2.25, 1.5], [-1.0, -0.5, -1.0, 1.0, 4.5, 1.0], [-1.0, -0.5, -1.0, 1.0, 4.5, 1.0], [-1.0, -0.5, -1.0, 1.0, 2.5, 1.0],
+                [-1.0, -0.5, -1.0, 1.0, 2.5, 1.0],
+            ];
+            const YOUNG_PIGLIN: [[f32; 6]; 6] = [
+                [-4.5, -6.0, -4.5, 4.5, 0.0, 3.5], [-3.0, -3.0, -1.0, 3.0, 2.0, 2.0], [-1.0, 0.0, -1.5, 1.0, 5.0, 1.5], [-1.0, 0.0, -1.5, 1.0, 5.0, 1.5], [-1.5, 0.0, -1.5, 1.5, 4.0, 1.5],
+                [-1.5, 0.0, -1.5, 1.5, 4.0, 1.5],
+            ];
+
+            /// Over every player and every mob that wears armour (EntityRenderersEvent.AddLayers): what they wear of the mod's.
             pub fn layers(layers: &mut dyn EntityLayers) {
                 for model in layers.player_models() {
                     let slim = model == PlayerModel::Slim;
-                    if let Err(e) = layers.add(LayerTarget::Player(model), Arc::new(Over { slim })) {
+                    if let Err(e) = layers.add(LayerTarget::Player(model), Arc::new(Over { slim, scale: PLAYER_SCALE, young: None })) {
                         bridge::said(format!("what the mod draws over a player can't be: {e}"));
+                    }
+                }
+                let there = layers.entity_types();
+                for (name, scale, young) in CLOTHED {
+                    let kind = format!("minecraft:{name}");
+                    if !there.contains(&kind) {
+                        continue;
+                    }
+                    if let Err(e) = layers.add(LayerTarget::Entity(kind), Arc::new(Over { slim: false, scale, young })) {
+                        bridge::said(format!("what the mod draws over a {name} can't be: {e}"));
                     }
                 }
             }
 
             struct Over {
                 slim: bool,
+                scale: f32,
+                young: Option<&'static [[f32; 6]; 6]>,
             }
 
             impl EntityRenderLayer for Over {
@@ -442,20 +512,28 @@ final class DrawsRust {
                     let Some(w) = kept.as_mut() else {
                         return Ok(());
                     };
-                    let (Some(parts), true) = (parts, w.worn.player == Some(state.id)) else {
+                    let Some(parts) = parts else {
                         return Ok(());
                     };
-                    w.worn.slim = Some(self.slim);
+                    // Theirs, asked for before the next frame if it is the first they are drawn in.
+                    let worn = if w.worn.player == Some(state.id) { &mut w.worn } else { w.others.entry(state.id).or_default() };
+                    (worn.player, worn.slim, worn.seen) = (Some(state.id), Some(self.slim), ticks());
+                    let young = self.young.filter(|_| state.living.as_ref().is_some_and(|l| l.is_baby));
+                    let scale = if young.is_some() { 1.0 } else { self.scale };
                     let mut late: Vec<Painted> = Vec::new();
-                    for (k, pieces) in w.worn.parts.iter().enumerate() {
+                    for (k, pieces) in worn.parts.iter().enumerate() {
                         let Some(posed) = parts.get(PARTS[k]) else {
                             continue;
                         };
                         for piece in pieces {
                             let mut there = Painted { kind: 20, text: piece.text.clone(), stack: None, matrix: Vec::new(), places: piece.places.clone(), numbers: piece.numbers.clone() };
                             for corner in there.places.chunks_mut(5) {
-                                let at = over_part(&posed.pose, [corner[0], corner[1], corner[2]]);
-                                corner[..3].copy_from_slice(&at);
+                                let mut place = [corner[0], corner[1], corner[2]];
+                                if let Some(young) = young {
+                                    let (from, to) = (&GROWN[k], &young[k]);
+                                    place = [0, 1, 2].map(|i| ((place[i] * 16.0 - from[i]) / (from[i + 3] - from[i]) * (to[i + 3] - to[i]) + to[i]) / 16.0);
+                                }
+                                corner[..3].copy_from_slice(&over_part(&posed.pose, place, scale));
                             }
                             // Lit as they are.
                             for i in (2..there.numbers.len()).step_by(2) {
@@ -489,8 +567,8 @@ final class DrawsRust {
                 }
             }
 
-            /// Where a place of a part, in blocks as the game's models have them (down is up, their front behind), is over the entity: from its feet, up is up, ahead is ahead.
-            fn over_part(pose: &PartPose, [x, y, z]: [f32; 3]) -> [f32; 3] {
+            /// Where a place of a part, in blocks as the game's models have them (down is up, their front behind), is over the entity drawn so much larger: from its feet, up is up, ahead is ahead.
+            fn over_part(pose: &PartPose, [x, y, z]: [f32; 3], scale: f32) -> [f32; 3] {
                 let [x, y, z] = [x * pose.x_scale, y * pose.y_scale, z * pose.z_scale];
                 let turn = |[a, b]: [f32; 2], by: f32| {
                     let (sin, cos) = by.sin_cos();
@@ -500,7 +578,7 @@ final class DrawsRust {
                 let [z, x] = turn([z, x], pose.y_rot);
                 let [x, y] = turn([x, y], pose.z_rot);
                 let [x, y, z] = [x + pose.x / 16.0, y + pose.y / 16.0, z + pose.z / 16.0];
-                [x * PLAYER_SCALE, (1.501 - y) * PLAYER_SCALE, -z * PLAYER_SCALE]
+                [x * scale, (1.501 - y) * scale, -z * scale]
             }
 
             /// The player's own arm, seen by them: drawn by the mod in the place of Horizon's (its RenderArmEvent).
@@ -534,10 +612,12 @@ final class DrawsRust {
             /// The parts of their body the mod hides under what they wear (its RenderLivingEvent.Pre).
             pub fn hides(event: &mut RenderLivingPreEvent<'_>) {
                 let kept = world();
-                let Some(w) = kept.as_ref().filter(|w| w.worn.player == Some(event.entity.id)) else {
+                let Some(w) = kept.as_ref() else {
                     return;
                 };
-                for part in &w.worn.hidden {
+                let id = event.entity.id;
+                let worn = if w.worn.player == Some(id) { Some(&w.worn) } else { w.others.get(&id) };
+                for part in worn.iter().flat_map(|worn| &worn.hidden) {
                     event.hidden.hide(*part);
                 }
             }
@@ -955,6 +1035,12 @@ final class DrawsRust {
                                 None => host.entity(key.parse().ok()?)?,
                             };
                             crate::entities::facts_of(host, entity, player.map_or(0, |p| p.uuid()), player, false)?
+                        }
+                        // What another wears, as its server told this client; the client's own player's is their inventory's.
+                        ["equipment", key, worn] => {
+                            let there = host.living(host.entity(key.parse().ok()?)?)?.equipment(host, crate::entities::slot(worn)?);
+                            bridge::hand(Tag::Compound(there.and_then(|stack| stack.to_nbt(host)).unwrap_or_default()));
+                            "tag".to_string()
                         }
                         ["entitymore", key] => {
                             let player = host.local_player().filter(|p| p.uuid() == uuid(key) || p.entity().id().to_string() == *key);

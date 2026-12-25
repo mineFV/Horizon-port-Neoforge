@@ -529,6 +529,13 @@ public final class HorizonRegistries {
      */
     private static Map<String, net.minecraft.world.entity.EntityType<?>> entityTypes;
 
+    /** Whether the game's entity types were given: the facts of an old dump don't list them. */
+    public static boolean entityTypesGiven() {
+        synchronized (HorizonRegistries.class) {
+            return entityTypes != null;
+        }
+    }
+
     private static Map<String, net.minecraft.world.entity.EntityType<?>> entityTypes() {
         synchronized (HorizonRegistries.class) {
             if (entityTypes == null) {

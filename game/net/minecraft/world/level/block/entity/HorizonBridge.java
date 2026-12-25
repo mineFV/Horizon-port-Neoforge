@@ -989,12 +989,17 @@ public final class HorizonBridge {
         return player != null && screens() && net.minecraft.client.gui.screens.HorizonScreens.frame(player, width, height, mouseX, mouseY, partialTick, ticks, held);
     }
 
+    private static boolean clientLoaded;
+
     /**
      * The mod's client side made ready to draw the world, once (HorizonClient): the block entity types it draws, a line each: the id
      * and how many blocks away it is still drawn.
      */
     public static String clientLoad() {
         if (own() == null) return "";
+        if (clientLoaded) return net.minecraft.client.HorizonClient.drawn();
+        // Asked for by whichever comes first, an icon drawn or the world: its setup, which gives its listeners, happens once.
+        clientLoaded = true;
         String mod = own().getModId();
         net.neoforged.fml.DeferredWorkQueue queue = new net.neoforged.fml.DeferredWorkQueue("Client setup");
         client(mod, new net.neoforged.fml.event.lifecycle.FMLClientSetupEvent(own(), queue));
@@ -1029,6 +1034,13 @@ public final class HorizonBridge {
     public static String clientWorn(long most, long least, boolean slim, float partialTick) {
         net.minecraft.client.HorizonClient.player(net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least)));
         return net.minecraft.client.HorizonWorn.worn(net.minecraft.client.Minecraft.getInstance().player, slim, partialTick, event -> ticked(event, event.getClass().getSimpleName()));
+    }
+
+    /** The same over another, by its number on the client: another player, or a mob that wears armour. */
+    public static String clientWornBy(long most, long least, int id, boolean slim, float partialTick) {
+        net.minecraft.client.HorizonClient.player(net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least)));
+        return net.minecraft.world.entity.HorizonEntities.seen(id) instanceof net.minecraft.world.entity.LivingEntity other
+                ? net.minecraft.client.HorizonWorn.worn(other, slim, partialTick, event -> ticked(event, event.getClass().getSimpleName())) : null;
     }
 
     /** What the mod draws over the world, a line each (HorizonClient.layers). */

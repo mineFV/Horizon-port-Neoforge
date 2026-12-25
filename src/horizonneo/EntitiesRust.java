@@ -158,7 +158,7 @@ final class EntitiesRust {
                 host.player(u128::from_str_radix(&key.strip_prefix('p')?.replace('-', ""), 16).ok()?)
             }
 
-            fn slot(name: &str) -> Option<EquipmentSlot> {
+            pub fn slot(name: &str) -> Option<EquipmentSlot> {
                 Some(match name {
                     "mainhand" => EquipmentSlot::MainHand,
                     "offhand" => EquipmentSlot::OffHand,
