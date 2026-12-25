@@ -179,6 +179,21 @@ final class EventsRust {
                 given(answer)
             }
 
+            /// What another than the client's own player wears in a slot, as its server had it a tick ago: a client of Horizon's keeps that for itself. Without waiting, for each frame asks it:
+            /// None until the player's next tick has asked, or where the server is another process.
+            pub fn worn(entity: u32, slot: &str) -> Option<Compound> {
+                if lock(&PLAYERS).is_empty() {
+                    return None;
+                }
+                let asked = format!("equipment {entity} {slot}");
+                let known = lock(&KEPT).get(&asked).cloned();
+                lock(&WANTED).insert(asked, TICK.load(Ordering::Relaxed));
+                match known?.tag {
+                    Some(Tag::Compound(stack)) if !stack.is_empty() => Some(stack),
+                    _ => None,
+                }
+            }
+
             /// A player's key in the Java's questions.
             fn key(uuid: u128) -> String {
                 let h = format!("{uuid:032x}");

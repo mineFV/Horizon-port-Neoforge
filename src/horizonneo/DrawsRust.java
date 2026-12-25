@@ -385,8 +385,11 @@ final class DrawsRust {
                     return;
                 };
                 let living = host.living(entity);
-                let has = |slot| living.and_then(|l| l.equipment(host, slot)).and_then(|stack| stack.to_nbt(host));
-                let of: Vec<Option<Compound>> = [EquipmentSlot::Feet, EquipmentSlot::Legs, EquipmentSlot::Chest, EquipmentSlot::Head].map(has).into();
+                let has = |(slot, name)| match living {
+                    Some(l) => l.equipment(host, slot).and_then(|stack| stack.to_nbt(host)),
+                    None => crate::events::worn(entity.id(), name),
+                };
+                let of: Vec<Option<Compound>> = [(EquipmentSlot::Feet, "feet"), (EquipmentSlot::Legs, "legs"), (EquipmentSlot::Chest, "chest"), (EquipmentSlot::Head, "head")].map(has).into();
                 let own = of.iter().flatten().any(|stack| matches!(stack.get(&"id".into()), Some(Tag::String(id)) if id.to_string_lossy().starts_with("{MOD}:")));
                 {
                     let mut kept = world();
