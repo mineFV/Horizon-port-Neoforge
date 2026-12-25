@@ -13,8 +13,9 @@ import java.util.TreeMap;
 /**
  * The items the content declares, as NeoForge has them where the vanilla item they are declared from (their template) isn't: what a furnace burns,
  * and for how long, which Minecraft 26.3 says in an item's components, so that a template hands it on (a stick's to every item declared from one, a
- * coal block's to a block of steel), and what lets an elytra be worn and flown with. `port` writes what NeoForge has in sdk/item_content.json, from
- * `dump`'s facts; `pack` writes the items so.
+ * coal block's to a block of steel), and what lets an elytra be worn and flown with. An item that says itself whether one flies with it (canElytraFly) is a glider
+ * too, which its stacks are not while it says no (says.rs, glides): Horizon heeds a glider its item is and a stack says it isn't, not one that a stack alone says it is
+ * (tried in the game at 2b77287). `port` writes what NeoForge has in sdk/item_content.json, from `dump`'s facts; `pack` writes the items so.
  */
 final class ItemContent {
     private ItemContent() {}
@@ -34,12 +35,13 @@ final class ItemContent {
                 if (eq > 0) fuels.put(one.substring(0, eq), Integer.parseInt(one.substring(eq + 1).trim()));
             }
         }
-        List<Object> elytras = new ArrayList<>();
+        List<Object> elytras = new ArrayList<>(), gliders = new ArrayList<>();
         try {
             for (Map.Entry<String, Object> e : new TreeMap<>(Json.object(Json.object(Json.parse(Files.readString(facts, StandardCharsets.UTF_8))).get("items"))).entrySet()) {
                 if (e.getKey().startsWith("minecraft:") || !(e.getValue() instanceof Map<?, ?>)) continue;
                 String cls = Json.text(Json.object(e.getValue()), "class");
                 if (cls != null && under(classes, cls.replace('.', '/'), ELYTRA)) elytras.add(e.getKey());
+                else if (cls != null && glides(classes, cls.replace('.', '/'))) gliders.add(e.getKey());
             }
         } catch (Json.Invalid e) {
             throw new IOException(facts + " can't be read: " + e.getMessage());
@@ -48,6 +50,7 @@ final class ItemContent {
         root.put("schema", 1);
         root.put("fuels", fuels);
         root.put("elytras", elytras);
+        root.put("gliders", gliders);
         Files.writeString(folder.resolve(FILE), Json.write(root) + "\n", StandardCharsets.UTF_8);
     }
 
@@ -61,16 +64,25 @@ final class ItemContent {
         return false;
     }
 
+    /** Whether a class of the jar's, or one it extends there, says whether one flies with its items (IItemExtension.canElytraFly). */
+    private static boolean glides(Map<String, ClassData> classes, String cls) {
+        for (ClassData c = classes.get(cls); c != null; c = classes.get(c.superName)) {
+            for (ClassData.Method m : c.methods) if (m.name().equals("canElytraFly") && m.descriptor().equals("(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;)Z")) return true;
+        }
+        return false;
+    }
+
     /** The content's declarations that aren't as NeoForge has them, each written as it is, and the files an elytra is drawn with; none without the file. */
     static Map<String, byte[]> rewrite(Path file, Map<String, Path> content) throws IOException {
         Map<String, byte[]> out = new TreeMap<>();
         if (!Files.isRegularFile(file)) return out;
         Map<String, Object> fuels;
-        List<Object> elytras;
+        List<Object> elytras, gliders;
         try {
             Map<String, Object> root = Json.object(Json.parse(Files.readString(file, StandardCharsets.UTF_8)));
             fuels = Json.object(root.get("fuels"));
             elytras = Json.array(root.get("elytras"));
+            gliders = root.get("gliders") == null ? List.of() : Json.array(root.get("gliders"));
         } catch (Json.Invalid e) {
             throw new IOException(file + " can't be read: " + e.getMessage());
         }
@@ -119,6 +131,10 @@ final class ItemContent {
                     worn.put("asset_id", "minecraft:elytra");
                 }
                 components.put("minecraft:equippable", worn);
+                components.put("minecraft:glider", new LinkedHashMap<String, Object>());
+                changed = true;
+            }
+            if (gliders.contains(id)) {
                 components.put("minecraft:glider", new LinkedHashMap<String, Object>());
                 changed = true;
             }

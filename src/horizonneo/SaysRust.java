@@ -249,8 +249,8 @@ final class SaysRust {
                 yes(bridge::event("item_mask", about, &mut looks(host, host.dimension()))) == Some(true)
             }
 
-            /// The component by which Horizon lets one glide with what they wear.
-            const GLIDER: &str = "minecraft:glider";
+            /// What a stack says when one doesn't glide with it, though its item is a glider (the package's content declares it one, ItemContent): the component taken out.
+            const NO_GLIDER: &str = "!minecraft:glider";
 
             /// A player's tick ended: what they wear on their chest lets them glide while its class says so (IItemExtension.canElytraFly: by its modules, its energy), and is told of each tick they do.
             pub fn glides(host: &mut dyn ServerHost, player: PlayerRef) {
@@ -267,16 +267,18 @@ final class SaysRust {
                 let level = player.level(&*host);
                 let dimension = level.and_then(|l| l.dimension().id(&*host)).map(|d| d.to_string());
                 let can = yes(bridge::event("item_glides", of_player(of_stack(saved.clone()), uuid, &name), &mut |question: &[u16]| crate::answer(&mut *host, level, dimension.as_deref(), question, false)));
-                let could = chest.components().is_some_and(|c| c.as_nbt().get(&GLIDER.into()).is_some());
+                let could = !matches!(saved.get(&"components".into()), Some(Tag::Compound(c)) if c.contains_key(&NO_GLIDER.into()));
                 if can.is_some_and(|can| can != could) {
                     let mut saved = saved.clone();
                     let mut components = if let Some(Tag::Compound(c)) = saved.remove(&"components".into()) { c } else { Compound::new() };
                     if could {
-                        components.remove(&GLIDER.into());
+                        components.insert(NO_GLIDER.into(), Tag::Compound(Compound::new()));
                     } else {
-                        components.insert(GLIDER.into(), Tag::Compound(Compound::new()));
+                        components.remove(&NO_GLIDER.into());
                     }
-                    saved.insert("components".into(), Tag::Compound(components));
+                    if !components.is_empty() {
+                        saved.insert("components".into(), Tag::Compound(components));
+                    }
                     let stack = ItemStack::from_nbt(&*host, &saved);
                     if let Err(e) = player.set_inventory_slot(&mut *host, 38, stack) {
                         bridge::said(format!("what a player wears couldn't be written: {e:?}"));
