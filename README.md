@@ -4,22 +4,22 @@ Turns a **NeoForge** mod into a native mod for [**Horizon**](https://playhorizon
 Edition in Rust: its blocks and items, and its own code, translated from Java bytecode to Rust. The goal is the whole
 mod, behaving as it does on NeoForge.
 
-**Mekanism 10.7.19, the mod it is measured on: 99.99 % translated**
+**Mekanism 10.7.19, the mod it is measured on: 100 % translated**
 
 ```
-███████████████████████████████████████▉  99.99 %
+████████████████████████████████████████  100 %
 ```
 
-That is 24,147 of its 24,149 methods, written in Rust with nothing left that refuses to run (2026-12-24); the two others
-only help other mods' authors generate files. It counts code, not behaviour: what has really been played is just below.
+That is its 24,149 methods, all written in Rust (2026-12-25). It counts code, not behaviour: what has really been played
+is just below.
 
 ## Where Mekanism stands
 
 | | |
 |---|---|
-| **Played in Horizon** | Machines, their recipes, menus and own screens; cables, pipes, tubes and transporters; tanks and energy cubes; boiler, evaporation plant, induction matrix, SPS and dynamic tank; Meka-Tool, MekaSuit, jetpack, scuba gear, flamethrower, Robit; ores, advancements, `/mek` |
-| **Tried outside the game only** | QIO storage with items in it, formulaic assemblicator, chunk loading, dispensers, machines in the Nether and the End, blocks under water |
-| **Missing** | Gear drawn on other players and mobs; multiplayer was never tried |
+| **Played in Horizon** | Machines, their recipes, menus and own screens; cables, pipes, tubes and transporters, with the game's own chests and hoppers; tanks, bins and energy cubes; QIO, formulaic assemblicator, digital miner; boiler, evaporation plant, induction matrix, SPS and dynamic tank; dispensers, chunk loading, the Nether, blocks under water; Meka-Tool, MekaSuit, jetpack, scuba gear, flamethrower, Robit; ores, advancements, `/mek` |
+| **Known not to work yet** | Putting a personal chest or barrel down by hand; drowning in the mod's fluids; the game's anvil with the mod's gear |
+| **Never tried** | Multiplayer |
 | **Waiting for Horizon's API** | Nether portals framed with refined obsidian, walking on powder snow, gear on armour stands |
 
 ## Roadmap
@@ -29,8 +29,8 @@ only help other mods' authors generate files. It counts code, not behaviour: wha
 - [x] Machines, networks and multiblocks
 - [x] The mod's own screens, models, sounds and commands
 - [x] Tools, armour and entities
-- [ ] **Now:** play what was only tried outside the game (the table's second row)
-- [ ] The last differences from NeoForge, one by one
+- [x] Played piece by piece, each effect checked in the game
+- [ ] **Now:** the last differences from NeoForge, one by one (the table's second row, among others)
 - [ ] Multiplayer
 - [ ] A second mod
 
