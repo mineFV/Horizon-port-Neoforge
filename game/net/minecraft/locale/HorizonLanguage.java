@@ -6,8 +6,9 @@ import java.util.Map;
 /**
  * Not the game's: the language Language.getInstance() gives, its texts as given (given): those of some keys, and
  * whether no other key has one (all). A key it wasn't given is asked of whoever runs the mod's Java (HorizonWorld.text:
- * Horizon's client, in the player's language, for a screen's tooltip); where no one answers (a server's tick), it is the mod's own in
- * English, as a server reads its jar's (`ownlang`), and for another it says it can't.
+ * Horizon's client, in the player's language, for a screen's tooltip); where no one answers (a server's tick), it is the client's when the same
+ * game has one (NeoForge has one language for both: a QIO's items are sorted by their names there), its files read as one is first asked for so
+ * (client); else the mod's own in English, as a server reads its jar's (`ownlang`), and for another it says it can't.
  */
 public final class HorizonLanguage extends Language {
     static final HorizonLanguage INSTANCE = new HorizonLanguage();
@@ -18,17 +19,54 @@ public final class HorizonLanguage extends Language {
     /** The mod's own texts in English; null until one is asked for. */
     private Map<String, String> own;
 
+    /** The client's language's code, its files' texts until they are read, then what they say, the later over the earlier. */
+    private String code;
+    private java.util.List<String> files = java.util.List.of();
+    private Map<String, String> clients;
+
     private HorizonLanguage() {}
+
+    /** A tick of the client's: its language's files, when it isn't the one it was. */
+    public static void client(String mod) {
+        String now = net.minecraft.world.level.HorizonWorld.text("language.code");
+        if (now == null || !now.startsWith("=") || now.equals(INSTANCE.code)) return;
+        java.util.List<String> files = new java.util.ArrayList<>();
+        for (String code : new String[] {"en_us", now.substring(1).toLowerCase(java.util.Locale.ROOT)}) {
+            for (String namespace : new String[] {"minecraft", mod}) {
+                String file = net.minecraft.world.level.HorizonAsk.ask("asset " + namespace + ":lang/" + code + ".json");
+                if (file != null && !files.contains(file)) files.add(file);
+            }
+        }
+        INSTANCE.told(now, files);
+    }
+
+    private synchronized void told(String now, java.util.List<String> of) {
+        code = now;
+        files = of;
+        clients = null;
+    }
+
+    /** The client's text of a key; null when it has none, or there is no client here. */
+    private String clients(String key) {
+        if (clients == null) {
+            clients = new HashMap<>();
+            for (String file : files) read(file, clients);
+            files = java.util.List.of();
+        }
+        return clients.get(key);
+    }
+
+    private static void read(String file, Map<String, String> into) {
+        for (Map.Entry<String, com.google.gson.JsonElement> e : com.google.gson.JsonParser.parseString(file).getAsJsonObject().entrySet()) {
+            if (e.getValue().isJsonPrimitive()) into.put(e.getKey(), e.getValue().getAsString());
+        }
+    }
 
     private String own(String key) {
         if (own == null) {
             own = new HashMap<>();
             String file = net.minecraft.world.level.HorizonAsk.ask("ownlang");
-            if (file != null) {
-                for (Map.Entry<String, com.google.gson.JsonElement> e : com.google.gson.JsonParser.parseString(file).getAsJsonObject().entrySet()) {
-                    if (e.getValue().isJsonPrimitive()) own.put(e.getKey(), e.getValue().getAsString());
-                }
-            }
+            if (file != null) read(file, own);
         }
         return own.get(key);
     }
@@ -49,6 +87,7 @@ public final class HorizonLanguage extends Language {
         if (all) return fallback;
         String asked = net.minecraft.world.level.HorizonWorld.text(key);
         if (asked != null) return asked.startsWith("=") ? asked.substring(1) : fallback;
+        if (code != null) return clients(key) != null ? clients(key) : fallback;
         if (own(key) != null) return own(key);
         throw new IllegalStateException("the game's text of " + key + " isn't known here (horizon-port-neoforge)");
     }
@@ -59,6 +98,7 @@ public final class HorizonLanguage extends Language {
         if (all) return false;
         String asked = net.minecraft.world.level.HorizonWorld.text(key);
         if (asked != null) return asked.startsWith("=");
+        if (code != null) return clients(key) != null;
         if (own(key) != null) return true;
         throw new IllegalStateException("the game's text of " + key + " isn't known here (horizon-port-neoforge)");
     }

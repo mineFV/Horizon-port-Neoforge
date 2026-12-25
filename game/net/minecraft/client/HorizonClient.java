@@ -96,6 +96,7 @@ public final class HorizonClient {
 
     /** The client went on by so many ticks: what moves by itself does. */
     public static void tick(int by) {
+        if (net.neoforged.fml.ModList.get().horizonOwn() != null) net.minecraft.locale.HorizonLanguage.client(net.neoforged.fml.ModList.get().horizonOwn().getModId());
         for (int i = 0; i < Math.min(by, 20); i++) {
             ticks++;
             Minecraft.getInstance().particleEngine.tick();

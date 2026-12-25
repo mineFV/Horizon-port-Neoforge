@@ -970,7 +970,8 @@ final class DrawsRust {
                         ["light", x, y, z] => {
                             let level = host.local_player()?.level(host)?;
                             let at = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
-                            (level.brightness(host, LightLayer::Block, at)? << 4 | level.brightness(host, LightLayer::Sky, at)? << 20).to_string()
+                            // Where there is no light yet (a chunk that comes), as the game has it: none of the blocks', the whole sky's.
+                            (level.brightness(host, LightLayer::Block, at).unwrap_or(0) << 4 | level.brightness(host, LightLayer::Sky, at).unwrap_or(15) << 20).to_string()
                         }
                         ["boxes", numbers @ ..] => {
                             let of: Vec<f64> = numbers.iter().filter_map(|n| n.parse().ok()).collect();
