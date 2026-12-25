@@ -159,7 +159,11 @@ final class Fluids {
         Map<String, Object> model = json(Models.modelFile(space + ":item/" + name), content, made);
         if (model == null || !CONTAINER.equals(Json.text(model, "loader"))) return false;
         String from = "assets/" + still.substring(0, still.indexOf(':')) + "/textures/" + still.substring(still.indexOf(':') + 1) + ".png";
-        if (!content.containsKey(from)) return false;
+        if (!content.containsKey(from)) {
+            if (!still.startsWith("minecraft:")) return false;
+            shaped(space, name, still, tint, mask, files);
+            return true;
+        }
         BufferedImage shape = ImageIO.read(mask.toFile()), picture = ImageIO.read(content.get(from).toFile());
         if (shape == null || picture == null) return false;
         int size = Math.max(shape.getWidth(), picture.getWidth()), frames = Math.max(1, picture.getHeight() / picture.getWidth());
@@ -184,6 +188,46 @@ final class Fluids {
         files.put(Models.modelFile(own), text(flat));
         files.put("assets/" + space + "/items/" + name + ".json", text(new LinkedHashMap<>(Map.of("model", new TreeMap<>(Map.of("type", "minecraft:model", "model", own))))));
         return true;
+    }
+
+    /** How the game places a flat item each way it is shown (26.3's item/generated.json). */
+    private static final String DISPLAY = "{\"ground\": {\"translation\": [0, 2, 0], \"scale\": [0.5, 0.5, 0.5]}, \"head\": {\"rotation\": [0, 180, 0], \"translation\": [0, 13, 7]}, "
+            + "\"thirdperson_righthand\": {\"translation\": [0, 3, 1], \"scale\": [0.55, 0.55, 0.55]}, "
+            + "\"firstperson_righthand\": {\"rotation\": [0, -90, 25], \"translation\": [1.13, 3.2, 1.13], \"scale\": [0.68, 0.68, 0.68]}, \"fixed\": {\"rotation\": [0, 180, 0]}}";
+
+    /**
+     * That bucket of a fluid whose picture is the game's, which is named and never copied: the game's bucket, and over it the fluid's own picture where NeoForge's shape of it is, a box for each
+     * line of its pixels, a little thicker than the bucket, in its colour (as NeoForge makes an item's faces of a shape).
+     */
+    private static void shaped(String space, String name, String still, int tint, Path mask, Map<String, byte[]> files) throws IOException {
+        BufferedImage shape = ImageIO.read(mask.toFile());
+        double one = 16.0 / shape.getWidth();
+        List<Object> elements = new ArrayList<>();
+        for (int y = 0; y < shape.getHeight(); y++) {
+            for (int x = 0; x < shape.getWidth(); x++) {
+                int from = x;
+                while (x < shape.getWidth() && shape.getRGB(x, y) >>> 24 != 0) x++;
+                if (x == from) continue;
+                double left = from * one, right = x * one, top = y * one, bottom = (y + 1) * one;
+                Map<String, Object> front = new LinkedHashMap<>(Map.of("uv", List.of(left, top, right, bottom), "texture", "#fluid", "tintindex", 0));
+                Map<String, Object> back = new LinkedHashMap<>(Map.of("uv", List.of(right, top, left, bottom), "texture", "#fluid", "tintindex", 0));
+                elements.add(new TreeMap<>(Map.of("from", List.of(left, 16 - bottom, 7.498), "to", List.of(right, 16 - top, 8.502), "faces", new TreeMap<>(Map.of("south", front, "north", back)))));
+            }
+        }
+        String own = space + ":item/horizon_port/" + name + "_fluid";
+        Map<String, Object> model = new LinkedHashMap<>();
+        model.put("gui_light", "front");
+        model.put("textures", new TreeMap<>(Map.of("fluid", still, "particle", still)));
+        try {
+            model.put("display", Json.parse(DISPLAY));
+        } catch (Json.Invalid e) {
+            throw new IllegalStateException(e);
+        }
+        model.put("elements", elements);
+        files.put(Models.modelFile(own), text(model));
+        Map<String, Object> bucket = new TreeMap<>(Map.of("type", "minecraft:model", "model", "minecraft:item/bucket"));
+        Map<String, Object> fluid = new TreeMap<>(Map.of("type", "minecraft:model", "model", own, "tints", List.of(new TreeMap<>(Map.of("type", "minecraft:constant", "value", tint)))));
+        files.put("assets/" + space + "/items/" + name + ".json", text(new LinkedHashMap<>(Map.of("model", new TreeMap<>(Map.of("type", "minecraft:composite", "models", List.of(bucket, fluid)))))));
     }
 
     /** A pixel (ARGB) in a colour (ARGB): each part of one by the other's. */
