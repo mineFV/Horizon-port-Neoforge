@@ -1251,7 +1251,7 @@ final class BridgeRust {
                     }
                     let _side = Side::enter(1);
                     let mut kept = lock(&KEPT);
-                    tell(&mut kept);
+                    tell(&mut kept, false);
                     if let Err(e) = {serverStopping}() {
                         said(format!("the server's stopping stopped in the mod's Java: {}", j::jdescribe(&e)));
                     }
@@ -2586,7 +2586,7 @@ final class BridgeRust {
                 let _side = Side::enter(1);
                 let placed = lock(&PLACED).remove(&pos);
                 let mut kept = lock(&KEPT);
-                tell(&mut kept);
+                tell(&mut kept, true);
                 if placed.is_some() || kept.get(&pos).is_none_or(|k| k.id != id || (!k.loaded && &k.saved != nbt)) {
                     forget(&mut kept, pos);
                     if let Some(k) = make(block, id, pos, nbt, placed.as_ref())? {
@@ -2670,7 +2670,7 @@ final class BridgeRust {
                 // The server's tick events run on its thread.
                 let _side = Side::enter(1);
                 let mut kept = lock(&KEPT);
-                tell(&mut kept);
+                tell(&mut kept, false);
                 if !post {
                     TICKS.fetch_add(1, Ordering::Relaxed);
                     lock(&PACKED).clear();
@@ -2707,6 +2707,9 @@ final class BridgeRust {
                 }
                 // A level ticks on the server's thread.
                 let _side = Side::enter(1);
+                if !post {
+                    tell(&mut lock(&KEPT), true);
+                }
                 if let Err(e) = {levelTick}(post) {
                     said(format!("the level tick's {} stopped in the mod's Java: {}", if post { "end" } else { "start" }, j::jdescribe(&e)));
                 }
@@ -3493,8 +3496,11 @@ final class BridgeRust {
             /// What happened since the Java's last turn, told in its order, of the block entities it keeps: one whose block was
             /// removed goes (HorizonBridge.removed: the block's onRemove, then its setRemoved, as the game runs them; a cable
             /// leaves its network), and so does one whose chunk was unloaded (HorizonBridge.unloaded: onChunkUnloaded, then
-            /// setRemoved); one beside a block that changed is told by its block (HorizonBridge.besideChanged).
-            fn tell(kept: &mut HashMap<At, Kept>) {
+            /// setRemoved); one beside a block that changed is told by its block (HorizonBridge.besideChanged), in a turn of its own level's
+            /// alone (`ticks`: this is one): Horizon says the redstone of the level that ticks, and of no other.
+            fn tell(kept: &mut HashMap<At, Kept>, ticks: bool) {
+                let here = HERE.with(|h| h.get());
+                let mut waiting: Vec<(At, Happened)> = Vec::new();
                 adopt(kept);
                 entities_left();
                 for (player, what) in std::mem::take(&mut *lock(&PLAYERS)) {
@@ -3510,6 +3516,13 @@ final class BridgeRust {
                 let all = std::mem::take(&mut *lock(&HAPPENED));
                 for (pos, what) in all {
                     let [x, y, z, level] = pos;
+                    if matches!(what, Happened::Beside(..)) && !(ticks && level == here) {
+                        waiting.push((pos, what));
+                        continue;
+                    }
+                    if matches!(what, Happened::Removed(_)) {
+                        waiting.retain(|(at, _)| *at != pos);
+                    }
                     let _there = There::enter(level);
                     match (&what, kept.get_mut(&pos)) {
                         // Its chunk was saved before it went: what its Java is since is kept for when it comes back.
@@ -3543,6 +3556,12 @@ final class BridgeRust {
                         said(format!("{} at {:?}: its {} stopped in the mod's Java: {}", id, pos, how, j::jdescribe(&e)));
                     }
                     adopt(kept);
+                }
+                if !waiting.is_empty() {
+                    // Before what came meanwhile.
+                    let mut since = lock(&HAPPENED);
+                    waiting.append(&mut since);
+                    *since = waiting;
                 }
             }
 
