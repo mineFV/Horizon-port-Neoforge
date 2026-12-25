@@ -26,7 +26,8 @@ public final class HorizonConfigToml {
         }
     }
 
-    static String write(ModConfigSpec spec) {
+    /** With its values as they are now, or each its default. */
+    static String write(ModConfigSpec spec, boolean now) {
         Table root = new Table(List.of());
         for (ModConfigSpec.ConfigValue<?> v : spec.values) {
             Table t = root;
@@ -37,11 +38,11 @@ public final class HorizonConfigToml {
             t.values.add(v);
         }
         StringBuilder out = new StringBuilder();
-        writeTable(root, spec, out);
+        writeTable(root, spec, now, out);
         return out.toString();
     }
 
-    private static void writeTable(Table t, ModConfigSpec spec, StringBuilder out) {
+    private static void writeTable(Table t, ModConfigSpec spec, boolean now, StringBuilder out) {
         int depth = t.path.size();
         if (depth > 0 && !t.values.isEmpty()) {
             if (out.length() > 0) out.append('\n');
@@ -51,9 +52,9 @@ public final class HorizonConfigToml {
         }
         for (ModConfigSpec.ConfigValue<?> v : t.values) {
             for (String line : comment(v)) out.append(tabs(depth)).append('#').append(line).append('\n');
-            out.append(tabs(depth)).append(v.path.get(v.path.size() - 1)).append(" = ").append(value(v.defaultValue.get())).append('\n');
+            out.append(tabs(depth)).append(v.path.get(v.path.size() - 1)).append(" = ").append(value(now ? v.horizonNow() : v.defaultValue.get())).append('\n');
         }
-        for (Table sub : t.tables.values()) writeTable(sub, spec, out);
+        for (Table sub : t.tables.values()) writeTable(sub, spec, now, out);
     }
 
     private static String tabs(int n) {
@@ -215,68 +216,29 @@ public final class HorizonConfigToml {
             if (negative) v = -v;
             return v >= Integer.MIN_VALUE && v <= Integer.MAX_VALUE ? (Object) (int) v : (Object) v;
         }
-        return decimal(w, word);
+        return decimal(w);
     }
 
-    /**
-     * A float in decimal (digits, a point, an exponent), exactly as Double.parseDouble gives it where its digits and its
-     * exponent are small enough for one exact multiplication or division (Clinger's fast path: up to 15 digits, a power
-     * of ten up to 22); another isn't modelled and says so. Not a number at all: null.
-     */
-    private static Object decimal(String w, String word) {
-        int i = 0;
-        boolean negative = false;
-        if (w.charAt(0) == '-' || w.charAt(0) == '+') {
-            negative = w.charAt(0) == '-';
-            i = 1;
-        }
-        long mantissa = 0;
-        int digits = 0, scale = 0;
-        boolean seenDigit = false, seenPoint = false;
+    /** A float in decimal (digits, a point, an exponent), as Double.parseDouble reads it (observed: probe/ConfigFiles); null for what isn't one. */
+    private static Object decimal(String w) {
+        int i = w.charAt(0) == '-' || w.charAt(0) == '+' ? 1 : 0, digits = 0;
+        boolean point = false;
         for (; i < w.length(); i++) {
             char c = w.charAt(i);
-            if (c >= '0' && c <= '9') {
-                seenDigit = true;
-                if (mantissa == 0 && c == '0') {
-                    if (seenPoint) scale--;
-                    continue;
-                }
-                if (digits >= 15) throw new UnsupportedOperationException("reading this config number isn't modelled (horizon-port-neoforge): " + word);
-                mantissa = mantissa * 10 + (c - '0');
-                digits++;
-                if (seenPoint) scale--;
-            } else if (c == '.' && !seenPoint) {
-                seenPoint = true;
-            } else {
-                break;
-            }
+            if (c >= '0' && c <= '9') digits++;
+            else if (c == '.' && !point) point = true;
+            else break;
         }
-        if (!seenDigit) return null;
+        if (digits == 0) return null;
         if (i < w.length()) {
-            char c = w.charAt(i);
-            if (c != 'e' && c != 'E') return null;
+            if (w.charAt(i) != 'e' && w.charAt(i) != 'E') return null;
             i++;
-            boolean negativeExponent = false;
-            if (i < w.length() && (w.charAt(i) == '-' || w.charAt(i) == '+')) negativeExponent = w.charAt(i++) == '-';
+            if (i < w.length() && (w.charAt(i) == '-' || w.charAt(i) == '+')) i++;
             if (i >= w.length()) return null;
-            int exponent = 0;
-            for (; i < w.length(); i++) {
-                char d = w.charAt(i);
-                if (d < '0' || d > '9') return null;
-                exponent = exponent * 10 + (d - '0');
-                if (exponent > 400) throw new UnsupportedOperationException("reading this config number isn't modelled (horizon-port-neoforge): " + word);
-            }
-            scale += negativeExponent ? -exponent : exponent;
+            for (; i < w.length(); i++) if (w.charAt(i) < '0' || w.charAt(i) > '9') return null;
         }
-        double value;
-        if (mantissa == 0) value = 0.0;
-        else if (scale >= 0 && scale <= 22) value = mantissa * POWERS[scale];
-        else if (scale < 0 && scale >= -22) value = mantissa / POWERS[-scale];
-        else throw new UnsupportedOperationException("reading this config number isn't modelled (horizon-port-neoforge): " + word);
-        return negative ? -value : value;
+        return Double.parseDouble(w);
     }
-
-    private static final double[] POWERS = {1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
 
     /** A value read, as a value of its default's kind takes it (a long from an integer, a double from a number, an enum from its name). */
     @SuppressWarnings({"unchecked", "rawtypes"})

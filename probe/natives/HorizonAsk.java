@@ -71,7 +71,18 @@ public final class HorizonAsk {
         return null;
     }
 
+    /** The config files the mod's own code wrote again (ConfigFiles). */
+    private static final Map<String, String> SAVED = new HashMap<>();
+
+    public static String saved(String file) {
+        return SAVED.get(file);
+    }
+
     public static String ask(String question) {
+        if (question.startsWith("configsave ")) {
+            SAVED.put(question.substring(11, question.indexOf('\n')), question.substring(question.indexOf('\n') + 1));
+            return "true";
+        }
         if (question.startsWith("resource minecraft:damage_type/")) return "=" + HARMS.get(question.substring(31, question.length() - 5));
         if (question.startsWith("resource minecraft:enchantment/")) return ENCHANTS.containsKey(question.substring(31, question.length() - 5)) ? "=" + ENCHANTS.get(question.substring(31, question.length() - 5)) : "-";
         if (question.startsWith("resource ")) return "-";

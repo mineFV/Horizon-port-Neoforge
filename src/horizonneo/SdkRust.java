@@ -284,6 +284,7 @@ final class SdkRust {
                 TerrainModelOptions, TerrainShade, TooltipEvent, TriState, UseItemEvent, UseItemOnEvent, UseOnEvent, UseWithoutItemEvent, DamageItemEvent, Despawn, EndermanAngerEvent,
                 IsNotReplaceableByPickActionEvent, IsPiglinCurrencyEvent, ItemDecorationsEvent, LeftClickBlockEvent, LivingDamagePostEvent, MakesPiglinsNeutralEvent, MobDespawnEvent, PlayerHarvestCheckEvent, PlayerPickItemEvent, ShouldCauseBlockBreakResetEvent,
                 ShouldCauseReequipAnimationEvent, BlockFace, SupportType, AddServerReloadListenersEvent, FileToIdConverter, ReloadApply, ReloadResourceError, ServerReloadContext, ServerReloadListener,
+                Config, ConfigKind, ConfigLoadingEvent, ConfigReloadingEvent, RegisterConfigsEvent,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -311,6 +312,14 @@ final class SdkRust {
                 /// container and menu type, and the menu types' Part.
                 fn register(&self, registrar: &mut dyn Registrar, context: &RegistrationContext) {
                     bridge::ON_CLIENT.store(context.dist() == mod_api::runtime_environment::Dist::Client, std::sync::atomic::Ordering::Relaxed);
+                    // Where the mod's config files are: asked now, for a host has no word of it as it reads them.
+                    match context.instance_dir() {
+                        #[cfg(unix)]
+                        Ok(mod_api::InstanceDirectory::Unix(path)) => bridge::configs_in(std::path::Path::new(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(path)).to_path_buf(), "{MOD}"),
+                        #[cfg(windows)]
+                        Ok(mod_api::InstanceDirectory::Windows(path)) => bridge::configs_in(<std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(path).into(), "{MOD}"),
+                        other => bridge::said(format!("where the game's files are isn't known, and what the mod's own code changes of its configs isn't kept: {other:?}")),
+                    }
                     draws::register(registrar);
                     screens::register_keys(registrar);
                     entities::register_tickets(registrar);
@@ -880,6 +889,34 @@ final class SdkRust {
                 /// A player died, or left the End, and is another entity since.
                 fn player_clone(&self, _: &mut dyn ServerHost, event: &mut PlayerCloneEvent<'_>) {
                     bridge::cloned(event.player, event.was_death);
+                }
+
+                /// The mod's config files (NeoForge's registerConfig), each written in `config/` as NeoForge writes a new one where there is none; asked by the window for its own kinds and by a server
+                /// for each world. One read before the mod itself loads ("startup") isn't offered: what it says of the items is in the content already, as `dump` found it.
+                fn register_configs(&self, _: HostSide<'_>, event: &mut RegisterConfigsEvent<'_>) {
+                    for (kind, file, text) in bridge::configs() {
+                        let kind = match kind.as_str() {
+                            "client" => ConfigKind::Client,
+                            "common" => ConfigKind::Common,
+                            "server" => ConfigKind::Server,
+                            _ => continue,
+                        };
+                        event.configs.push(Config::new("{MOD}", kind, &text).file(&file));
+                    }
+                }
+
+                /// One of them was read: its values in place of the defaults the mod loaded with, then ModConfigEvent.Loading.
+                fn config_loading(&self, _: HostSide<'_>, event: &mut ConfigLoadingEvent<'_>) {
+                    if event.config.mod_id == "{MOD}" {
+                        bridge::config(&event.config.file, &event.config.text, false);
+                    }
+                }
+
+                /// The player changed one as the game runs, or the mod's own code did.
+                fn config_reloading(&self, _: HostSide<'_>, event: &mut ConfigReloadingEvent<'_>) {
+                    if event.config.mod_id == "{MOD}" {
+                        bridge::config(&event.config.file, &event.config.text, true);
+                    }
                 }
 
                 /// The server has opened its world, nothing ticking yet: the mod's Java is given back what the world keeps of it

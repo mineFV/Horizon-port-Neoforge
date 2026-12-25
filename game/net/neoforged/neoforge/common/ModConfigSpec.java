@@ -34,8 +34,17 @@ public class ModConfigSpec implements net.neoforged.fml.config.IConfigSpec {
         return loaded;
     }
 
-    /** Writing the config file isn't modelled (the player's values aren't kept yet). */
-    public void save() {}
+    /** Its file in `config/`, once Horizon read it there; null: there is none, nothing is kept. */
+    private String horizonFile;
+
+    void horizonIn(String file) {
+        horizonFile = file;
+    }
+
+    /** Its file written again with the values it has now (HorizonConfigToml), by Horizon's side ("configsave", bridge.rs), which reads it again as it does one the player changed. */
+    public void save() {
+        if (horizonFile != null) net.minecraft.world.level.HorizonAsk.ask("configsave " + horizonFile + "\n" + HorizonConfigToml.write(this, true));
+    }
 
     /** The bridge's: the config loaded, each value its default. Not the game's API. */
     public void horizonLoad() {
@@ -47,6 +56,11 @@ public class ModConfigSpec implements net.neoforged.fml.config.IConfigSpec {
      * The bridge's: the config loaded from its file's text, as NeoForge reads and corrects it (HorizonConfigToml): a value
      * missing or not valid is its default. A reload clears what was read. Not the game's API.
      */
+    public void horizonLoad(String file, String text) {
+        horizonIn(file);
+        horizonLoad(text);
+    }
+
     public void horizonLoad(String text) {
         java.util.Map<List<String>, Object> read = HorizonConfigToml.read(text);
         loaded = true;
@@ -55,7 +69,7 @@ public class ModConfigSpec implements net.neoforged.fml.config.IConfigSpec {
 
     /** The text NeoForge writes for this config's new file (HorizonConfigToml). Not the game's API. */
     public String horizonDefaultText() {
-        return HorizonConfigToml.write(this);
+        return HorizonConfigToml.write(this, false);
     }
 
     public static class Builder {
@@ -249,7 +263,14 @@ public class ModConfigSpec implements net.neoforged.fml.config.IConfigSpec {
             return parent;
         }
 
-        public void save() {}
+        public void save() {
+            if (spec != null) spec.save();
+        }
+
+        /** What it was last set to or read as, whether or not get gives it yet. */
+        T horizonNow() {
+            return value;
+        }
 
         /** Observed: what get gives doesn't change until the cache is cleared (a reload). */
         public void set(T value) {

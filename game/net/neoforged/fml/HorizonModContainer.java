@@ -54,7 +54,7 @@ public final class HorizonModContainer extends ModContainer {
     public boolean horizonLoadConfig(String fileName, String text, boolean reloading) {
         for (net.neoforged.fml.config.ModConfig config : horizonConfigs()) {
             if (!config.getFileName().equals(fileName)) continue;
-            if (config.getSpec() instanceof net.neoforged.neoforge.common.ModConfigSpec spec) spec.horizonLoad(text);
+            if (config.getSpec() instanceof net.neoforged.neoforge.common.ModConfigSpec spec) spec.horizonLoad(fileName, text);
             bus.post(reloading ? new net.neoforged.fml.event.config.ModConfigEvent.Reloading(config) : new net.neoforged.fml.event.config.ModConfigEvent.Loading(config));
             return true;
         }

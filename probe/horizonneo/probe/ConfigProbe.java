@@ -60,9 +60,11 @@ final class ConfigProbe {
             java.lang.reflect.Method load = container.getClass().getMethod("horizonLoadConfig", String.class, String.class, boolean.class);
             for (String name : List.of("horizonprobe-common.toml", "horizonprobe-rich.toml")) load.invoke(container, name, text.invoke(container, name), false);
             load.invoke(container, "horizonprobe-fixed.toml", ConfigFiles.FIXED_TEXT, false);
+            java.lang.reflect.Method saved = Class.forName("net.minecraft.world.level.HorizonAsk").getMethod("saved", String.class);
             FILES = name -> {
                 try {
-                    return (String) text.invoke(container, name);
+                    String again = (String) saved.invoke(null, name);
+                    return again != null ? again : (String) text.invoke(container, name);
                 } catch (ReflectiveOperationException e) {
                     throw new IllegalStateException(e);
                 }

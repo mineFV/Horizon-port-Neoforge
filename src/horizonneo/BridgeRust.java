@@ -770,7 +770,7 @@ final class BridgeRust {
             if (given.length() > 0) given.append("\n    ");
             given.append("{known}(text(").append(Machines.rust(e.getKey())).append("), text(").append(Machines.rust(e.getValue())).append(")).map_err(|e| j::jdescribe(&e))?;");
         }
-        String t = TEMPLATE.replace("{SAVES}", SAVES).replace("{CRAFTS}", CRAFTS).replace("{FOUND}", FOUND).replace("{LEVELED}", LEVELED).replace("{ENTITIES}", entities(f)).replace("{THREADS}", THREADS).replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{SCREENS}", screens(f) + "\n\n" + uses(f)).replace("{CARRIED}", CARRYING + carried(f)).replace("{DRAWS}", DRAWN + draws(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
+        String t = TEMPLATE.replace("{CONFIGS}", CONFIGS).replace("{SAVES}", SAVES).replace("{CRAFTS}", CRAFTS).replace("{FOUND}", FOUND).replace("{LEVELED}", LEVELED).replace("{ENTITIES}", entities(f)).replace("{THREADS}", THREADS).replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{SCREENS}", screens(f) + "\n\n" + uses(f)).replace("{CARRIED}", CARRYING + carried(f)).replace("{DRAWS}", DRAWN + draws(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
                 .replace("{MOD_ID_TEXT}", Machines.rust(info.id())).replace("{MOD_VERSION_TEXT}", Machines.rust(info.version()))
                 .replace("{MOD_NAME_TEXT}", Machines.rust(info.name()));
         for (Map.Entry<String, String> e : f.entrySet()) t = t.replace("{" + e.getKey() + "}", "j::" + e.getValue());
@@ -1608,6 +1608,9 @@ final class BridgeRust {
             fn ask(question: &[u16]) -> Option<Vec<u16>> {
                 handed();
                 let said = |yes: bool| Some(yes.to_string().encode_utf16().collect());
+                if let Some(done) = config_saved(question) {
+                    return said(done);
+                }
                 let (level, rest) = within(question);
                 let there = |[x, y, z]: [i32; 3]| [x, y, z, level.unwrap_or_else(|| HERE.with(|h| h.get()))];
                 if let Some(pos) = place(rest, "find ") {
@@ -2327,6 +2330,102 @@ final class BridgeRust {
                 Some(Crafted { result, remains })
             }
             """;
+
+    /** The part of TEMPLATE about the mod's config files: a constant of its own, each at most 65535 bytes. */
+    private static final String CONFIGS = """
+            /// The game's folder, as Horizon says it when the mod registers what it has (lib.rs, register), and the mod's id.
+            static FOLDER: Mutex<Option<(std::path::PathBuf, String)>> = Mutex::new(None);
+
+            pub fn configs_in(folder: std::path::PathBuf, of: &str) {
+                *lock(&FOLDER) = Some((folder, of.to_string()));
+            }
+
+            /// Where Horizon lets the mod keep, in `config/`, what NeoForge keeps in `file` there: in the folder of its id, or beside it in a file its id begins ("Mekanism/client.toml" is
+            /// "mekanism/client.toml").
+            pub fn config_at(file: &str) -> String {
+                let Some(of) = lock(&FOLDER).as_ref().map(|f| f.1.clone()) else {
+                    return file.to_string();
+                };
+                match file.split_once('/') {
+                    Some((folder, rest)) if folder.eq_ignore_ascii_case(&of) => format!("{of}/{rest}"),
+                    None if file.strip_prefix(of.as_str()).is_some_and(|rest| rest.starts_with(['-', '.'])) => file.to_string(),
+                    _ => format!("{of}/{file}"),
+                }
+            }
+
+            /// "configsave FILE", then its text: values of a config of the mod's own changed as the game runs (what a viewer shows, where a window was left), which NeoForge writes in its file.
+            /// None for any other question.
+            fn config_saved(question: &[u16]) -> Option<bool> {
+                const ASKED: &[u8] = b"configsave ";
+                if question.len() <= ASKED.len() || !question.iter().zip(ASKED).all(|(a, b)| *a == u16::from(*b)) {
+                    return None;
+                }
+                let question = String::from_utf16_lossy(&question[ASKED.len()..]);
+                let (file, content) = question.split_once('\n')?;
+                let Some((folder, _)) = lock(&FOLDER).clone() else {
+                    return Some(false);
+                };
+                let file = &config_at(file);
+                let there = std::path::Path::new(file).components().all(|c| matches!(c, std::path::Component::Normal(_)));
+                let written = if there { std::fs::write(folder.join("config").join(file), content).map_err(|e| e.to_string()) } else { Err("it isn't in config/".to_string()) };
+                if let Err(e) = &written {
+                    said(format!("its config {file} couldn't be written: {e}"));
+                }
+                Some(written.is_ok())
+            }
+
+            /// The configs the mod registers (ModContainer.registerConfig), each its kind ("common", "client", "server",
+            /// "startup"), its file in `config/` (config_at) and the text of a new one, as NeoForge writes it: the mod is loaded
+            /// first, as when the game starts.
+            pub fn configs() -> Vec<(String, String, String)> {
+                run(configs_here, &mut |_| None).unwrap_or_default()
+            }
+
+            fn configs_here() -> Vec<(String, String, String)> {
+                if let Err(e) = &*LOADED {
+                    said(format!("the mod couldn't be loaded: {}", e));
+                    return Vec::new();
+                }
+                let string = |r: j::JR<j::Ref>| r.ok().and_then(|s| j::jbridge_units(&s)).map(|u| String::from_utf16_lossy(&u));
+                let n = match {configCount}() {
+                    Ok(n) => n,
+                    Err(e) => {
+                        said(format!("the mod's configs couldn't be listed: {}", j::jdescribe(&e)));
+                        return Vec::new();
+                    }
+                };
+                let mut out = Vec::new();
+                for i in 0..n {
+                    match (string({configKind}(i)), string({configFile}(i)), string({configText}(i))) {
+                        (Some(kind), Some(file), Some(text)) => out.push((kind, config_at(&file), text)),
+                        _ => said(format!("the mod's config {} couldn't be written", i)),
+                    }
+                }
+                out
+            }
+
+            /// A config file of the mod's read (`reloading`: read again after it changed): the mod's values from its
+            /// text, then ModConfigEvent.Loading (or Reloading) on its bus. False when the mod registers no such file.
+            pub fn config(file: &str, content: &str, reloading: bool) -> bool {
+                let (file, content) = (file.to_string(), content.to_string());
+                run(move || config_here(&file, &content, reloading), &mut |_| None).unwrap_or(false)
+            }
+
+            fn config_here(file: &str, content: &str, reloading: bool) -> bool {
+                if let Err(e) = &*LOADED {
+                    said(format!("the mod couldn't be loaded: {}", e));
+                    return false;
+                }
+                // By the name the mod gave it.
+                let named = (0..{configCount}().unwrap_or(0)).filter_map(|i| {configFile}(i).ok().and_then(|s| j::jbridge_units(&s))).map(|u| String::from_utf16_lossy(&u)).find(|n| config_at(n) == file);
+                match {configLoad}(text(named.as_deref().unwrap_or(file)), text(content), reloading) {
+                    Ok(found) => found,
+                    Err(e) => {
+                        said(format!("its config {} couldn't be read: {}", file, j::jdescribe(&e)));
+                        false
+                    }
+                }
+            }""";
 
     static final String TEMPLATE = """
             // Horizon's side of the bridge to the mod's translated Java, written by horizon-port-neoforge (BridgeRust):
@@ -3274,56 +3373,7 @@ final class BridgeRust {
                 })
             }
 
-            /// The configs the mod registers (ModContainer.registerConfig), each its kind ("common", "client", "server",
-            /// "startup"), its file in `config/` and the text of a new one, as NeoForge writes it: the mod is loaded
-            /// first, as when the game starts.
-            pub fn configs() -> Vec<(String, String, String)> {
-                run(configs_here, &mut |_| None).unwrap_or_default()
-            }
-
-            fn configs_here() -> Vec<(String, String, String)> {
-                if let Err(e) = &*LOADED {
-                    said(format!("the mod couldn't be loaded: {}", e));
-                    return Vec::new();
-                }
-                let string = |r: j::JR<j::Ref>| r.ok().and_then(|s| j::jbridge_units(&s)).map(|u| String::from_utf16_lossy(&u));
-                let n = match {configCount}() {
-                    Ok(n) => n,
-                    Err(e) => {
-                        said(format!("the mod's configs couldn't be listed: {}", j::jdescribe(&e)));
-                        return Vec::new();
-                    }
-                };
-                let mut out = Vec::new();
-                for i in 0..n {
-                    match (string({configKind}(i)), string({configFile}(i)), string({configText}(i))) {
-                        (Some(kind), Some(file), Some(text)) => out.push((kind, file, text)),
-                        _ => said(format!("the mod's config {} couldn't be written", i)),
-                    }
-                }
-                out
-            }
-
-            /// A config file of the mod's read (`reloading`: read again after it changed): the mod's values from its
-            /// text, then ModConfigEvent.Loading (or Reloading) on its bus. False when the mod registers no such file.
-            pub fn config(file: &str, content: &str, reloading: bool) -> bool {
-                let (file, content) = (file.to_string(), content.to_string());
-                run(move || config_here(&file, &content, reloading), &mut |_| None).unwrap_or(false)
-            }
-
-            fn config_here(file: &str, content: &str, reloading: bool) -> bool {
-                if let Err(e) = &*LOADED {
-                    said(format!("the mod couldn't be loaded: {}", e));
-                    return false;
-                }
-                match {configLoad}(text(file), text(content), reloading) {
-                    Ok(found) => found,
-                    Err(e) => {
-                        said(format!("its config {} couldn't be read: {}", file, j::jdescribe(&e)));
-                        false
-                    }
-                }
-            }
+            {CONFIGS}
 
             thread_local! {
                 /// Whether this thread is waiting for the mod's Java (run).
