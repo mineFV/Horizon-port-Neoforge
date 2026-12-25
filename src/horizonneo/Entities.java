@@ -15,7 +15,7 @@ import java.util.TreeMap;
  * The entity types of the mod's own, as NeoForge registered them (`dump`'s machines file, since 2026-12-23): `port` writes them to
  * sdk/entities.json, `pack --sdk` declares them. One whose entities live is a type of the content's on a mob of the game's whose behaviour is all
  * goals (Horizon's docs/mods.md, "A living type copies a mob"), its size the mod's (Hooks::entity_size); its goals go as it comes, the mod's Java
- * having its own. Any other is a general entity type (GeneralTypesRegistrar), which its Java moves. Both tick in Java (bridge.rs, entity_tick).
+ * having its own. Any other is its Java's alone (Entity.horizonAlone), Horizon's own of a mod's staying where they are put. Both tick in Java.
  */
 final class Entities {
     private Entities() {}

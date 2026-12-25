@@ -35,6 +35,7 @@ public final class DialRenderer implements BlockEntityRenderer<DialBlockEntity> 
     @SubscribeEvent
     public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.DIAL.get(), DialRenderer::new);
+        event.registerEntityRenderer(Beings.SPARK.get(), SparkRenderer::new);
         NeoForge.EVENT_BUS.addListener(DialRenderer::shade);
     }
 

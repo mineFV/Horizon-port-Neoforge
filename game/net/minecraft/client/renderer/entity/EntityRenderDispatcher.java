@@ -36,6 +36,18 @@ public class EntityRenderDispatcher implements net.minecraft.server.packs.resour
     }
 
     /** Not the game's: one of the mod's drawn from its feet, `yRot` where it looks to; false when nothing draws it. */
+    /** Not the game's: one Horizon knows nothing of (HorizonEntities.alone), `at` from the eye, unless its renderer says it isn't seen from there. */
+    public void horizonRender(Entity entity, net.minecraft.world.phys.Vec3 at, net.minecraft.world.phys.Vec3 eye, float partialTick, int light) {
+        EntityRenderer<? super Entity> renderer = getRenderer(entity);
+        if (!renderer.shouldRender(entity, null, eye.x(), eye.y(), eye.z())) return;
+        PoseStack pose = new PoseStack();
+        net.minecraft.world.phys.Vec3 offset = renderer.getRenderOffset(entity, partialTick);
+        pose.translate(at.x() + offset.x(), at.y() + offset.y(), at.z() + offset.z());
+        HorizonPainter.CLIENT.forget();
+        renderer.render(entity, entity.getViewYRot(partialTick), partialTick, pose, HorizonPainter.CLIENT, light);
+        HorizonPainter.CLIENT.endBatch();
+    }
+
     public boolean horizonRender(Entity entity, float yRot, float partialTick, int light) {
         if (!renderers.containsKey(entity.getType())) return false;
         EntityRenderer<? super Entity> renderer = getRenderer(entity);

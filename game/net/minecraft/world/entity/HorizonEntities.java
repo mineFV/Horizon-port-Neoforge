@@ -20,6 +20,8 @@ public final class HorizonEntities {
     private static final Map<Integer, Entity> KNOWN = new HashMap<>();
     /** Those the mod made itself, by their own number, while something may ask for them by it. */
     private static final Map<Integer, Entity> MADE = new HashMap<>();
+    /** Those in the world that Horizon knows nothing of (Entity.horizonAlone), by their own number, the oldest first. */
+    private static final Map<Integer, Entity> ALONE = new java.util.LinkedHashMap<>();
     private static int turn;
     private static final List<Touched> TOUCHED = new ArrayList<>();
 
@@ -50,20 +52,9 @@ public final class HorizonEntities {
         TOUCHED.add(one);
     }
 
-    /** Those of the mod's own that its Java moved this turn. */
-    private static final List<Entity> MOVED = new ArrayList<>();
-
-    static void moved(Entity entity) {
-        MOVED.add(entity);
-    }
-
-    /** What the mod's Java changed in the stacks it was given, and where it put its own entities, go to Horizon. */
+    /** What the mod's Java changed in the stacks it was given goes to Horizon. */
     public static void flush() {
         for (int i = 0; i < TOUCHED.size(); i++) TOUCHED.get(i).horizonGivesBack();
-        if (MOVED.isEmpty()) return;
-        List<Entity> moved = new ArrayList<>(MOVED);
-        MOVED.clear();
-        for (Entity entity : moved) entity.horizonTold();
     }
 
     /** The mod's Java goes back to Horizon (HorizonBridge.turnEnded). */
@@ -136,8 +127,7 @@ public final class HorizonEntities {
 
     /**
      * A tick of one of the mod's (HorizonBridge.entityTick), as a server's level ticks one: where it was is kept, its count goes up, and
-     * its tick is between NeoForge's two events. What it saves of itself when that changed, for Horizon to save with it: each tick of one that
-     * lives, once in twenty of any other (one that flies is there four seconds); null else.
+     * its tick is between NeoForge's two events. What it saves of itself when that changed, for Horizon to save with it; null else.
      */
     public static net.minecraft.nbt.CompoundTag tick(int number) {
         HorizonFacts now = facts(Integer.toString(number));
@@ -145,7 +135,39 @@ public final class HorizonEntities {
         Entity entity = of(now);
         entity.horizonPut(now.position.x, now.position.y, now.position.z);
         ((net.minecraft.server.level.ServerLevel) entity.level()).tickNonPassenger(entity);
-        return entity.isRemoved() || !(entity instanceof LivingEntity) && entity.tickCount % 20 != 1 ? null : entity.horizonSavedAnew();
+        return entity.isRemoved() ? null : entity.horizonSavedAnew();
+    }
+
+    /**
+     * A tick of those of a level that are its Java's alone, before the level's own (HorizonBridge.levelTick), as a server's level ticks its entities: where its chunk does, unless the world stands
+     * still. One whose chunk isn't there any more goes with it, and isn't there again when it comes back: the game saves it with its chunk. One that stops on the way goes too, said once.
+     */
+    public static void tickAlone(net.minecraft.server.level.ServerLevel level) {
+        if (ALONE.isEmpty()) return;
+        for (Entity entity : new ArrayList<>(ALONE.values())) {
+            if (entity.isRemoved() || !entity.level().dimension().equals(level.dimension())) continue;
+            if (!level.isLoaded(entity.blockPosition())) {
+                entity.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                continue;
+            }
+            if (level.tickRateManager().isEntityFrozen(entity)) continue;
+            try {
+                level.tickNonPassenger(entity);
+            } catch (UnsupportedOperationException | LinkageError e) {
+                String reason = EntityType.getKey(entity.getType()) + ": gone, its tick stopped: " + net.minecraft.HorizonRefused.why(e);
+                if (STOPPED.add(reason)) com.mojang.logging.LogUtils.getLogger().warn(reason);
+                entity.discard();
+            }
+        }
+    }
+
+    private static final java.util.Set<String> STOPPED = new java.util.HashSet<>();
+
+    /** Those that are its Java's alone, in that level: what its client draws itself. */
+    public static List<Entity> alone(net.minecraft.world.level.Level level) {
+        List<Entity> there = new ArrayList<>();
+        for (Entity entity : ALONE.values()) if (entity.level().dimension().equals(level.dimension())) there.add(entity);
+        return there;
     }
 
     /** What each of the mod's own saves of itself when that changed since it last did, by Horizon's number (HorizonBridge.entitySaves). */
@@ -176,8 +198,9 @@ public final class HorizonEntities {
 
     /** Horizon's world has one of the mod's no more, its Java's doing or not: its level lets it go. Told twice of one, it is once. */
     public static void left(int number, Entity.RemovalReason reason) {
-        Entity entity = KNOWN.get(number);
+        Entity entity = ALONE.containsKey(number) ? ALONE.get(number) : KNOWN.get(number);
         if (entity == null || entity.getEntityData() == null) return;
+        ALONE.remove(number);
         KNOWN.remove(number);
         MADE.remove(entity.getId());
         entity.horizonLeaves(reason);
@@ -191,6 +214,11 @@ public final class HorizonEntities {
 
     /** One the mod made is in Horizon's world now, under that number. */
     static void joined(int number, Entity entity) {
+        if (entity.horizonAlone()) {
+            ALONE.put(number, entity);
+            MADE.put(number, entity);
+            return;
+        }
         KNOWN.put(number, entity);
         if (entity.getId() != number) MADE.put(entity.getId(), entity);
     }
@@ -205,7 +233,9 @@ public final class HorizonEntities {
     /** Those whose box meets that one, the spectators last. */
     public static List<Entity> in(net.minecraft.world.level.Level level, AABB box) {
         flush();
-        return all(net.minecraft.world.level.HorizonWorld.ask(level, "entitiesin " + box.minX + " " + box.minY + " " + box.minZ + " " + box.maxX + " " + box.maxY + " " + box.maxZ));
+        List<Entity> there = all(net.minecraft.world.level.HorizonWorld.ask(level, "entitiesin " + box.minX + " " + box.minY + " " + box.minZ + " " + box.maxX + " " + box.maxY + " " + box.maxZ));
+        for (Entity own : ALONE.values()) if (own.level().dimension().equals(level.dimension()) && own.getBoundingBox().intersects(box)) there.add(own);
+        return there;
     }
 
     /** The players in the level. */
@@ -246,6 +276,7 @@ public final class HorizonEntities {
 
     /** As byNumber, on a client: one of the mod's that its server's Java hasn't met yet, which makes it, isn't there. */
     public static Entity seen(int number) {
+        if (ALONE.containsKey(number)) return ALONE.get(number);
         HorizonFacts facts = facts(Integer.toString(number));
         if (facts == null) return null;
         Entity known = KNOWN.get(facts.id);
@@ -254,6 +285,7 @@ public final class HorizonEntities {
 
     /** By its UUID; null for none loaded. */
     public static Entity byUuid(java.util.UUID uuid) {
+        for (Entity own : ALONE.values()) if (own.getUUID().equals(uuid)) return own;
         HorizonFacts facts = facts("u" + uuid);
         return facts == null ? null : of(facts);
     }
@@ -287,8 +319,8 @@ public final class HorizonEntities {
     public static void forgetAll() {
         KNOWN.clear();
         MADE.clear();
+        ALONE.clear();
         TOUCHED.clear();
-        MOVED.clear();
         turn++;
     }
 

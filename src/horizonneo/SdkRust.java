@@ -354,18 +354,6 @@ final class SdkRust {
                     for &menu in types::MENU_TYPES {
                         registrar.menu_part(menu, Slots);
                     }
-                    // Those that live, the content declares.
-                    for &(id, living, [width, height, _], saved, summoned, _, range, interval) in types::ENTITIES {
-                        if living {
-                            continue;
-                        }
-                        let path = id.split_once(':').map_or(id, |(_, path)| path);
-                        let saves = if saved { GeneralSavePolicy::Save } else { GeneralSavePolicy::NoSave };
-                        match registrar.declare_general_entity(path, GeneralEntityCategory::Misc, f64::from(width), f64::from(height), saves, summoned, range, interval, 1, &[]) {
-                            Ok(()) => registrar.entity_part(id, Own),
-                            Err(e) => eprintln!("[{MOD}] {id}: its entity type couldn't be declared: {e:?}"),
-                        }
-                    }
                     *ENCHANTING.lock().unwrap_or_else(|e| e.into_inner()) = types::USED_ITEMS.iter().filter(|u| u.1 & 32768 != 0).map(|u| registrar.item_key(u.0)).collect();
                     *BYPASSING.lock().unwrap_or_else(|e| e.into_inner()) = types::USED_ITEMS.iter().filter(|u| u.1 & 8 != 0).map(|u| registrar.item_key(u.0)).collect();
                     let mut dropped = DROPPED.lock().unwrap_or_else(|e| e.into_inner());
@@ -587,7 +575,7 @@ final class SdkRust {
 
                 /// One of the mod's own types is in the level no more: its Java hears of it at its next turn.
                 fn entity_leave_level(&self, _: &mut dyn ServerHost, event: &mut EntityLeaveLevelEvent<'_>) {
-                    if types::ENTITIES.iter().any(|e| e.0 == event.kind) {
+                    if types::ENTITIES.iter().any(|e| e.1 && e.0 == event.kind) {
                         bridge::entity_left(event.entity);
                     }
                 }
@@ -1247,17 +1235,7 @@ final class SdkRust {
                 types::ENTITIES.iter().find(|e| e.1 && e.0 == kind)
             }
 
-            /// The Part of the mod's own entity types whose entities don't live: each ticks as its Java has it.
-            struct Own;
-
-            #[mod_api::horizon_part]
-            impl EntityPart for Own {
-                fn general_entity_tick(&self, host: &mut dyn ServerHost, event: &mut GeneralEntityTickEvent<'_>) {
-                    own_tick(host, event.entity);
-                }
-            }
-
-            /// A tick of one of the mod's own entities in its Java (bridge.rs, entity_tick); what that saves of itself is kept with it.
+            /// A tick of one of the mod's own entities that live in its Java (bridge.rs, entity_tick); what that saves of itself is kept with it.
             fn own_tick(host: &mut dyn ServerHost, entity: EntityRef) {
                 let Some(level) = entity.level(&*host) else {
                     return;

@@ -188,6 +188,12 @@ public final class HorizonPlayer extends ServerPlayer implements net.minecraft.w
         return placed() ? yaw : super.getYRot();
     }
 
+    /** A player's head goes where they look. */
+    @Override
+    public float getYHeadRot() {
+        return placed() ? yaw : super.getYHeadRot();
+    }
+
     @Override
     public float getXRot() {
         return placed() ? pitch : super.getXRot();

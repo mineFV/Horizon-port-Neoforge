@@ -211,9 +211,9 @@ final class DrawsRust {
                 Identifier::parse(&format!("{MOD}:{}{}", if added { "added/" } else { "through/" }, picture.replace(':', "/"))).ok()
             }
 
-            /// The mod's own entities are drawn by its own renderers (types.rs, ENTITIES).
+            /// The mod's own entities that live are drawn by its own renderers (types.rs, ENTITIES); Horizon knows nothing of the others, drawn with the rest (HorizonClient.entities).
             pub fn entities(event: &mut RegisterEntityRenderersEvent<'_>) {
-                for own in types::ENTITIES {
+                for own in types::ENTITIES.iter().filter(|e| e.1) {
                     event.renderers.register(own.0.to_string(), Arc::new(Own));
                 }
             }

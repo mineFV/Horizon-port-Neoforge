@@ -18,7 +18,7 @@ import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-/** The mod's own entities: a spark, which its own tick moves, and a helper, which lives: what it does is what its goals say. */
+/** The mod's own entities: a spark, which its own tick moves and which says where it is, and a helper, which lives: what it does is what its goals say. */
 final class Beings {
     private Beings() {}
 
@@ -55,6 +55,7 @@ final class Beings {
             entityData.set(LIFE, life() + 1);
             setDeltaMovement(getDeltaMovement().add(0.0, -0.25, 0.0));
             setPos(position().add(getDeltaMovement()));
+            level().levelEvent(1500 + life(), blockPosition(), (int) Math.round(getY() * 100));
             if (life() == 4) discard();
         }
 

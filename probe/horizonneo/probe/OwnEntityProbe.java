@@ -85,6 +85,7 @@ final class OwnEntityProbe {
         int held = 5;
         Entity seen;
         double up;
+        float[] looks;
 
         Dart(EntityType<? extends Projectile> type, Level level) {
             super(type, level);
@@ -105,7 +106,7 @@ final class OwnEntityProbe {
 
         @Override
         public void tick() {
-            LOG.add("tick " + tickCount + " from " + xo + " " + yo + " " + zo + " " + yRotO + " " + xRotO + " at " + position());
+            LOG.add("tick " + tickCount + " from " + xo + " " + yo + " " + zo + " " + yRotO + " " + xRotO + " at " + position() + " old " + xOld + " " + yOld + " " + zOld);
             super.tick();
             if (up != 0) {
                 setPos(getX(), getY() + up, getZ());
@@ -165,6 +166,16 @@ final class OwnEntityProbe {
         public void remove(RemovalReason reason) {
             LOG.add("remove " + reason);
             super.remove(reason);
+        }
+
+        @Override
+        public float getViewXRot(float partialTicks) {
+            return looks == null ? super.getViewXRot(partialTicks) : looks[0] * partialTicks;
+        }
+
+        @Override
+        public float getViewYRot(float partialTick) {
+            return looks == null ? super.getViewYRot(partialTick) : looks[1] * partialTick;
         }
 
         void seed(long seed) {
@@ -365,6 +376,28 @@ final class OwnEntityProbe {
             Pet pet = PET.get().create(level);
             return noted() + " | " + pet.isPickable() + pet.isPushable() + pet.getMaxHeadXRot() + " " + pet.getMaxHeadYRot() + " " + pet.getHeadRotSpeed() + " " + pet.removeWhenFarAway(1000) + " "
                     + pet.getEyeHeight() + " " + pet.getNavigation().isDone() + pet.getNavigation().isInProgress() + pet.getNavigation().getTargetPos();
+        });
+        p("own entity between ticks", () -> {
+            Dart at = DART.get().create(level);
+            at.setPos(10, 20, 30);
+            at.xo = 8;
+            at.yo = 21;
+            at.zo = 30;
+            at.xOld = 6;
+            at.yOld = 25;
+            at.zOld = 34;
+            at.setXRot(30);
+            at.xRotO = 10;
+            at.setYRot(10);
+            at.yRotO = 350;
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < 2; i++) {
+                for (float t : new float[] {0, 0.25F, 0.5F, 1}) {
+                    b.append(at.getViewXRot(t)).append(' ').append(at.getViewYRot(t)).append(at.getViewVector(t)).append(at.getUpVector(t)).append(at.getEyePosition(t)).append(at.getPosition(t)).append("; ");
+                }
+                at.looks = new float[] {-20, 75};
+            }
+            return b;
         });
         Dart d = DART.get().create(level);
         SynchedEntityData data = d.data();
@@ -660,6 +693,12 @@ final class OwnEntityProbe {
                 level.tickNonPassenger(x);
                 b.append(" | ").append(noted());
             }
+            b.append(" | ").append(x.hurt(new net.minecraft.world.damagesource.DamageSource(level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE)
+                    .getHolderOrThrow(net.minecraft.world.damagesource.DamageTypes.GENERIC)), 3)).append(x.getPassengers()).append(x.isVehicle()).append(x.isPassenger()).append(x.getVehicle()).append(x.getRootVehicle() == x)
+                    .append(x.isRemoved()).append(level.getEntity(x.getUUID()) == x).append(level.getEntities(pet, x.getBoundingBox().inflate(0.5)).contains(x)).append(level.getEntities(pet, x.getBoundingBox().move(3, 0, 0)).contains(x))
+                    .append(level.getEntitiesOfClass(Dart.class, x.getBoundingBox()).size()).append(x.isInWater()).append(x.onGround()).append(x.isOnFire()).append(x.isSilent()).append(x.isNoGravity()).append(x.isCrouching())
+                    .append(x.isSprinting()).append(x.isInvisible()).append(x.isInLava()).append(x.getAirSupply()).append(x.getMaxAirSupply()).append(noted());
+            x.stopRiding();
             x.discard();
             b.append(" | ").append(noted()).append(x.isAddedToLevel()).append(x.isRemoved()).append(x.getRemovalReason()).append(level.getEntity(x.getId())).append(level.addFreshEntity(x));
             return b.append(noted());

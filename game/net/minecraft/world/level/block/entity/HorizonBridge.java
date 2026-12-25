@@ -523,6 +523,7 @@ public final class HorizonBridge {
                 post ? "LevelTickEvent.Post" : "LevelTickEvent.Pre");
         if (!post) LEVEL.horizonBlockEvents();
         if (!post) LEVEL.horizonFlows();
+        if (!post) net.minecraft.world.entity.HorizonEntities.tickAlone(LEVEL);
     }
 
     /** A tick of one of the mod's own entities, by Horizon's number (HorizonEntities.tick): what it saves of itself, now and then and when that changed. */

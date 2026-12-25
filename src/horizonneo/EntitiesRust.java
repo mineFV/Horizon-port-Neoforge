@@ -465,14 +465,8 @@ final class EntitiesRust {
                         host.commands().run_command_with_output(&line).success.to_string()
                     }),
                     ("lightning", [x, y, z, only]) => level.and_then(|l| Some(l.strike_lightning(&mut *host, [real(x)?, real(y)?, real(z)?], *only == "true").to_string())),
-                    // ---- the mod's own: made there, moved and meant by its Java
+                    // ---- the mod's own that live: made there, meant by its Java
                     ("addown", [kind, most, least, x, y, z, yaw, pitch, mx, my, mz]) => add_own(host, level, kind, [most, least], [x, y, z], [yaw, pitch], [mx, my, mz]),
-                    ("moveown", [key, x, y, z, yaw, pitch, mx, my, mz]) => named(host, key).and_then(|e| {
-                        let turned = Some([yaw.parse().ok()?, pitch.parse().ok()?]);
-                        let moved = e.teleport_to(&mut *host, [real(x)?, real(y)?, real(z)?], turned);
-                        e.set_velocity(&mut *host, [real(mx)?, real(my)?, real(mz)?]);
-                        Some(moved.to_string())
-                    }),
                     ("ownsaved", [key]) => named(host, key).and_then(|e| {
                         let saved = match OWN_SAVED.get_existing(host.attachments(), Holder::Entity(e.id())) {
                             Ok(saved) => saved.unwrap_or_default(),
@@ -809,7 +803,8 @@ final class EntitiesRust {
                 let whom = named(host, key)?;
                 let one = |host: &dyn ServerHost, key: &str| if key == "-" { None } else { named(host, key) };
                 let (by, direct) = (one(host, by), one(host, direct));
-                Some(whom.hurt(&mut *host, kind, small(amount)?, by, direct).unwrap_or(false).to_string())
+                // What deals it first, then whose it is.
+                Some(whom.hurt(&mut *host, kind, small(amount)?, direct, by).unwrap_or(false).to_string())
             }
 
             /// Whether that kind of harm does nothing to it (Entity.isInvulnerableTo). A player's own answer isn't Horizon's to give before the harm:

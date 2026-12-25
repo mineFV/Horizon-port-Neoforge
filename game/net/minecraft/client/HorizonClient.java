@@ -101,10 +101,53 @@ public final class HorizonClient {
             ticks++;
             Minecraft.getInstance().particleEngine.tick();
             Minecraft.getInstance().getSoundManager().tick(false);
+            places();
             // While a screen of the mod's is open its frames count them.
             if (Minecraft.getInstance().screen == null) Minecraft.getInstance().gui.horizonTick();
         }
     }
+
+    /** Where one of the mod's entities that is its Java's alone (HorizonEntities.alone) was at the client's last tick but one, and is since the last; how many ticks it had lived then. */
+    private record Place(net.minecraft.world.phys.Vec3 before, net.minecraft.world.phys.Vec3 now, int lived) {}
+
+    private static Map<net.minecraft.world.entity.Entity, Place> places = new LinkedHashMap<>();
+
+    /** A tick of the client's: where each of them is now. */
+    private static void places() {
+        List<net.minecraft.world.entity.Entity> there = net.minecraft.world.entity.HorizonEntities.alone(Minecraft.getInstance().level);
+        if (there.isEmpty() && places.isEmpty()) return;
+        Map<net.minecraft.world.entity.Entity, Place> next = new LinkedHashMap<>();
+        for (net.minecraft.world.entity.Entity entity : there) {
+            Place was = places.get(entity);
+            net.minecraft.world.phys.Vec3 now = entity.position();
+            next.put(entity, new Place(was == null ? now : was.now(), now, entity.tickCount));
+        }
+        places = next;
+    }
+
+    /** Each of them drawn by its renderer, between its last two places, from the eye: Horizon draws none of them. */
+    private static void entities(net.minecraft.client.Camera camera, float partialTick) {
+        net.minecraft.world.phys.Vec3 eye = camera.getPosition();
+        for (Map.Entry<net.minecraft.world.entity.Entity, Place> e : places.entrySet()) {
+            net.minecraft.world.entity.Entity entity = e.getKey();
+            if (entity.isRemoved() || !EntityRenderDispatcher.HORIZON.horizonRenderers().containsKey(entity.getType())) continue;
+            Place place = e.getValue();
+            int lived = entity.tickCount;
+            // Its client counts its ticks as they come there.
+            entity.tickCount = place.lived();
+            try {
+                EntityRenderDispatcher.HORIZON.horizonRender(entity, place.before().lerp(place.now(), partialTick).subtract(eye), eye, partialTick,
+                        net.minecraft.client.renderer.LevelRenderer.getLightColor(Minecraft.getInstance().level, net.minecraft.core.BlockPos.containing(entity.getEyePosition())));
+            } catch (UnsupportedOperationException | LinkageError ex) {
+                String reason = EntityType.getKey(entity.getType()) + " isn't drawn: " + net.minecraft.HorizonRefused.why(ex);
+                if (UNDRAWN.add(reason)) com.mojang.logging.LogUtils.getLogger().warn(reason);
+            } finally {
+                entity.tickCount = lived;
+            }
+        }
+    }
+
+    private static final Set<String> UNDRAWN = new java.util.HashSet<>();
 
     private static boolean coloured;
 
@@ -164,6 +207,7 @@ public final class HorizonClient {
         net.minecraft.client.Camera camera = BlockEntityRenderDispatcher.HORIZON.camera;
         fog(client, camera, partialTick);
         for (net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage stage : STAGES) {
+            if (stage == net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_ENTITIES) entities(camera, partialTick);
             if (stage == net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_PARTICLES) client.particleEngine.horizonRender(camera, partialTick);
             post.accept(new net.neoforged.neoforge.client.event.RenderLevelStageEvent(stage, client.levelRenderer, new com.mojang.blaze3d.vertex.PoseStack(), null, null, ticks, client.getTimer(), camera, null));
             net.minecraft.client.renderer.HorizonPainter.CLIENT.endBatch();
