@@ -994,13 +994,18 @@ final class EntitiesRust {
 
             /// As facts, on either side: `player` when it is one's, `thrown` when it is a projectile.
             pub fn facts_of(host: &dyn Host, entity: EntityRef, uuid: u128, player: Option<PlayerRef>, thrown: bool) -> Option<String> {
+                facts_known(host, entity, uuid, player, thrown).map(|known| known.0)
+            }
+
+            /// The same, and which of its letters weren't Horizon's to say here: a client's own copy of its player doesn't tell whether they sprint, stand on something or are in the water.
+            pub fn facts_known(host: &dyn Host, entity: EntityRef, uuid: u128, player: Option<PlayerRef>, thrown: bool) -> Option<(String, String)> {
                 let kind = entity.kind(host)?.id(host);
                 let living = host.living(entity);
-                let mut is = String::from("_");
-                let mut say = |letter: char, yes: Option<bool>| {
-                    if yes == Some(true) {
-                        is.push(letter);
-                    }
+                let (mut is, mut unsaid) = (String::from("_"), String::new());
+                let mut say = |letter: char, yes: Option<bool>| match yes {
+                    Some(true) => is.push(letter),
+                    Some(false) => {}
+                    None => unsaid.push(letter),
                 };
                 let part = kind == "minecraft:ender_dragon" && living.is_none();
                 say('P', Some(player.is_some()));
@@ -1041,7 +1046,17 @@ final class EntitiesRust {
                 let [low, high] = entity.bounding_box(host).unwrap_or_else(around);
                 let numbers: Vec<String> = at.iter().chain(&low).chain(&high).map(|v| bits(*v).to_string()).collect();
                 let dimension = entity.level(host).and_then(|l| l.dimension().id(host)).map(|d| format!(" {d}")).unwrap_or_default();
-                Some(format!("{} {kind} {} {} {is} {}{dimension}", entity.id(), (uuid >> 64) as i64, uuid as i64, numbers.join(" ")))
+                Some((format!("{} {kind} {} {} {is} {}{dimension}", entity.id(), (uuid >> 64) as i64, uuid as i64, numbers.join(" ")), unsaid))
+            }
+
+            /// Those facts, what wasn't said there being what their server's (`theirs`) say of it.
+            pub fn with_servers((facts, unsaid): (String, String), theirs: Option<Vec<u16>>) -> String {
+                let theirs = theirs.map(|said| String::from_utf16_lossy(&said)).unwrap_or_default();
+                let Some(letters) = theirs.split(' ').nth(4) else {
+                    return facts;
+                };
+                let more: String = unsaid.chars().filter(|letter| letters.contains(*letter)).collect();
+                facts.split(' ').enumerate().map(|(i, word)| if i == 4 { format!("{word}{more}") } else { word.to_string() }).collect::<Vec<_>>().join(" ")
             }
 
             fn entity_player(host: &dyn ServerHost, entity: EntityRef) -> Option<PlayerRef> {
@@ -1114,7 +1129,7 @@ final class EntitiesRust {
             /// The players whose air was set, by their entity: how many times, and when it was last set one short. Horizon tells a player's client of their air when it isn't what it last told it, and
             /// that client counts it down by itself under water: air held at 300, as by a scuba tank, would run out there alone (seen in the game, 2026-12-25). So one time in ten it is set one short, which
             /// is told; the mod's Java, asking a tick later, hears what it would be otherwise.
-            static AIR: Mutex<BTreeMap<u32, (u32, Option<i64>)>> = Mutex::new(BTreeMap::new());
+            static AIR: std::sync::Mutex<std::collections::BTreeMap<u32, (u32, Option<i64>)>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
             fn time_of(host: &dyn Host, entity: EntityRef) -> Option<i64> {
                 entity.level(host)?.game_time(host)
@@ -1140,6 +1155,35 @@ final class EntitiesRust {
 
             /// The rest of what one is ("entitymore"), as HorizonFacts reads it.
             pub fn more(host: &dyn Host, entity: EntityRef) -> Option<String> {
+                more_with(host, entity, None)
+            }
+
+            /// The same, what isn't Horizon's to say there (a client's own copy of its player, of the air they have left) being what their server's (`theirs`) says of it.
+            pub fn more_with(host: &dyn Host, entity: EntityRef, theirs: Option<Vec<u16>>) -> Option<String> {
+                let theirs = theirs.map(|said| String::from_utf16_lossy(&said)).unwrap_or_default();
+                let told = |i: usize, unsaid: bool| if unsaid { theirs.split(' ').nth(i).map(str::to_string) } else { None };
+                let living = host.living(entity);
+                let unsaid = [
+                    (0..3, entity.velocity(host).is_none()),
+                    (3..5, entity.rotation(host).is_none()),
+                    (5..6, entity.head_yaw(host).is_none()),
+                    (6..7, entity.body_yaw(host).is_none()),
+                    (7..8, entity.eye_height(host).is_none()),
+                    (8..9, entity.fire_ticks(host).is_none()),
+                    (9..10, entity.air_supply(host).is_none()),
+                    (10..11, entity.max_air_supply(host).is_none()),
+                    (11..12, entity.tick_count(host).is_none()),
+                    (12..13, living.and_then(|l| l.health(host)).is_none()),
+                    (13..14, living.and_then(|l| l.max_health(host)).is_none()),
+                    (14..15, living.and_then(|l| l.absorption(host)).is_none()),
+                    (15..16, entity.sound_source(host).is_none()),
+                ];
+                let said = more_of(host, entity)?;
+                let fields = said.split(' ').enumerate().map(|(i, field)| told(i, unsaid.iter().any(|u| u.1 && u.0.contains(&i))).unwrap_or_else(|| field.to_string()));
+                Some(fields.collect::<Vec<_>>().join(" "))
+            }
+
+            fn more_of(host: &dyn Host, entity: EntityRef) -> Option<String> {
                 let most = entity.max_air_supply(host).unwrap_or(300);
                 let living = host.living(entity);
                 let [vx, vy, vz] = entity.velocity(host).unwrap_or_default().map(bits);

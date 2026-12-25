@@ -1034,7 +1034,8 @@ final class DrawsRust {
                                 Some(p) => p.entity(),
                                 None => host.entity(key.parse().ok()?)?,
                             };
-                            crate::entities::facts_of(host, entity, player.map_or(0, |p| p.uuid()), player, false)?
+                            let known = crate::entities::facts_known(host, entity, player.map_or(0, |p| p.uuid()), player, false)?;
+                            if player.is_some() { crate::entities::with_servers(known, crate::events::of_server(question)) } else { known.0 }
                         }
                         // What another wears, as its server told this client; the client's own player's is their inventory's.
                         ["equipment", key, worn] => {
@@ -1048,7 +1049,7 @@ final class DrawsRust {
                                 Some(p) => p.entity(),
                                 None => host.entity(key.parse().ok()?)?,
                             };
-                            crate::entities::more(host, entity)?
+                            crate::entities::more_with(host, entity, player.and_then(|_| crate::events::of_server(question)))?
                         }
                         ["abilities", key] => {
                             let player = host.local_player().filter(|p| p.uuid() == uuid(key))?;
@@ -1059,7 +1060,7 @@ final class DrawsRust {
                         ["light", x, y, z] => {
                             let level = host.local_player()?.level(host)?;
                             let at = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
-                            // Where there is no light yet (a chunk that comes), as the game has it: none of the blocks', the whole sky's.
+                            // Where Horizon has none yet (a chunk that comes): none of the blocks', the whole sky's, until it has.
                             (level.brightness(host, LightLayer::Block, at).unwrap_or(0) << 4 | level.brightness(host, LightLayer::Sky, at).unwrap_or(15) << 20).to_string()
                         }
                         ["boxes", numbers @ ..] => {

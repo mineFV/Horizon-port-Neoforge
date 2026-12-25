@@ -167,7 +167,10 @@ final class EventsRust {
                 let answer = match known {
                     Some(answer) => answer,
                     None => {
-                        let (said, tag) = bridge::elsewhere(question)?;
+                        let Some((said, tag)) = bridge::elsewhere(question) else {
+                            // Not answered in time: an item nobody asked about yet is taken as ready, until the next tick says.
+                            return asked.starts_with("cooldown ").then(|| "0".encode_utf16().collect());
+                        };
                         let answer = Answer { said, tag };
                         lock(&KEPT).insert(asked, answer.clone());
                         answer
