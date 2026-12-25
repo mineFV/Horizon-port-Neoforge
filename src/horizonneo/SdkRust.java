@@ -1538,6 +1538,8 @@ final class SdkRust {
                         player.award_stat(&mut *host, kind, id, amount.parse().ok()?).to_string()
                     }
                     ["tag" | "tagnames" | "entries" | "registered" | "recipes" | "items" | "blocks" | "item" | "repairs" | "solidrender" | "states" | "stateinfo" | "blocksound" | "food" | "ownlang", ..] => data(&*host, &words)?,
+                    // The item a block of the mod's drops, and what its loot table copies into it.
+                    ["copied", block] => types::DROPS.iter().find(|d| d.0 == *block).map_or("-".to_string(), |d| format!("{} {}", d.2, d.3)),
                     _ => {
                         let level = level?;
                         match words.as_slice() {
@@ -1556,6 +1558,18 @@ final class SdkRust {
                                 let state = host.block_state_id(&ours(state))?;
                                 let flags = update_flags(flags.parse().ok()?)?;
                                 level.set_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], state, flags).ok()?.to_string()
+                            }
+                            // The slots of the block entity there that are in the item its block drops, as the mod's own code breaks it (HorizonBridge.takes): not Horizon's to spill.
+                            ["emptied", x, y, z, slots] => {
+                                let entity = host.block_entity(level, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?;
+                                let slots: Vec<u32> = slots.split(',').filter_map(|s| s.parse().ok()).collect();
+                                let done = host.transaction(|host, tx| {
+                                    for &i in &slots {
+                                        entity.set_item_slot(host, tx, i, None)?;
+                                    }
+                                    Ok::<(), BlockEntityItemError>(())
+                                });
+                                done.is_ok().to_string()
                             }
                             ["removeblock", x, y, z, moving] => {
                                 level.remove_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], *moving == "true").to_string()

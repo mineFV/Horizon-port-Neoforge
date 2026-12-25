@@ -191,8 +191,9 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
     public static java.util.List<net.minecraft.world.item.ItemStack> getDrops(net.minecraft.world.level.block.state.BlockState state, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos,
             net.minecraft.world.level.block.entity.BlockEntity blockEntity, net.minecraft.world.entity.Entity entity, net.minecraft.world.item.ItemStack tool) {
         if (level.getBlockState(pos) != state) throw new UnsupportedOperationException("the drops of " + state + ", which isn't at " + pos + ", aren't modelled (horizon-port-neoforge)");
-        if (blockEntity != null && !state.getBlock().horizonOther()) throw new UnsupportedOperationException("the drops of " + state + ", broken by the mod itself, aren't modelled (horizon-port-neoforge)");
-        return net.minecraft.world.level.HorizonWorld.drops(level, pos, tool, entity);
+        java.util.List<net.minecraft.world.item.ItemStack> drops = net.minecraft.world.level.HorizonWorld.drops(level, pos, tool, entity);
+        if (blockEntity != null && !state.getBlock().horizonOther()) net.minecraft.world.level.block.entity.HorizonBridge.takes(level, pos, state, blockEntity, drops);
+        return drops;
     }
 
     /** Observed (essais' explore Pops): a stack out of a block's middle, or out of a face, where the rule lets blocks drop. */

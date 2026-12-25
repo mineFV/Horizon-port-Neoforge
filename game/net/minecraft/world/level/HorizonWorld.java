@@ -45,6 +45,11 @@ public final class HorizonWorld {
         return HorizonAsk.ask(in.isEmpty() ? question : in + question);
     }
 
+    /** One answered with a compound. */
+    public static net.minecraft.nbt.Tag asked(BlockGetter level, String question) {
+        return HorizonAsk.tag(in(level) + question);
+    }
+
     /** The ids a tag of a registry ("item", "block", "fluid") holds in Horizon's data, in its order, commas between; null when no world answers. */
     public static String tag(String registry, String id) {
         return ask("tag " + registry + " " + id);
@@ -115,13 +120,14 @@ public final class HorizonWorld {
     /**
      * The state at a position: its block (the mod's own, or one made for a block the mod didn't register, with its id),
      * in the state of the properties Horizon gives ("id[key=value,...]"), its default state when they don't match. Above
-     * and below the world, where Horizon has none, void air, as the game gives (observed in a server, 2026-12-22).
+     * and below the world, where Horizon has none, void air, as the game gives (observed in a server, 2026-12-22); and so in a client's level where no
+     * chunk is there (its empty chunk's, observed 2026-12-24: essais' explore Empty).
      */
     public static BlockState blockState(BlockGetter level, BlockPos pos) {
         String answer = ask(level, "block " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         if (answer == null) {
             String heights = ask(level, "height");
-            if (heights != null && (pos.getY() < heights(level)[0] || pos.getY() >= heights(level)[0] + heights(level)[1])) return HorizonRegistries.block("minecraft:void_air").defaultBlockState();
+            if (heights != null && (level instanceof Level of && of.isClientSide || pos.getY() < heights(level)[0] || pos.getY() >= heights(level)[0] + heights(level)[1])) return HorizonRegistries.block("minecraft:void_air").defaultBlockState();
             throw new IllegalStateException("no world answers for " + pos);
         }
         return net.minecraft.world.level.block.HorizonGameBlocks.state(answer);
@@ -141,6 +147,11 @@ public final class HorizonWorld {
         return pos.getX() + " " + pos.getY() + " " + pos.getZ();
     }
 
+    /** The slots of Horizon's container there whose stacks are in the item its block drops: emptied, for it not to spill them. */
+    public static void emptied(BlockGetter level, BlockPos pos, String slots) {
+        did(level, "emptied " + at(pos) + " " + slots);
+    }
+
     private static boolean did(BlockGetter level, String question) {
         String answer = ask(level, question);
         if (answer == null) throw new IllegalStateException("no world answers: " + question);
@@ -149,18 +160,23 @@ public final class HorizonWorld {
 
     /** Level.removeBlock, Horizon's own: the block gone, its fluid left; false where nothing changed. */
     public static boolean removeBlock(BlockGetter level, BlockPos pos, boolean moving) {
+        net.minecraft.world.level.block.entity.HorizonBridge.taken(level, pos);
         return gone(level, pos, did(level, "removeblock " + at(pos) + " " + moving), moving);
     }
 
     /**
-     * Level.destroyBlock, Horizon's own: the block broken, with its drops (`drop`) or without; false where nothing broke. One of
-     * the mod's with a block entity isn't broken with its drops: what its drop holds is asked of the mod's Java, which waits.
+     * Level.destroyBlock, Horizon's own: the block broken, with its drops (`drop`) or without; false where nothing broke. What one of the mod's with a block entity drops is the mod's Java's to
+     * say (Block.getDrops), before it goes.
      */
     public static boolean destroyBlock(BlockGetter level, BlockPos pos, boolean drop) {
         if (drop) {
             BlockState state = blockState(level, pos);
-            if (!state.getBlock().horizonOther() && state.hasBlockEntity()) throw new UnsupportedOperationException(state + " broken by the mod itself, with its drops, isn't modelled (horizon-port-neoforge)");
+            if (!state.getBlock().horizonOther() && state.hasBlockEntity() && level instanceof net.minecraft.server.level.ServerLevel server) {
+                for (net.minecraft.world.item.ItemStack fell : Block.getDrops(state, server, pos, server.getBlockEntity(pos), null, net.minecraft.world.item.ItemStack.EMPTY)) Block.popResource(server, pos, fell);
+                drop = false;
+            }
         }
+        net.minecraft.world.level.block.entity.HorizonBridge.taken(level, pos);
         return gone(level, pos, did(level, "destroyblock " + at(pos) + " " + drop), false);
     }
 

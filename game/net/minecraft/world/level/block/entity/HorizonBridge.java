@@ -1173,6 +1173,52 @@ public final class HorizonBridge {
         return (CompoundTag) stack.save(REGISTRIES);
     }
 
+    /** The last block whose drops the mod's own code asked for, when, and the slots whose stacks are in its item. */
+    private static BlockPos takenAt;
+    private static int takenIn = -1;
+    private static String takenSlots;
+
+    /**
+     * What the mod's own code has a block of its own drop, its block entity there (Block.getDrops: a wrench takes a machine down): its item takes of it what the block's loot table copies ("copied":
+     * types.rs, DROPS), as when a player breaks it (packed).
+     */
+    public static void takes(Level level, BlockPos pos, BlockState state, BlockEntity entity, java.util.List<net.minecraft.world.item.ItemStack> drops) {
+        String said = net.minecraft.world.level.HorizonAsk.ask("copied " + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()));
+        if (said == null || said.equals("-")) return;
+        String item = said.substring(0, said.indexOf(' ')), copies = said.substring(said.indexOf(' ') + 1);
+        CompoundTag whole = packed(entity, item, copies);
+        boolean any = false;
+        for (net.minecraft.world.item.ItemStack stack : drops) {
+            if (!net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(item)) continue;
+            stack.applyComponents(net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, whole).getComponentsPatch());
+            any = true;
+        }
+        if (!any || !(entity instanceof net.neoforged.neoforge.items.IItemHandlerModifiable handler)) return;
+        // A stack is in the item when the item is another without it.
+        StringBuilder slots = new StringBuilder();
+        net.minecraft.world.item.ItemStack[] held = slotsSeen(slots(entity));
+        for (int i = 0; i < held.length; i++) sawSlot(entity, held, i);
+        for (int i = 0; i < held.length; i++) {
+            if (held[i].isEmpty()) continue;
+            handler.setStackInSlot(i, net.minecraft.world.item.ItemStack.EMPTY);
+            CompoundTag without = packed(entity, item, copies);
+            if (without.equals(whole)) continue;
+            whole = without;
+            slots.append(slots.length() == 0 ? "" : ",").append(i);
+        }
+        slotsBack(entity, held);
+        takenAt = pos.immutable();
+        takenIn = net.minecraft.world.entity.HorizonEntities.era();
+        takenSlots = slots.toString();
+    }
+
+    /** That block goes, by the mod's own code: what is in its item isn't left for Horizon to spill. */
+    public static void taken(net.minecraft.world.level.BlockGetter level, BlockPos pos) {
+        if (takenIn != net.minecraft.world.entity.HorizonEntities.era() || !pos.equals(takenAt)) return;
+        takenIn = -1;
+        if (!takenSlots.isEmpty()) net.minecraft.world.level.HorizonWorld.emptied(level, pos, takenSlots);
+    }
+
     private static <T> void take(net.minecraft.core.component.DataComponentMap.Builder taken, net.minecraft.core.component.TypedDataComponent<T> held) {
         taken.set(held.type(), held.value());
     }
