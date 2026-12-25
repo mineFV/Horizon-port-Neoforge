@@ -967,7 +967,7 @@ final class DrawsRust {
                         ["abilities", key] => {
                             let player = host.local_player().filter(|p| p.uuid() == uuid(key))?;
                             let a = player.abilities(host)?;
-                            format!("{} {} {} {} {}", a.may_fly, a.flying, a.invulnerable, a.instabuild, a.may_build)
+                            format!("{} {} {} {} {}", a.may_fly && !crate::entities::by_attribute(host, player), a.flying, a.invulnerable, a.instabuild, a.may_build)
                         }
                         ["asset", id] => String::from_utf8(host.resource(PackType::ClientResources, &Identifier::parse(id).ok()?)?).ok()?,
                         ["light", x, y, z] => {

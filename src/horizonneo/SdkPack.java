@@ -204,6 +204,7 @@ final class SdkPack {
             try {
                 Map<String, Object> lang = new LinkedHashMap<>(Json.object(Json.parse(Files.readString(resources.get(words), StandardCharsets.UTF_8))));
                 NEOFORGE_WORDS.forEach(lang::putIfAbsent);
+                for (Attribute a : itemLooks(code.resolve(ITEM_LOOKS), Set.of()).attributes()) lang.putIfAbsent("attribute.name." + id + "." + a.own(), a.word());
                 made.put(words, (Json.write(lang) + "\n").getBytes(StandardCharsets.UTF_8));
             } catch (Json.Invalid e) {
                 why.add(words + " can't be read: " + e.getMessage());
@@ -229,7 +230,7 @@ final class SdkPack {
         // Its blocks as their own code has them (Adjusted), those the content declares.
         Map<String, Integer> own = new TreeMap<>(read.blocks());
         own.keySet().retainAll(declared);
-        ItemLooks looks = new ItemLooks(read.bars(), read.tooltips(), read.uses(), own);
+        ItemLooks looks = new ItemLooks(read.bars(), read.tooltips(), read.uses(), own, read.attributes());
         List<String> logged = new ArrayList<>();
         made.putAll(Adjusted.files(own, resources, made, logged));
         // Its texts in English, which a server has (HorizonLanguage).
@@ -317,7 +318,7 @@ final class SdkPack {
         if (!tags.removing().isEmpty()) out.println("  note: " + tags.removing().size() + " content file" + (tags.removing().size() == 1 ? "" : "s") + ": " + REMOVING + " (README.md lists them).");
         for (Entities.Kind k : kinds) {
             List<String> lacking = k.living() ? k.attributes().keySet().stream().filter(a -> Entities.attribute(a) == null).sorted().toList() : List.of();
-            out.println("  Entity type " + k.id() + ": " + (k.living() ? "a mob of Horizon's with the mod's size, attributes and Java" : "a general entity of Horizon's, moved by the mod's Java")
+            out.println("  Entity type " + k.id() + ": " + (k.living() ? "a mob of Horizon's with the mod's size, attributes and Java" : "its Java's alone, which moves and draws it: Horizon's commands don't see it, and it goes with its chunk")
                     + (lacking.isEmpty() ? "" : "; without its " + String.join(", ", lacking)) + ".");
         }
         for (String n : modelNotes) out.println("  Models: " + n + ".");
@@ -648,23 +649,38 @@ final class SdkPack {
             new String[] {"canSurvive", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z"});
     static final int SKIPS = 1 << 4, SHINES = 1 << 7;
 
+    /**
+     * An attribute of NeoForge's that Minecraft hasn't (NeoForgeMod), by its field there: its name in either's registry, its default, its bounds, how its lines read (0 as numbers, 1 as shares, 2 on
+     * or off) and the word NeoForge has for it.
+     */
+    record Attribute(String field, String name, double base, double least, double most, int reads, String word) {
+        /** Its name among the package's own, without its namespace: Horizon has none of them. */
+        String own() {
+            return "neoforge_" + name;
+        }
+    }
+
+    /** Those the package gives the game's player, with what they do there (entities.rs, flies and swims). */
+    static final List<Attribute> ATTRIBUTES = List.of(new Attribute("CREATIVE_FLIGHT", "creative_flight", 0, 0, 1, 2, "Creative Flight"),
+            new Attribute("SWIM_SPEED", "swim_speed", 1, 0, 1024, 1, "Swim Speed"));
+
     /** The mod's items whose own code draws their bar (`bars`), their tooltip's own lines (`tooltips`), or says what using them does (`uses`, USES' bits); its blocks whose own code says what the game asks (`blocks`, BLOCK_USES'). */
-    record ItemLooks(List<String> bars, List<String> tooltips, Map<String, Integer> uses, Map<String, Integer> blocks) {
+    record ItemLooks(List<String> bars, List<String> tooltips, Map<String, Integer> uses, Map<String, Integer> blocks, List<Attribute> attributes) {
         static final ItemLooks NONE = new ItemLooks(List.of(), List.of());
 
         ItemLooks(List<String> bars, List<String> tooltips) {
-            this(bars, tooltips, Map.of(), Map.of());
+            this(bars, tooltips, Map.of());
         }
 
         ItemLooks(List<String> bars, List<String> tooltips, Map<String, Integer> uses) {
-            this(bars, tooltips, uses, Map.of());
+            this(bars, tooltips, uses, Map.of(), List.of());
         }
     }
 
     /**
      * Writes sdk/item_looks.json from the facts (each item's class, as NeoForge made it) and the jar's classes: the items
      * of the mod's namespaces whose class, or a class of the jar above it, declares isBarVisible (its bar),
-     * appendHoverText (its tooltip's own lines) or one of USES, not abstract; the game's own are Horizon's.
+     * appendHoverText (its tooltip's own lines) or one of USES, not abstract; the game's own are Horizon's. And which of ATTRIBUTES a class of the jar names.
      */
     static void writeItemLooks(Path folder, Path facts, Map<String, ClassData> classes) throws IOException {
         Map<String, Object> items, all;
@@ -705,6 +721,8 @@ final class SdkPack {
         root.put("tooltips", tooltips);
         root.put("uses", uses);
         root.put("blocks", blocks);
+        root.put("attributes", ATTRIBUTES.stream().filter(a -> classes.values().stream().anyMatch(c -> c.methods.stream().anyMatch(m -> m.code().stream().anyMatch(op -> op.kind() == ClassData.Kind.GET_STATIC
+                && op.owner().equals("net/neoforged/neoforge/common/NeoForgeMod") && op.name().equals(a.field()))))).map(Attribute::name).toList());
         Files.writeString(folder.resolve(ITEM_LOOKS), Json.write(root) + "\n", StandardCharsets.UTF_8);
     }
 
@@ -765,7 +783,7 @@ final class SdkPack {
             Json.object(root.get("blocks")).forEach((block, bits) -> {
                 if (bits instanceof Number n) blocks.put(block, n.intValue());
             });
-            return new ItemLooks(bars, tooltips, uses, blocks);
+            return new ItemLooks(bars, tooltips, uses, blocks, ATTRIBUTES.stream().filter(a -> Json.array(root.get("attributes")).contains(a.name())).toList());
         } catch (Json.Invalid e) {
             throw new IOException(file + " can't be read: " + e.getMessage());
         }

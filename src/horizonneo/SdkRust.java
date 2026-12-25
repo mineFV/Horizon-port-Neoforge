@@ -190,6 +190,14 @@ final class SdkRust {
         b.append("pub const USED_ITEMS: &[(&str, u32)] = &[\n");
         for (Map.Entry<String, Integer> e : looks.uses().entrySet()) b.append("    (").append(Machines.rust(e.getKey())).append(", ").append(e.getValue()).append("),\n");
         b.append("];\n\n");
+        b.append("/// NeoForge's attributes the mod's code names and Horizon hasn't (SdkPack.ATTRIBUTES), the package's own there: each with its name, the package's without its namespace, its\n");
+        b.append("/// default, its bounds, and how its lines read: 0 as numbers, 1 as shares, 2 on or off.\n");
+        b.append("pub const ATTRIBUTES: &[(&str, &str, f64, f64, f64, u8)] = &[\n");
+        for (SdkPack.Attribute a : looks.attributes()) {
+            b.append("    (").append(Machines.rust("neoforge:" + a.name())).append(", ").append(Machines.rust(a.own())).append(", ").append(a.base()).append(", ").append(a.least()).append(", ").append(a.most()).append(", ")
+                    .append(a.reads()).append("),\n");
+        }
+        b.append("];\n\n");
         b.append("/// The mod's blocks whose own code says what the game asks of them, by what their class overrides: 1, what one who begins to break it does (attack);\n");
         b.append("/// 2, what comparators read (hasAnalogOutputSignal, getAnalogOutputSignal); 4, whether redstone turns to it (canConnectRedstone); 8, the signal it gives\n");
         b.append("/// (isSignalSource, getSignal); 16, which faces aren't drawn (skipRendering); 32, the stack one picks of it (getCloneItemStack); 64, how it resists explosions\n");
@@ -269,7 +277,7 @@ final class SdkRust {
                 BlockEntityUpdateTagEvent, BlockHighlightEvent, EntityInvulnerabilityCheckEvent, EntityLeaveLevelEvent, EntityPart, EntityRef, EntitySizeEvent, EntityTickListenedEvent,
                 EntityTickPreEvent, EntityUuid, BlockEntityViewDistanceEvent, BlockPart, BlockState, BlockUpdateFlags,
                 BlockClick, BlockHit, BuildCreativeModeTabContentsEvent, ChunkTicketLevelUpdatedEvent, ClientHost, ClientPlayerCloneEvent, ClientPlayerLoggingInEvent, ClientPlayerLoggingOutEvent, ClientTickPostEvent,
-                ClientTickPreEvent, ItemCraftedEvent, LevelRandomHost, LivingDeathEvent, LivingFallEvent, LivingIncomingDamageEvent, LivingJumpPowerEvent, LoopContext, LoopSide, MouseScrollingEvent, PlayerChangedDimensionEvent,
+                ClientTickPreEvent, ItemCraftedEvent, LevelRandomHost, LivingDeathEvent, LivingFallEvent, LivingIncomingDamageEvent, LivingJumpPowerEvent, LivingSpeedEvent, LoopContext, LoopSide, MouseScrollingEvent, PlayerChangedDimensionEvent,
                 PlayerLoggedOutEvent, PlayerRespawnedEvent, PlayerTickPostEvent, PlayerTickPreEvent, ComponentTypesEvent, Compound,
                 CraftingGrid, CraftingRecipeCodec, CraftingRecipeKind,
                 Direction, DrawContext, Flow, GameEventContext, GameRuleValue, GeneralEntityCategory, GeneralEntityTickEvent, GeneralSavePolicy, Hand, Heightmap, Holder, Hooks, Host, HostBlockStates, HostSide,
@@ -324,6 +332,7 @@ final class SdkRust {
                     draws::register(registrar);
                     screens::register_keys(registrar);
                     entities::register_tickets(registrar);
+                    entities::register_attributes(registrar);
                     for item in bridge::dispensed() {
                         let key = registrar.item_key(&item);
                         registrar.item_part(key, Dispenses);
@@ -827,6 +836,8 @@ final class SdkRust {
                     if let HostSide::Server(host) = side {
                         events::player_ticked(host, event.player, true);
                         says::glides(host, event.player);
+                        entities::flies(host, event.player);
+                        entities::swims(&*host, event.player, false);
                     }
                 }
 
@@ -868,7 +879,15 @@ final class SdkRust {
                 }
 
                 fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {
+                    if let Some(player) = host.local_player() {
+                        entities::swims(&*host, player, true);
+                    }
                     events::of_client(host, "client_tick_pre");
+                }
+
+                /// What drives one who swims, by NeoForge's attribute (entities.rs, swims).
+                fn living_speed(&self, context: &dyn LoopContext, event: &mut LivingSpeedEvent<'_>) {
+                    event.speed = entities::swum(event.entity, context.side() == LoopSide::Client, event.speed);
                 }
 
                 fn client_player_logging_in(&self, host: &mut dyn ClientHost, _: &mut ClientPlayerLoggingInEvent) {
@@ -2277,7 +2296,7 @@ final class SdkRust {
                 for m in event.modifiers.iter() {
                     let slots = SLOT_GROUPS.iter().find(|g| g.1 == m.slot).map_or("any", |g| g.0);
                     let how = OPERATIONS.iter().position(|o| *o == m.modifier.operation).unwrap_or(0);
-                    given.push_str(&format!("{} {} {} {how} {slots}\n", m.attribute, m.modifier.id, m.modifier.amount.to_bits() as i64));
+                    given.push_str(&format!("{} {} {} {how} {slots}\n", entities::attribute(&m.attribute.to_string(), false), m.modifier.id, m.modifier.amount.to_bits() as i64));
                 }
                 static LEFT: Looked<Option<String>> = Looked::new();
                 let Some(left) = LEFT.get(format!("{given}{saved:?}"), || bridge::attributes(&saved, &given)) else {
@@ -2289,7 +2308,7 @@ final class SdkRust {
                     let [attribute, id, amount, how, slots] = words.as_slice() else {
                         continue;
                     };
-                    if let (Ok(attribute), Ok(id), Ok(amount), Some(how), Some(slots)) = (Identifier::parse(attribute), Identifier::parse(id), amount.parse::<i64>(),
+                    if let (Ok(attribute), Ok(id), Ok(amount), Some(how), Some(slots)) = (Identifier::parse(&entities::attribute(attribute, true)), Identifier::parse(id), amount.parse::<i64>(),
                         how.parse::<usize>().ok().and_then(|n| OPERATIONS.get(n)), SLOT_GROUPS.iter().find(|g| g.0 == *slots)) {
                         event.modifiers.add(attribute, AttributeModifier::new(id, f64::from_bits(amount as u64), *how), slots.1);
                     }

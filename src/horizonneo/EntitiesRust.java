@@ -17,12 +17,12 @@ final class EntitiesRust {
     private static final String ANSWERS = """
             //! What the mod's Java asks of the entities of Horizon's world (its HorizonEntities): who is there, what they are and do, what they
             //! wear, what harms them; of its players besides; what a ray meets, what a block drops. Numbers that aren't whole go as their bits.
-            use crate::bridge;
+            use crate::{bridge, types};
             use mod_api::{
-                ActiveEffect, AttachmentCodec, AttachmentType, AttributeModifier, AttributeOperation, BlockFace, BlockKey,
+                ActiveEffect, AttachmentCodec, AttachmentType, AttributeDisplay, AttributeModifier, AttributeOperation, AttributeTooltip, BlockFace, BlockKey,
                 BlockShapeKind, BlockState, ClipBlock, ClipFluid, Compound, EntityRef, EntityUuid, EquipmentSlot, ExplosionInteraction,
-                ExplosionSettings, CriterionContext, CriterionTest, CriterionTestError, GameRuleValue, Hand, Holder, Host, HostBlockStates, Identifier, ItemStack, LevelRef, MobCategory,
-                MobRef, ModifierLifetime, PackType, PathType, PlayerRef, Registrar, ServerHost, SoundSource, StatType, SupportType,
+                ExplosionSettings, CriterionContext, CriterionTest, CriterionTestError, GameMode, GameRuleValue, Hand, Holder, Host, HostBlockStates, Identifier, ItemStack, LevelRef, MobCategory,
+                MobRef, ModifierLifetime, PackType, PathType, PlayerRef, Registrar, Sentiment, ServerHost, SoundSource, StatType, SupportType,
                 Tag, TicketController, TicketOwner,
             };
 
@@ -35,6 +35,111 @@ final class EntitiesRust {
                 copy_on_death: false,
                 sync: false,
             };
+
+            /// NeoForge's attributes the mod's code names and Horizon hasn't (types.rs, ATTRIBUTES), as the package's own, on the game's player: what the mod's items add to one is summed and told as
+            /// any other's.
+            pub fn register_attributes(registrar: &mut dyn Registrar) {
+                for &(name, own, base, least, most, reads) in types::ATTRIBUTES {
+                    let mut tooltip = AttributeTooltip::default();
+                    tooltip.display = match reads {
+                        1 => AttributeDisplay::Percentage,
+                        2 => AttributeDisplay::Boolean,
+                        _ => AttributeDisplay::Ranged,
+                    };
+                    if let Err(e) = registrar.declare_attribute(own, base, least, most, true, Sentiment::Positive, tooltip) {
+                        bridge::said(format!("the attribute {name} couldn't be declared: {e:?}"));
+                    }
+                }
+                if !types::ATTRIBUTES.is_empty() {
+                    let all = types::ATTRIBUTES.iter().map(|a| (format!("{MOD}:{}", a.1), None)).collect();
+                    if let Err(e) = registrar.modify_entity_attributes("minecraft:player", all) {
+                        bridge::said(format!("players couldn't be given NeoForge's attributes: {e:?}"));
+                    }
+                }
+            }
+
+            /// An attribute's name in Horizon's registry (`there`), or, of one named there, the mod's Java's.
+            pub fn attribute(name: &str, there: bool) -> String {
+                match types::ATTRIBUTES.iter().find(|a| if there { a.0 == name } else { name.strip_prefix("{MOD}:") == Some(a.1) }) {
+                    Some(a) if there => format!("{MOD}:{}", a.1),
+                    Some(a) => a.0.to_string(),
+                    None => name.to_string(),
+                }
+            }
+
+            fn own_attribute(host: &dyn Host, player: PlayerRef, name: &str) -> Option<f64> {
+                types::ATTRIBUTES.iter().find(|a| a.0 == name)?;
+                host.living(player.entity())?.attribute_value(host, &attribute(name, true))
+            }
+
+            /// Whether a player may fly by NeoForge's attribute alone (IPlayerExtension.mayFly), not as one who is in creative or looks on.
+            pub fn by_attribute(host: &dyn Host, player: PlayerRef) -> bool {
+                own_attribute(host, player, "neoforge:creative_flight").is_some_and(|value| value > 0.0) && !matches!(player.game_mode(host), None | Some(GameMode::Creative | GameMode::Spectator))
+            }
+
+            /// Those who had that attribute at their last tick, and whether they flew.
+            static FLIERS: std::sync::Mutex<std::collections::BTreeMap<u128, bool>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+            /// Horizon's players take off by their abilities alone, and fall unhurt by them: they are theirs for as long as they have the attribute. As observed of NeoForge's (essais' explore Flight):
+            /// one who hasn't it any more flies no longer at the next tick; one who comes back from creative with it flies on.
+            pub fn flies(host: &mut dyn ServerHost, player: PlayerRef) {
+                let Some(value) = own_attribute(&*host, player, "neoforge:creative_flight") else {
+                    return;
+                };
+                let (by, Some(mut now)) = (by_attribute(&*host, player), player.abilities(&*host)) else {
+                    return;
+                };
+                let mut fliers = FLIERS.lock().unwrap_or_else(|e| e.into_inner());
+                if value > 0.0 {
+                    let flew = fliers.get(&player.uuid()).copied().unwrap_or(false);
+                    if by && !now.may_fly {
+                        now.may_fly = true;
+                        now.flying |= flew;
+                        player.set_abilities(&mut *host, now);
+                    }
+                    fliers.insert(player.uuid(), now.flying);
+                } else if fliers.remove(&player.uuid()).is_some() && now.may_fly && !matches!(player.game_mode(&*host), Some(GameMode::Creative | GameMode::Spectator)) {
+                    now.may_fly = false;
+                    now.flying = false;
+                    player.set_abilities(&mut *host, now);
+                }
+            }
+
+            /// Those whose swimming NeoForge's attribute changes, in the water: by how much, and how far their own speed counts there; a client's own player beside its server's.
+            static SWIMS: std::sync::Mutex<std::collections::BTreeMap<(bool, u32), [f32; 2]>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+            pub fn swims(host: &dyn Host, player: PlayerRef, client: bool) {
+                let Some(by) = own_attribute(host, player, "neoforge:swim_speed") else {
+                    return;
+                };
+                let entity = player.entity();
+                let mut swims = SWIMS.lock().unwrap_or_else(|e| e.into_inner());
+                swims.remove(&(client, entity.id()));
+                if by == 1.0 || !entity.fluid_heights(host).is_some_and(|all| all.iter().any(|f| f.0 == "minecraft:water")) {
+                    return;
+                }
+                let mut counts = host.living(entity).and_then(|l| l.attribute_value(host, "minecraft:water_movement_efficiency")).unwrap_or(0.0) as f32;
+                // A client says of nobody whether they stand on something: whether anything is just under its own player.
+                let stands = entity.on_ground(host).or_else(|| {
+                    let [[x0, y0, z0], [x1, _, z1]] = entity.bounding_box(host)?;
+                    Some(!player.level(host)?.collision_boxes(host, [x0, y0 - 0.001, z0, x1, y0, z1])?.is_empty())
+                });
+                if stands != Some(true) {
+                    counts *= 0.5;
+                }
+                if counts > 0.0 {
+                    swims.insert((client, entity.id()), [by as f32, counts]);
+                }
+            }
+
+            /// The speed of one of those that has their travel in the water go as many times as fast: it goes by 0.02 and that much of what their speed is above it (horizon-world's
+            /// living_fluid.rs, travel_in_water), which NeoForge multiplies whole.
+            pub fn swum(entity: u32, client: bool, speed: f32) -> f32 {
+                match SWIMS.lock().unwrap_or_else(|e| e.into_inner()).get(&(client, entity)) {
+                    Some([by, counts]) => 0.02 + (by * (0.02 + (speed - 0.02) * counts) - 0.02) / counts,
+                    None => speed,
+                }
+            }
 
             /// A question's answer: a text, or none for what isn't asked here (Err) and what can't be told (Ok(None)).
             type Told = Result<Option<String>, ()>;
@@ -533,12 +638,12 @@ final class EntitiesRust {
                         l.hurt_and_break(&mut *host, slot(worn)?, points.parse().ok()?);
                         Some("true".to_string())
                     }),
-                    ("attribute", [key, name]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| l.attribute_value(&*host, name)).map(|v| bits(v).to_string()),
-                    ("attributebase", [key, name]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| l.attribute_base(&*host, name)).map(|v| bits(v).to_string()),
+                    ("attribute", [key, name]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| l.attribute_value(&*host, &attribute(name, true))).map(|v| bits(v).to_string()),
+                    ("attributebase", [key, name]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| l.attribute_base(&*host, &attribute(name, true))).map(|v| bits(v).to_string()),
                     ("setattributebase", [key, name, value]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| {
                         Some(l.set_attribute_base(&mut *host, name, f64::from_bits(value.parse::<i64>().ok()? as u64)).to_string())
                     }),
-                    ("modifiers", [key, name]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| l.attribute_modifiers(&*host, name)).map(|all| {
+                    ("modifiers", [key, name]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| l.attribute_modifiers(&*host, &attribute(name, true))).map(|all| {
                         let line = |m: &AttributeModifier| {
                             let how = match m.operation {
                                 AttributeOperation::AddValue => 0,
@@ -560,10 +665,10 @@ final class EntitiesRust {
                         };
                         let modifier = AttributeModifier::new(Identifier::parse(id).ok()?, f64::from_bits(amount.parse::<i64>().ok()? as u64), operation);
                         let lasts = if *kept == "true" { ModifierLifetime::Permanent } else { ModifierLifetime::Transient };
-                        Some(l.add_attribute_modifier(&mut *host, name, modifier, lasts).to_string())
+                        Some(l.add_attribute_modifier(&mut *host, &attribute(name, true), modifier, lasts).to_string())
                     }),
                     ("removemodifier", [key, name, id]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| {
-                        Some(l.remove_attribute_modifier(&mut *host, name, &Identifier::parse(id).ok()?).to_string())
+                        Some(l.remove_attribute_modifier(&mut *host, &attribute(name, true), &Identifier::parse(id).ok()?).to_string())
                     }),
                     // ---- an item on the ground
                     ("itementity", [key]) => Some(named(host, key).and_then(|e| host.item_entity(e)).and_then(|i| Some(format!("{} {}", i.pickup_delay(&*host)?, i.age(&*host)?))).unwrap_or_else(|| "-".to_string())),
@@ -577,10 +682,11 @@ final class EntitiesRust {
                         Some(i.set_target(&mut *host, whose).to_string())
                     }),
                     // ---- players
-                    ("abilities", [key]) => player(host, key).and_then(|p| p.abilities(&*host)).map(|a| format!("{} {} {} {} {}", a.may_fly, a.flying, a.invulnerable, a.instabuild, a.may_build)),
+                    // One who may fly by NeoForge's attribute has no such ability there.
+                    ("abilities", [key]) => player(host, key).and_then(|p| Some((p, p.abilities(&*host)?))).map(|(p, a)| format!("{} {} {} {} {}", a.may_fly && !by_attribute(&*host, p), a.flying, a.invulnerable, a.instabuild, a.may_build)),
                     ("setabilities", [key, may_fly, flying, invulnerable, instabuild, may_build]) => player(host, key).and_then(|p| {
                         let mut now = p.abilities(&*host)?;
-                        now.may_fly = *may_fly == "true";
+                        now.may_fly = *may_fly == "true" || by_attribute(&*host, p);
                         now.flying = *flying == "true";
                         now.invulnerable = *invulnerable == "true";
                         now.instabuild = *instabuild == "true";
