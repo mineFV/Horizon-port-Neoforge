@@ -199,11 +199,12 @@ final class SdkRust {
         for (Map.Entry<String, Integer> e : looks.blocks().entrySet()) b.append("    (").append(Machines.rust(e.getKey())).append(", ").append(e.getValue()).append("),\n");
         b.append("];\n\n");
         b.append("/// The blocks drawn through Mekanism's transmitter model loader, by their block entity (Models.TRANSMITTER): each\n");
-        b.append("/// with the folder of its pieces' models, and whether its model data is the diversion transporter's (no straight\n");
-        b.append("/// run's face).\n");
-        b.append("pub const TRANSMITTERS: &[(&str, &str, bool)] = &[\n");
+        b.append("/// with the folder of its pieces' models, whether its model data is the diversion transporter's (no straight\n");
+        b.append("/// run's face), and the folder of its glass' pieces, drawn over a painted one (empty: it has none).\n");
+        b.append("pub const TRANSMITTERS: &[(&str, &str, bool, &str)] = &[\n");
         for (Models.Transmitter t : transmitters) {
-            b.append("    (").append(Machines.rust(t.block())).append(", ").append(Machines.rust(t.parts())).append(", ").append(t.diversion()).append("),\n");
+            b.append("    (").append(Machines.rust(t.block())).append(", ").append(Machines.rust(t.parts())).append(", ").append(t.diversion()).append(", ")
+                    .append(Machines.rust(t.glass() == null ? "" : t.glass())).append("),\n");
         }
         b.append("];\n\n");
         b.append("/// The blocks drawn by their block entity as a renderer of the mod's draws an entity model layer (Models.Layered): each\n");
@@ -2937,9 +2938,9 @@ final class SdkRust {
                 /// `facing`; then what the mod's own renderer drew of it (draws.rs). A block no one draws draws nothing here, once.
                 fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
                     let own = draws::draws(self.id);
-                    if let Some(&(_, parts, diversion)) = types::TRANSMITTERS.iter().find(|t| t.0 == event.block) {
+                    if let Some(&(_, parts, diversion, glass)) = types::TRANSMITTERS.iter().find(|t| t.0 == event.block) {
                         // What the mod's own renderer draws of it, what it carries, changes at each frame.
-                        if draw_transmitter(&mut *event.draw, &event.entity.nbt, parts, diversion) && own != Some(true) {
+                        if draw_transmitter(&mut *event.draw, &event.entity.nbt, parts, diversion, glass) && own != Some(true) {
                             event.draw.keep();
                         }
                     } else if let Some(sided) = types::SIDED.iter().find(|s| s.0 == event.block) {
@@ -3048,10 +3049,10 @@ final class SdkRust {
             const CONNECTIONS: [&str; 4] = ["normal", "push", "pull", "none"];
 
             /// The transmitters' pieces, each a model (Models.TRANSMITTER): `<parts>/<side>_<type>` for each object of their
-            /// OBJ, and `<parts>/<side>_none_side` with the texture `#side`.
+            /// OBJ, and `<parts>/<side>_none_side` with the texture `#side`; their glass' the same way.
             fn transmitter_models() -> Vec<String> {
                 let mut all = Vec::new();
-                for &(_, parts, _) in types::TRANSMITTERS {
+                for parts in types::TRANSMITTERS.iter().flat_map(|t| [t.1, t.3]).filter(|parts| !parts.is_empty()) {
                     for side in SIDES {
                         for connection in CONNECTIONS {
                             all.push(format!("{parts}/{side}_{connection}"));
@@ -3165,10 +3166,11 @@ final class SdkRust {
 
             /// What a transmitter's look depends on, as its Java saved it (Mekanism's Transmitter.write): which sides connect
             /// to another transmitter (`connections`, a bit for each side in Direction's order) and to an acceptor
-            /// (`acceptors`), and each side's connection type as set (`connection`, ConnectionType's ordinals).
+            /// (`acceptors`), and each side's connection type as set (`connection`, ConnectionType's ordinals); and the
+            /// colour of one that is painted (`horizon:tint`, HorizonBridge.save).
             fn transmitter_look(nbt: &Compound) -> Compound {
                 let mut look = Compound::new();
-                for name in ["connections", "acceptors", "connection"] {
+                for name in ["connections", "acceptors", "connection", "horizon:tint"] {
                     if let Some(tag) = nbt.get(&key(name)) {
                         look.insert(key(name), tag.clone());
                     }
@@ -3231,13 +3233,18 @@ final class SdkRust {
             /// shows the texture `#side` on its centre face (straight_face, unless the model data is the diversion
             /// transporter's), turned 270 degrees about the side's opposite direction through the block's centre for the second
             /// pair, as the baked model turns that piece's model state (Quaternionf.setAngleAxis of 270 degrees about the
-            /// side's normal times -1). Kept until the block entity changes; drawn again once every piece is there.
-            fn draw_transmitter(draw: &mut dyn BlockEntityDrawContext, look: &Compound, parts: &str, diversion: bool) -> bool {
+            /// side's normal times -1). Over a painted one, the same pieces of its `glass`, translucent, their faces of tint
+            /// index 1 in the colour the mod's Java gives. Kept until the block entity changes; drawn again once every piece is there.
+            fn draw_transmitter(draw: &mut dyn BlockEntityDrawContext, look: &Compound, parts: &str, diversion: bool, glass: &str) -> bool {
                 const NORMALS: [[f32; 3]; 6] = [[0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]];
                 let sides = transmitter_connections(look);
                 let pieces = PIECES.lock().unwrap_or_else(|e| e.into_inner());
                 let mut whole = true;
-                for (i, &connection) in sides.iter().enumerate() {
+                let painted = match look.get(&key("horizon:tint")) {
+                    Some(Tag::IntArray(tints)) if !glass.is_empty() => tints.get(1).map(|&colour| (glass, Some(colour as u32 | 0xFF00_0000))),
+                    _ => None,
+                };
+                for ((i, &connection), (parts, colour)) in std::iter::once((parts, None)).chain(painted).flat_map(|over| sides.iter().enumerate().map(move |side| (side, over))) {
                     let straight = if connection == 3 && !diversion { straight_face(i, &sides) } else { None };
                     let name = match straight {
                         Some(_) => format!("{parts}/{}_none_side", SIDES[i]),
@@ -3255,8 +3262,12 @@ final class SdkRust {
                     let mut options = TerrainModelOptions::default();
                     options.material = TerrainMaterial::Cutout;
                     options.shade = TerrainShade::Model;
-                    if let Err(e) = draw.terrain_model(piece, options) {
-                        bridge::said(format!("{name}: a transmitter's piece couldn't be drawn: {e:?}"));
+                    let drawn = match colour {
+                        Some(colour) => draw.model(piece, colour).map_err(|e| format!("{e:?}")),
+                        None => draw.terrain_model(piece, options).map_err(|e| format!("{e:?}")),
+                    };
+                    if let Err(e) = drawn {
+                        bridge::said(format!("{name}: a transmitter's piece couldn't be drawn: {e}"));
                         whole = false;
                     }
                     draw.pop();

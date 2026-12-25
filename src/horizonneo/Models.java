@@ -88,9 +88,9 @@ final class Models {
     /**
      * A block drawn through the transmitter loader by its block entity: the folder of its pieces' models (`<parts>/<side>_<type>`
      * for the object `<side><TYPE>`, `<parts>/<side>_none_side` with the texture `#side`, and `<parts>/empty`, its
-     * block's model now), and whether its model data is the diversion transporter's.
+     * block's model now), and whether its model data is the diversion transporter's; the folder of its glass' pieces, named the same way, null for one without any.
      */
-    record Transmitter(String block, String parts, boolean diversion) {}
+    record Transmitter(String block, String parts, boolean diversion, String glass) {}
 
     /**
      * A block drawn through the energy cube's loader, its sides by its block entity: the folder of their models (`<parts>/<side>_leds`, `_leds_lit`, `_port`, `_port_lit`), and how its
@@ -448,18 +448,36 @@ final class Models {
 
     /**
      * The transmitter loader's models (TRANSMITTER): each written as the OBJ it wraps, through NeoForge's obj loader,
-     * cut out, showing the six centre faces (what the loader draws without data: the items); its `glass` dropped. Each
+     * cut out, showing the six centre faces (what the loader draws without data: the items). Each
      * block whose blockstate names one such model, unturned, for every state is drawn by its block entity: its pieces
-     * written as models of their own, its blockstate naming the empty one (its particle texture kept).
+     * written as models of their own, its blockstate naming the empty one (its particle texture kept). Its `glass`, the same objects with another material library, is a model for each piece too.
      */
     private static List<Transmitter> transmitters(Map<String, Path> content, Map<String, Map<String, Object>> models, Map<String, String> fileOf,
             Map<String, byte[]> files, List<String> notes) throws IOException {
-        Map<String, String> loaders = new TreeMap<>();
+        Map<String, String> loaders = new TreeMap<>(), glasses = new TreeMap<>();
         for (Map.Entry<String, Map<String, Object>> e : models.entrySet()) {
             if (!TRANSMITTER.equals(Json.text(e.getValue(), "loader"))) continue;
             Map<String, Object> out = new LinkedHashMap<>(e.getValue());
             out.put("loader", "neoforge:obj");
-            out.remove("glass");
+            if (out.remove("glass") instanceof Map<?, ?> glass) {
+                Map<String, Object> own = new LinkedHashMap<>(Json.object(glass)), textures = new TreeMap<>();
+                Json.object(out.get("textures")).forEach((name, texture) -> {
+                    if (name.contains("glass") && !name.endsWith("_opaque")) textures.put(name, texture);
+                });
+                if (textures.get("side_glass") != null) textures.put("particle", "#side_glass");
+                own.put("loader", "neoforge:obj");
+                own.put("render_type", "minecraft:translucent");
+                own.put("textures", textures);
+                String folder = parts(e.getKey()) + "/glass";
+                Path obj = content.get(assetFile(Json.text(own, "model"))), library = content.get(assetFile(Json.text(own, "mtl_override")));
+                Obj.Elements elements = obj == null || library == null ? null : Obj.elements(Files.readString(obj), Files.readString(library), Boolean.TRUE.equals(own.get("flip_v")));
+                if (elements != null && elements.left() > 0) notes.add(e.getKey() + ": " + elements.left() + " slanted faces of its glass left out");
+                for (String side : SIDES) {
+                    for (String type : CONNECTIONS) files.put(modelFile(piece(folder, side, type)), bytes(glass(own, elements, Map.of(), side + type)));
+                    files.put(modelFile(folder + "/" + side + "_none_side"), bytes(glass(own, elements, Map.of("center_glass_" + side, "#side_glass"), side + "NONE")));
+                }
+                glasses.put(e.getKey(), folder);
+            }
             out.put("render_type", "minecraft:cutout");
             out.put("visibility", visibility(name -> name.endsWith("NONE")));
             files.put(fileOf.get(e.getKey()), bytes(out));
@@ -489,12 +507,12 @@ final class Models {
             for (String key : variants.keySet()) variants.put(key, Map.of("model", parts + "/empty"));
             out.put("variants", variants);
             files.put(e.getKey(), bytes(out));
-            drawn.add(new Transmitter(block, parts, DIVERSION.contains(block)));
+            drawn.add(new Transmitter(block, parts, DIVERSION.contains(block), first(model, glasses, models)));
         }
         notes.add(loaders.size() + " model" + (loaders.size() == 1 ? "" : "s") + " drawn through " + TRANSMITTER + " (" + String.join(", ", loaders.keySet())
                 + "), written as the OBJ it wraps, through NeoForge's obj loader, showing what the loader draws without data (an item: the centre); "
                 + drawn.size() + " block" + (drawn.size() == 1 ? "" : "s") + " drawn by their block entity, a model for each piece, as the connections the server sends give them"
-                + " (lib.rs); not drawn: a painted logistical transporter's glass, what a transmitter carries (the mod's renderers), the opaque textures of"
+                + " (lib.rs), a painted one's glass over it; not drawn here: what a transmitter carries (the mod's renderers), the opaque textures of"
                 + " Mekanism's client setting opaqueTransmitters (off unless the player turns it on)");
         if (!undrawn.isEmpty()) notes.add(undrawn.size() + " block" + (undrawn.size() == 1 ? "" : "s") + " whose blockstate turns a transmitter's model or names several,"
                 + " drawn as the model without data (" + String.join(", ", undrawn) + ")");
@@ -523,6 +541,28 @@ final class Models {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("parent", model);
         if (!textures.isEmpty()) m.put("textures", new TreeMap<>(textures));
+        m.put("visibility", visibility(name -> name.equals(shown)));
+        return m;
+    }
+
+    /** The file of the pack an id names, whole ("m:models/a.obj": assets/m/models/a.obj); "" for none. */
+    private static String assetFile(String id) {
+        return id == null ? "" : "assets/" + (id.contains(":") ? id.replaceFirst(":", "/") : "minecraft/" + id);
+    }
+
+    /** The same piece of a transmitter's glass, whole in itself: as elements, whose faces take the colour the OBJ's materials say (Obj); as the OBJ, untinted, when it isn't there to read. */
+    private static Map<String, Object> glass(Map<String, Object> glass, Obj.Elements elements, Map<String, String> textures, String shown) {
+        Map<String, Object> all = new TreeMap<>(Json.object(glass.get("textures")));
+        all.putAll(textures);
+        if (elements != null) {
+            Map<String, Object> plain = new LinkedHashMap<>();
+            plain.put("textures", all);
+            plain.put("render_type", glass.get("render_type"));
+            plain.put("elements", elements.of().getOrDefault(shown, List.of()));
+            return plain;
+        }
+        Map<String, Object> m = new LinkedHashMap<>(glass);
+        m.put("textures", all);
         m.put("visibility", visibility(name -> name.equals(shown)));
         return m;
     }
@@ -600,14 +640,19 @@ final class Models {
 
     /** Whether the model, or one of its parents, is one rewritten here. */
     private static boolean reaches(String model, Map<String, String> rewritten, Map<String, Map<String, Object>> models) {
+        return first(model, rewritten, models) != null;
+    }
+
+    /** What `of` has for the first of a model and those it comes from that it names; null for none. */
+    private static String first(String model, Map<String, String> of, Map<String, Map<String, Object>> models) {
         String id = model;
         for (int depth = 0; id != null && depth < 32; depth++) {
             if (!id.contains(":")) id = "minecraft:" + id;
-            if (rewritten.containsKey(id)) return true;
+            if (of.containsKey(id)) return of.get(id);
             Map<String, Object> m = models.get(id);
             id = m == null ? null : Json.text(m, "parent");
         }
-        return false;
+        return null;
     }
 
     private static Object read(Path file) throws IOException {
