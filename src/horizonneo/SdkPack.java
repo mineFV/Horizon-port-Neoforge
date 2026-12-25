@@ -195,7 +195,7 @@ final class SdkPack {
         for (Map.Entry<String, Path> e : drawn.files().entrySet()) made.putIfAbsent(e.getKey(), Files.readAllBytes(e.getValue()));
         // What the mod's own renderers draw in the world, where Horizon's atlas has it (WorldTextures), and how it is drawn (DrawsRust).
         Fluids.Read fluidTypes = Fluids.read(code);
-        WorldTextures.Read world = Fluids.pictures(id, fluidTypes, WorldTextures.of(resources, owned));
+        WorldTextures.Read world = WorldTextures.white(id, Fluids.pictures(id, fluidTypes, WorldTextures.of(resources, owned)), made);
         for (Map.Entry<String, Path> e : world.files().entrySet()) made.putIfAbsent(e.getKey(), Files.readAllBytes(e.getValue()));
         Map<String, Double> squared = WorldTextures.squared(world, made);
         // The words NeoForge's own language file adds to those a mod's code names (KeyModifier), as its 21.1's English one has them.

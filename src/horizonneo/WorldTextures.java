@@ -145,6 +145,22 @@ final class WorldTextures {
         return out;
     }
 
+    /** NeoForge's own white picture, which it draws a model's faces of no picture with (an OBJ material with no map_Kd: two of Mekanism's MekaSuit). */
+    private static final String WHITE = "neoforge:white";
+
+    /** With one like it among the package's own, for a mod whose renderers draw in the world. */
+    static Read white(String id, Read read, Map<String, byte[]> made) throws IOException {
+        if (read.pictures().isEmpty()) return read;
+        java.awt.image.BufferedImage white = new java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) white.setRGB(x, y, -1);
+        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(white, "png", png);
+        made.put("assets/" + id + "/textures/" + FOLDER + "white.png", png.toByteArray());
+        Map<String, String> pictures = new TreeMap<>(read.pictures());
+        pictures.put(WHITE, id + ":" + FOLDER + "white");
+        return new Read(read.files(), pictures);
+    }
+
     /** The end of the name of a picture put in a square (squared). */
     static final String SQUARE = "_square";
 
