@@ -24,6 +24,12 @@ public final class AdvancementsTest {
                 Json.write(Json.parse("{\"criteria\":{\"a\":{\"trigger\":\"minecraft:summoned_entity\",\"conditions\":{\"entity\":{\"type\":\"minecraft:entity_properties\",\"entity\":\"this\",\"predicate\":{\"minecraft:entity_type\":\"mod:pet\"}}}},\"a (horizon_port)\":{\"trigger\":\"horizon_port:summoned_entity\",\"conditions\":{\"entity\":[{\"condition\":\"minecraft:entity_properties\",\"entity\":\"this\",\"predicate\":{\"type\":\"mod:pet\"}}]}}},\"requirements\":[[\"a\",\"a (horizon_port)\"]]}")));
         check("one the game couldn't read isn't", Advancements.refused(Json.parse("{\"criteria\":{\"a\":{\"trigger\":\"minecraft:placed_block\",\"conditions\":{\"location\":[]}}}}"), Set.of("mod")) != null);
         check("one of the mod's is taken", Advancements.refused(kept, Set.of("mod")) == null);
+        // What a player holds, as a predicate of the mod's own says: its Java tests it.
+        String held = "{\"criteria\":{\"full\":{\"trigger\":\"minecraft:inventory_changed\",\"conditions\":{\"items\":[{\"predicates\":{\"mod:full\":{}}}]}}}}";
+        check("a predicate of the mod's own is taken", Advancements.refused(Json.parse(held), Set.of("mod")) == null);
+        check("its Java is asked", Json.write(Advancements.written(Json.parse(held))), Json.write(Json.parse(held.replace("minecraft:inventory", "horizon_port:inventory"))));
+        check("another's isn't", Advancements.refused(Json.parse(held), Set.of("other")) != null);
+        check("one beside an item isn't", Advancements.refused(Json.parse(held.replace("{\"predicates\"", "{\"items\":\"mod:thing\",\"predicates\"")), Set.of("mod")) != null);
         check("another mod's trigger isn't", String.valueOf(Advancements.refused(kept, Set.of("other"))), "advancements of mod:did, another mod's trigger");
         check("one under conditions isn't", Advancements.refused(Json.parse("{\"criteria\":{\"a\":{\"trigger\":\"mod:did\"}},\"neoforge:conditions\":[]}"), Set.of("mod")) != null);
         if (failed > 0) throw new AssertionError(failed + " of the advancements' checks failed");

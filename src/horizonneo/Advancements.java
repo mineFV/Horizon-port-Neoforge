@@ -30,11 +30,25 @@ final class Advancements {
             String namespace = trigger.substring(0, trigger.indexOf(':'));
             if (!namespace.equals("minecraft") && !owned.contains(namespace)) return "advancements of " + trigger + ", another mod's trigger";
             Map<?, ?> conditions = ((Map<?, ?>) one).get("conditions") instanceof Map<?, ?> c ? c : Map.of();
+            if (own(trigger, conditions, owned)) continue;
             if (namespace.equals("minecraft") ? !KNOWN.containsKey(trigger.substring(10)) || conditions(trigger.substring(10), conditions) == null : conditions.containsKey("player") && entity(conditions.get("player")) == null) {
                 return "advancements of " + trigger + " with conditions whose form in Minecraft 26.3 isn't known here";
             }
         }
         return null;
+    }
+
+    /**
+     * Whether a criterion on what a player holds asks what a predicate of the mod's own says (ItemSubPredicate, by its Type's id): Horizon can't, and the mod's Java does, each time their
+     * inventory isn't as it was (HorizonCriteria.inventory).
+     */
+    private static boolean own(String trigger, Map<?, ?> conditions, Set<String> owned) {
+        if (!trigger.equals("minecraft:inventory_changed") || !Set.of("items").equals(conditions.keySet()) || !(conditions.get("items") instanceof List<?> all) || all.isEmpty()) return false;
+        for (Object asked : all) {
+            if (!(asked instanceof Map<?, ?> m) || !Set.of("predicates").equals(m.keySet()) || !(m.get("predicates") instanceof Map<?, ?> each) || each.isEmpty()) return false;
+            for (Object id : each.keySet()) if (!owned.contains(((String) id).substring(0, Math.max(0, ((String) id).indexOf(':'))))) return false;
+        }
+        return true;
     }
 
     /** The game's triggers whose conditions are known in both versions: the keys of each that name items, then those that name an entity; what else it has is as it was. */
@@ -106,6 +120,11 @@ final class Advancements {
             Map<String, Object> criterion = (Map<String, Object>) value;
             String trigger = full((String) criterion.get("trigger")), path = trigger.substring(trigger.indexOf(':') + 1);
             Map<String, Object> asked = criterion.get("conditions") instanceof Map<?, ?> c ? Json.object(c) : Map.of();
+            // One the mod's Java tests (own): the predicates of a mod's are its alone, the game's have been refused.
+            if (trigger.equals("minecraft:inventory_changed") && asked.get("items") instanceof List<?> all && all.stream().anyMatch(i -> i instanceof Map<?, ?> m && m.containsKey("predicates"))) {
+                criteria.put(name, with(criterion, "trigger", "horizon_port:" + path));
+                return;
+            }
             boolean game = trigger.startsWith("minecraft:");
             Map<String, Object> now = game ? conditions(path, asked) : asked.containsKey("player") ? with(asked, "player", entity(asked.get("player"))) : asked;
             criteria.put(name, asked.equals(now) ? criterion : with(criterion, "conditions", now));

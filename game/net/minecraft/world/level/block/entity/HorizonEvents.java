@@ -80,7 +80,9 @@ final class HorizonEvents {
     static String heard() {
         StringBuilder names = new StringBuilder();
         ALL.forEach((name, event) -> {
-            if (!(NeoForge.EVENT_BUS instanceof HorizonEventBus bus) || bus.heard(event)) names.append(names.length() == 0 ? "" : ",").append(name);
+            // After its tick, what a player holds is looked at too, for the mod's own predicates.
+            boolean looks = name.equals("player_tick_post") && net.minecraft.advancements.critereon.HorizonCriteria.asks();
+            if (looks || !(NeoForge.EVENT_BUS instanceof HorizonEventBus bus) || bus.heard(event)) names.append(names.length() == 0 ? "" : ",").append(name);
         });
         return names.toString();
     }
@@ -112,7 +114,10 @@ final class HorizonEvents {
         CompoundTag out = new CompoundTag();
         switch (name) {
             case "player_tick_pre" -> send(new PlayerTickEvent.Pre(player(about)));
-            case "player_tick_post" -> send(new PlayerTickEvent.Post(player(about)));
+            case "player_tick_post" -> {
+                send(new PlayerTickEvent.Post(player(about)));
+                net.minecraft.advancements.critereon.HorizonCriteria.inventory(player(about));
+            }
             case "incoming_damage" -> {
                 LivingEntity hit = living(about);
                 if (hit == null) return out;
@@ -155,7 +160,10 @@ final class HorizonEvents {
                 out.putBoolean("cancelled", event.isCanceled());
             }
             case "logged_in" -> send(new PlayerEvent.PlayerLoggedInEvent(player(about)));
-            case "logged_out" -> send(new PlayerEvent.PlayerLoggedOutEvent(player(about)));
+            case "logged_out" -> {
+                send(new PlayerEvent.PlayerLoggedOutEvent(player(about)));
+                net.minecraft.advancements.critereon.HorizonCriteria.forget(player(about).getUUID());
+            }
             case "respawned" -> send(new PlayerEvent.PlayerRespawnEvent(player(about), false));
             case "changed_dimension" -> send(new PlayerEvent.PlayerChangedDimensionEvent(player(about), dimension(about.getString("from")), dimension(about.getString("to"))));
             case "right_click_block" -> {
