@@ -274,13 +274,13 @@ final class SdkRust {
                 BlockEntityPart, BlockEntityRef, BlockEntityRenderBoundingBoxEvent, BlockSide, ResourceHandler, Transaction, BlockEntitySubmitEvent, BakeModelLoaderEvent, CameraPoseEvent, Command, EntityInteractSpecificEvent, MenuClickedEvent, ItemModelUpdateEvent, RegisterCommandsEvent, RegisterItemModelsEvent, RegisterModelLoadersEvent, RegisterSpecialModelRendererEvent, RunModCommandEvent, DispenseItemEvent, Dispensed, PlayerBreakSpeedEvent, ServerTickRateChangedEvent, InputKeyEvent, KeyAction, ClientInformationUpdatedEvent, MainHand, AttributeModifier, AttributeOperation, BreakBlockEvent, CanPerformActionEvent, EquipmentSlotGroup, HurtEnemyEvent, InventoryTickEvent, ItemAttributeModifierEvent,
                 ItemInteractMobEvent, LivingEntityUseItemFinishEvent, LivingEntityUseItemStartEvent, OnUseTickEvent, ReleaseUsingEvent, UseAnimation, UseAnimationEvent, UseDurationEvent, ChunkLoadEvent, ChunkUnloadEvent, ComputeFogColorEvent, RenderFogEvent, ClientResourcesReloadedEvent, RegisterEntityRenderersEvent,
                 RegisterRenderPipelinesEvent, RenderLevelStageEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
-                BlockEntityUpdateTagEvent, BlockHighlightEvent, EntityInvulnerabilityCheckEvent, EntityLeaveLevelEvent, EntityPart, EntityRef, EntitySizeEvent, EntityTickListenedEvent,
+                BlockEntityUpdateTagEvent, BlockHighlightEvent, EntityInvulnerabilityCheckEvent, EntityLeaveLevelEvent, EntityRef, EntitySizeEvent, EntityTickListenedEvent,
                 EntityTickPreEvent, EntityUuid, BlockEntityViewDistanceEvent, BlockPart, BlockState, BlockUpdateFlags,
                 BlockClick, BlockHit, BuildCreativeModeTabContentsEvent, ChunkTicketLevelUpdatedEvent, ClientHost, ClientPlayerCloneEvent, ClientPlayerLoggingInEvent, ClientPlayerLoggingOutEvent, ClientTickPostEvent,
                 ClientTickPreEvent, ItemCraftedEvent, LevelRandomHost, LivingDeathEvent, LivingFallEvent, LivingIncomingDamageEvent, LivingJumpPowerEvent, LivingSpeedEvent, LoopContext, LoopSide, MouseScrollingEvent, PlayerChangedDimensionEvent,
                 PlayerLoggedOutEvent, PlayerRespawnedEvent, PlayerTickPostEvent, PlayerTickPreEvent, ComponentTypesEvent, Compound,
                 CraftingGrid, CraftingRecipeCodec, CraftingRecipeKind,
-                Direction, DrawContext, Flow, GameEventContext, GameRuleValue, GeneralEntityCategory, GeneralEntityTickEvent, GeneralSavePolicy, Hand, Heightmap, Holder, Hooks, Host, HostBlockStates, HostSide,
+                Direction, DrawContext, Flow, GameEventContext, GameRuleValue, Hand, Heightmap, Holder, Hooks, Host, HostBlockStates, HostSide,
                 HostTransaction, Identifier, InteractionResult, ItemBarEvent, ItemKey, ItemPart, ItemResource, ItemStack, LevelDimension,
                 LevelHost, LevelRef, LevelSide, LevelTickPostEvent, LevelTickPreEvent, LevelTicksHost, MenuButtonEvent, MenuClosedEvent, MenuContainer,
                 MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef, NeighborChangedEvent,
@@ -1259,8 +1259,8 @@ final class SdkRust {
 
             /// The registries whose tags the mod's Java looks for a value's in, and the names of all the tags the data last read has files for, of each (`data`, "tagnames").
             /// The kinds of harm's too: one is asked of as somebody is hurt, where Horizon says nothing of them.
-            const TAGGED: [&str; 4] = ["item", "block", "fluid", "damage_type"];
-            static TAG_NAMES: std::sync::Mutex<[Option<Vec<String>>; 4]> = std::sync::Mutex::new([None, None, None, None]);
+            const TAGGED: [&str; 5] = ["item", "block", "fluid", "damage_type", "entity_type"];
+            static TAG_NAMES: std::sync::Mutex<[Option<Vec<String>>; 5]> = std::sync::Mutex::new([None, None, None, None, None]);
 
             /// Reads the names of one of those's, as the server's data is.
             struct TagNames(usize);
@@ -2916,6 +2916,13 @@ final class SdkRust {
             /// know: it goes on with the item in the air and the other hand, where NeoForge's stops there.
             static TOOK: std::sync::Mutex<Option<(u128, i64)>> = std::sync::Mutex::new(None);
 
+            /// That player's click was taken now.
+            fn takes(host: &dyn ServerHost, player: u128) {
+                if let Some(now) = host.level(host.dimension()).and_then(|l| l.game_time(host)) {
+                    *TOOK.lock().unwrap_or_else(|e| e.into_inner()) = Some((player, now));
+                }
+            }
+
             fn took(host: &dyn ServerHost, player: u128) -> bool {
                 let now = host.level(host.dimension()).and_then(|l| l.game_time(host));
                 let last = *TOOK.lock().unwrap_or_else(|e| e.into_inner());
@@ -2981,8 +2988,8 @@ final class SdkRust {
                         bridge::menu_closed(player, &mut |question: &[u16]| answer(&mut *host, Some(level), Some(dimension), question, true));
                     }
                 }
-                if let (1..=3, Some(now)) = (used.result, level.game_time(&*host)) {
-                    *TOOK.lock().unwrap_or_else(|e| e.into_inner()) = Some((player, now));
+                if let 1..=3 = used.result {
+                    takes(&*host, player);
                 }
                 Some(match used.result {
                     // Its block is put there, which is Horizon's own to do, in the state the mod's own says (says.rs, state_for_placement).
@@ -3057,13 +3064,17 @@ final class SdkRust {
                     let level = host.level(host.dimension())?;
                     let answered = used(&mut *host, level, player, event.click);
                     match answered {
-                        Some((true, false, _)) => return Some(InteractionResult::Consume),
+                        Some((true, false, _)) => {
+                            takes(&*host, uuid);
+                            return Some(InteractionResult::Consume);
+                        }
                         Some((false, false, _)) => return Some(InteractionResult::Pass),
                         None if !has => return None,
                         None if player.is_secondary_use_active(&*host) == Some(true) => return Some(InteractionResult::Pass),
                         _ => {}
                     }
                     if open(host, level, player, pos, answered.and_then(|a| a.2)) {
+                        takes(&*host, uuid);
                         return Some(InteractionResult::Consume);
                     }
                     let dimension = host.dimension();
