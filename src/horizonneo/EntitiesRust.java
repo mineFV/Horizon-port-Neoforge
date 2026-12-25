@@ -454,7 +454,7 @@ final class EntitiesRust {
                     ("turn", [key, yaw, pitch]) => named(host, key).and_then(|e| Some(e.set_rotation(&mut *host, yaw.parse().ok()?, pitch.parse().ok()?).to_string())),
                     ("motion", [key, x, y, z]) => motion(host, key, [x, y, z]),
                     ("fire", [key, ticks]) => named(host, key).and_then(|e| Some(e.set_remaining_fire_ticks(&mut *host, ticks.parse().ok()?).to_string())),
-                    ("air", [key, air]) => named(host, key).and_then(|e| Some(e.set_air_supply(&mut *host, air.parse().ok()?).to_string())),
+                    ("air", [key, air]) => named(host, key).and_then(|e| Some(set_air(host, e, key.starts_with('p'), air.parse().ok()?).to_string())),
                     ("resetfall", [key]) => named(host, key).map(|e| e.reset_fall_distance(&mut *host).to_string()),
                     ("discard", [key]) => named(host, key).map(|e| e.discard(&mut *host).to_string()),
                     ("unride", [key]) => named(host, key).map(|e| e.stop_riding(&mut *host).to_string()),
@@ -1004,8 +1004,36 @@ final class EntitiesRust {
                 Some(format!("{} {text}", i32::from(given)))
             }
 
+            /// The players whose air was set, by their entity: how many times, and when it was last set one short. Horizon tells a player's client of their air when it isn't what it last told it, and
+            /// that client counts it down by itself under water: air held at 300, as by a scuba tank, would run out there alone (seen in the game, 2026-12-25). So one time in ten it is set one short, which
+            /// is told; the mod's Java, asking a tick later, hears what it would be otherwise.
+            static AIR: Mutex<BTreeMap<u32, (u32, Option<i64>)>> = Mutex::new(BTreeMap::new());
+
+            fn time_of(host: &dyn Host, entity: EntityRef) -> Option<i64> {
+                entity.level(host)?.game_time(host)
+            }
+
+            fn set_air(host: &mut dyn ServerHost, entity: EntityRef, player: bool, air: i32) -> bool {
+                let now = time_of(&*host, entity);
+                let short = player && air > 1 && {
+                    let mut all = AIR.lock().unwrap_or_else(|e| e.into_inner());
+                    let (times, at) = all.entry(entity.id()).or_default();
+                    *times += 1;
+                    *at = now.filter(|_| *times % 10 == 0);
+                    at.is_some()
+                };
+                entity.set_air_supply(host, air - i32::from(short))
+            }
+
+            /// By how much the air of one was set short a tick ago.
+            fn short_of(host: &dyn Host, entity: EntityRef) -> i32 {
+                let at = AIR.lock().unwrap_or_else(|e| e.into_inner()).get(&entity.id()).and_then(|a| a.1);
+                i32::from(at.is_some_and(|at| time_of(host, entity).is_some_and(|now| (at..=at + 1).contains(&now))))
+            }
+
             /// The rest of what one is ("entitymore"), as HorizonFacts reads it.
             pub fn more(host: &dyn Host, entity: EntityRef) -> Option<String> {
+                let most = entity.max_air_supply(host).unwrap_or(300);
                 let living = host.living(entity);
                 let [vx, vy, vz] = entity.velocity(host).unwrap_or_default().map(bits);
                 let [yaw, pitch] = entity.rotation(host).unwrap_or_default().map(|a| a.to_bits() as i32);
@@ -1023,8 +1051,8 @@ final class EntitiesRust {
                     entity.body_yaw(host).map_or(head, |a| a.to_bits() as i32),
                     (entity.eye_height(host).unwrap_or(0.0) as f32).to_bits() as i32,
                     entity.fire_ticks(host).unwrap_or(-1),
-                    entity.air_supply(host).unwrap_or(300),
-                    entity.max_air_supply(host).unwrap_or(300),
+                    entity.air_supply(host).map_or(300, |air| (air + short_of(host, entity)).min(most)),
+                    most,
                     entity.tick_count(host).unwrap_or(0),
                     small(living.and_then(|l| l.health(host))),
                     small(living.and_then(|l| l.max_health(host))),
