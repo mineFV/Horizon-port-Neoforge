@@ -32,8 +32,24 @@ public final class HorizonParticles {
         return id.toString();
     }
 
-    /** What a client does of a server's particles, as Horizon's does (lan_particles.rs, `spread`): so many around there, at random; none: one, moving so. */
+    /** What the server sent of the mod's own since the client's last tick, which makes them as it comes: a server's turn has none of the client's files. */
+    private static final java.util.List<Runnable> SENT = new java.util.ArrayList<>();
+    private static final int MOST = 4096;
+
     public static void sent(net.minecraft.core.particles.ParticleOptions options, boolean far, double x, double y, double z, double xDist, double yDist, double zDist, double speed, int count) {
+        if (SENT.size() < MOST) SENT.add(() -> come(options, far, x, y, z, xDist, yDist, zDist, speed, count));
+    }
+
+    /** A tick of the client's: those come. */
+    public static void come() {
+        if (SENT.isEmpty()) return;
+        java.util.List<Runnable> all = new java.util.ArrayList<>(SENT);
+        SENT.clear();
+        for (Runnable one : all) one.run();
+    }
+
+    /** What a client does of a server's particles, as Horizon's does (lan_particles.rs, `spread`): so many around there, at random; none: one, moving so. */
+    private static void come(net.minecraft.core.particles.ParticleOptions options, boolean far, double x, double y, double z, double xDist, double yDist, double zDist, double speed, int count) {
         if (count == 0) {
             made(options, far, x, y, z, speed * xDist, speed * yDist, speed * zDist);
             return;

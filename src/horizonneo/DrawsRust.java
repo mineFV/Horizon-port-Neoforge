@@ -853,6 +853,8 @@ final class DrawsRust {
                             let (low, _) = level.height(host)?;
                             level.is_loaded(host, [x.parse::<i32>().ok()? << 4, low, z.parse::<i32>().ok()? << 4]).to_string()
                         }
+                        // What a ray meets in the client's own copy of the world: what the player looks at, as the mod's own renderers ask it.
+                        ["clip", x0, y0, z0, x1, y1, z1, shape, fluid] => crate::entities::clip(host, host.local_player()?.level(host)?, [x0, y0, z0], [x1, y1, z1], shape, fluid)?,
                         ["layer", id] => {
                             let mut out = String::new();
                             layer(&host.bake_layer(id)?, "root", &mut out);

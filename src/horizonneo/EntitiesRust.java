@@ -651,7 +651,7 @@ final class EntitiesRust {
                     ("explode", [x, y, z, about @ ..]) => level.and_then(|l| explode(host, l, None, [x, y, z], about)),
                     ("explodeblock", [bx, by, bz, x, y, z, about @ ..]) => level.and_then(|l| explode(host, l, Some(whole([bx, by, bz])?), [x, y, z], about)),
                     ("tnt", [x, y, z, angle]) => level.and_then(|l| lit(host, l, whole([x, y, z])?, real(angle)?)),
-                    ("clip", [x0, y0, z0, x1, y1, z1, shape, fluid]) => level.and_then(|l| clip(host, l, [x0, y0, z0], [x1, y1, z1], shape, fluid)),
+                    ("clip", [x0, y0, z0, x1, y1, z1, shape, fluid]) => level.and_then(|l| clip(&*host, l, [x0, y0, z0], [x1, y1, z1], shape, fluid)),
                     ("levelevent", [id, x, y, z, about]) => level.and_then(|l| level_event(host, l, id, [x, y, z], about)),
                     ("worn", [id]) => Identifier::parse(id).ok().and_then(|id| host.item_key(&id)).map(|key| {
                         let slot = host.item_default_component(key, "minecraft:equippable").and_then(|e| e.get("slot").cloned());
@@ -1128,7 +1128,7 @@ final class EntitiesRust {
 
             /// Level.clip: the first block whose shape the ray meets ("x y z face", where, whether from inside), or "-". Horizon's own for the blocks; the
             /// fluids a ray may stop at besides are looked for along it, up to there. A ray that leaves what is loaded is a miss from there on.
-            fn clip(host: &dyn ServerHost, level: LevelRef, from: [&str; 3], to: [&str; 3], shape: &str, fluid: &str) -> Option<String> {
+            pub fn clip(host: &dyn Host, level: LevelRef, from: [&str; 3], to: [&str; 3], shape: &str, fluid: &str) -> Option<String> {
                 let (from, to) = ([real(from[0])?, real(from[1])?, real(from[2])?], [real(to[0])?, real(to[1])?, real(to[2])?]);
                 let blocks = if shape == "outline" { ClipBlock::Outline } else { ClipBlock::Collider };
                 let shapes = if shape == "outline" { BlockShapeKind::Outline } else { BlockShapeKind::Collision };
@@ -1177,7 +1177,7 @@ final class EntitiesRust {
                 })
             }
 
-            fn in_height(host: &dyn ServerHost, level: LevelRef, cell: [i32; 3]) -> bool {
+            fn in_height(host: &dyn Host, level: LevelRef, cell: [i32; 3]) -> bool {
                 level.height(host).is_some_and(|(low, height)| cell[1] >= low && cell[1] < low + height)
             }
 
