@@ -685,6 +685,8 @@ final class SdkPack {
             if (declares(classes, cls.replace('.', '/'), "appendHoverText", TOOLTIP)) tooltips.add(e.getKey());
             int used = 0;
             for (int i = 0; i < USES.size(); i++) if (declares(classes, cls.replace('.', '/'), USES.get(i)[0], USES.get(i)[1])) used |= 1 << i;
+            String above = games(classes, cls.replace('.', '/'));
+            for (int i = 0; STOOD_FOR.contains(above) && i < USES.size(); i++) if (declares(Map.of(above, Library.classes().get(above)), above, USES.get(i)[0], USES.get(i)[1])) used |= 1 << i;
             // A block's item: which way its block faces, and whether there is room for it, are its code's to say.
             if (blockItem(classes, cls.replace('.', '/'))) used |= 1;
             if (toolBeyondHorizon(Json.object(Json.object(e.getValue()).get("components")).get("minecraft:tool"))) used |= HARVESTS;
@@ -706,12 +708,23 @@ final class SdkPack {
         Files.writeString(folder.resolve(ITEM_LOOKS), Json.write(root) + "\n", StandardCharsets.UTF_8);
     }
 
-    /** Whether the class is a block's item's, by the classes of the jar above it. */
-    private static boolean blockItem(Map<String, ClassData> classes, String cls) {
+    /** The first of the game's classes above one of the jar's. */
+    private static String games(Map<String, ClassData> classes, String cls) {
         String up = cls;
         while (classes.get(up) != null && classes.get(up).superName != null) up = classes.get(up).superName;
-        return up.equals("net/minecraft/world/item/BlockItem");
+        return up;
     }
+
+    /** Whether the class is a block's item's, by the classes of the jar above it. */
+    private static boolean blockItem(Map<String, ClassData> classes, String cls) {
+        return games(classes, cls).equals("net/minecraft/world/item/BlockItem");
+    }
+
+    /**
+     * The game's classes of items whose doings no template of Horizon's gives an item of the mod's (a bow drawn and let go): their stand-in's are its Java's, as if the mod's class had them. The
+     * others' are Horizon's by the item's components and content (armour put on, a bucket emptied).
+     */
+    private static final Set<String> STOOD_FOR = Set.of("net/minecraft/world/item/BowItem");
 
     /** `types.rs`: the blocks that hold water by the game's property, which hold a fluid by the mod's own in its Java (Adjusted). */
     private static String logged(List<String> blocks) {
