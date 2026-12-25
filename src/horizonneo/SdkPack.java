@@ -212,7 +212,7 @@ final class SdkPack {
         // How the mod's items look where Minecraft 1.21.1 and NeoForge have a way Minecraft 26.3 hasn't (ItemModels).
         Set<String> stills = fluidTypes.stills();
         stills.addAll(List.of("minecraft:block/water_still", "minecraft:block/lava_still"));
-        ItemModels.Made items = ItemModels.of(id, resources, whole, made, world, stills, owned);
+        ItemModels.Made items = ItemModels.of(id, resources, whole, made, world, squared.keySet(), stills, owned);
         made.putAll(items.files());
         // The mod's own fluids, and their buckets (Fluids).
         Fluids.Made fluids = Fluids.of(fluidTypes, resources, made, world, owned);

@@ -38,14 +38,15 @@ final class ItemModels {
     /** The display contexts, by the names a model file gives them. */
     private static final Set<String> CONTEXTS = Set.of("none", "thirdperson_lefthand", "thirdperson_righthand", "firstperson_lefthand", "firstperson_righthand", "head", "gui", "ground", "fixed");
 
-    /** `fluids`: the still pictures of the fluids an item may hold; `whole`: the content before what Horizon has no use for was left out (the Robits' skins, a registry of the mod's own). */
-    static Made of(String mod, Map<String, Path> content, Map<String, Path> whole, Map<String, byte[]> made, WorldTextures.Read world, Set<String> fluids, Set<String> owned) throws IOException {
+    /** `squared`: the pictures wider than high (WorldTextures.squared); `fluids`: the still pictures of the fluids an item may hold; `whole`: the content before what Horizon has no use for was left out (the Robits' skins, a registry of the mod's own). */
+    static Made of(String mod, Map<String, Path> content, Map<String, Path> whole, Map<String, byte[]> made, WorldTextures.Read world, Set<String> squared, Set<String> fluids, Set<String> owned)
+            throws IOException {
         Map<String, byte[]> files = new TreeMap<>();
         List<String> overridden = new ArrayList<>(), drawn = new ArrayList<>(), separate = new ArrayList<>(), robits = new ArrayList<>();
         pictured(content, made, world, files);
         Map<String, Object> pictures = new TreeMap<>();
         world.pictures().forEach((name, sprite) -> {
-            if (name.contains(":render/")) pictures.put(name, sprite);
+            if (name.contains(":render/")) pictures.put(name, squared.contains(sprite) ? sprite + WorldTextures.SQUARE : sprite);
         });
         for (Map.Entry<String, Path> e : content.entrySet()) {
             String[] parts = e.getKey().split("/", 4);

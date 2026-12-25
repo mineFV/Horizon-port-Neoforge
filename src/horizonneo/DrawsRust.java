@@ -263,7 +263,7 @@ final class DrawsRust {
             }
 
             /// As sprite, the whole of a picture wider than high too (types.rs, SQUARED); and how much of its height it fills there.
-            fn whole(name: &str) -> (String, f32) {
+            pub fn whole(name: &str) -> (String, f32) {
                 let name = sprite(name);
                 match types::SQUARED.iter().find(|s| s.0 == name) {
                     Some(&(_, high)) => (name + "_square", high),

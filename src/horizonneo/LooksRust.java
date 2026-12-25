@@ -119,7 +119,7 @@ final class LooksRust {
                 let painted = bridge::item_drawn(None, &item, height, &mut |_| None);
                 let faces = faces(&painted);
                 let (own, _) = tinted(&faces);
-                let mut put = |face: &Face, texture: String, tint_index: usize| {
+                let mut put = |face: &Face, texture: String, high: f32, tint_index: usize| {
                     for turned in [false, true] {
                         if turned && !face.both {
                             continue;
@@ -127,7 +127,7 @@ final class LooksRust {
                         let order = if turned { [0, 3, 2, 1] } else { [0, 1, 2, 3] };
                         event.quads.push(ModelLoaderQuad {
                             positions: order.map(|k| face.at[k]),
-                            uvs: order.map(|k| face.uv[k]),
+                            uvs: order.map(|k| [face.uv[k][0], face.uv[k][1] * high]),
                             texture: texture.clone(),
                             cull: None,
                             tint_index: tint_index as i32,
@@ -137,11 +137,12 @@ final class LooksRust {
                 };
                 if height > 0 {
                     for face in faces.iter().filter(|f| f.sprite) {
-                        put(face, "fluid".to_string(), 0);
+                        put(face, "fluid".to_string(), 1.0, 0);
                     }
                 } else {
                     for (tint, face) in own {
-                        put(face, face.picture.clone(), tint);
+                        // The model's own file names the whole picture (ItemModels), at the top of a square when it is wider than high.
+                        put(face, face.picture.clone(), draws::whole(&face.picture).1, tint);
                     }
                 }
                 if event.quads.is_empty() {
