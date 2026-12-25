@@ -115,6 +115,8 @@ public final class Counter {
     private static void capabilities(RegisterCapabilitiesEvent event) {
         side("capabilities");
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.COUNTER.get(), (counter, side) -> counter);
+        // A pile takes and gives through its top and its bottom alone.
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.PILE.get(), (pile, side) -> side != null && side.getAxis().isVertical() ? pile : null);
         if (itemsRegistered == 1 && event.isBlockRegistered(Capabilities.ItemHandler.BLOCK, ModBlocks.COUNTER.get())) capabilities++;
     }
 

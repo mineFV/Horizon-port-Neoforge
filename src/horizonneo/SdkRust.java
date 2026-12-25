@@ -271,7 +271,7 @@ final class SdkRust {
             use mod_api::command::{CommandArgumentValue, CommandSource};
             use mod_api::{
                 AffectNeighborsAfterRemovalEvent, AttachmentCodec, AttachmentType, BiomeSearch, BlockDropsEvent, BlockEntityDrawContext, BlockEntityItemError,
-                BlockEntityPart, BlockEntityRenderBoundingBoxEvent, BlockEntitySubmitEvent, BakeModelLoaderEvent, CameraPoseEvent, Command, EntityInteractSpecificEvent, MenuClickedEvent, ItemModelUpdateEvent, RegisterCommandsEvent, RegisterItemModelsEvent, RegisterModelLoadersEvent, RegisterSpecialModelRendererEvent, RunModCommandEvent, DispenseItemEvent, Dispensed, PlayerBreakSpeedEvent, ServerTickRateChangedEvent, InputKeyEvent, KeyAction, ClientInformationUpdatedEvent, MainHand, AttributeModifier, AttributeOperation, BreakBlockEvent, CanPerformActionEvent, EquipmentSlotGroup, HurtEnemyEvent, InventoryTickEvent, ItemAttributeModifierEvent,
+                BlockEntityPart, BlockEntityRef, BlockEntityRenderBoundingBoxEvent, BlockSide, ResourceHandler, Transaction, BlockEntitySubmitEvent, BakeModelLoaderEvent, CameraPoseEvent, Command, EntityInteractSpecificEvent, MenuClickedEvent, ItemModelUpdateEvent, RegisterCommandsEvent, RegisterItemModelsEvent, RegisterModelLoadersEvent, RegisterSpecialModelRendererEvent, RunModCommandEvent, DispenseItemEvent, Dispensed, PlayerBreakSpeedEvent, ServerTickRateChangedEvent, InputKeyEvent, KeyAction, ClientInformationUpdatedEvent, MainHand, AttributeModifier, AttributeOperation, BreakBlockEvent, CanPerformActionEvent, EquipmentSlotGroup, HurtEnemyEvent, InventoryTickEvent, ItemAttributeModifierEvent,
                 ItemInteractMobEvent, LivingEntityUseItemFinishEvent, LivingEntityUseItemStartEvent, OnUseTickEvent, ReleaseUsingEvent, UseAnimation, UseAnimationEvent, UseDurationEvent, ChunkLoadEvent, ChunkUnloadEvent, ComputeFogColorEvent, RenderFogEvent, ClientResourcesReloadedEvent, RegisterEntityRenderersEvent,
                 RegisterRenderPipelinesEvent, RenderLevelStageEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
                 BlockEntityUpdateTagEvent, BlockHighlightEvent, EntityInvulnerabilityCheckEvent, EntityLeaveLevelEvent, EntityPart, EntityRef, EntitySizeEvent, EntityTickListenedEvent,
@@ -354,6 +354,9 @@ final class SdkRust {
                         let sided = blocks.iter().any(|b| types::SIDED.iter().any(|s| s.0 == *b) || types::TINTED.iter().any(|t| t.0 == *b));
                         if let Err(e) = registrar.block_entity_part(&key, Machine { id, block: ticker, transmitter, sided }) {
                             eprintln!("[{MOD}] {id}: its part couldn't be attached: {e:?}");
+                        }
+                        if ticker.is_some() {
+                            registrar.block_entity_capability_before_game(&mod_api::ITEMS, &key, side_items);
                         }
                     }
                     for &(block, slots, menu) in types::CONTAINERS {
@@ -911,6 +914,7 @@ final class SdkRust {
                     bridge::cloned(event.player, event.was_death);
                 }
 
+            """, """
                 /// The mod's config files (NeoForge's registerConfig), each written in `config/` as NeoForge writes a new one where there is none; asked by the window for its own kinds and by a server
                 /// for each world. One read before the mod itself loads ("startup") isn't offered: what it says of the items is in the content already, as `dump` found it.
                 fn register_configs(&self, _: HostSide<'_>, event: &mut RegisterConfigsEvent<'_>) {
@@ -2436,6 +2440,235 @@ final class SdkRust {
                 bridge::used(bridge::at(dimension, click.pos), (player.uuid(), name), flags, main, off, click.hit.point, face as i32, &mut world)
             }
 
+            """, """
+            /// One side of a block entity of the mod's, for Horizon's hoppers and other mods: its Java's own item handler there. Horizon's slots stay the truth: what the Java changes of them is written there
+            /// in the transaction, and taken back with it.
+            struct SideItems {
+                at: bridge::At,
+                level: LevelRef,
+                entity: BlockEntityRef,
+                dimension: String,
+                /// How many slots Horizon keeps of it; none for one whose Java alone knows what it holds (a transporter).
+                slots: u32,
+                side: i32,
+                /// What the handler's hold, as it was last asked; none once something moved.
+                holds: std::sync::Mutex<Option<Vec<Option<(ItemStack, u32)>>>>,
+            }
+
+            /// What was put in one that has no slots of Horizon's, or taken out of it, for its Java to do at its next tick: with the transaction, unlike its Java. By position, those that may have some.
+            static HANDED: AttachmentType<Compound> = AttachmentType {
+                namespace: "{MOD}",
+                name: "java_handed",
+                default: Compound::new,
+                codec: Some(AttachmentCodec { encode: |kept| Ok(kept.clone()), decode: |kept| Ok(kept.clone()) }),
+                copy_on_death: false,
+                sync: false,
+            };
+            static HANDED_AT: std::sync::Mutex<std::collections::BTreeSet<bridge::At>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+            fn side_items(host: &mut dyn ServerHost, asked: BlockSide) -> Option<Box<dyn ResourceHandler<ItemResource>>> {
+                let dimension = asked.level.dimension().id(&*host)?.to_string();
+                let state = asked.level.block_state(&*host, asked.pos).and_then(|s| host.block_state_string(s))?;
+                let block = state.split('[').next().unwrap_or_default();
+                let slots = types::CONTAINERS.iter().find(|c| c.0 == block).map(|c| c.1).or_else(|| types::SLOTS.iter().find(|s| s.0 == block).map(|s| s.1)).unwrap_or(0) as u32;
+                let side = asked.side.map_or(-1, |side| FACES.iter().position(|f| *f == side).unwrap_or(0) as i32);
+                let items = SideItems { at: bridge::at(&dimension, asked.pos), level: asked.level, entity: host.block_entity(asked.level, asked.pos)?, dimension, slots, side, holds: std::sync::Mutex::new(None) };
+                items.look(host).then(|| Box::new(items) as Box<dyn ResourceHandler<ItemResource>>)
+            }
+
+            /// So many of a stack; none of nothing.
+            fn many(stack: &ItemStack, count: u32) -> Option<ItemStack> {
+                let mut many = stack.clone();
+                (count > 0 && many.set_count(count).is_ok()).then_some(many)
+            }
+
+            /// Direction's, in its order.
+            const FACES: [Direction; 6] = [Direction::Down, Direction::Up, Direction::North, Direction::South, Direction::West, Direction::East];
+
+            impl SideItems {
+                fn ask(&self, host: &mut dyn ServerHost, what: bridge::Reach) -> Option<bridge::Reached> {
+                    let items = (0..self.slots).map(|i| self.entity.item_slot(&*host, i).ok().flatten().and_then(|stack| stack.to_nbt(&*host))).collect();
+                    bridge::reach(self.at, self.side, items, what, &mut |question: &[u16]| answer(&mut *host, Some(self.level), Some(&self.dimension), question, false))
+                }
+
+                /// Whether there is one there; what it holds, looked at again when something moved.
+                fn look(&self, host: &mut dyn ServerHost) -> bool {
+                    if self.holds.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+                        return true;
+                    }
+                    let Some(all) = self.ask(host, bridge::Reach::All) else {
+                        return false;
+                    };
+                    let holds = all.holds.into_iter().map(|one| one.and_then(|(saved, n)| Some((ItemStack::from_nbt(&*host, &saved)?, n)))).collect();
+                    *self.holds.lock().unwrap_or_else(|e| e.into_inner()) = Some(holds);
+                    true
+                }
+
+                fn held(&self, host: &mut dyn ServerHost, index: usize) -> Option<(ItemStack, u32)> {
+                    self.look(host);
+                    let held = self.holds.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(index)?.clone();
+                    if self.slots > 0 {
+                        return held;
+                    }
+                    // What waits for its Java, as if it were done.
+                    let handed = self.handed(&mut *host);
+                    match (handed.get(&key("slot")), handed.get(&key("take")), handed.get(&key("stack"))) {
+                        (Some(Tag::Int(slot)), Some(Tag::Int(n)), _) if *slot == index as i32 => held.and_then(|(one, had)| Some((one, had.checked_sub(*n as u32).filter(|left| *left > 0)?))),
+                        (Some(Tag::Int(slot)), _, Some(Tag::Compound(saved))) if *slot == index as i32 => {
+                            let stack = ItemStack::from_nbt(&*host, saved)?;
+                            let more = stack.count();
+                            Some(held.map_or((stack, more), |(one, had)| (one, had + more)))
+                        }
+                        _ => held,
+                    }
+                }
+
+                /// What waits for its Java: "stack" put there, or so many to "take".
+                fn handed(&self, host: &mut dyn ServerHost) -> Compound {
+                    HANDED.get_existing(host.attachments(), Holder::BlockEntity(self.at_pos())).ok().flatten().unwrap_or_default()
+                }
+
+                /// That waits for its Java's next tick, one thing at a time: what the Java says of the next supposes that the last was done.
+                fn wait(&self, host: &mut dyn ServerHost, index: usize, what: &str, thing: Tag) -> bool {
+                    let mut handed = Compound::new();
+                    handed.insert(key(what), thing);
+                    handed.insert(key("side"), Tag::Int(self.side));
+                    handed.insert(key("slot"), Tag::Int(index as i32));
+                    let kept = HANDED.set(host.attachments(), Holder::BlockEntity(self.at_pos()), handed).is_ok();
+                    if kept {
+                        HANDED_AT.lock().unwrap_or_else(|e| e.into_inner()).insert(self.at);
+                    }
+                    kept
+                }
+
+                /// What its Java says would move of one of its slots, done to Horizon's: as many as that one, which shows a stack of more, has room for or holds. How many moved.
+                fn moved(&self, host: &mut dyn ServerHost, tx: &Transaction, what: bridge::Reach) -> u32 {
+                    let Some((slot, by, one)) = self.ask(host, what).and_then(|done| done.moves) else {
+                        return 0;
+                    };
+                    let Ok(there) = self.entity.item_slot(&*host, slot as u32) else {
+                        return 0;
+                    };
+                    let Some(kind) = there.clone().or_else(|| ItemStack::from_nbt(&*host, &one)) else {
+                        return 0;
+                    };
+                    let had = there.as_ref().map_or(0, ItemStack::count);
+                    let most = host.max_stack_size(kind.item()).unwrap_or(64);
+                    let moved = if by > 0 { (by as u32).min(most.saturating_sub(had)) } else { by.unsigned_abs().min(had) };
+                    let now = if by > 0 { had + moved } else { had - moved };
+                    if moved == 0 || self.entity.set_item_slot(&mut *host, tx, slot as u32, many(&kind, now)).is_err() {
+                        return 0;
+                    }
+                    *self.holds.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                    // Its next tick looks at every slot again: this may be taken back.
+                    slots_kept().remove(&self.at);
+                    moved
+                }
+
+                /// Into one that has no slots of Horizon's: as many as its Java would take, handed to it at its next tick.
+                fn hand(&self, host: &mut dyn ServerHost, index: usize, stack: &ItemStack) -> u32 {
+                    let Some(saved) = stack.to_nbt(&*host) else {
+                        return 0;
+                    };
+                    if !self.handed(host).is_empty() {
+                        return 0;
+                    }
+                    let went = self.ask(host, bridge::Reach::Try(index, saved)).map_or(0, |done| done.number);
+                    let Some(saved) = many(stack, went).and_then(|stack| stack.to_nbt(&*host)) else {
+                        return 0;
+                    };
+                    if self.wait(host, index, "stack", Tag::Compound(saved)) { went } else { 0 }
+                }
+
+                /// Out of one that has none: as many as its Java would give.
+                fn draw(&self, host: &mut dyn ServerHost, index: usize, amount: u32) -> u32 {
+                    if !self.handed(host).is_empty() {
+                        return 0;
+                    }
+                    let went = self.ask(host, bridge::Reach::Show(index, amount)).map_or(0, |done| done.number);
+                    if went > 0 && self.wait(host, index, "take", Tag::Int(went as i32)) { went } else { 0 }
+                }
+
+                fn at_pos(&self) -> [i32; 3] {
+                    [self.at[0], self.at[1], self.at[2]]
+                }
+            }
+
+            impl ResourceHandler<ItemResource> for SideItems {
+                fn size(&self, host: &mut dyn ServerHost) -> usize {
+                    self.look(host);
+                    self.holds.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, Vec::len)
+                }
+
+                fn resource(&self, host: &mut dyn ServerHost, index: usize) -> Option<ItemResource> {
+                    self.held(host, index).map(|held| ItemResource::of(&held.0))
+                }
+
+                fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u32 {
+                    self.held(host, index).map_or(0, |held| held.1)
+                }
+
+                fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: &ItemResource) -> u32 {
+                    let one = resource.to_stack(1).and_then(|stack| stack.to_nbt(&*host));
+                    one.and_then(|one| self.ask(host, bridge::Reach::Room(index, one))).map_or(0, |done| done.number)
+                }
+
+                fn is_valid(&self, host: &mut dyn ServerHost, index: usize, resource: &ItemResource) -> bool {
+                    let one = resource.to_stack(1).and_then(|stack| stack.to_nbt(&*host));
+                    one.and_then(|one| self.ask(host, bridge::Reach::Fits(index, one))).is_some_and(|done| done.number != 0)
+                }
+
+                fn insert(&self, host: &mut dyn ServerHost, tx: &Transaction, index: usize, resource: &ItemResource, amount: u32) -> u32 {
+                    let Some(stack) = resource.to_stack(amount.min(99)).filter(|_| amount > 0) else {
+                        return 0;
+                    };
+                    if self.slots == 0 {
+                        return self.hand(host, index, &stack);
+                    }
+                    match stack.to_nbt(&*host) {
+                        Some(saved) => self.moved(host, tx, bridge::Reach::Put(index, saved)),
+                        None => 0,
+                    }
+                }
+
+                fn extract(&self, host: &mut dyn ServerHost, tx: &Transaction, index: usize, resource: &ItemResource, amount: u32) -> u32 {
+                    if amount == 0 || self.resource(host, index).as_ref() != Some(resource) {
+                        return 0;
+                    }
+                    if self.slots == 0 { self.draw(host, index, amount) } else { self.moved(host, tx, bridge::Reach::Take(index, amount)) }
+                }
+            }
+
+            /// What was handed to one of them since its last tick, or taken of it (SideItems::wait): its Java does it, and what it doesn't take any more waits for it.
+            fn take_handed(host: &mut dyn ServerHost, at: bridge::At, level: Option<LevelRef>, dimension: &str) {
+                if !HANDED_AT.lock().unwrap_or_else(|e| e.into_inner()).remove(&at) {
+                    return;
+                }
+                let pos = [at[0], at[1], at[2]];
+                let Some(mut handed) = HANDED.remove(host.attachments(), Holder::BlockEntity(pos)).ok().flatten() else {
+                    return;
+                };
+                let number = |name: &str| if let Some(Tag::Int(n)) = handed.get(&key(name)) { *n } else { 0 };
+                let (side, slot) = (number("side"), number("slot") as usize);
+                let Some(Tag::Compound(saved)) = handed.get(&key("stack")).cloned() else {
+                    let take = bridge::Reach::Draw(slot, number("take").max(0) as u32);
+                    bridge::reach(at, side, Vec::new(), take, &mut |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true));
+                    return;
+                };
+                let Some(stack) = ItemStack::from_nbt(&*host, &saved) else {
+                    return;
+                };
+                let went = bridge::reach(at, side, Vec::new(), bridge::Reach::Give(slot, saved), &mut |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true)).map_or(0, |done| done.number);
+                let left = stack.count().saturating_sub(went);
+                if let Some(left) = many(&stack, left).and_then(|stack| stack.to_nbt(&*host)) {
+                    handed.insert(key("stack"), Tag::Compound(left));
+                    if HANDED.set(host.attachments(), Holder::BlockEntity(pos), handed).is_ok() {
+                        HANDED_AT.lock().unwrap_or_else(|e| e.into_inner()).insert(at);
+                    }
+                }
+            }
+
+            """, """
             /// What a block that isn't the mod's holds, as one of its sides reaches it (HorizonBlockItems: "store WHAT X Y Z SIDE" and what about, the side in Direction's order, "-" for none in
             /// particular): Horizon's own handler of items there, by its container's sides, both halves of a chest as one; "-" where there is none. "size", its slots; "all", what they hold; "limit",
             /// what one takes of anything; "fits", whether a stack may be there; "put" and "take", how much of it went in or came out, taken back when it was only tried.
@@ -2448,7 +2681,7 @@ final class SdkRust {
                 }
                 let side = match words.next()? {
                     "-" => None,
-                    n => Some(*[Direction::Down, Direction::Up, Direction::North, Direction::South, Direction::West, Direction::East].get(n.parse::<usize>().ok()?)?),
+                    n => Some(*FACES.get(n.parse::<usize>().ok()?)?),
                 };
                 let Some(store) = level.capability(host, &mod_api::ITEMS, pos, side) else {
                     return Some("-".to_string());
@@ -2941,6 +3174,7 @@ final class SdkRust {
                     let dimension = host.dimension();
                     let at = bridge::at(dimension, event.pos);
                     let level = host.level(dimension);
+                    take_handed(host, at, level, dimension);
                     let slots = event.entity.items.len();
                     let as_left = slots == 0 || slots_kept().get(&at).is_some_and(|kept| same_slots(kept, &event.entity.items));
                     let mut world = |question: &[u16]| answer(&mut *host, level, Some(dimension), question, true);

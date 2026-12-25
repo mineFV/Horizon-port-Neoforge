@@ -69,6 +69,9 @@ final class BridgeRust {
             new String[] {"slotChanged", "(Lnet/minecraft/world/level/block/entity/BlockEntity;[Lnet/minecraft/world/item/ItemStack;ILnet/minecraft/nbt/CompoundTag;Lnet/minecraft/nbt/CompoundTag;)V"},
             new String[] {"slotsBack", "(Lnet/minecraft/world/level/block/entity/BlockEntity;[Lnet/minecraft/world/item/ItemStack;)V"},
             new String[] {"changedSlot", "(Lnet/minecraft/world/level/block/entity/BlockEntity;[Lnet/minecraft/world/item/ItemStack;I)I"},
+            new String[] {"sideItems", "(Lnet/minecraft/world/level/block/entity/BlockEntity;IIILnet/minecraft/nbt/CompoundTag;I)I"},
+            new String[] {"sideMoves", "(Lnet/minecraft/world/level/block/entity/BlockEntity;IIILnet/minecraft/nbt/CompoundTag;I)Lnet/minecraft/nbt/CompoundTag;"},
+            new String[] {"sideHolds", "(Lnet/minecraft/world/level/block/entity/BlockEntity;I)Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"sawSlot", "(Lnet/minecraft/world/level/block/entity/BlockEntity;[Lnet/minecraft/world/item/ItemStack;I)V"},
             new String[] {"compound", "()Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"put", "(Lnet/minecraft/nbt/CompoundTag;Ljava/lang/String;Lnet/minecraft/nbt/Tag;)V"},
@@ -770,7 +773,7 @@ final class BridgeRust {
             if (given.length() > 0) given.append("\n    ");
             given.append("{known}(text(").append(Machines.rust(e.getKey())).append("), text(").append(Machines.rust(e.getValue())).append(")).map_err(|e| j::jdescribe(&e))?;");
         }
-        String t = TEMPLATE.replace("{CONFIGS}", CONFIGS).replace("{SAVES}", SAVES).replace("{CRAFTS}", CRAFTS).replace("{FOUND}", FOUND).replace("{LEVELED}", LEVELED).replace("{ENTITIES}", entities(f)).replace("{THREADS}", THREADS).replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{SCREENS}", screens(f) + "\n\n" + uses(f)).replace("{CARRIED}", CARRYING + carried(f)).replace("{DRAWS}", DRAWN + draws(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
+        String t = TEMPLATE.replace("{CONFIGS}", CONFIGS).replace("{REACH}", REACH).replace("{SAVES}", SAVES).replace("{CRAFTS}", CRAFTS).replace("{FOUND}", FOUND).replace("{LEVELED}", LEVELED).replace("{ENTITIES}", entities(f)).replace("{THREADS}", THREADS).replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{SCREENS}", screens(f) + "\n\n" + uses(f)).replace("{CARRIED}", CARRYING + carried(f)).replace("{DRAWS}", DRAWN + draws(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
                 .replace("{MOD_ID_TEXT}", Machines.rust(info.id())).replace("{MOD_VERSION_TEXT}", Machines.rust(info.version()))
                 .replace("{MOD_NAME_TEXT}", Machines.rust(info.name()));
         for (Map.Entry<String, String> e : f.entrySet()) t = t.replace("{" + e.getKey() + "}", "j::" + e.getValue());
@@ -2332,6 +2335,101 @@ final class BridgeRust {
             """;
 
     /** The part of TEMPLATE about the mod's config files: a constant of its own, each at most 65535 bytes. */
+    private static final String REACH = """
+            /// What Horizon's hoppers and other mods ask of a side of a block entity of the mod's (HorizonBridge.sideItems).
+            pub enum Reach {
+                /// What each of its slots holds.
+                All,
+                /// Whether that stack may be in that one, and how many of it that one holds at most.
+                Fits(usize, Compound),
+                Room(usize, Compound),
+                /// That stack put there, by its Java itself, or only tried: how many of it went in.
+                Give(usize, Compound),
+                Try(usize, Compound),
+                /// So many taken out of it, by its Java itself, or only tried: how many came.
+                Draw(usize, u32),
+                Show(usize, u32),
+                /// What that stack put there would change, or so many taken out of it.
+                Put(usize, Compound),
+                Take(usize, u32),
+            }
+
+            /// What came of it: its number; what its slots hold, one of each and how many; which of the block entity's own slots would change, by how many of what.
+            #[derive(Default)]
+            pub struct Reached {
+                pub number: u32,
+                pub holds: Vec<Option<(Compound, u32)>>,
+                pub moves: Option<(usize, i32, Compound)>,
+            }
+
+            /// The side `side` (in Direction's order; -1, none in particular) of the block entity at `pos`, as its Java's own item handler there has it: `items`, Horizon's slots now, are given to it
+            /// first, and stay the truth: what would change of them is for whoever asks to change, in its transaction, its Java given it at its next turn. None where it has no such handler, or isn't
+            /// there yet.
+            pub fn reach(pos: At, side: i32, items: Vec<Option<Compound>>, what: Reach, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Reached> {
+                if waiting() {
+                    return None;
+                }
+                run_at(pos[3], move || reach_here(pos, side, &items, what), world).flatten()
+            }
+
+            fn reach_here(pos: At, side: i32, items: &[Option<Compound>], what: Reach) -> Option<Reached> {
+                if LOADED.is_err() {
+                    return None;
+                }
+                let _side = Side::enter(1);
+                let mut kept = lock(&KEPT);
+                let k = kept.get_mut(&pos).filter(|k| k.loaded)?;
+                match reached(k, side, items, what) {
+                    Ok(done) => done,
+                    Err(e) => {
+                        said(format!("{} at {:?}: what a side of it takes or gives stopped in its Java: {}", k.id, pos, j::jdescribe(&e)));
+                        None
+                    }
+                }
+            }
+
+            fn reached(k: &mut Kept, side: i32, items: &[Option<Compound>], what: Reach) -> j::JR<Option<Reached>> {
+                sync_in(k, items)?;
+                let (what, slot, stack, amount) = match what {
+                    Reach::All => (0, 0, Compound::new(), 0),
+                    Reach::Fits(slot, stack) => (1, slot, stack, 0),
+                    Reach::Room(slot, stack) => (2, slot, stack, 0),
+                    Reach::Put(slot, stack) => (3, slot, stack, 0),
+                    Reach::Take(slot, amount) => (4, slot, Compound::new(), amount),
+                    Reach::Try(slot, stack) => (5, slot, stack, 0),
+                    Reach::Give(slot, stack) => (6, slot, stack, 0),
+                    Reach::Show(slot, amount) => (7, slot, Compound::new(), amount),
+                    Reach::Draw(slot, amount) => (8, slot, Compound::new(), amount),
+                };
+                let (stack, amount) = (to_java(&Tag::Compound(stack))?, amount.min(i32::MAX as u32) as i32);
+                if what == 3 || what == 4 {
+                    let Tag::Compound(moves) = from_java(&{sideMoves}(k.object.clone(), side, what, slot as i32, stack, amount)?)? else {
+                        return Ok(None);
+                    };
+                    let int = |name: &str| if let Some(Tag::Int(n)) = moves.get(&JavaString::from(name)) { *n } else { 0 };
+                    let one = if let Some(Tag::Compound(one)) = moves.get(&JavaString::from("one")) { Some((int("slot") as usize, int("by"), one.clone())) } else { None };
+                    return Ok(Some(Reached { number: int("number") as u32, moves: one, ..Reached::default() }));
+                }
+                let number = {sideItems}(k.object.clone(), side, what, slot as i32, stack, amount)?;
+                let mut done = Reached { number: number.max(0) as u32, ..Reached::default() };
+                if number < 0 {
+                    return Ok(None);
+                }
+                if let (0, Tag::Compound(holds)) = (what, if what == 0 { from_java(&{sideHolds}(k.object.clone(), side)?)? } else { Tag::Compound(Compound::new()) }) {
+                    let of = |name: String| holds.get(&JavaString::from(name.as_str()));
+                    done.holds = (0..number)
+                        .map(|i| match (of(i.to_string()), of(format!("n{i}"))) {
+                            (Some(Tag::Compound(one)), Some(Tag::Int(n))) => Some((one.clone(), (*n).max(0) as u32)),
+                            _ => None,
+                        })
+                        .collect();
+                }
+                k.unsaved |= what == 6 || what == 8;
+                Ok(Some(done))
+            }
+
+            """;
+
     private static final String CONFIGS = """
             /// The game's folder, as Horizon says it when the mod registers what it has (lib.rs, register), and the mod's id.
             static FOLDER: Mutex<Option<(std::path::PathBuf, String)>> = Mutex::new(None);
@@ -2863,6 +2961,7 @@ final class BridgeRust {
             /// How many of the stack saved as `stack` the item slot `slot` of the block entity at `pos` takes, as the
             /// mod's menu asks its slot: 0 for none; `world` answers what the Java asks (a tag's items). None when no block
             /// entity is kept there or the mod's API gives no answer. What the Java can't answer it takes none of.
+            {REACH}
             pub fn takes(pos: At, slot: usize, stack: &Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<u32> {
                 let stack = stack.clone();
                 run_at(pos[3], move || takes_here(pos, slot, &stack), world).flatten()

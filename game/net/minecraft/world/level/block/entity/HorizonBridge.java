@@ -1292,6 +1292,65 @@ public final class HorizonBridge {
         return -1;
     }
 
+    /** Its item handler through a side (Direction's number; -1: none in particular); null where it has none. */
+    private static net.neoforged.neoforge.items.IItemHandler sided(BlockEntity entity, int side) {
+        return LEVEL.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, entity.getBlockPos(), entity.getBlockState(), entity, side < 0 ? null : net.minecraft.core.Direction.values()[side]);
+    }
+
+    /**
+     * What Horizon's hoppers and other mods ask of that handler: `what` 0, how many slots it has (-1: there is none); 1, whether that stack may be in `slot`; 2, how many of it `slot` holds at most; 3,
+     * that stack put there, how many of it went in; 4, `amount` taken out of it, how many came; 5, as 3, only tried; 6, as 3.
+     */
+    public static int sideItems(BlockEntity entity, int side, int what, int slot, CompoundTag tag, int amount) {
+        net.neoforged.neoforge.items.IItemHandler handler = sided(entity, side);
+        if (handler == null) return -1;
+        if (what == 0) return handler.getSlots();
+        if (slot >= handler.getSlots()) return 0;
+        if (what == 4 || what == 7 || what == 8) return handler.extractItem(slot, amount, what == 7).getCount();
+        net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag);
+        return switch (what) {
+            case 1 -> handler.isItemValid(slot, stack) ? 1 : 0;
+            case 2 -> Math.min(handler.getSlotLimit(slot), stack.getMaxStackSize());
+            default -> stack.getCount() - handler.insertItem(slot, stack, what == 5).getCount();
+        };
+    }
+
+    /**
+     * What a stack put through that handler (`what` 3) or some taken (4) would change of the block entity's own slots, nothing changed: how many would move ("number"), and of the first slot it would
+     * change which one it is ("slot"), how many more it would hold ("by") and one of them ("one"). Horizon's own slot changes instead, in its transaction, and the Java is given it.
+     */
+    public static CompoundTag sideMoves(BlockEntity entity, int side, int what, int slot, CompoundTag tag, int amount) {
+        net.neoforged.neoforge.items.IItemHandlerModifiable own = (net.neoforged.neoforge.items.IItemHandlerModifiable) entity;
+        net.minecraft.world.item.ItemStack[] before = new net.minecraft.world.item.ItemStack[own.getSlots()];
+        for (int i = 0; i < before.length; i++) before[i] = own.getStackInSlot(i).copy();
+        CompoundTag moves = new CompoundTag();
+        moves.putInt("number", Math.max(0, sideItems(entity, side, what, slot, tag, amount)));
+        for (int i = 0; i < before.length; i++) {
+            net.minecraft.world.item.ItemStack now = own.getStackInSlot(i);
+            if (net.minecraft.world.item.ItemStack.matches(before[i], now)) continue;
+            if (!moves.contains("slot")) {
+                moves.putInt("slot", i);
+                moves.putInt("by", now.getCount() - before[i].getCount());
+                moves.put("one", (now.isEmpty() ? before[i] : now).copyWithCount(1).save(REGISTRIES));
+            }
+            own.setStackInSlot(i, before[i]);
+        }
+        return moves;
+    }
+
+    /** What each of that handler's slots holds, by its number: one of it saved, and how many ("n" before the number). */
+    public static CompoundTag sideHolds(BlockEntity entity, int side) {
+        CompoundTag holds = new CompoundTag();
+        net.neoforged.neoforge.items.IItemHandler handler = sided(entity, side);
+        for (int i = 0; handler != null && i < handler.getSlots(); i++) {
+            net.minecraft.world.item.ItemStack stack = handler.getStackInSlot(i);
+            if (stack.isEmpty()) continue;
+            holds.put(String.valueOf(i), stack.copyWithCount(1).save(REGISTRIES));
+            holds.putInt("n" + i, stack.getCount());
+        }
+        return holds;
+    }
+
     /** The slot looked at: what it holds now is what was seen of it. */
     public static void sawSlot(BlockEntity entity, net.minecraft.world.item.ItemStack[] seen, int slot) {
         seen[slot] = ((net.neoforged.neoforge.items.IItemHandler) entity).getStackInSlot(slot).copy();
