@@ -24,6 +24,12 @@ public class EnchantmentHelper {
     }
 
     /** Changes those it has; what they are then. None at all (a stack without the component) stays none. */
+    /** What its enchantments that are for that slot change of whoever has it there (observed: essais' explore EnchMods). */
+    public static void forEachModifier(ItemStack stack, net.minecraft.world.entity.EquipmentSlot slot,
+            java.util.function.BiConsumer<Holder<net.minecraft.world.entity.ai.attributes.Attribute>, net.minecraft.world.entity.ai.attributes.AttributeModifier> action) {
+        for (it.unimi.dsi.fastutil.objects.Object2IntMap.Entry<Holder<Enchantment>> e : stack.getEnchantments().entrySet()) HorizonEnchantments.changes(e.getKey().value(), e.getIntValue(), slot, action);
+    }
+
     public static ItemEnchantments updateEnchantments(ItemStack stack, Consumer<ItemEnchantments.Mutable> updater) {
         DataComponentType<ItemEnchantments> type = component(stack);
         ItemEnchantments now = stack.get(type);

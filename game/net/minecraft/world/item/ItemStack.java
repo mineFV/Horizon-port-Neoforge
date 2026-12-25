@@ -427,10 +427,10 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
         return getTagEnchantments();
     }
 
-    /** What it changes of whoever has it in that slot; what its enchantments do besides isn't modelled. */
+    /** What it changes of whoever has it in that slot, then what its enchantments do. */
     public void forEachModifier(net.minecraft.world.entity.EquipmentSlot equipmentSLot, java.util.function.BiConsumer<net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute>, net.minecraft.world.entity.ai.attributes.AttributeModifier> action) {
-        if (isEnchanted()) throw new UnsupportedOperationException("what an enchanted stack changes of whoever has it isn't modelled (horizon-port-neoforge)");
         getAttributeModifiers().forEach(equipmentSLot, action);
+        net.minecraft.world.item.enchantment.EnchantmentHelper.forEachModifier(this, equipmentSLot, action);
     }
 
     public UseAnim getUseAnimation() {

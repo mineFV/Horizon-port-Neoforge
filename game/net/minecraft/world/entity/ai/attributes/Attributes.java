@@ -25,6 +25,8 @@ public class Attributes {
     public static final net.minecraft.core.Holder<Attribute> KNOCKBACK_RESISTANCE = game("generic.knockback_resistance", new net.neoforged.neoforge.common.PercentageAttribute("attribute.name.generic.knockback_resistance", 0.0, 0.0, 1.0));
     public static final net.minecraft.core.Holder<Attribute> MAX_ABSORPTION = game("generic.max_absorption", new RangedAttribute("attribute.name.generic.max_absorption", 0.0, 0.0, 2048.0).setSyncable(true));
     public static final net.minecraft.core.Holder<Attribute> OXYGEN_BONUS = game("generic.oxygen_bonus", new RangedAttribute("attribute.name.generic.oxygen_bonus", 0.0, 0.0, 1024.0).setSyncable(true));
+    public static final net.minecraft.core.Holder<Attribute> MINING_EFFICIENCY = game("player.mining_efficiency", new RangedAttribute("attribute.name.player.mining_efficiency", 0.0, 0.0, 1024.0).setSyncable(true));
+    public static final net.minecraft.core.Holder<Attribute> SWEEPING_DAMAGE_RATIO = game("player.sweeping_damage_ratio", new RangedAttribute("attribute.name.player.sweeping_damage_ratio", 0.0, 0.0, 1.0).setSyncable(true));
     public static final net.minecraft.core.Holder<Attribute> SCALE = game("generic.scale", new RangedAttribute("attribute.name.generic.scale", 1.0, 0.0625, 16.0).setSyncable(true).setSentiment(Attribute.Sentiment.NEUTRAL));
 
     public Attributes() {}

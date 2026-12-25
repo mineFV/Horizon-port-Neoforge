@@ -123,6 +123,37 @@ public final class HorizonEnchantments {
         }
     }
 
+    /** What an enchantment of that level changes of whoever has it in that slot, as its file says it: each told by the slot too in its id. */
+    static void changes(Enchantment enchantment, int level, net.minecraft.world.entity.EquipmentSlot slot,
+            java.util.function.BiConsumer<Holder<net.minecraft.world.entity.ai.attributes.Attribute>, net.minecraft.world.entity.ai.attributes.AttributeModifier> action) {
+        JsonObject effects = ((Effects) enchantment.effects()).said;
+        if (!effects.has("minecraft:attributes") || enchantment.definition().slots().stream().noneMatch(group -> group.test(slot))) return;
+        for (JsonElement one : effects.getAsJsonArray("minecraft:attributes")) {
+            JsonObject says = one.getAsJsonObject();
+            String named = says.get("attribute").getAsString();
+            Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute = net.minecraft.world.entity.ai.attributes.HorizonAttributes.named(named);
+            if (attribute == null) throw new UnsupportedOperationException("the attribute " + named + " an enchantment changes isn't modelled (horizon-port-neoforge)");
+            String how = says.get("operation").getAsString();
+            net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation operation = null;
+            for (net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation o : net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.values()) if (o.getSerializedName().equals(how)) operation = o;
+            action.accept(attribute, new net.minecraft.world.entity.ai.attributes.AttributeModifier(ResourceLocation.parse(says.get("id").getAsString()).withSuffix("/" + slot.getName()),
+                    amount(says.get("amount"), level), operation));
+        }
+    }
+
+    /** A number that depends on the level, of the kinds the game's own enchantments have there. */
+    private static float amount(JsonElement of, int level) {
+        if (of.isJsonPrimitive()) return of.getAsFloat();
+        JsonObject o = of.getAsJsonObject();
+        String type = o.get("type").getAsString();
+        return switch (type) {
+            case "minecraft:linear" -> o.get("base").getAsFloat() + o.get("per_level_above_first").getAsFloat() * (level - 1);
+            case "minecraft:levels_squared" -> level * level + o.get("added").getAsFloat();
+            case "minecraft:fraction" -> amount(o.get("numerator"), level) / amount(o.get("denominator"), level);
+            default -> throw new UnsupportedOperationException("a number of an enchantment's by " + type + " isn't modelled (horizon-port-neoforge)");
+        };
+    }
+
     /** An enchantment's effects by their types: which there are; what each does is Horizon's. */
     static final class Effects implements DataComponentMap {
         /** The types the game's code names, by their ids. */

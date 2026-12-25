@@ -22,7 +22,8 @@ public final class HorizonAttributes {
             for (Holder<Attribute> a : java.util.List.of(Attributes.ATTACK_DAMAGE, Attributes.ATTACK_SPEED, Attributes.BLOCK_INTERACTION_RANGE, Attributes.BURNING_TIME, Attributes.FALL_DAMAGE_MULTIPLIER,
                     Attributes.MAX_HEALTH, Attributes.MOVEMENT_EFFICIENCY, Attributes.MOVEMENT_SPEED, Attributes.SAFE_FALL_DISTANCE, Attributes.SNEAKING_SPEED, Attributes.STEP_HEIGHT,
                     Attributes.SUBMERGED_MINING_SPEED, Attributes.WATER_MOVEMENT_EFFICIENCY, Attributes.ARMOR, Attributes.ARMOR_TOUGHNESS, Attributes.ATTACK_KNOCKBACK, Attributes.EXPLOSION_KNOCKBACK_RESISTANCE,
-                    Attributes.FOLLOW_RANGE, Attributes.GRAVITY, Attributes.JUMP_STRENGTH, Attributes.KNOCKBACK_RESISTANCE, Attributes.MAX_ABSORPTION, Attributes.OXYGEN_BONUS, Attributes.SCALE)) known.put(name(a), a);
+                    Attributes.FOLLOW_RANGE, Attributes.GRAVITY, Attributes.JUMP_STRENGTH, Attributes.KNOCKBACK_RESISTANCE, Attributes.MAX_ABSORPTION, Attributes.OXYGEN_BONUS, Attributes.MINING_EFFICIENCY,
+                    Attributes.SWEEPING_DAMAGE_RATIO, Attributes.SCALE)) known.put(name(a), a);
         }
         return known.get(name);
     }
