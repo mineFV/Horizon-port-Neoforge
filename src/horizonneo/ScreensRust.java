@@ -53,6 +53,8 @@ final class ScreensRust {
             static CLOSES: AtomicBool = AtomicBool::new(false);
             /// The mod's client opens a screen of its own, over no menu ("openscreen": true), or closes it ("closescreen"): done at the client's next tick.
             static FREE: Mutex<Option<bool>> = Mutex::new(None);
+            /// Whether the mod's Java has a screen of its own open. Horizon says which menu a screen that closes was over, not whose: an item's own may be closed by its server first (here.rs).
+            static SHOWN: AtomicBool = AtomicBool::new(false);
             /// What the mod's screen clicked of its own menu ("menubutton"), sent to the server at the client's next tick.
             static BUTTONS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 
@@ -120,8 +122,14 @@ final class ScreensRust {
                 let partial = f32::from_bits(PARTIAL.load(Ordering::Relaxed));
                 let held = host.modifiers().bits as i32;
                 let menu = player.container_menu(host);
-                let carried = menu.and_then(|menu| menu.carried(host)).flatten().and_then(|stack| stack.to_nbt(host)).unwrap_or_default();
-                bridge::screen(player.uuid(), size, at, partial, ticks, held, carried, &mut crate::draws::client(host))
+                let carried = crate::here::carried(player.uuid())
+                    .or_else(|| menu.and_then(|menu| menu.carried(host)).flatten().and_then(|stack| stack.to_nbt(host)))
+                    .unwrap_or_default();
+                let made = bridge::screen(player.uuid(), size, at, partial, ticks, held, carried, &mut crate::draws::client(host));
+                if made.is_some() {
+                    SHOWN.store(true, Ordering::Relaxed);
+                }
+                made
             }
 
             /// A tick of the client's; the mod's screen closes when it asked to.
@@ -147,9 +155,12 @@ final class ScreensRust {
                 }
                 let wants = lock(&FREE).take();
                 match wants {
-                    Some(true) if !host.mod_screen_open("{MOD}") => bridge::screen_closed(&mut crate::draws::client(&*host)),
+                    Some(true) if host.mod_screen_open("{MOD}") => SHOWN.store(true, Ordering::Relaxed),
+                    Some(true) => closed(&*host),
                     Some(false) => host.mod_screen_close("{MOD}"),
-                    _ => {}
+                    // Nothing is over the world any more: whatever closed it, its Java has none open either (what a key does there depends on it).
+                    None if host.playing() && SHOWN.load(Ordering::Relaxed) => closed(&*host),
+                    None => {}
                 }
             }
 
@@ -554,10 +565,16 @@ final class ScreensRust {
 
             /// The screen closes, whoever closes it.
             pub fn closing(host: &dyn ClientHost, screen: &ScreenView<'_>) {
-                if mine(host, screen) {
-                    *lock(&OPEN) = Open::default();
-                    bridge::screen_closed(&mut crate::draws::client(host));
+                if SHOWN.load(Ordering::Relaxed) || mine(host, screen) {
+                    closed(host);
                 }
+            }
+
+            /// The mod's Java is told that its screen is closed.
+            fn closed(host: &dyn ClientHost) {
+                SHOWN.store(false, Ordering::Relaxed);
+                *lock(&OPEN) = Open::default();
+                bridge::screen_closed(&mut crate::draws::client(host));
             }
 
             /// What the mod's Java asks of the player's client: a text's width ("textwidth json") and its lines at a width
