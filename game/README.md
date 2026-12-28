@@ -953,7 +953,7 @@ show it; the letters (Font asks how wide a text is and where its lines are cut: 
 ("playsound"), the clipboard, the keys held. The mod's client and its server being one program here, its screen is made over
 the very menu its server's side made (HorizonScreens), a message it sends its server (PacketDistributor.sendToServer) is
 handled at the server's next tick by the handler the mod registered (HorizonPayloads), without being encoded, and what a
-server's side syncs to its client needs no sending. Presses and keys go to the screen first; what it doesn't take, or what
+server's side syncs to its client needs no sending, but to who plays from another game (HorizonAfar). Presses and keys go to the screen first; what it doesn't take, or what
 the game's own code would do with it (a slot pressed, the inventory key), is handed back to Horizon.
 All of it is observed on NeoForge's own client classes, run as a library, without a window nor a game started (`standins
 --client`, ClientProbe: rectangles and directions of the focus, the pose's matrices, what each drawing call puts where in
@@ -1090,6 +1090,16 @@ read back in their order; a codec made of others (composite, optional, list, map
 each of them in the game's order, observed; one of a value the game writes in many parts (a stack, its components) hands it over
 whole, a copy where it can change. FriendlyByteBufUtil.writeCustomData gives an array that stands for what was written, known by
 itself. A text's or an array's longest length isn't kept.
+
+Another game's client (2026-12-28; HorizonAfar): in the game of one who plays on another's server, the mod's Java has a client's
+side alone, as in NeoForge's own client: its block entities are made there, by the update tags the server sends with a chunk and
+after a change (handleUpdateTag, whose default is loadWithComponents, observed), its menus by their type and what the opener wrote,
+the slots Horizon's menu has shown in them, its own entities by their synched data. A payload to a player who plays elsewhere is
+encoded by the codec the mod registered, its values written as a text (io.netty.buffer.HorizonWire), and handled there as it comes;
+one to the server's own player is handled as before, unencoded. A level of that client changes no block by itself: the server says.
+The data a server sends its clients is read once it has all come (HorizonBridge.dataReceived), and the mod told on the game's bus:
+DataMapsUpdatedEvent, RecipesUpdatedEvent, TagsUpdatedEvent. What the codecs give back in another game is compared with the game's
+own (WireProbe).
 
 Tags (HorizonTags): the tags one of the game's values is in are all the data's (2026-12-24): Horizon says what a tag holds, and a
 reload listener of the package's which there are ("tagnames"); without a world, those the facts list. Those of the kinds of harm are all asked as a
