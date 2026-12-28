@@ -968,6 +968,10 @@ final class DrawsRust {
                             *lock(&FOG) = of.first_chunk::<5>().copied();
                             "true".to_string()
                         }
+                        ["opaque", on] => {
+                            *crate::OPAQUE.lock().unwrap_or_else(|e| e.into_inner()) = Some(*on == "true");
+                            "true".to_string()
+                        }
                         ["nohighlight"] => {
                             OUTLINED.store(true, Ordering::Relaxed);
                             "true".to_string()

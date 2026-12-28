@@ -94,9 +94,27 @@ public final class HorizonClient {
         else if (client.player == null || client.player.horizonServers() != player) client.player = new net.minecraft.client.player.LocalPlayer(player);
     }
 
+    /** Settings of the mod's client's that Horizon's side draws by ("NAME": whether it is on), told when they change: the mod's glue names them. */
+    private static final Map<String, java.util.function.BooleanSupplier> SETTINGS = new LinkedHashMap<>();
+    private static final Map<String, Boolean> TOLD = new HashMap<>();
+
+    public static void setting(String name, java.util.function.BooleanSupplier on) {
+        SETTINGS.put(name, on);
+    }
+
+    private static void settings() {
+        for (Map.Entry<String, java.util.function.BooleanSupplier> e : SETTINGS.entrySet()) {
+            boolean on = e.getValue().getAsBoolean();
+            if (TOLD.get(e.getKey()) == null || TOLD.get(e.getKey()) != on) {
+                if (net.minecraft.world.level.HorizonAsk.ask(e.getKey() + " " + on) != null) TOLD.put(e.getKey(), on);
+            }
+        }
+    }
+
     /** The client went on by so many ticks: what moves by itself does. */
     public static void tick(int by) {
         if (net.neoforged.fml.ModList.get().horizonOwn() != null) net.minecraft.locale.HorizonLanguage.client(net.neoforged.fml.ModList.get().horizonOwn().getModId());
+        settings();
         if (by > 0) net.minecraft.client.particle.HorizonParticles.come();
         for (int i = 0; i < Math.min(by, 20); i++) {
             ticks++;

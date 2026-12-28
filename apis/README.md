@@ -18,5 +18,7 @@ tracked values (`mekanism.common.inventory.container`), the payload that carries
 
 For a click that goes through a block's item to its use in the air (a fluid tank that is a bucket now): that item and its mode.
 
+For the transmitters' textures nothing shows through: its client's setting (`mekanism.common.config`, opaqueTransmitters).
+
 They hold no behaviour and no code of the mod's: a type's name and the signatures of the members named (a class's
 methods only throw, so that javac takes them).

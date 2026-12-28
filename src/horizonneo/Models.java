@@ -472,9 +472,13 @@ final class Models {
                 Path obj = content.get(assetFile(Json.text(own, "model"))), library = content.get(assetFile(Json.text(own, "mtl_override")));
                 Obj.Elements elements = obj == null || library == null ? null : Obj.elements(Files.readString(obj), Files.readString(library), Boolean.TRUE.equals(own.get("flip_v")));
                 if (elements != null && elements.left() > 0) notes.add(e.getKey() + ": " + elements.left() + " slanted faces of its glass left out");
-                for (String side : SIDES) {
-                    for (String type : CONNECTIONS) files.put(modelFile(piece(folder, side, type)), bytes(glass(own, elements, Map.of(), side + type)));
-                    files.put(modelFile(folder + "/" + side + "_none_side"), bytes(glass(own, elements, Map.of("center_glass_" + side, "#side_glass"), side + "NONE")));
+                for (boolean opaque : new boolean[] {false, true}) {
+                    Map<String, String> over = opaque ? opaque(Json.object(out.get("textures")), textures.keySet()) : Map.of();
+                    String into = folder + (opaque ? OPAQUE : "");
+                    for (String side : SIDES) {
+                        for (String type : CONNECTIONS) files.put(modelFile(piece(into, side, type)), bytes(glass(own, elements, over, side + type)));
+                        files.put(modelFile(into + "/" + side + "_none_side"), bytes(glass(own, elements, with(over, "center_glass_" + side, "#side_glass"), side + "NONE")));
+                    }
                 }
                 glasses.put(e.getKey(), folder);
             }
@@ -497,9 +501,18 @@ final class Models {
             if (!model.contains(":")) model = "minecraft:" + model;
             if (!reaches(model, loaders, models)) continue;
             String parts = parts(model);
-            for (String side : SIDES) {
-                for (String type : CONNECTIONS) files.put(modelFile(piece(parts, side, type)), bytes(piece(model, Map.of(), side + type)));
-                files.put(modelFile(parts + "/" + side + "_none_side"), bytes(piece(model, Map.of("center_" + side, "#side"), side + "NONE")));
+            boolean both = names(model, "side_opaque", models) && names(model, "center_opaque", models);
+            for (boolean opaque : new boolean[] {false, true}) {
+                Map<String, String> over = new TreeMap<>();
+                if (opaque && both) {
+                    over.put("side", "#side_opaque");
+                    for (String side : SIDES) over.put("center_" + side, "#center_opaque");
+                }
+                String into = parts + (opaque ? OPAQUE : "");
+                for (String side : SIDES) {
+                    for (String type : CONNECTIONS) files.put(modelFile(piece(into, side, type)), bytes(piece(model, over, side + type)));
+                    files.put(modelFile(into + "/" + side + "_none_side"), bytes(piece(model, with(over, "center_" + side, opaque && both ? "#side_opaque" : "#side"), side + "NONE")));
+                }
             }
             files.put(modelFile(parts + "/empty"), bytes(piece(model, Map.of(), null)));
             Map<String, Object> out = new LinkedHashMap<>(Json.object(state));
@@ -512,8 +525,8 @@ final class Models {
         notes.add(loaders.size() + " model" + (loaders.size() == 1 ? "" : "s") + " drawn through " + TRANSMITTER + " (" + String.join(", ", loaders.keySet())
                 + "), written as the OBJ it wraps, through NeoForge's obj loader, showing what the loader draws without data (an item: the centre); "
                 + drawn.size() + " block" + (drawn.size() == 1 ? "" : "s") + " drawn by their block entity, a model for each piece, as the connections the server sends give them"
-                + " (lib.rs), a painted one's glass over it; what a transmitter carries is the mod's own renderer's to draw (src/draws.rs); not drawn: the opaque textures of"
-                + " Mekanism's client setting opaqueTransmitters (off unless the player turns it on)");
+                + " (lib.rs), a painted one's glass over it; what a transmitter carries is the mod's own renderer's to draw (src/draws.rs); each piece twice, the second with the"
+                + " textures of Mekanism's client setting opaqueTransmitters");
         if (!undrawn.isEmpty()) notes.add(undrawn.size() + " block" + (undrawn.size() == 1 ? "" : "s") + " whose blockstate turns a transmitter's model or names several,"
                 + " drawn as the model without data (" + String.join(", ", undrawn) + ")");
         return drawn;
@@ -531,6 +544,37 @@ final class Models {
     static String parts(String model) {
         int colon = model.indexOf(':');
         return model.substring(0, colon) + ":horizon_port/" + model.substring(colon + 1);
+    }
+
+    /** The folder, in that of a transmitter's pieces, of the same with the textures nothing shows through (Mekanism's client setting opaqueTransmitters; TransmitterModelConfiguration.adjustTextureName). */
+    private static final String OPAQUE = "/opaque";
+
+    /** The glass' textures there: every one of a side the side's, the others the centre's. */
+    private static Map<String, String> opaque(Map<String, Object> textures, java.util.Collection<String> names) {
+        Map<String, String> over = new TreeMap<>();
+        for (String name : names) {
+            Object own = textures.get(name.startsWith("side") ? "side_glass_opaque" : "center_glass_opaque");
+            if (own instanceof String texture && !name.equals("particle")) over.put(name, texture);
+        }
+        return over;
+    }
+
+    private static Map<String, String> with(Map<String, String> over, String name, String texture) {
+        Map<String, String> all = new TreeMap<>(over);
+        all.put(name, texture);
+        return all;
+    }
+
+    /** Whether a model, or one it is made from, gives that texture. */
+    private static boolean names(String model, String texture, Map<String, Map<String, Object>> models) {
+        String id = model;
+        for (int depth = 0; id != null && depth < 32; depth++) {
+            Map<String, Object> m = models.get(id.contains(":") ? id : "minecraft:" + id);
+            if (m == null) return false;
+            if (Json.object(m.get("textures")).containsKey(texture)) return true;
+            id = Json.text(m, "parent");
+        }
+        return false;
     }
 
     /**

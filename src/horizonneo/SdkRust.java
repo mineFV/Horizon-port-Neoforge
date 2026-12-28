@@ -3435,11 +3435,15 @@ final class SdkRust {
             /// Mekanism's ConnectionType, in its order (what a transmitter saves in `connection`), by name in lower case.
             const CONNECTIONS: [&str; 4] = ["normal", "push", "pull", "none"];
 
+            /// Whether the player has them drawn with textures nothing shows through (Mekanism's client setting opaqueTransmitters), as the mod's Java said last (draws.rs, "opaque"): the same
+            /// pieces, in a folder of their own. None until it has.
+            static OPAQUE: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
+
             /// The transmitters' pieces, each a model (Models.TRANSMITTER): `<parts>/<side>_<type>` for each object of their
             /// OBJ, and `<parts>/<side>_none_side` with the texture `#side`; their glass' the same way.
             fn transmitter_models() -> Vec<String> {
                 let mut all = Vec::new();
-                for parts in types::TRANSMITTERS.iter().flat_map(|t| [t.1, t.3]).filter(|parts| !parts.is_empty()) {
+                for parts in types::TRANSMITTERS.iter().flat_map(|t| [t.1, t.3]).filter(|parts| !parts.is_empty()).flat_map(|parts| [parts.to_string(), format!("{parts}/opaque")]) {
                     for side in SIDES {
                         for connection in CONNECTIONS {
                             all.push(format!("{parts}/{side}_{connection}"));
@@ -3626,7 +3630,10 @@ final class SdkRust {
                 const NORMALS: [[f32; 3]; 6] = [[0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]];
                 let sides = transmitter_connections(look);
                 let pieces = PIECES.lock().unwrap_or_else(|e| e.into_inner());
-                let mut whole = true;
+                let opaque = *OPAQUE.lock().unwrap_or_else(|e| e.into_inner());
+                // Not known yet, or changed since: drawn again.
+                let mut whole = opaque.is_some();
+                let folder = if opaque == Some(true) { "/opaque" } else { "" };
                 let painted = match look.get(&key("horizon:tint")) {
                     Some(Tag::IntArray(tints)) if !glass.is_empty() => tints.get(1).map(|&colour| (glass, Some(colour as u32 | 0xFF00_0000))),
                     _ => None,
@@ -3634,8 +3641,8 @@ final class SdkRust {
                 for ((i, &connection), (parts, colour)) in std::iter::once((parts, None)).chain(painted).flat_map(|over| sides.iter().enumerate().map(move |side| (side, over))) {
                     let straight = if connection == 3 && !diversion { straight_face(i, &sides) } else { None };
                     let name = match straight {
-                        Some(_) => format!("{parts}/{}_none_side", SIDES[i]),
-                        None => format!("{parts}/{}_{}", SIDES[i], CONNECTIONS[connection]),
+                        Some(_) => format!("{parts}{folder}/{}_none_side", SIDES[i]),
+                        None => format!("{parts}{folder}/{}_{}", SIDES[i], CONNECTIONS[connection]),
                     };
                     let Some(&piece) = pieces.get(&name) else {
                         whole = false;

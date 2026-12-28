@@ -74,6 +74,7 @@ public final class HorizonMekanism {
         net.neoforged.neoforge.network.registration.HorizonPayloads.clients("mekanism:hit_block", "mekanism:render_bolt", "mekanism:portal_fx", "mekanism:set_delta_movement", "mekanism:player_data",
                 "mekanism:reset_client", "mekanism:update_qio", "mekanism:environmental_radiation", "mekanism:player_radiation", "mekanism:batch_security", "mekanism:sync_security");
         net.neoforged.neoforge.network.registration.HorizonPayloads.atOnce("mekanism:update_container", HorizonMekanism::menuTold);
+        net.minecraft.client.HorizonClient.setting("opaque", () -> mekanism.common.config.MekanismConfig.client.opaqueTransmitters.get());
         net.minecraft.client.gui.screens.HorizonScreens.own(menu -> menu instanceof mekanism.common.inventory.container.QIOItemViewerContainer);
         // A tank that is a bucket now (ItemBlockFluidTank.useOn, read with javap in 10.7.19).
         HorizonBridge.THROUGH.add(stack -> stack.getItem() instanceof mekanism.common.item.block.machine.ItemBlockFluidTank tank && tank.getMode(stack));
