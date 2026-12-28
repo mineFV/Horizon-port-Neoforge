@@ -503,6 +503,7 @@ public final class HorizonBridge {
         net.neoforged.neoforge.event.tick.ServerTickEvent event = post ? new net.neoforged.neoforge.event.tick.ServerTickEvent.Post(hasTime, server)
                 : new net.neoforged.neoforge.event.tick.ServerTickEvent.Pre(hasTime, server);
         if (post) menusTell();
+        if (post && HorizonAfar.guests > 0) HorizonAfar.entitiesChanged();
         ticked(event, post ? "ServerTickEvent.Post" : "ServerTickEvent.Pre");
         if (post && ++ticks % 1200 == 0) net.minecraft.world.entity.HorizonEntities.purge();
     }
@@ -669,6 +670,11 @@ public final class HorizonBridge {
     /** So many play on this server from another game. */
     public static void guests(int n) {
         HorizonAfar.guests = n;
+    }
+
+    /** One of them is shown an entity of the mod's own, or no more (HorizonAfar.entity). */
+    public static void entityShown(long most, long least, String name, int number, boolean shown) {
+        HorizonAfar.entity(player(most, least, name), number, shown);
     }
 
     /** One of them was sent a chunk with those block entities of the mod's (HorizonAfar.chunk). */

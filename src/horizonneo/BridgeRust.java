@@ -167,6 +167,7 @@ final class BridgeRust {
             new String[] {"clientSees", "(III)Z"},
             new String[] {"clientSlots", "(Lnet/minecraft/nbt/CompoundTag;)V"},
             new String[] {"guests", "(I)V"},
+            new String[] {"entityShown", "(JJLjava/lang/String;IZ)V"},
             new String[] {"chunkSent", "(JJLjava/lang/String;Ljava/lang/String;)V"},
             new String[] {"dispensed", "()Ljava/lang/String;"},
             new String[] {"dispense", "(Lnet/minecraft/nbt/CompoundTag;III)Lnet/minecraft/nbt/CompoundTag;"},
@@ -485,6 +486,11 @@ final class BridgeRust {
                     {clientSlots}(held)
                 }
 
+                fn entity_shown_of(player: &Player, entity: i32, shown: bool) -> j::JR<()> {
+                    let (most, least) = halves(player.0);
+                    {entityShown}(most, least, text(&player.1), entity, shown)
+                }
+
                 fn guests_of(n: i32) -> j::JR<()> {
                     {guests}(n)
                 }
@@ -607,6 +613,10 @@ final class BridgeRust {
                 }
 
                 fn client_slots_of(_: j::Ref) -> j::JR<()> {
+                    Ok(())
+                }
+
+                fn entity_shown_of(_: &Player, _: i32, _: bool) -> j::JR<()> {
                     Ok(())
                 }
 
@@ -2049,6 +2059,19 @@ final class BridgeRust {
                     let _side = Side::enter(2);
                     if let Err(e) = to_java(&Tag::Compound(held)).and_then(client_slots_of) {
                         said(format!("what a menu holds couldn't be shown: {}", j::jdescribe(&e)));
+                    }
+                }, world);
+            }
+
+            /// One who plays from another game is shown an entity of the mod's own, or no more (HorizonAfar.entity).
+            pub fn entity_shown(player: Player, entity: u32, shown: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                run(move || {
+                    if LOADED.is_err() {
+                        return;
+                    }
+                    let _side = Side::enter(1);
+                    if let Err(e) = entity_shown_of(&player, entity as i32, shown) {
+                        said(format!("an entity of the mod's couldn't be told to who plays from another game: {}", j::jdescribe(&e)));
                     }
                 }, world);
             }

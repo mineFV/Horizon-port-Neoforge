@@ -286,7 +286,7 @@ final class SdkRust {
                 LevelHost, LevelRef, LevelSide, LevelTickPostEvent, LevelTickPreEvent, LevelTicksHost, MenuButtonEvent, MenuClosedEvent, MenuContainer,
                 MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef, NeighborChangedEvent,
                 NeighborNotifyEvent, NeighbourUpdate, OnBlockExplodedEvent, OnBlockPlacedByEvent, OnChunkUnloadedEvent,
-                OnDestroyedByPlayerEvent, OnItemUseFirstEvent, PlayLevelSoundAtPositionEvent, PlayerCloneEvent, PlayerContainerCloseEvent, PlayerLoggedInEvent, PlayerRef, IPayloadContext, IPayloadHandler, PayloadBytes, PayloadDirection, PayloadHandleError, PayloadId, RecipeInput, Registrar, RegistrationContext, RenderFramePreEvent, RightClickBlockEvent, RightClickItemEvent, Screen,
+                OnDestroyedByPlayerEvent, OnItemUseFirstEvent, PlayLevelSoundAtPositionEvent, PlayerCloneEvent, PlayerContainerCloseEvent, PlayerLoggedInEvent, PlayerStartTrackingEvent, PlayerStopTrackingEvent, PlayerRef, IPayloadContext, IPayloadHandler, PayloadBytes, PayloadDirection, PayloadHandleError, PayloadId, RecipeInput, Registrar, RegistrationContext, RenderFramePreEvent, RightClickBlockEvent, RightClickItemEvent, Screen,
                 ScreenCharTypedPreEvent, ScreenClosingEvent, ScreenDrawEvent, ScreenEvent, ScreenKeyPressedPreEvent,
                 GuiLayerDrawEvent, GuiLayerPreEvent, GetEnchantmentLevelEvent, RegisterEntityLayersEvent, RenderArmEvent, RenderLivingPreEvent, FluidModel, RegisterFluidModelsEvent, RegisterGuiLayersEvent, ScreenRenderPreEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent, ScreenMouseDraggedPreEvent,
                 ScreenMouseScrolledPreEvent, ScreenRenderForegroundEvent, ScreenTooltipEvent, ServerHost, ServerStartedEvent,
@@ -875,6 +875,15 @@ final class SdkRust {
                     count_guests(host, Some(event.player));
                 }
 
+                /// An entity of the mod's own is shown to a player, or no more: those whose game is another than this one are told what it shows its clients (HorizonAfar.entity).
+                fn player_start_tracking(&self, host: &mut dyn ServerHost, event: &mut PlayerStartTrackingEvent<'_>) {
+                    entity_shown(host, event.kind, event.player, event.name, event.entity, true);
+                }
+
+                fn player_stop_tracking(&self, host: &mut dyn ServerHost, event: &mut PlayerStopTrackingEvent<'_>) {
+                    entity_shown(host, event.kind, event.player, event.name, event.entity, false);
+                }
+
                 /// A chunk went to a player: those whose game is another than this one are told of the mod's block entities in it (HorizonAfar.chunk).
                 fn chunk_sent(&self, host: &mut dyn ServerHost, event: &mut ChunkSentEvent) {
                     if plays_here(&*host, event.player.uuid()) {
@@ -1371,6 +1380,15 @@ final class SdkRust {
             /// Whether the client of that player is this very program's: its world's owner, who joins it first (Players::server_players' documentation). A dedicated server has none.
             fn plays_here(host: &dyn ServerHost, uuid: u128) -> bool {
                 bridge::ON_CLIENT.load(std::sync::atomic::Ordering::Relaxed) && host.players().server_players().first().is_some_and(|p| p.uuid() == uuid)
+            }
+
+            fn entity_shown(host: &mut dyn ServerHost, kind: &str, player: u128, name: &str, entity: u32, shown: bool) {
+                if !kind.starts_with("{MOD}:") || plays_here(&*host, player) {
+                    return;
+                }
+                let level = host.player(player).and_then(|p| p.level(&*host));
+                let dimension = level.and_then(|l| l.dimension().id(&*host));
+                bridge::entity_shown((player, name.to_string()), entity, shown, &mut |question: &[u16]| answer(&mut *host, level, dimension.as_deref(), question, false));
             }
 
             /// How many play from other games is told, `gone` being about to go.

@@ -119,7 +119,7 @@ public final class HorizonEntities {
         if (facts.kind.startsWith("minecraft:")) return null;
         EntityType<?> type = net.neoforged.neoforge.registries.HorizonRegistries.knownEntityType(facts.kind);
         if (type == null) return null;
-        Entity made = type.create(net.minecraft.world.level.block.entity.HorizonBridge.level());
+        Entity made = type.create(net.neoforged.neoforge.network.registration.HorizonPayloads.there != null ? net.neoforged.neoforge.network.registration.HorizonPayloads.there : net.minecraft.world.level.block.entity.HorizonBridge.level());
         if (made == null) return null;
         made.horizonLoaded(facts, HorizonAsk.tag("ownsaved " + facts.id));
         return made;
@@ -281,6 +281,8 @@ public final class HorizonEntities {
         if (facts == null) return null;
         if (facts.kind.equals("minecraft:player")) return net.minecraft.client.player.RemotePlayer.horizonOf(facts);
         Entity known = KNOWN.get(facts.id);
+        // On another game's server the client makes its own of it (HorizonAfar).
+        if (net.neoforged.neoforge.network.registration.HorizonPayloads.away) return of(facts);
         return !facts.kind.startsWith("minecraft:") && (known == null || !known.getUUID().equals(facts.uuid)) ? null : of(facts);
     }
 
@@ -303,6 +305,66 @@ public final class HorizonEntities {
 
     static void made(int number, Entity entity) {
         MADE.put(number, entity);
+    }
+
+    /**
+     * Those Horizon knows nothing of (alone) that one who plays from another game sees, written for it: each its number, its type, where it is and goes; one of which it wasn't told yet (`told`: those it was, kept up
+     * to date), with what it shows. False when there is none, nor was any the last time.
+     */
+    public static boolean loose(net.minecraft.world.entity.player.Player player, java.util.Set<Integer> told, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
+        List<Entity> there = new ArrayList<>();
+        for (Entity entity : ALONE.values()) if (!entity.isRemoved() && entity.level() == player.level() && entity.distanceToSqr(player) < 96 * 96) there.add(entity);
+        if (there.isEmpty() && told.isEmpty()) return false;
+        java.util.Set<Integer> now = new java.util.HashSet<>();
+        buffer.horizonValues.add(there.size());
+        for (Entity entity : there) {
+            int number = entity.getId();
+            now.add(number);
+            buffer.horizonValues.add(number);
+            buffer.horizonValues.add(EntityType.getKey(entity.getType()));
+            net.minecraft.world.phys.Vec3 goes = entity.getDeltaMovement();
+            for (double d : new double[] {entity.getX(), entity.getY(), entity.getZ(), goes.x, goes.y, goes.z}) buffer.horizonValues.add(d);
+            buffer.horizonValues.add(entity.getYRot());
+            buffer.horizonValues.add(entity.getXRot());
+            boolean fresh = !told.contains(number);
+            buffer.horizonValues.add(fresh);
+            if (!fresh) continue;
+            if (entity instanceof net.neoforged.neoforge.entity.IEntityWithComplexSpawn more) more.writeSpawnData(buffer);
+            List<net.minecraft.network.syncher.SynchedEntityData.DataValue<?>> shows = entity.getEntityData().getNonDefaultValues();
+            net.minecraft.network.syncher.SynchedEntityData.horizonWrite(shows == null ? List.of() : shows, buffer);
+        }
+        told.clear();
+        told.addAll(now);
+        return true;
+    }
+
+    /** What another game's server wrote so: the client has those, and no other. */
+    public static void looseNow(net.minecraft.network.RegistryFriendlyByteBuf buffer) {
+        java.util.Set<Integer> now = new java.util.HashSet<>();
+        for (int n = (Integer) buffer.horizonValues.take(); n > 0; n--) {
+            int number = (Integer) buffer.horizonValues.take();
+            net.minecraft.resources.ResourceLocation kind = (net.minecraft.resources.ResourceLocation) buffer.horizonValues.take();
+            double[] at = new double[6];
+            for (int i = 0; i < 6; i++) at[i] = (Double) buffer.horizonValues.take();
+            float yaw = (Float) buffer.horizonValues.take(), pitch = (Float) buffer.horizonValues.take();
+            Entity entity = ALONE.get(number);
+            if ((Boolean) buffer.horizonValues.take()) {
+                entity = net.neoforged.neoforge.registries.HorizonRegistries.knownEntityType(kind.toString()).create(net.neoforged.neoforge.network.registration.HorizonPayloads.there);
+                if (entity == null) throw new IllegalStateException("no " + kind + " made");
+                entity.setPos(at[0], at[1], at[2]);
+                if (entity instanceof net.neoforged.neoforge.entity.IEntityWithComplexSpawn more) more.readSpawnData(buffer);
+                entity.getEntityData().horizonRead(buffer);
+                ALONE.put(number, entity);
+            }
+            now.add(number);
+            if (entity == null) continue;
+            entity.setPos(at[0], at[1], at[2]);
+            entity.setDeltaMovement(at[3], at[4], at[5]);
+            entity.setYRot(yaw);
+            entity.setXRot(pitch);
+            entity.tickCount++;
+        }
+        ALONE.keySet().removeIf(number -> !now.contains(number));
     }
 
     /** Those that are gone, let go (HorizonBridge.serverTick, now and then). */

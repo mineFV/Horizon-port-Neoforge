@@ -97,6 +97,45 @@ public final class HorizonAfar {
         tell(player, "tile", values);
     }
 
+    /** The mod's own entities who plays elsewhere is shown, by their number, and by whom. */
+    private static final Map<Integer, java.util.Set<HorizonPlayer>> SHOWN = new HashMap<>();
+
+    /** That player's game is shown an entity of the mod's own from now on (`shown`), or no more. */
+    public static void entity(HorizonPlayer player, int number, boolean shown) {
+        java.util.Set<HorizonPlayer> by = SHOWN.computeIfAbsent(number, n -> new java.util.HashSet<>());
+        if (shown) by.add(player);
+        else by.remove(player);
+        if (by.isEmpty()) SHOWN.remove(number);
+        net.minecraft.world.entity.Entity entity = shown ? net.minecraft.world.entity.HorizonEntities.seen(number) : null;
+        if (entity == null || entity.getEntityData() == null) return;
+        java.util.List<net.minecraft.network.syncher.SynchedEntityData.DataValue<?>> values = entity.getEntityData().getNonDefaultValues();
+        if (values != null) shows(player, number, values);
+    }
+
+    private static void shows(HorizonPlayer player, int number, java.util.List<net.minecraft.network.syncher.SynchedEntityData.DataValue<?>> values) {
+        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(null, HorizonAccess.INSTANCE);
+        buffer.horizonValues.add(number);
+        net.minecraft.network.syncher.SynchedEntityData.horizonWrite(values, buffer);
+        tell(player, "entity", buffer.horizonValues);
+    }
+
+    /** The numbers of those Horizon knows nothing of (HorizonEntities.loose) each of them was told of. */
+    private static final Map<HorizonPlayer, java.util.Set<Integer>> LOOSE = new HashMap<>();
+
+    /** A server's tick ends: what those entities show their clients changed; where the others are. */
+    static void entitiesChanged() {
+        for (HorizonPlayer player : HorizonPlayer.all()) {
+            if (playsHere(player) || !player.horizonThere()) continue;
+            RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(null, HorizonAccess.INSTANCE);
+            if (net.minecraft.world.entity.HorizonEntities.loose(player, LOOSE.computeIfAbsent(player, p -> new java.util.HashSet<>()), buffer)) tell(player, "loose", buffer.horizonValues);
+        }
+        for (Map.Entry<Integer, java.util.Set<HorizonPlayer>> e : SHOWN.entrySet()) {
+            net.minecraft.world.entity.Entity entity = net.minecraft.world.entity.HorizonEntities.known(e.getKey());
+            java.util.List<net.minecraft.network.syncher.SynchedEntityData.DataValue<?>> values = entity == null || entity.getEntityData() == null ? null : entity.getEntityData().packDirty();
+            if (values != null) for (HorizonPlayer player : e.getValue()) shows(player, e.getKey(), values);
+        }
+    }
+
     // ---- in the game of who plays on another's server
 
     /** What that server said of the block entities there, by their places. */
@@ -113,6 +152,19 @@ public final class HorizonAfar {
                 if (there != null) there.handleUpdateTag(tag, HorizonAccess.INSTANCE);
             }
             case "!menu" -> menu(values);
+            case "!loose" -> {
+                RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(null, HorizonAccess.INSTANCE);
+                buffer.horizonValues = values;
+                net.minecraft.world.entity.HorizonEntities.looseNow(buffer);
+            }
+            case "!entity" -> {
+                int number = (Integer) values.take();
+                net.minecraft.world.entity.Entity entity = net.minecraft.world.entity.HorizonEntities.seen(number);
+                if (entity == null) return;
+                RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(null, HorizonAccess.INSTANCE);
+                buffer.horizonValues = values;
+                entity.getEntityData().horizonRead(buffer);
+            }
             case "!alone" -> {
                 LocalPlayer client = Minecraft.getInstance().player;
                 if (client != null) client.horizonServers().horizonAlone = client.horizonServers().containerMenu;
@@ -140,6 +192,7 @@ public final class HorizonAfar {
     /** The client is in another world than it was, or in none: nothing of that one stays. */
     static void left() {
         TAGS.clear();
+        net.minecraft.world.entity.HorizonEntities.forgetAll();
         for (BlockPos pos : HorizonBridge.keptPlaces()) HorizonBridge.letGo(pos);
     }
 

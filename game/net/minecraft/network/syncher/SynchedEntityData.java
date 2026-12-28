@@ -76,6 +76,36 @@ public class SynchedEntityData {
         return changed;
     }
 
+    /** Not the game's: these values written for another game, each its number, then as its kind goes to clients. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static void horizonWrite(List<DataValue<?>> values, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
+        buffer.horizonValues.add(values.size());
+        for (DataValue<?> value : values) {
+            buffer.horizonValues.add(value.id());
+            net.minecraft.network.codec.StreamCodec codec = value.serializer().codec();
+            if (!(codec instanceof net.minecraft.network.codec.HorizonStreamCodecs.Opaque)) codec.encode(buffer, value.value());
+            else if (value.value() instanceof java.util.Optional<?> maybe) {
+                buffer.horizonValues.add(maybe.isPresent());
+                if (maybe.isPresent()) buffer.horizonValues.add(maybe.get());
+            } else buffer.horizonValues.add(value.value());
+        }
+    }
+
+    /** Not the game's: those another game wrote, taken: the entity is told of each, as a client's is. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public void horizonRead(net.minecraft.network.RegistryFriendlyByteBuf buffer) {
+        for (int n = (Integer) buffer.horizonValues.take(); n > 0; n--) {
+            DataItem item = itemsById[(Integer) buffer.horizonValues.take()];
+            net.minecraft.network.codec.StreamCodec codec = item.accessor.serializer().codec();
+            Object value;
+            if (!(codec instanceof net.minecraft.network.codec.HorizonStreamCodecs.Opaque)) value = codec.decode(buffer);
+            else if (item.getValue() instanceof java.util.Optional) value = (Boolean) buffer.horizonValues.take() ? java.util.Optional.of(buffer.horizonValues.take()) : java.util.Optional.empty();
+            else value = buffer.horizonValues.take();
+            item.setValue(value);
+            entity.onSyncedDataUpdated(item.accessor);
+        }
+    }
+
     /** The stand-in for SynchedEntityData.Builder: each of the class's own data, given its first value once. */
     public static class Builder {
         private final SyncedDataHolder entity;
