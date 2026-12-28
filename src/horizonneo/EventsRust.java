@@ -181,8 +181,11 @@ final class EventsRust {
             }
 
             /// What another than the client's own player wears in a slot, as its server had it a tick ago: a client of Horizon's keeps that for itself. Without waiting, for each frame asks it:
-            /// None until the player's next tick has asked, or where the server is another process.
+            /// None until the player's next tick has asked. Where the server is another game's, what that one says (told.rs).
             pub fn worn(entity: u32, slot: &str) -> Option<Compound> {
+                if crate::away() {
+                    return crate::told::worn(entity, slot);
+                }
                 if lock(&PLAYERS).is_empty() {
                     return None;
                 }

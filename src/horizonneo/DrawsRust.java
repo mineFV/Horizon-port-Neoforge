@@ -1062,8 +1062,14 @@ final class DrawsRust {
                         }
                         // What another wears, as its server told this client; the client's own player's is their inventory's.
                         ["equipment", key, worn] => {
-                            let there = host.living(host.entity(key.parse().ok()?)?)?.equipment(host, crate::entities::slot(worn)?);
-                            bridge::hand(Tag::Compound(there.and_then(|stack| stack.to_nbt(host)).unwrap_or_default()));
+                            let entity = host.entity(key.parse().ok()?)?;
+                            let there = match host.living(entity) {
+                                Some(living) => living.equipment(host, crate::entities::slot(worn)?).and_then(|stack| stack.to_nbt(host)),
+                                // Of another, a client knows what its server told it (told.rs).
+                                None if crate::away() => crate::told::worn(entity.id(), worn),
+                                None => return None,
+                            };
+                            bridge::hand(Tag::Compound(there.unwrap_or_default()));
                             "tag".to_string()
                         }
                         ["entitymore", key] => {

@@ -147,6 +147,7 @@ final class SdkPack {
         sources.put(DrawsRust.FILE, DrawsRust.module(id).getBytes(StandardCharsets.UTF_8));
         sources.put(HereRust.FILE, HereRust.module(id).getBytes(StandardCharsets.UTF_8));
         sources.put(LooksRust.FILE, LooksRust.module(id).getBytes(StandardCharsets.UTF_8));
+        sources.put(ToldRust.FILE, ToldRust.module(id).getBytes(StandardCharsets.UTF_8));
         sources.put(EntitiesRust.FILE, EntitiesRust.text(id).getBytes(StandardCharsets.UTF_8));
         sources.put(SdkRust.LEVEL_DAT, SdkRust.levelDat().getBytes(StandardCharsets.UTF_8));
         copied.put(SdkRust.BRIDGE, bridge);

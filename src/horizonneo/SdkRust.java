@@ -306,6 +306,7 @@ final class SdkRust {
             mod entities;
             mod events;
             mod here;
+            mod told;
             mod leveldat;
             mod looks;
             mod says;
@@ -332,6 +333,7 @@ final class SdkRust {
                     }
                     // The mod's own messages, for those whose game is another than this one.
                     registrar.payload_handlers().registrar("{VERSION}").optional().play_bidirectional(mail(), std::sync::Arc::new(Mail), Some(std::sync::Arc::new(Mail)));
+                    registrar.payload_handlers().registrar("{VERSION}").optional().play_to_client(told::channel(), Some(std::sync::Arc::new(told::Told)));
                     draws::register(registrar);
                     screens::register_keys(registrar);
                     entities::register_tickets(registrar);
@@ -583,6 +585,7 @@ final class SdkRust {
                     written(host, ended);
                     if post {
                         here::ticked(host);
+                        told::ticked(host);
                         says::under(&mut *host);
                         chunks_came(host);
                     }
@@ -860,6 +863,9 @@ final class SdkRust {
                 fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
                     bridge::joined(event.player, event.name);
                     count_guests(host, None);
+                    if !plays_here(&*host, event.player) {
+                        told::joined(host, event.player);
+                    }
                     events::of_player(host, "logged_in", event.player, event.name, &[]);
                 }
 
@@ -873,9 +879,11 @@ final class SdkRust {
                 fn player_logged_out(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedOutEvent<'_>) {
                     events::of_player(host, "logged_out", event.player, event.name, &[]);
                     count_guests(host, Some(event.player));
+                    told::left(Some(event.player));
                 }
 
-                /// An entity of the mod's own is shown to a player, or no more: those whose game is another than this one are told what it shows its clients (HorizonAfar.entity).
+                /// An entity is shown to a player, or no more: those whose game is another than this one are told what one of the mod's own shows its clients (HorizonAfar.entity), and what of the
+                /// mod's another wears (told.rs).
                 fn player_start_tracking(&self, host: &mut dyn ServerHost, event: &mut PlayerStartTrackingEvent<'_>) {
                     entity_shown(host, event.kind, event.player, event.name, event.entity, true);
                 }
@@ -989,6 +997,7 @@ final class SdkRust {
                     events::of_client(host, "client_logged_out");
                     if AWAY.swap(false, std::sync::atomic::Ordering::Relaxed) {
                         screens::afar(None);
+                        told::gone();
                         bridge::client_of(None, false, &mut draws::client(&*host));
                     }
                 }
@@ -1024,6 +1033,7 @@ final class SdkRust {
                 /// One of them was read: its values in place of the defaults the mod loaded with, then ModConfigEvent.Loading.
                 fn config_loading(&self, _: HostSide<'_>, event: &mut ConfigLoadingEvent<'_>) {
                     if event.config.mod_id == "{MOD}" {
+                        told::setting(event.config);
                         bridge::config(&event.config.file, &event.config.text, false);
                     }
                 }
@@ -1031,6 +1041,7 @@ final class SdkRust {
                 /// The player changed one as the game runs, or the mod's own code did.
                 fn config_reloading(&self, _: HostSide<'_>, event: &mut ConfigReloadingEvent<'_>) {
                     if event.config.mod_id == "{MOD}" {
+                        told::setting(event.config);
                         bridge::config(&event.config.file, &event.config.text, true);
                     }
                 }
@@ -1071,6 +1082,7 @@ final class SdkRust {
                     bridge::server_stopped(&mut |question: &[u16]| answer(&mut *host, None, None, question, false));
                     entities::tickets_gone();
                     here::gone();
+                    told::left(None);
                     events::gone();
                 }
 
@@ -1383,7 +1395,11 @@ final class SdkRust {
             }
 
             fn entity_shown(host: &mut dyn ServerHost, kind: &str, player: u128, name: &str, entity: u32, shown: bool) {
-                if !kind.starts_with("{MOD}:") || plays_here(&*host, player) {
+                if plays_here(&*host, player) {
+                    return;
+                }
+                told::shown(host, kind, player, entity, shown);
+                if !kind.starts_with("{MOD}:") {
                     return;
                 }
                 let level = host.player(player).and_then(|p| p.level(&*host));
