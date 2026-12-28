@@ -36,7 +36,7 @@ final class SdkTest {
         c.yes("the table's type", table.contains("pub const TYPES: &[(&str, &[&str], Option<&str>)] = &[\n"));
         c.yes("each serializer with its recipe type", table.contains("pub const RECIPE_SERIALIZERS: &[(&str, &str)] = &[\n    (\"m:crushing\", \"m:crushing\"),\n];"));
 
-        String lib = SdkRust.lib("m", "Machines", "1.0");
+        String lib = SdkRust.lib("m", "Machines", "1.0", "26.3");
         c.yes("the mod's name in its doc", lib.startsWith("//! Machines 1.0 for Horizon, made by horizon-port-neoforge"));
         c.yes("no unsafe code of its own", lib.contains("#![deny(unsafe_code)]"));
         c.yes("its Hooks declare each type for its blocks, with a Part",
@@ -129,6 +129,9 @@ final class SdkTest {
                 lib.contains("fn server_started(&self, host: &mut dyn ServerHost, _: &mut ServerStartedEvent) {") && lib.contains("WORLD_KEEPS.get_existing(host.attachments(), Holder::Level)")
                 && lib.contains("bridge::server_started(kept, &mut world);") && lib.contains("bridge::server_stopping(&mut world)") && lib.contains("bridge::server_stopped(&mut |question: &[u16]|")
                 && lib.contains("WORLD_KEEPS.set(host.attachments(), Holder::Level, kept)") && lib.contains("name: \"java_world\","));
+        String later = SdkRust.lib("m", "Machines", "1.0", "26.4.1");
+        c.yes("nor on a later Horizon, whose hook gives a host and a handle", later.contains("fn living_breathe(&self, _: &mut dyn ServerHost, event: &mut LivingBreatheEvent) {\n        if !says::breathes(event.entity.id()) {"));
+        c.same("the rest is the same", lib.lines().filter(l -> !l.contains("living_breathe") && !l.contains("says::breathes")).toList(), later.lines().filter(l -> !l.contains("living_breathe") && !l.contains("says::breathes")).toList());
         c.yes("nobody breathes in the mod's own fluids", lib.contains("if !says::breathes(event.entity) {\n            event.can_breathe = false;") && lib.contains("says::under(&mut *host);"));
         c.yes("the mod's menu closed with Horizon's over its block, but where another takes its place", lib.contains("fn player_container_close(&self, host: &mut dyn ServerHost, event: &mut PlayerContainerCloseEvent<'_>) {\n"
                 + "        if event.pos.is_some() && !here::is_open(event.player) && !OPENING.load("));

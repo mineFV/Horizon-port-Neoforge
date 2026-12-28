@@ -251,9 +251,14 @@ final class SdkRust {
         return "[" + p[0] + ".0, " + p[1] + ".0]";
     }
 
-    /** `lib.rs`, for the mod `id` (`name` and `version` as its manifest gives them). */
-    static String lib(String id, String name, String version) {
-        return LIB_TEMPLATE.replace("{VERSION}", version).replace("{NAME}", name + " " + version).replace("{MOD}", id).replace("{ARMS}", Arms.PROPERTY).replace("{CELL}", Cells.PROPERTY);
+    /**
+     * `lib.rs`, for the mod `id` (`name` and `version` as its manifest gives them). game: the Minecraft of the build of Horizon it is
+     * written for (sdk.json), whose API isn't 26.3's in one place since 26.4.
+     */
+    static String lib(String id, String name, String version, String game) {
+        boolean first = game.equals("26.3");
+        return LIB_TEMPLATE.replace("{BREATHES}", first ? "_: &dyn LoopContext, event: &mut LivingBreatheEvent<'_>" : "_: &mut dyn ServerHost, event: &mut LivingBreatheEvent")
+                .replace("{BREATHER}", first ? "event.entity" : "event.entity.id()").replace("{VERSION}", version).replace("{NAME}", name + " " + version).replace("{MOD}", id).replace("{ARMS}", Arms.PROPERTY).replace("{CELL}", Cells.PROPERTY);
     }
 
     /** In two parts: a constant of Java's is at most 65535 bytes. */
@@ -873,8 +878,8 @@ final class SdkRust {
                 }
 
                 /// Whether one breathes: not in the mod's own fluids (says.rs, breathes).
-                fn living_breathe(&self, _: &dyn LoopContext, event: &mut LivingBreatheEvent<'_>) {
-                    if !says::breathes(event.entity) {
+                fn living_breathe(&self, {BREATHES}) {
+                    if !says::breathes({BREATHER}) {
                         event.can_breathe = false;
                     }
                 }

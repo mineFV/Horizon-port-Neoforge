@@ -138,7 +138,7 @@ final class SdkPack {
         String pinned = manifest.stripTrailing() + "\n\n# The code: the mod's Java, translated, and Horizon's side of the bridge, pinned to the SDK of this build\n"
                 + "# (horizon-port-neoforge's pack --sdk).\n[native]\ngame = \"" + game + "\"\nhorizon = \"" + commit + "\"\nmixins = \"" + mixins + "\"\n";
         sources.put("Cargo.toml", cargo(id, version).getBytes(StandardCharsets.UTF_8));
-        sources.put(SdkRust.LIB, SdkRust.lib(id, oneLine(name == null ? id : name), oneLine(version)).getBytes(StandardCharsets.UTF_8));
+        sources.put(SdkRust.LIB, SdkRust.lib(id, oneLine(name == null ? id : name), oneLine(version), game).getBytes(StandardCharsets.UTF_8));
         Map<String, Path> copied = new TreeMap<>();
         sources.put(ScreensRust.FILE, ScreensRust.module(id).getBytes(StandardCharsets.UTF_8));
         sources.put(DrawsRust.FILE, DrawsRust.module(id).getBytes(StandardCharsets.UTF_8));

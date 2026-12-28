@@ -36,7 +36,7 @@ final class EntitiesTest {
             String table = Entities.table(kinds);
             c.yes("each in types.rs", table.contains("    (\"m:deep/spark\", false, [0.5, 0.5, 0.13], false, true, false, 4, 20),\n    (\"m:helper\", true, [0.6, 0.65, 0.5525], true, false, true, 5, 3),\n];"));
             c.yes("the sounds of those that live alone", table.contains("ENTITY_SOUNDS: &[(&str, [&str; 3])] = &[\n    (\"m:helper\", [\"\", \"m:ouch\", \"\"]),\n];"));
-            String lib = SdkRust.lib("m", "M", "1"), entities = EntitiesRust.text("m");
+            String lib = SdkRust.lib("m", "M", "1", "26.3"), entities = EntitiesRust.text("m");
             c.yes("declared, ticked, sized and let go by the package", !lib.contains("declare_general_entity") && lib.contains("fn entity_tick_pre(") && lib.contains("fn entity_size(")
                     && lib.contains("bridge::entity_left(event.entity)"));
             c.yes("what its Java saves of one kept with it, under the mod's name", entities.contains("pub static OWN_SAVED") && entities.contains("namespace: \"m\"") && lib.contains("entities::OWN_SAVED.set("));
