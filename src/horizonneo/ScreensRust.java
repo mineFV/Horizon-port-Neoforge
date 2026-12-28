@@ -79,6 +79,9 @@ final class ScreensRust {
                 *lock(&HELD) = None;
             }
 
+            /// There, how large it was over each block's menu when it was last seen: a menu is laid out before its server's word of it is read.
+            static SIZES: Mutex<BTreeMap<String, [i32; 2]>> = Mutex::new(BTreeMap::new());
+
             /// What its Horizon menu held in its slots but the player's as the mod's Java was last told.
             static HELD: Mutex<Option<mod_api::Compound>> = Mutex::new(None);
 
@@ -102,7 +105,8 @@ final class ScreensRust {
             /// Whether the menu of a `block` is drawn by the mod's own screen, its background and labels its own: how large then.
             pub fn own(block: &str) -> Option<[i32; 2]> {
                 if crate::away() {
-                    return *lock(&AFAR);
+                    let now = *lock(&AFAR);
+                    return now.or_else(|| lock(&SIZES).get(block).copied()).or(Some([0, 0]));
                 }
                 lock(&OWN).get(block).copied()
             }
@@ -268,8 +272,11 @@ final class ScreensRust {
 
             /// The mod's own screen over the menu of the block, as Horizon draws the menu's panel: false when it isn't one.
             pub fn draw(host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) -> bool {
-                if own(event.block).is_none() {
+                let Some(size) = own(event.block) else {
                     return false;
+                };
+                if crate::away() && size[0] > 0 && lock(&SIZES).get(event.block) != Some(&size) {
+                    lock(&SIZES).insert(event.block.to_string(), size);
                 }
                 let shift = lock(&OPEN).shift;
                 let mouse = host.cursor();

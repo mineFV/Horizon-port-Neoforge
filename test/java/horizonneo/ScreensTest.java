@@ -72,6 +72,7 @@ final class ScreensTest {
         }
 
         String rs = ScreensRust.module("m");
+            c.yes("in another game, a menu laid out before its server's word of it is read is the mod's own too: its title once", rs.contains("return now.or_else(|| lock(&SIZES).get(block).copied()).or(Some([0, 0]));"));
         c.yes("no placeholder left", !rs.contains("{MOD}"));
         c.yes("a frame asked of the mod's Java once, with the stack on the cursor, painted on both sides of the slots", rs.contains("bridge::screen(")
                 && rs.contains("paint(host, &mut *event.draw, &made.under, shift);") && rs.contains("open.over = made.over;"));
