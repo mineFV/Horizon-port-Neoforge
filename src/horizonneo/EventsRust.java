@@ -156,11 +156,13 @@ final class EventsRust {
                 "seed", "statistic", "target", "using",
             ];
 
-            /// As the player's last tick ended; what wasn't asked yet, then and there, of the thread that ticks.
+            /// As the player's last tick ended; what wasn't asked yet, then and there, of the thread that ticks. Where nobody says (a world being left, a server that is late), an item is
+            /// taken as ready, until a tick says.
             pub fn of_server(question: &[u16]) -> Option<Vec<u16>> {
                 let asked = String::from_utf16_lossy(question);
+                let ready = asked.starts_with("cooldown ").then(|| "0".encode_utf16().collect());
                 if !OF_SERVER.contains(&asked.split(' ').next().unwrap_or("")) || lock(&PLAYERS).is_empty() {
-                    return None;
+                    return ready;
                 }
                 lock(&WANTED).insert(asked.clone(), TICK.load(Ordering::Relaxed));
                 let known = lock(&KEPT).get(&asked).cloned();
@@ -168,15 +170,14 @@ final class EventsRust {
                     Some(answer) => answer,
                     None => {
                         let Some((said, tag)) = bridge::elsewhere(question) else {
-                            // Not answered in time: an item nobody asked about yet is taken as ready, until the next tick says.
-                            return asked.starts_with("cooldown ").then(|| "0".encode_utf16().collect());
+                            return ready;
                         };
                         let answer = Answer { said, tag };
                         lock(&KEPT).insert(asked, answer.clone());
                         answer
                     }
                 };
-                given(answer)
+                given(answer).or(ready)
             }
 
             /// What another than the client's own player wears in a slot, as its server had it a tick ago: a client of Horizon's keeps that for itself. Without waiting, for each frame asks it:
