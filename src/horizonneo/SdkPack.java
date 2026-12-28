@@ -159,6 +159,7 @@ final class SdkPack {
         Map<String, byte[]> made = new TreeMap<>();
         for (Tab t : tabs) made.put(t.file(), t.text().getBytes(StandardCharsets.UTF_8));
         content2.rewritten().forEach((file, text) -> made.put(file, text.getBytes(StandardCharsets.UTF_8)));
+        String advancements = advancements(resources, made);
         // The tags the mod finds in a NeoForge server that its own files don't give (ServerTags).
         ServerTags.Carried tags = ServerTags.carried(code, resources, ServerTags.gameJar(o.sdk(), game));
         tags.files().forEach((file, text) -> made.put(file, text.getBytes(StandardCharsets.UTF_8)));
@@ -242,13 +243,24 @@ final class SdkPack {
         List<Drops.Drop> drops = named(drops(types, content2), known);
         content2 = content2.done(drops);
         sources.put(SdkRust.TYPES, (SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks, models.transmitters(), models.layered(),
-                drops, kept.bare(), drawn) + "\n" + Entities.table(kinds) + "\n" + WorldTextures.table(world, squared) + "\n" + Models.table(models.sided(), models.tinted(), items.fluidItem()) + "\n" + logged(logged) + "\n" + cells.table() + "\n" + Vibrations.table(Vibrations.read(code, owned, modelNotes)) + "\n" + Endermen.table(Endermen.read(code, owned, modelNotes)) + "\n" + lang + "\n" + fluids.table()).getBytes(StandardCharsets.UTF_8));
+                drops, kept.bare(), drawn) + "\n" + Entities.table(kinds) + "\n" + WorldTextures.table(world, squared) + "\n" + Models.table(models.sided(), models.tinted(), items.fluidItem()) + "\n" + logged(logged) + "\n" + cells.table() + "\n" + Vibrations.table(Vibrations.read(code, owned, modelNotes)) + "\n" + Endermen.table(Endermen.read(code, owned, modelNotes)) + "\n" + lang + "\n" + advancements + "\n" + fluids.table()).getBytes(StandardCharsets.UTF_8));
         sources.put("README.md", readme(id, content2, tabs, modelNotes, kept, tags).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
         for (byte[] b : sources.values()) sourceBytes += b.length;
         for (Path p : copied.values()) sourceBytes += Files.size(p);
         if (sources.size() + copied.size() > MAX_SOURCES || sourceBytes > MAX_SOURCE_BYTES) {
             why.add("its sources take " + (sourceBytes >> 20) + " MiB in " + (sources.size() + copied.size()) + " files: Horizon takes 64 MiB in " + MAX_SOURCES + " at most");
+        }
+        Set<String> tagged = new TreeSet<>(resources.keySet());
+        tagged.addAll(made.keySet());
+        tagged.removeIf(n -> !n.matches("data/[^/]+/tags/.+\\.json"));
+        for (String n : tagged) {
+            try {
+                String text = ServerTags.optional(made.containsKey(n) ? new String(made.get(n), StandardCharsets.UTF_8) : Files.readString(resources.get(n), StandardCharsets.UTF_8));
+                if (text != null) made.put(n, text.getBytes(StandardCharsets.UTF_8));
+            } catch (Json.Invalid e) {
+                why.add(n + " can't be read: " + e.getMessage());
+            }
         }
         why.addAll(contentProblems(resources, owned));
         Set<String> folded = new HashSet<>();
@@ -755,6 +767,26 @@ final class SdkPack {
     private static String logged(List<String> blocks) {
         StringBuilder b = new StringBuilder("/// The mod's blocks that hold a fluid by a property of its own: water by the game's here (lib.rs, without_arms and ours).\npub const LOGS: &[&str] = &[\n");
         for (String block : new TreeSet<>(blocks)) b.append("    ").append(Machines.rust(block)).append(",\n");
+        return b.append("];\n").toString();
+    }
+
+    /** The advancements the package gives by itself (Advancements.given), taken out of its content: a Rust table of types.rs. */
+    private static String advancements(Map<String, Path> resources, Map<String, byte[]> made) throws IOException {
+        Map<String, String> all = new TreeMap<>();
+        for (Map.Entry<String, Path> e : resources.entrySet()) if (e.getKey().matches("data/[^/]+/advancement/.+\\.json")) all.put(e.getKey(), Files.readString(e.getValue(), StandardCharsets.UTF_8));
+        made.forEach((file, text) -> {
+            if (file.matches("data/[^/]+/advancement/.+\\.json")) all.put(file, new String(text, StandardCharsets.UTF_8));
+        });
+        StringBuilder b = new StringBuilder("/// The mod's advancements with a trigger of its own, and those under them: given as the world's data is read (lib.rs, data_pack_files).\npub const ADVANCEMENTS: &[(&str, &str)] = &[\n");
+        try {
+            for (String file : Advancements.given(all)) {
+                b.append("    (").append(Machines.rust(Advancements.key(file))).append(", ").append(Machines.rust(Json.write(Json.parse(all.get(file))))).append("),\n");
+                resources.remove(file);
+                made.remove(file);
+            }
+        } catch (Json.Invalid e) {
+            throw new IOException("an advancement can't be read: " + e.getMessage(), e);
+        }
         return b.append("];\n").toString();
     }
 

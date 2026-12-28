@@ -11,6 +11,9 @@ import java.util.Optional;
 public abstract class Property<T extends Comparable<T>> {
     private final Class<T> clazz;
     private final String name;
+    /** Asked each time a state's property is read, and made of all its values' (hashCode). */
+    private int hash;
+    private boolean hashed;
 
     protected Property(String name, Class<T> clazz) {
         this.clazz = clazz;
@@ -44,7 +47,11 @@ public abstract class Property<T extends Comparable<T>> {
 
     @Override
     public final int hashCode() {
-        return generateHashCode();
+        if (!hashed) {
+            hash = generateHashCode();
+            hashed = true;
+        }
+        return hash;
     }
 
     public int generateHashCode() {
