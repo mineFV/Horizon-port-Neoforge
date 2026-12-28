@@ -899,10 +899,11 @@ final class DrawsRust {
                 }
             }
 
-            /// What the mod's Java asks on a client: what its own copy of the world says, else in a world played alone what its server's does (events.rs, of_server).
+            /// What the mod's Java asks on a client: what its own copy of the world says, else in a world played alone what its server's does (events.rs, of_server), on another game's what of_guest makes of
+            /// that copy (entities.rs).
             pub fn client(host: &dyn ClientHost) -> impl FnMut(&[u16]) -> Option<Vec<u16>> + '_ {
                 let mut own = of_client(host);
-                move |question: &[u16]| own(question).or_else(|| crate::events::of_server(question))
+                move |question: &[u16]| own(question).or_else(|| if crate::away() { crate::entities::of_guest(host, question) } else { crate::events::of_server(question) })
             }
 
             /// The main inventory of the client's own player, by the game's numbers, as the menu they have open shows it: their own (46 slots, the main ones from the 10th, then the hotbar), or another's,

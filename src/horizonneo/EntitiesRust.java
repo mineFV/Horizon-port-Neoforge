@@ -20,7 +20,7 @@ final class EntitiesRust {
             use crate::{bridge, types};
             use mod_api::{
                 ActiveEffect, AttachmentCodec, AttachmentType, AttributeDisplay, AttributeModifier, AttributeOperation, AttributeTooltip, BlockFace, BlockKey,
-                BlockShapeKind, BlockState, ClipBlock, ClipFluid, Compound, EntityRef, EntityUuid, EquipmentSlot, ExplosionInteraction,
+                BlockShapeKind, BlockState, ClientHost, ClipBlock, ClipFluid, Compound, EntityRef, EntityUuid, EquipmentSlot, ExplosionInteraction,
                 ExplosionSettings, CriterionContext, CriterionTest, CriterionTestError, GameMode, GameRuleValue, Hand, Holder, Host, HostBlockStates, Identifier, ItemStack, LevelRef, MobCategory,
                 MobRef, ModifierLifetime, PackType, PathType, PlayerRef, Registrar, Sentiment, ServerHost, SoundSource, StatType, SupportType,
                 Tag, TicketController, TicketOwner,
@@ -643,19 +643,7 @@ final class EntitiesRust {
                     ("setattributebase", [key, name, value]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| {
                         Some(l.set_attribute_base(&mut *host, name, f64::from_bits(value.parse::<i64>().ok()? as u64)).to_string())
                     }),
-                    ("modifiers", [key, name]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| l.attribute_modifiers(&*host, &attribute(name, true))).map(|all| {
-                        let line = |m: &AttributeModifier| {
-                            let how = match m.operation {
-                                AttributeOperation::AddValue => 0,
-                                AttributeOperation::AddMultipliedBase => 1,
-                                AttributeOperation::AddMultipliedTotal => 2,
-                                // One of a later version's: not one the Java has.
-                                _ => return String::new(),
-                            };
-                            format!("{} {} {how}", m.id, bits(m.amount))
-                        };
-                        all.iter().map(line).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\\n")
-                    }),
+                    ("modifiers", [key, name]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| l.attribute_modifiers(&*host, &attribute(name, true))).map(|all| modifier_lines(&all)),
                     ("addmodifier", [key, name, id, amount, how, kept]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| {
                         let operation = match *how {
                             "0" => AttributeOperation::AddValue,
@@ -704,7 +692,7 @@ final class EntitiesRust {
                         bridge::hand(Tag::Compound(all));
                         Some("tag".to_string())
                     }),
-                    ("fed", [key]) => player(host, key).and_then(|p| p.food(&*host)).map(|f| format!("{} {} {}", f.level, f.saturation.to_bits() as i32, f.exhaustion.to_bits() as i32)),
+                    ("fed", [key]) => player(host, key).and_then(|p| fed(&*host, p)),
                     ("levels", [key]) => player(host, key).and_then(|p| p.experience(&*host)).map(|e| e.level.to_string()),
                     ("givelevels", [key, n]) => player(host, key).and_then(|p| Some(p.give_levels(&mut *host, n.parse().ok()?).to_string())),
                     // Of one who just died (radiation tires whom it kills) Horizon keeps nothing of it, and nobody asks for it again: who comes back is fed anew.
@@ -720,10 +708,7 @@ final class EntitiesRust {
                     }),
                     ("statistic", [key, kind, id]) => player(host, key).and_then(|p| p.stat(&*host, statistic(kind)?, id)).map(|n| n.to_string()),
                     ("canharm", [key, other]) => player(host, key).and_then(|p| p.can_harm(&*host, player(host, other)?)).map(|b| b.to_string()),
-                    ("effects", [key]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| l.effects(&*host)).map(|all| {
-                        let line = |e: &ActiveEffect| format!("{} {} {} {} {} {}", e.id.id(&*host), e.duration, e.amplifier, e.ambient, e.visible, e.show_icon);
-                        all.iter().map(line).collect::<Vec<_>>().join("\\n")
-                    }),
+                    ("effects", [key]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| l.effects(&*host)).map(|all| effect_lines(&*host, &all)),
                     ("effect", [key, about @ ..]) => effect(host, key, about, true),
                     ("addeffect", [key, about @ ..]) => effect(host, key, about, false),
                     ("removeeffect", [key, id]) => named(host, key).and_then(|e| host.living(e)).and_then(|l| {
@@ -760,18 +745,12 @@ final class EntitiesRust {
                     ("tnt", [x, y, z, angle]) => level.and_then(|l| lit(host, l, whole([x, y, z])?, real(angle)?)),
                     ("clip", [x0, y0, z0, x1, y1, z1, shape, fluid]) => level.and_then(|l| clip(&*host, l, [x0, y0, z0], [x1, y1, z1], shape, fluid)),
                     ("levelevent", [id, x, y, z, about]) => level.and_then(|l| level_event(host, l, id, [x, y, z], about)),
-                    ("worn", [id]) => Identifier::parse(id).ok().and_then(|id| host.item_key(&id)).map(|key| {
-                        let slot = host.item_default_component(key, "minecraft:equippable").and_then(|e| e.get("slot").cloned());
-                        if let Some(Tag::String(slot)) = slot { String::from_utf16_lossy(&slot.0) } else { "-".to_string() }
-                    }),
+                    ("worn", [id]) => worn_on(&*host, id),
                     ("resource", [id]) => Some(match Identifier::parse(id).ok().and_then(|id| host.resource(PackType::ServerData, &id)) {
                         Some(file) => format!("={}", String::from_utf8_lossy(&file)),
                         None => "-".to_string(),
                     }),
-                    ("intag", [registry, id, tag]) => {
-                        let registry = if registry.contains(':') { registry.to_string() } else { format!("minecraft:{registry}") };
-                        host.registry_entry(&registry, id).and_then(|e| host.registry_entry_in_tag(&e, tag)).map(|b| b.to_string())
-                    }
+                    ("intag", [registry, id, tag]) => in_tag(&*host, registry, id, tag),
                     _ => return Err(()),
                 })
             }
@@ -1047,6 +1026,77 @@ final class EntitiesRust {
                 let numbers: Vec<String> = at.iter().chain(&low).chain(&high).map(|v| bits(*v).to_string()).collect();
                 let dimension = entity.level(host).and_then(|l| l.dimension().id(host)).map(|d| format!(" {d}")).unwrap_or_default();
                 Some((format!("{} {kind} {} {} {is} {}{dimension}", entity.id(), (uuid >> 64) as i64, uuid as i64, numbers.join(" ")), unsaid))
+            }
+
+            /// Where an item is worn, by its name; "-" for one that isn't.
+            fn worn_on(host: &dyn Host, id: &str) -> Option<String> {
+                let key = host.item_key(&Identifier::parse(id).ok()?)?;
+                let slot = host.item_default_component(key, "minecraft:equippable").and_then(|e| e.get("slot").cloned());
+                Some(if let Some(Tag::String(slot)) = slot { String::from_utf16_lossy(&slot.0) } else { "-".to_string() })
+            }
+
+            fn in_tag(host: &dyn Host, registry: &str, id: &str, tag: &str) -> Option<String> {
+                let registry = if registry.contains(':') { registry.to_string() } else { format!("minecraft:{registry}") };
+                host.registry_entry(&registry, id).and_then(|e| host.registry_entry_in_tag(&e, tag)).map(|b| b.to_string())
+            }
+
+            /// The modifiers of an attribute, a line each: the id, the amount, how.
+            fn modifier_lines(all: &[AttributeModifier]) -> String {
+                let line = |m: &AttributeModifier| {
+                    let how = match m.operation {
+                        AttributeOperation::AddValue => 0,
+                        AttributeOperation::AddMultipliedBase => 1,
+                        AttributeOperation::AddMultipliedTotal => 2,
+                        // One of a later version's: not one the Java has.
+                        _ => return String::new(),
+                    };
+                    format!("{} {} {how}", m.id, bits(m.amount))
+                };
+                all.iter().map(line).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\\n")
+            }
+
+            fn effect_lines(host: &dyn Host, all: &[ActiveEffect]) -> String {
+                let line = |e: &ActiveEffect| format!("{} {} {} {} {} {}", e.id.id(host), e.duration, e.amplifier, e.ambient, e.visible, e.show_icon);
+                all.iter().map(line).collect::<Vec<_>>().join("\\n")
+            }
+
+            fn fed(host: &dyn Host, player: PlayerRef) -> Option<String> {
+                player.food(host).map(|f| format!("{} {} {}", f.level, f.saturation.to_bits() as i32, f.exhaustion.to_bits() as i32))
+            }
+
+            /// What the client of another game's server is asked that a world played alone asks its server (events.rs, of_server), as that client's own copy has it: what it isn't told is as it is of most:
+            /// nobody rides, climbs or is aimed at.
+            pub fn of_guest(host: &dyn ClientHost, question: &[u16]) -> Option<Vec<u16>> {
+                let asked = String::from_utf16_lossy(question);
+                let words: Vec<&str> = asked.split(' ').collect();
+                let uuid = |key: &str| u128::from_str_radix(&key.strip_prefix('p')?.replace('-', ""), 16).ok();
+                let own = |key: &str| host.local_player().filter(|p| uuid(key) == Some(p.uuid()) || p.entity().id().to_string() == key);
+                let entity = |key: &str| own(key).map(|p| p.entity()).or_else(|| host.entity(key.parse().ok()?));
+                let living = |key: &str| entity(key).and_then(|e| host.living(e));
+                let said = match words.as_slice() {
+                    ["attribute", key, name] => bits(living(key)?.attribute_value(host, &attribute(name, true))?).to_string(),
+                    ["attributebase", key, name] => bits(living(key)?.attribute_base(host, &attribute(name, true))?).to_string(),
+                    ["modifiers", key, name] => modifier_lines(&living(key)?.attribute_modifiers(host, &attribute(name, true))?),
+                    ["effects", key] => effect_lines(host, &living(key).and_then(|l| l.effects(host)).unwrap_or_default()),
+                    ["fed", key] => fed(host, own(key)?)?,
+                    ["entityname", key] => entity(key).and_then(|e| Some(format!("{} {}", i32::from(own(key).is_some()), e.name(host)?))).unwrap_or_else(|| "-".to_string()),
+                    ["highestfluid", key] => entity(key)?.fluid_heights(host).and_then(|all| all.into_iter().next()).map_or("-".to_string(), |(id, _)| id),
+                    ["glidingticks", key] => living(key).and_then(|l| l.gliding_ticks(host)).unwrap_or(0).to_string(),
+                    ["using", key] => match living(key).and_then(|l| Some((l.used_item_hand(host)?, l))) {
+                        None => "-".to_string(),
+                        Some((hand, l)) => format!("{} {}", if matches!(hand, Hand::Off) { "off_hand" } else { "main_hand" }, l.item_use_remaining(host).unwrap_or(0)),
+                    },
+                    ["climbing", key] => (living(key).and_then(|l| l.is_climbing(host)) == Some(true)).to_string(),
+                    ["haslevel", id] => (host.local_player()?.level(host)?.dimension().id(host)?.to_string() == *id).to_string(),
+                    ["floats" | "lefthanded" | "advancementdone" | "knowsrecipe" | "canharm" | "loots" | "persists", ..] => "false".to_string(),
+                    ["riders" | "rider" | "ridden", _] => String::new(),
+                    ["owner" | "target" | "itementity", _] => "-".to_string(),
+                    ["worn", id] => worn_on(host, id)?,
+                    ["intag", registry, id, tag] => in_tag(host, registry, id, tag)?,
+                    ["cooldown" | "statistic" | "permission" | "seed", ..] => "0".to_string(),
+                    _ => return None,
+                };
+                Some(said.encode_utf16().collect())
             }
 
             /// Those facts, what wasn't said there being what their server's (`theirs`) say of it.
