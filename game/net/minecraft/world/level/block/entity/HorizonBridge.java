@@ -1678,20 +1678,8 @@ public final class HorizonBridge {
      */
     public static String attributes(CompoundTag tag, String given) {
         net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag);
-        java.util.List<net.minecraft.world.item.component.ItemAttributeModifiers.Entry> had = new java.util.ArrayList<>();
         StringBuilder out = new StringBuilder();
-        for (String line : given.split("\n")) {
-            if (line.isEmpty()) continue;
-            String[] w = line.split(" ");
-            net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute = net.minecraft.world.entity.ai.attributes.HorizonAttributes.named(w[0]);
-            if (attribute == null) {
-                out.append(line).append('\n');
-                continue;
-            }
-            had.add(new net.minecraft.world.item.component.ItemAttributeModifiers.Entry(attribute, new net.minecraft.world.entity.ai.attributes.AttributeModifier(net.minecraft.resources.ResourceLocation.parse(w[1]),
-                    Double.longBitsToDouble(Long.parseLong(w[2])), net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.BY_ID.apply(Integer.parseInt(w[3]))),
-                    net.minecraft.world.entity.EquipmentSlotGroup.valueOf(w[4].toUpperCase(java.util.Locale.ROOT))));
-        }
+        java.util.List<net.minecraft.world.item.component.ItemAttributeModifiers.Entry> had = net.minecraft.world.item.component.ItemAttributeModifiers.horizonRead(given, out);
         net.neoforged.neoforge.event.ItemAttributeModifierEvent event = new net.neoforged.neoforge.event.ItemAttributeModifierEvent(stack, new net.minecraft.world.item.component.ItemAttributeModifiers(had, true));
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event);
         if (event.getModifiers().equals(had)) return null;

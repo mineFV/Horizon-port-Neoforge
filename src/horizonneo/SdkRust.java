@@ -1982,6 +1982,27 @@ final class SdkRust {
                 if let Some(name) = types.strip_prefix("has:") {
                     return Some(host.item_default_component(key, name).is_some().to_string());
                 }
+                // What it changes by itself of who has it, a line each, as HorizonBridge.attributes takes them.
+                if types == "attributes" {
+                    let Some(Tag::List(all)) = host.item_default_component(key, "minecraft:attribute_modifiers") else {
+                        return Some("-".to_string());
+                    };
+                    let text = |tag: Option<&Tag>| match tag {
+                        Some(Tag::String(s)) => Some(String::from_utf16_lossy(&s.0)),
+                        _ => None,
+                    };
+                    let mut lines = String::new();
+                    for one in &all {
+                        let amount = match one.get("amount") {
+                            Some(Tag::Double(bits)) => *bits as i64,
+                            Some(Tag::Int(n)) => f64::from(*n).to_bits() as i64,
+                            _ => return None,
+                        };
+                        let how = ["add_value", "add_multiplied_base", "add_multiplied_total"].iter().position(|o| text(one.get("operation")).as_deref() == Some(*o))?;
+                        lines.push_str(&format!("{} {} {amount} {how} {}\n", entities::attribute(&text(one.get("type"))?, false), text(one.get("id"))?, text(one.get("slot")).unwrap_or_else(|| "any".to_string())));
+                    }
+                    return Some(if lines.is_empty() { "-".to_string() } else { lines });
+                }
                 for name in types.split(',').filter(|t| !t.is_empty()) {
                     let Some(value) = host.item_default_component(key, name) else {
                         continue;

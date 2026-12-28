@@ -29,6 +29,24 @@ public record ItemAttributeModifiers(List<Entry> modifiers, boolean showInToolti
         return new ItemAttributeModifiers(modifiers, showInTooltip);
     }
 
+    /** Not the game's: those Horizon says, a line each: the attribute, the modifier's id, its amount's bits, its operation's number, the slots; one of an attribute that isn't modelled goes to `others` as it came. */
+    public static List<Entry> horizonRead(String lines, StringBuilder others) {
+        List<Entry> all = new ArrayList<>();
+        for (String line : lines.split("\n")) {
+            if (line.isEmpty()) continue;
+            String[] w = line.split(" ");
+            Holder<Attribute> attribute = net.minecraft.world.entity.ai.attributes.HorizonAttributes.named(w[0]);
+            EquipmentSlotGroup slots = null;
+            for (EquipmentSlotGroup group : EquipmentSlotGroup.values()) if (group.getSerializedName().equals(w[4])) slots = group;
+            if (attribute == null || slots == null) {
+                others.append(line).append('\n');
+                continue;
+            }
+            all.add(new Entry(attribute, new AttributeModifier(ResourceLocation.parse(w[1]), Double.longBitsToDouble(Long.parseLong(w[2])), AttributeModifier.Operation.BY_ID.apply(Integer.parseInt(w[3]))), slots));
+        }
+        return all;
+    }
+
     public static Builder builder() {
         return new Builder();
     }

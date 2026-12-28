@@ -23,6 +23,7 @@ public final class HorizonGivenComponents implements DataComponentMap {
     @SuppressWarnings("unchecked")
     public <T> T get(DataComponentType<? extends T> type) {
         if (values == null) throw new IllegalStateException("the game's components of " + item + " weren't given (HorizonRegistries.known)");
+        if (type == DataComponents.ATTRIBUTE_MODIFIERS && !values.containsKey(type) && attributes() != null) return (T) attributes;
         if (!complete && !values.containsKey(type) && !told(type) && !HorizonComponentCodecs.never(type) && !lacks(type)) throw new IllegalStateException("the game's components of " + item + " aren't all modelled: " + type + " can't be answered");
         return (T) values.get(type);
     }
@@ -36,6 +37,17 @@ public final class HorizonGivenComponents implements DataComponentMap {
     private static boolean told(DataComponentType<?> type) {
         String id = String.valueOf(type);
         return !id.startsWith("minecraft:") || !UNTOLD.contains(id.substring(10));
+    }
+
+    private net.minecraft.world.item.component.ItemAttributeModifiers attributes;
+
+    /** What Horizon's own item of that name changes of who has it (a sword's damage), once asked; null for one with none by itself, or where it isn't there to ask. */
+    private synchronized net.minecraft.world.item.component.ItemAttributeModifiers attributes() {
+        if (attributes == null) {
+            String said = net.minecraft.world.level.HorizonWorld.item(item, "attributes");
+            if (said != null && !said.equals("-")) attributes = new net.minecraft.world.item.component.ItemAttributeModifiers(net.minecraft.world.item.component.ItemAttributeModifiers.horizonRead(said, new StringBuilder()), true);
+        }
+        return attributes;
     }
 
     /** What Horizon said its own item hasn't, once asked. */
