@@ -237,7 +237,7 @@ final class SdkPack {
         String english = "assets/" + id + "/lang/en_us.json";
         String lang = "/// The mod's texts in English: what its Java reads of them on a server.\npub const LANG: &str = " + (resources.containsKey(english) || made.containsKey(english) ? "include_str!(\"../" + english + "\")" : "\"{}\"") + ";\n";
         sources.put(SdkRust.TYPES, (SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks, models.transmitters(), models.layered(),
-                drops(types, content2), kept.bare(), drawn) + "\n" + Entities.table(kinds) + "\n" + WorldTextures.table(world, squared) + "\n" + Models.table(models.sided(), models.tinted(), items.fluidItem()) + "\n" + logged(logged) + "\n" + lang + "\n" + fluids.table()).getBytes(StandardCharsets.UTF_8));
+                drops(types, content2), kept.bare(), drawn) + "\n" + Entities.table(kinds) + "\n" + WorldTextures.table(world, squared) + "\n" + Models.table(models.sided(), models.tinted(), items.fluidItem()) + "\n" + logged(logged) + "\n" + Vibrations.table(Vibrations.read(code, owned, modelNotes)) + "\n" + lang + "\n" + fluids.table()).getBytes(StandardCharsets.UTF_8));
         sources.put("README.md", readme(id, content2, tabs, modelNotes, kept, tags).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
         for (byte[] b : sources.values()) sourceBytes += b.length;

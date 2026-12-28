@@ -1631,6 +1631,7 @@ final class SdkRust {
                                 };
                                 let source_entity = by.and_then(|uuid| host.entity_by_uuid(EntityUuid(u128::from_str_radix(&uuid.replace('-', ""), 16).ok()?)));
                                 let context = GameEventContext { source_entity, affected_state };
+                                let id = types::EVENTS.iter().find(|e| e.0 == *id).map_or(*id, |e| e.1);
                                 level.game_event(&mut *host, id, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], context).to_string()
                             }
                             ["sound", id, source, x, y, z, volume, pitch] => {
