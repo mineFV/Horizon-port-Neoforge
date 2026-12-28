@@ -103,6 +103,7 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
 
     /** Not the game's: Horizon has just said it. */
     void horizonNow(HorizonFacts facts) {
+        if (facts != this.facts) facts.after(this.facts);
         this.facts = facts;
         this.gone = false;
         // The mod's own count theirs themselves (ServerLevel.tickNonPassenger).

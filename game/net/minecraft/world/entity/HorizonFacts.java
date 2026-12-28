@@ -35,6 +35,13 @@ public final class HorizonFacts {
         this.turn = HorizonEntities.turn();
     }
 
+    /** What was last said of the rest of it (entitymore), for when there is no answer: it has just gone, or no world answers then. */
+    private String[] before;
+
+    void after(HorizonFacts last) {
+        if (last != null && last.id == id) before = last.more != null ? last.more : last.before;
+    }
+
     /** Of a line of Horizon's; null for "-" (no such entity) and for none (no world). */
     static HorizonFacts of(String line) {
         return line == null || line.equals("-") ? null : new HorizonFacts(line);
@@ -56,7 +63,10 @@ public final class HorizonFacts {
     private String more(int i) {
         if (more == null) {
             String line = HorizonAsk.ask("entitymore " + id);
-            if (line == null || line.equals("-")) throw new IllegalStateException("Horizon's world no longer has the entity " + id + " (" + kind + ")");
+            if (line == null || line.equals("-")) {
+                if (before != null) return before[i];
+                throw new IllegalStateException("Horizon's world no longer has the entity " + id + " (" + kind + ")");
+            }
             more = line.split(" ");
         }
         return more[i];
