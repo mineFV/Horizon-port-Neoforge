@@ -211,7 +211,10 @@ final class HereRust {
                             let level = player.level(&*host);
                             show(host, level, player, ticks % 10 == 0);
                             let now = player.container_menu(&*host).and_then(|menu| menu.carried(&*host)).flatten().and_then(|stack| stack.to_nbt(&*host)).unwrap_or_default();
-                            lock(&CURSOR).insert(uuid, now);
+                            let changed = lock(&CURSOR).insert(uuid, now.clone()).as_ref() != Some(&now);
+                            if changed && !crate::plays_here(&*host, uuid) {
+                                crate::told::cursor(host, uuid, now);
+                            }
                         }
                         None => {
                             lock(&OPEN).remove(&uuid);

@@ -158,6 +158,7 @@ final class ScreensRust {
                     follow(host, menu);
                 }
                 let carried = crate::here::carried(player.uuid())
+                    .or_else(crate::told::carried)
                     .or_else(|| menu.and_then(|menu| menu.carried(host)).flatten().and_then(|stack| stack.to_nbt(host)))
                     .unwrap_or_default();
                 let made = bridge::screen(player.uuid(), size, at, partial, ticks, held, carried, &mut crate::draws::client(host));
@@ -609,6 +610,7 @@ final class ScreensRust {
             fn closed(host: &dyn ClientHost) {
                 SHOWN.store(false, Ordering::Relaxed);
                 *lock(&OPEN) = Open::default();
+                crate::told::closed();
                 bridge::screen_closed(&mut crate::draws::client(host));
             }
 

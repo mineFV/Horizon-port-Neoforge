@@ -263,7 +263,10 @@ public final class HorizonScreens {
     public static void click(int slot, int button, net.minecraft.world.inventory.ClickType type) {
         if (slot == -999) slot = OUTSIDE;
         if (slot < 0 || slot >= 1 << 14 || button < 0 || button >= 1 << 8) return;
-        net.minecraft.world.level.HorizonAsk.ask("menubutton " + (CLICK | slot << 12 | type.ordinal() << 8 | button));
+        int number = CLICK | slot << 12 | type.ordinal() << 8 | button;
+        LocalPlayer player = Minecraft.getInstance().player;
+        boolean afar = net.neoforged.neoforge.network.registration.HorizonPayloads.away && player != null && alone(player.horizonServers().containerMenu);
+        net.minecraft.world.level.HorizonAsk.ask((afar ? "payloadup !press\n" : "menubutton ") + number);
     }
 
     /** Whether it asked to be closed since it was last asked. */

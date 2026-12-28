@@ -39,6 +39,8 @@ final class ToldRust {
             static SETTINGS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
             /// In the game of one of them: whether the server's data has come, or some of it again, and nothing was made of it yet.
             static DATA: AtomicBool = AtomicBool::new(false);
+            /// In the game of one of them: what is on the cursor of such a menu, once it was told.
+            static CURSOR: Mutex<Option<Compound>> = Mutex::new(None);
             /// In the game of one of them: what others wear, as their server told it.
             static GEAR: Mutex<BTreeMap<u32, Compound>> = Mutex::new(BTreeMap::new());
 
@@ -155,6 +157,15 @@ final class ToldRust {
                 tags(host, player);
             }
 
+            /// What is on the cursor of a menu of theirs that has none of Horizon's under it (here.rs).
+            pub fn cursor(host: &mut dyn ServerHost, player: u128, carried: Compound) {
+                if let Ok(nbt) = Tag::Compound(carried).to_network_bytes() {
+                    let mut bytes = vec![3];
+                    bytes.extend(nbt);
+                    send(host, player, bytes);
+                }
+            }
+
             /// The names of the tags of this server's data (lib.rs, TagNames): a client is told what they hold by Horizon, and not which there are.
             fn tags(host: &mut dyn ServerHost, player: u128) {
                 let mut bytes = vec![2];
@@ -213,10 +224,25 @@ final class ToldRust {
                             crate::tags_named(&String::from_utf8_lossy(rest));
                             DATA.store(true, Ordering::Relaxed);
                         }
+                        Some((3, nbt)) => {
+                            if let Ok((Tag::Compound(carried), _)) = Tag::from_network_bytes(nbt, None) {
+                                *lock(&CURSOR) = Some(carried);
+                            }
+                        }
                         _ => {}
                     }
                     Ok(())
                 }
+            }
+
+            /// What is on the cursor of such a menu; None in any other.
+            pub fn carried() -> Option<Compound> {
+                lock(&CURSOR).clone()
+            }
+
+            /// Its screen closed.
+            pub fn closed() {
+                *lock(&CURSOR) = None;
             }
 
             /// The server's recipes came (RecipesReceivedEvent), before or after the rest.
@@ -240,6 +266,7 @@ final class ToldRust {
             /// The server is left: nobody there wears anything any more.
             pub fn gone() {
                 DATA.store(false, Ordering::Relaxed);
+                closed();
                 lock(&GEAR).clear();
             }
             """;

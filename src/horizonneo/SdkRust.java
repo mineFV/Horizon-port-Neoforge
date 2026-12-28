@@ -1477,6 +1477,13 @@ final class SdkRust {
                         let (Some(player), Ok(host)) = (player, context.server_host()) else {
                             return Ok(());
                         };
+                        // A click of theirs on a slot Horizon's chest has none of (HorizonScreens.click).
+                        if let Some(number) = String::from_utf16_lossy(&units).strip_prefix("!press\\n") {
+                            if let Some(number) = number.parse().ok().filter(|_| here::is_open(player.uuid())) {
+                                here::press(player.uuid(), number);
+                            }
+                            return Ok(());
+                        }
                         let who = (player.uuid(), player.name(&*host).unwrap_or_default());
                         let level = player.level(&*host);
                         let dimension = level.and_then(|l| l.dimension().id(&*host)).map(|d| d.to_string());
