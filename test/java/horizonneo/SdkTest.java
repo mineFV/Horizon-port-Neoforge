@@ -48,6 +48,13 @@ final class SdkTest {
         c.yes("a Part that ticks only with its block", lib.contains("if self.block.is_some() {\n            event.ticks = true;"));
         c.yes("the state there as the game serializes it", lib.contains("host.block_state_string(state)?"));
         c.yes("a property set as Level.setBlock does", lib.contains(".set_block_property_with("));
+        String told = ToldRust.module("m");
+        c.yes("who plays from another game: two channels, the mod's own messages both ways, what the package tells one way",
+                lib.contains(".play_bidirectional(mail(), ") && lib.contains("PayloadId(\"m:java\".to_string())") && lib.contains(".play_to_client(told::channel(), ") && told.contains("PayloadId(\"m:told\".to_string())"));
+        c.yes("told as they come: this server's settings, its tags, what others wear; the player of this program is told nothing",
+                lib.contains("if !plays_here(&*host, event.player) {") && lib.contains("told::joined(host, event.player);") && lib.contains("told::shown(host, kind, player, entity, shown);")
+                && told.contains("bridge::config(&String::from_utf8_lossy(file), &String::from_utf8_lossy(text), true);"));
+        c.yes("nothing of the last server stays with who left it", lib.contains("told::gone();") && told.contains("lock(&GEAR).clear();"));
         c.yes("a chunk loaded or not, at chunk coordinates", lib.contains(".chunk_ref(host, [x.parse().ok()?, z.parse().ok()?])"));
         c.yes("the level's key and its game time", lib.contains("[\"dimension\"] => dimension?.to_string(),") && lib.contains("[\"time\"] => level.game_time(host)?.to_string(),"));
         c.yes("whether a block is loaded and in the world's bounds, and the level's heights, as Horizon answers them",
