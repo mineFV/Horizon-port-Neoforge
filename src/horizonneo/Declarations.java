@@ -184,8 +184,11 @@ final class Declarations {
         }
 
         String defaultState = String.valueOf(b.get("default"));
-        Map<String, Object> outline = shapes(states, properties, defaultState, "outline", why), collision = shapes(states, properties, defaultState, "collision", why);
+        Map<List<List<Double>>, List<List<Double>>> fewer = new java.util.HashMap<>();
+        Map<String, Object> outline = shapes(states, properties, defaultState, "outline", fewer, why), collision = shapes(states, properties, defaultState, "collision", fewer, why);
         if (outline != null) file.put("shapes", outline);
+        // One that is a full cube too, or Horizon would take the outline for it.
+        if (collision == null && outline != null) collision = Map.of("default", CUBE);
         if (collision != null && !(outline != null ? collision.equals(outline) : sameShapes(states, "collision", "outline"))) file.put("collision_shapes", collision);
 
         Map<String, Object> item = Json.object(items.get(String.valueOf(b.get("item"))));
@@ -276,9 +279,14 @@ final class Declarations {
         return null;
     }
 
-    /** A shape table, or null when every state is a full cube (the template's) or a state has more boxes than Horizon takes. */
-    private static Map<String, Object> shapes(Map<String, Object> states, Map<String, List<String>> properties, String defaultState, String key, List<String> why) {
+    /** How many boxes Horizon takes for a shape. */
+    private static final int BOXES = 16;
+
+    /** A shape table, or null when every state is a full cube (the template's). A shape of more boxes than Horizon takes is said with fewer (Boxes; `fewer`: those already so). */
+    private static Map<String, Object> shapes(Map<String, Object> states, Map<String, List<String>> properties, String defaultState, String key, Map<List<List<Double>>, List<List<Double>>> fewer,
+            List<String> why) {
         int most = 0;
+        double apart = 0;
         boolean cube = true;
         for (Object s : states.values()) {
             List<Object> boxes = Json.array(Json.object(s).get(key));
@@ -286,11 +294,21 @@ final class Declarations {
             if (!boxes(boxes).equals(CUBE)) cube = false;
         }
         if (cube) return null;
-        if (most > 16) {
-            why.add((key.equals("outline") ? "outline" : "collision") + ": up to " + most + " boxes in a state, and Horizon takes 16, so the template's full cube is kept");
-            return null;
+        for (Object s : most > BOXES ? states.values() : List.of()) {
+            List<List<Double>> whole = boxes(Json.array(Json.object(s).get(key)));
+            if (whole.size() <= BOXES) continue;
+            List<double[]> given = whole.stream().map(b -> b.stream().mapToDouble(d -> d).toArray()).toList();
+            List<List<Double>> less = fewer.computeIfAbsent(whole, w -> Boxes.fewer(given, BOXES).stream().map(b -> java.util.Arrays.stream(b).boxed().toList()).toList());
+            apart = Math.max(apart, Boxes.apart(given, less.stream().map(b -> b.stream().mapToDouble(d -> d).toArray()).toList()));
         }
-        return table(states, properties, defaultState, s -> boxes(Json.array(s.get(key))));
+        if (most > BOXES) {
+            why.add(key + ": up to " + most + " boxes in a state, and Horizon takes " + BOXES + ": said in as many, which differs from it by " + String.format(java.util.Locale.ROOT, "%.1f", 100 * apart)
+                    + " % of its volume at most");
+        }
+        return table(states, properties, defaultState, s -> {
+            List<List<Double>> whole = boxes(Json.array(s.get(key)));
+            return fewer.getOrDefault(whole, whole);
+        });
     }
 
     /**

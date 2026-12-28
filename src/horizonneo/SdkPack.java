@@ -233,13 +233,18 @@ final class SdkPack {
         ItemLooks looks = new ItemLooks(read.bars(), read.tooltips(), read.uses(), own, read.attributes());
         List<String> logged = new ArrayList<>();
         made.putAll(Adjusted.files(own, resources, made, logged));
+        // The blocks that fill the other cells of its larger ones, with the shape of theirs (Cells).
+        Set<String> held = new TreeSet<>();
+        for (SdkRust.Type t : types) held.addAll(t.blocks());
+        Cells.Made cells = Cells.of(resources, made, held);
+        made.putAll(cells.files());
         // Its texts in English, which a server has (HorizonLanguage).
         String english = "assets/" + id + "/lang/en_us.json";
         String lang = "/// The mod's texts in English: what its Java reads of them on a server.\npub const LANG: &str = " + (resources.containsKey(english) || made.containsKey(english) ? "include_str!(\"../" + english + "\")" : "\"{}\"") + ";\n";
         List<Drops.Drop> drops = drops(types, content2);
         content2 = content2.done(drops);
         sources.put(SdkRust.TYPES, (SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks, models.transmitters(), models.layered(),
-                drops, kept.bare(), drawn) + "\n" + Entities.table(kinds) + "\n" + WorldTextures.table(world, squared) + "\n" + Models.table(models.sided(), models.tinted(), items.fluidItem()) + "\n" + logged(logged) + "\n" + Vibrations.table(Vibrations.read(code, owned, modelNotes)) + "\n" + Endermen.table(Endermen.read(code, owned, modelNotes)) + "\n" + lang + "\n" + fluids.table()).getBytes(StandardCharsets.UTF_8));
+                drops, kept.bare(), drawn) + "\n" + Entities.table(kinds) + "\n" + WorldTextures.table(world, squared) + "\n" + Models.table(models.sided(), models.tinted(), items.fluidItem()) + "\n" + logged(logged) + "\n" + cells.table() + "\n" + Vibrations.table(Vibrations.read(code, owned, modelNotes)) + "\n" + Endermen.table(Endermen.read(code, owned, modelNotes)) + "\n" + lang + "\n" + fluids.table()).getBytes(StandardCharsets.UTF_8));
         sources.put("README.md", readme(id, content2, tabs, modelNotes, kept, tags).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
         for (byte[] b : sources.values()) sourceBytes += b.length;

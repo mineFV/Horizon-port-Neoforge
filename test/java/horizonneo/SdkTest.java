@@ -72,10 +72,13 @@ final class SdkTest {
         c.yes("a block's light checked again at the level's next light update, as Horizon's check_light queues it",
                 lib.contains("[\"checklight\", x, y, z] => level.check_light(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),"));
         c.yes("a level's writes, as Horizon's own Level.setBlock, removeBlock and destroyBlock do them, their flags by name",
-                lib.contains("[\"setblock\", x, y, z, state, flags] => {") && lib.contains("let state = host.block_state_id(&ours(state))?;") && lib.contains("(8, BlockUpdateFlags::NONE),")
-                && lib.contains("level.set_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], state, flags).ok()?.to_string()")
+                lib.contains("[\"setblock\", x, y, z, state, flags] => {") && lib.contains("let mut state = ours(state);") && lib.contains("(8, BlockUpdateFlags::NONE),")
+                && lib.contains("let set = level.set_block(&mut *host, pos, id, flags).ok()?;")
                 && lib.contains("level.remove_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], *moving == \"true\").to_string()")
                 && lib.contains(".destroy_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], *drop == \"true\", None, false)"));
+        c.yes("a block that fills a larger one's other cell put there with its shape, and again when that one turns or its chunk comes",
+                lib.contains("if types::FILLERS.contains(&block_of(&state)) {\n                        state = in_cell(&state, cell_at(&*host, level, pos));") && lib.contains("if set && types::CELLS.iter().any(|c| c.1.contains(key)) {")
+                && lib.contains("pub const CELL: &str = \"horizon_cell\";") && lib.contains("chunks_came(host);"));
         c.yes("the blocks around told of a change, all or but one, by the block that changed",
                 lib.contains("[\"neighbours\", x, y, z, block, except @ ..] => {") && lib.contains("[] => NeighbourUpdate::Neighbours,") && lib.contains("[face] => NeighbourUpdate::NeighboursExcept(direction(face)?),"));
         c.yes("the redstone that reaches a block, as Horizon's level answers it", lib.contains("[\"powered\", x, y, z] => level.has_neighbor_signal(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),")
@@ -92,7 +95,7 @@ final class SdkTest {
         c.yes("a game event of an entity's or of none, and a game rule", lib.contains("let source_entity = by.and_then(|uuid| host.entity_by_uuid(EntityUuid(")
                 && lib.contains("let context = GameEventContext { source_entity, affected_state };") && lib.contains("level.game_event(&mut *host, id, ")
                 && lib.contains("[\"gamerule\", name] => match level.game_rule(host, name).ok()?? {"));
-        c.yes("a game's block's states and what one is", lib.contains("host.block_states().definition(key)?.iter().filter(|p| p.name != ARMS)")
+        c.yes("a game's block's states and what one is", lib.contains("host.block_states().definition(key)?.iter().filter(|p| p.name != ARMS && p.name != CELL)")
                 && lib.contains("states.replaceable(state)?, states.destroy_speed(state)?.to_bits() as i32, states.light_emission(state)?"));
         c.yes("an item as food, from its three components in Minecraft 26.3", lib.contains("host.item_default_component(key, \"minecraft:food\")") && lib.contains("host.item_default_component(key, \"minecraft:consumable\")")
                 && lib.contains("host.item_default_component(key, \"minecraft:use_remainder\")"));

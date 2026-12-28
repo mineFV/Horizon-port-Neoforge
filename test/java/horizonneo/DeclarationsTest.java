@@ -87,9 +87,9 @@ final class DeclarationsTest {
             c.yes("and its item's own components", notes.stream().anyMatch(n -> n.contains("m:energy")));
 
             Map<String, Object> crowded = read(dir.resolve("data/m/horizon/block/crowded.json"));
-            c.same("more than 16 boxes: no outline, said", null, crowded.get("shapes"));
-            c.yes("said", made.notes().get("m:crowded").stream().anyMatch(n -> n.contains("up to 17 boxes")));
-            c.same("its collision, a full cube, isn't written either", null, crowded.get("collision_shapes"));
+            c.same("more than 16 boxes: said in as many", 16, Json.array(Json.object(crowded.get("shapes")).get("default")).size());
+            c.yes("said", made.notes().get("m:crowded").stream().anyMatch(n -> n.contains("outline: up to 17 boxes in a state, and Horizon takes 16: said in as many, which differs from it by 0.0 %")));
+            c.same("its collision, a full cube, or its outline would be it", Map.of("default", List.of(List.of(0.0, 0.0, 0.0, 1.0, 1.0, 1.0))), crowded.get("collision_shapes"));
             c.same("random ticks in every state", true, Json.object(crowded.get("properties")).get("random_ticks"));
             c.same("occludes nothing", false, Json.object(crowded.get("properties")).get("occludes"));
             c.yes("sounds no vanilla block has: the template's are kept, and said", !Json.object(crowded.get("properties")).containsKey("sounds")

@@ -253,7 +253,7 @@ final class SdkRust {
 
     /** `lib.rs`, for the mod `id` (`name` and `version` as its manifest gives them). */
     static String lib(String id, String name, String version) {
-        return LIB_TEMPLATE.replace("{NAME}", name + " " + version).replace("{MOD}", id).replace("{ARMS}", Arms.PROPERTY);
+        return LIB_TEMPLATE.replace("{NAME}", name + " " + version).replace("{MOD}", id).replace("{ARMS}", Arms.PROPERTY).replace("{CELL}", Cells.PROPERTY);
     }
 
     /** In two parts: a constant of Java's is at most 65535 bytes. */
@@ -468,6 +468,9 @@ final class SdkRust {
                 /// The fog, when the eye is in a fluid of the mod's: as the mod has it (draws.rs); then as its listeners leave it.
                 fn chunk_load(&self, host: &mut dyn ServerHost, event: &mut ChunkLoadEvent<'_>) {
                     events::chunk(host, "chunk_load", event.dimension, event.chunk, event.new);
+                    if !types::CELLS.is_empty() && !event.new {
+                        CAME.lock().unwrap_or_else(|e| e.into_inner()).push((event.dimension.to_string(), event.chunk));
+                    }
                 }
 
                 fn chunk_unload(&self, host: &mut dyn ServerHost, event: &mut ChunkUnloadEvent<'_>) {
@@ -579,6 +582,7 @@ final class SdkRust {
                     if post {
                         here::ticked(host);
                         says::under(&mut *host);
+                        chunks_came(host);
                     }
                 }
 
@@ -1637,13 +1641,28 @@ final class SdkRust {
                                 bridge::found(state.split('[').next()?.to_string(), id, own_data(entity.data(&*host)));
                                 "true".to_string()
                             }
-                            ["set", x, y, z, key, value, flags] if ticking => host
-                                .set_block_property_with([x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], key, value, flags.parse().ok()?)
-                                .to_string(),
+                            ["set", x, y, z, key, value, flags] if ticking => {
+                                let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
+                                let set = host.set_block_property_with(pos, key, value, flags.parse().ok()?);
+                                // A larger block turned: its other cells with it.
+                                if set && types::CELLS.iter().any(|c| c.1.contains(key)) {
+                                    cells_around(&mut *host, level, pos);
+                                }
+                                set.to_string()
+                            }
                             ["setblock", x, y, z, state, flags] => {
-                                let state = host.block_state_id(&ours(state))?;
+                                let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
+                                let mut state = ours(state);
+                                if types::FILLERS.contains(&block_of(&state)) {
+                                    state = in_cell(&state, cell_at(&*host, level, pos));
+                                }
+                                let id = host.block_state_id(&state)?;
                                 let flags = update_flags(flags.parse().ok()?)?;
-                                level.set_block(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], state, flags).ok()?.to_string()
+                                let set = level.set_block(&mut *host, pos, id, flags).ok()?;
+                                if set && types::CELLS.iter().any(|c| c.0 == block_of(&state)) {
+                                    cells_around(&mut *host, level, pos);
+                                }
+                                set.to_string()
                             }
                             // The slots of the block entity there that are in the item its block drops, as the mod's own code breaks it (HorizonBridge.takes): not Horizon's to spill.
                             ["emptied", x, y, z, slots] => {
@@ -1925,7 +1944,7 @@ final class SdkRust {
                     }
                     ["states", id] => {
                         let key = host.block_key(id)?;
-                        let properties: Vec<String> = host.block_states().definition(key)?.iter().filter(|p| p.name != ARMS).map(|p| format!("{}={}", p.name, p.values.join("|"))).collect();
+                        let properties: Vec<String> = host.block_states().definition(key)?.iter().filter(|p| p.name != ARMS && p.name != CELL).map(|p| format!("{}={}", p.name, p.values.join("|"))).collect();
                         return Some(format!("{};{}", properties.join(","), without_arms(host.block_state_string(host.block_state_default(key)?)?)));
                     }
                     ["food", id] => return food(host, id),
@@ -3529,12 +3548,15 @@ final class SdkRust {
             /// The property by which a transmitter's state has the shape of its arms here (Arms.java).
             pub const ARMS: &str = "{ARMS}";
 
-            /// A state's text as the mod's Java knows it: without that property.
+            /// The property by which a block that fills another cell of a larger one of the mod's has the shape of that cell (Cells.java).
+            pub const CELL: &str = "{CELL}";
+
+            /// A state's text as the mod's Java knows it: without those properties.
             pub fn without_arms(text: String) -> String {
                 if let Some(held) = [("=true", "=water"), ("=false", "=empty")].iter().find(|v| text.contains(&format!("{WATER}{}", v.0))).filter(|_| logs(&text)) {
                     return without_arms(sorted(&text.replace(&format!("{WATER}{}", held.0), &format!("{LOGGED}{}", held.1))));
                 }
-                let Some(at) = text.find(ARMS).filter(|at| text[at + ARMS.len()..].starts_with('=')) else {
+                let Some(at) = [ARMS, CELL].iter().find_map(|name| text.find(name).filter(|at| text[at + name.len()..].starts_with('='))) else {
                     return text;
                 };
                 let (before, rest) = text.split_at(at);
@@ -3545,6 +3567,99 @@ final class SdkRust {
                         Some(others) => format!("{others}{after}"),
                         None => before.trim_end_matches('[').to_string(),
                     },
+                }
+            }
+
+            fn block_of(state: &str) -> &str {
+                state.split('[').next().unwrap_or(state)
+            }
+
+            fn says(state: &str, property: &str) -> bool {
+                state.split_once('[').is_some_and(|(_, rest)| rest.trim_end_matches(']').split(',').any(|p| p == property))
+            }
+
+            /// Which cell of a larger block of the mod's `pos` is, by those that are around: what CELL says there (types.rs, CELLS), "none" when it is of none.
+            fn cell_at(host: &dyn Host, level: LevelRef, pos: [i32; 3]) -> &'static str {
+                let mut seen: std::collections::BTreeMap<[i32; 3], String> = std::collections::BTreeMap::new();
+                for &(block, when, from, value) in types::CELLS {
+                    let at = [pos[0] - from[0], pos[1] - from[1], pos[2] - from[2]];
+                    let state = seen.entry(at).or_insert_with(|| state_at(host, level, at));
+                    if block_of(state) == block && when.split(',').all(|w| w.is_empty() || says(state, w)) {
+                        return value;
+                    }
+                }
+                "none"
+            }
+
+            fn state_at(host: &dyn Host, level: LevelRef, at: [i32; 3]) -> String {
+                level.block_state(host, at).and_then(|state| host.block_state_string(state)).unwrap_or_default()
+            }
+
+            /// A filler's state with its cell.
+            fn in_cell(state: &str, cell: &str) -> String {
+                let state = without_cell(state);
+                sorted(&match state.split_once('[') {
+                    Some((block, rest)) => format!("{block}[{CELL}={cell},{rest}"),
+                    None => format!("{state}[{CELL}={cell}]"),
+                })
+            }
+
+            fn without_cell(state: &str) -> String {
+                let Some((block, rest)) = state.split_once('[') else {
+                    return state.to_string();
+                };
+                let others: Vec<&str> = rest.trim_end_matches(']').split(',').filter(|p| p.split('=').next() != Some(CELL)).collect();
+                if others.is_empty() { block.to_string() } else { format!("{block}[{}]", others.join(",")) }
+            }
+
+            /// A filler there has the shape of its cell, when it has another.
+            fn cell_kept(host: &mut dyn ServerHost, level: LevelRef, at: [i32; 3]) {
+                let state = state_at(&*host, level, at);
+                if !types::FILLERS.contains(&block_of(&state)) {
+                    return;
+                }
+                let cell = cell_at(&*host, level, at);
+                if says(&state, &format!("{CELL}={cell}")) {
+                    return;
+                }
+                if let Some(id) = host.block_state_id(&in_cell(&state, cell)) {
+                    // Clients are told; nothing around it is, nor asked its shape.
+                    if let Err(e) = level.set_block(host, at, id, BlockUpdateFlags::CLIENTS | BlockUpdateFlags::KNOWN_SHAPE) {
+                        bridge::said(format!("{state} at {at:?} couldn't be given the shape of its cell: {e:?}"));
+                    }
+                }
+            }
+
+            /// Those that fill the other cells of the larger block at `pos`.
+            fn cells_around(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) {
+                let state = state_at(&*host, level, pos);
+                let all: std::collections::BTreeSet<[i32; 3]> = types::CELLS.iter().filter(|c| c.0 == block_of(&state)).map(|c| [pos[0] + c.2[0], pos[1] + c.2[1], pos[2] + c.2[2]]).collect();
+                for at in all {
+                    cell_kept(host, level, at);
+                }
+            }
+
+            /// The chunks that came into the world since the last tick's end.
+            static CAME: std::sync::Mutex<Vec<(String, [i32; 2])>> = std::sync::Mutex::new(Vec::new());
+
+            /// What was put there by an older package than this has no cell yet: looked at as its chunk comes, those of a larger block beside it too.
+            fn chunks_came(host: &mut dyn ServerHost) {
+                let came = std::mem::take(&mut *CAME.lock().unwrap_or_else(|e| e.into_inner()));
+                for (dimension, [x, z]) in came {
+                    let Some((level, (min, height))) = host.level(&dimension).and_then(|l| Some((l, l.height(&*host)?))) else {
+                        continue;
+                    };
+                    for there in level.block_entities(&*host, [x << 4, min, z << 4], [(x << 4) + 16, min + height, (z << 4) + 16]).unwrap_or_default() {
+                        if !there.id.starts_with("{MOD}:") {
+                            continue;
+                        }
+                        let state = state_at(&*host, level, there.pos);
+                        if types::FILLERS.contains(&block_of(&state)) {
+                            cell_kept(host, level, there.pos);
+                        } else if types::CELLS.iter().any(|c| c.0 == block_of(&state)) {
+                            cells_around(host, level, there.pos);
+                        }
+                    }
                 }
             }
 
