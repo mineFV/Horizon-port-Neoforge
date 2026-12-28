@@ -22,7 +22,7 @@ import java.util.TreeMap;
  * light by state, shapes by state, occlusion, random ticks, and its item's stack size and rarity.
  *
  * Only what the facts say is written, and only a block a plain template can stand for: one whose first
- * vanilla class is `Block` itself, with the template's speed and jump factors. What the template can't
+ * vanilla class is `Block` itself, or `BaseEntityBlock` (BASE_ENTITY), with the template's speed and jump factors. What the template can't
  * carry (its own code, a value that differs between states where Horizon takes one, a shape of more than 16
  * boxes) is said for each block, never made up. A block that can't be declared stays left out, with why.
  */
@@ -30,6 +30,8 @@ final class Declarations {
     private Declarations() {}
 
     static final String BLOCK = "net.minecraft.world.level.block.Block", BEHAVIOUR = "net.minecraft.world.level.block.state.BlockBehaviour";
+    /** What a block with a block entity is most often made on: all it adds to `Block` is what its block entity does, and that is the mod's own Java here. */
+    static final String BASE_ENTITY = "net.minecraft.world.level.block.BaseEntityBlock";
     static final List<List<Double>> CUBE = List.of(List.of(0.0, 0.0, 0.0, 1.0, 1.0, 1.0));
 
     /**
@@ -38,8 +40,8 @@ final class Declarations {
      */
     record Made(List<String> declared, Map<String, List<String>> notes, Map<String, String> left) {}
 
-    /** Declares each of `blocks` (`namespace:name`) in the carried folder from the facts. */
-    static Made declare(Map<String, Object> facts, Path carried, Collection<String> blocks) throws IOException {
+    /** Declares each of `blocks` (`namespace:name`) in the carried folder from the facts; `classes`: the jar's, which say how one is drawn (shown). */
+    static Made declare(Map<String, Object> facts, Path carried, Collection<String> blocks, Map<String, ClassData> classes) throws IOException {
         Map<String, Object> all = Json.object(facts.get("blocks")), items = Json.object(facts.get("items"));
         List<String> plain = plainTemplates(all);
         List<String> declared = new ArrayList<>();
@@ -52,7 +54,7 @@ final class Declarations {
                 continue;
             }
             List<String> why = new ArrayList<>();
-            Map<String, Object> file = block(id, b, all, items, plain, why);
+            Map<String, Object> file = block(id, b, all, items, plain, classes, why);
             if (file == null) {
                 left.put(id, String.join("; ", why));
                 continue;
@@ -88,9 +90,9 @@ final class Declarations {
 
     /** The declaration of one block, or null with why in `why`. */
     private static Map<String, Object> block(String id, Map<String, Object> b, Map<String, Object> all, Map<String, Object> items,
-                                             List<String> plain, List<String> why) {
+                                             List<String> plain, Map<String, ClassData> jar, List<String> why) {
         List<Object> classes = Json.array(b.get("class"));
-        if (!vanillaClass(b).equals(BLOCK)) {
+        if (!vanillaClass(b).equals(BLOCK) && !vanillaClass(b).equals(BASE_ENTITY)) {
             why.add("its vanilla class is " + vanillaClass(b) + ", whose behaviour a plain template doesn't have");
             return null;
         }
@@ -160,6 +162,8 @@ final class Declarations {
             why.add("its shape fills the cube in some states and not others; Horizon takes one answer, so it occludes as the template does");
         }
         file.put("properties", props);
+        String shown = vanillaClass(b).equals(BASE_ENTITY) ? shown(jar, String.valueOf(classes.get(0)).replace('.', '/'), why) : "MODEL";
+        if (!shown.equals("MODEL")) file.put("render_shape", shown);
 
         if (!properties.isEmpty()) {
             Map<String, Object> declared = new LinkedHashMap<>();
@@ -207,6 +211,29 @@ final class Declarations {
         }
         if (classes.size() > 2) why.add("class " + classes.get(0) + " (behaviour beyond " + BLOCK + "): the package's code has it");
         return file;
+    }
+
+    private static final String RENDER_SHAPE = "net/minecraft/world/level/block/RenderShape";
+
+    /** How a BaseEntityBlock is drawn: by its block entity alone, unless its class or one of the jar's above it says otherwise, as the one constant it answers (getRenderShape). */
+    private static String shown(Map<String, ClassData> jar, String cls, List<String> why) {
+        for (ClassData c = jar.get(cls); c != null; c = c.superName == null ? null : jar.get(c.superName)) {
+            for (ClassData.Method m : c.methods) {
+                if (!m.name().equals("getRenderShape") || !m.descriptor().endsWith(")L" + RENDER_SHAPE + ";") || m.body() == null) continue;
+                try {
+                    List<Bytecode.Insn> code = Bytecode.decode(m.body().code());
+                    if (code.size() == 2 && code.get(0).name().equals("getstatic") && code.get(1).name().equals("areturn")) {
+                        String[] field = c.pool.member(code.get(0).index());
+                        if (field[0].equals(RENDER_SHAPE)) return field[1];
+                    }
+                } catch (Bytecode.Invalid e) {
+                    // Said below, as for one that chooses.
+                }
+                why.add("how it is drawn is for its class to say (getRenderShape), which isn't one answer: drawn as its model");
+                return "MODEL";
+            }
+        }
+        return "INVISIBLE";
     }
 
     // ---- values by state ----
