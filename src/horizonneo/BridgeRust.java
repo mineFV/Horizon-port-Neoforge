@@ -2903,6 +2903,10 @@ final class BridgeRust {
                 }
                 let held = packed_of(&object, item, copies)?;
                 lock(&PACKED).insert(pos, held.clone());
+                // Done by a loot function of the mod's own, it has what that keeps of them, wherever; and none spills, as in NeoForge.
+                if copies.contains('\\n') {
+                    return Ok(Some(filled));
+                }
                 // A slot is in the item when emptying it changes that; each is given back what it held.
                 let whole = {slotsSeen}(n as i32)?;
                 for i in 0..n {

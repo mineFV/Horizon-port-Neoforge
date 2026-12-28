@@ -868,12 +868,15 @@ fn main() {
             *nbt = next;
         }
     };
-    let broken = |nbt: &Compound, items: Option<Vec<Option<Compound>>>| {
-        let taken = bridge::broken("counter:counter", "counter:counter", o(GOING), nbt, items, "counter:counter", "counter:start", &mut world);
+    let broken_as = |nbt: &Compound, items: Option<Vec<Option<Compound>>>, copies: &str| {
+        let taken = bridge::broken("counter:counter", "counter:counter", o(GOING), nbt, items, "counter:counter", copies, &mut world);
         println!("broken: slots in its item {:?}; it takes {}; again {:?}", taken, bridge::packed(o(GOING)).as_ref().map_or("none".to_string(), text), bridge::packed(o(GOING)));
     };
+    let broken = |nbt: &Compound, items: Option<Vec<Option<Compound>>>| broken_as(nbt, items, "counter:start");
     filled(&mut full);
     goings("placed");
+    // Its loot table has a function of the mod's own too: done to the item once, all it held in it or nowhere.
+    broken_as(&full, Some(vec![Some(stone(3)), Some(stone(1))]), "counter:start\n{\"function\": \"counter:stamp\",\"word\": \"held\"}");
     broken(&full, Some(vec![Some(stone(3)), Some(stone(1))]));
     goings("being broken");
     there(nothing);

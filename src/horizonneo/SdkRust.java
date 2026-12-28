@@ -227,7 +227,7 @@ final class SdkRust {
         b.append("];\n\n");
         b.append("/// The blocks whose broken item takes something of their block entity, as their loot table copies it (Drops): the\n");
         b.append("/// block, its block entity's type, the item the table gives, and what it copies (\"name\", the block entity's custom\n");
-        b.append("/// name; \"*\", every component; else component types).\n");
+        b.append("/// name; \"*\", every component; else component types), then the mod's own loot functions, each on a line, which its Java does.\n");
         b.append("pub const DROPS: &[(&str, &str, &str, &str)] = &[\n");
         for (Drops.Drop d : drops) {
             b.append("    (").append(Machines.rust(d.block())).append(", ").append(Machines.rust(d.type())).append(", ").append(Machines.rust(d.item())).append(", ")
@@ -1413,6 +1413,8 @@ final class SdkRust {
                 let slots = types::CONTAINERS.iter().find(|c| c.0 == block).map(|c| c.1).or_else(bare).unwrap_or(0) as u32;
                 let items: Vec<Option<Compound>> = (0..slots).map(|i| entity.item_slot(&*host, i).ok().flatten().and_then(|s| s.to_nbt(&*host))).collect();
                 let nbt = own_data(entity.data(&*host));
+                // A loot function of the mod's own may keep what it finds outside the item: none is done where nothing drops.
+                let copies = if drops { copies } else { copies.split('\\n').next().unwrap_or_default() };
                 let held = {
                     let mut world = |question: &[u16]| answer(&mut *host, level, Some(dimension), question, false);
                     bridge::broken(block, kind, bridge::at(dimension, pos), &nbt, Some(items), item, copies, &mut world)

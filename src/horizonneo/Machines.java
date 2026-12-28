@@ -713,7 +713,7 @@ final class Machines {
     }
 
     static String rust(String text) {
-        return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
     }
 
     private static Set<Integer> ints(Object array) {

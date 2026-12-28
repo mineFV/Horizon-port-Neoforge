@@ -1524,7 +1524,7 @@ cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
 # All but Counter.chance, which calls Math.random: the model refuses it, its method reference refusing when run.
-says "$OUT" "counter.jar: 334 of 335 methods translated from their bytecode"
+says "$OUT" "counter.jar: 345 of 346 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1656,6 +1656,7 @@ pump: Block{minecraft:air}: minecraft:empty 0 air, replaced true false -> Block{
     # in the item, its second would spill. A slot that spilt already isn't in it.
     GOINGS='goings, another beside it: made level cleared invalidated:false loaded:true 
 goings, placed: made level cleared invalidated:false given placedBy:41c82c87-7afb-4024-ba57-13d2c99cae77,[Minecraft],true,1,counter,true,true loaded:true 
+broken: slots in its item Some([0, 1]); it takes {"counter:start":{note:"held [3+1]",seconds:1L}}; again None
 broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 3",seconds:100L}}; again None
 goings, being broken: 
 goings, broken: onRemove:air,false,true removed:false invalidated:true after:false 

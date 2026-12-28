@@ -24,7 +24,8 @@ final class Drops {
     /**
      * A block's: the type of its block entity, the item its loot table gives, and what that item takes, as
      * HorizonBridge.packed reads it: "name" when the table copies its name, "*" when it copies every component, else the
-     * component types it includes, commas between.
+     * component types it includes, commas between; then, each on a line of its own, the loot functions of the mod's own that
+     * the table runs on it, which its Java does (Mekanism's personal chests keep what they hold by one).
      */
     record Drop(String block, String type, String item, String copies) {}
 
@@ -36,11 +37,38 @@ final class Drops {
                 Map<String, Set<String>> items = new LinkedHashMap<>();
                 copies(tables.get(block), items);
                 items.forEach((item, copied) -> {
-                    if (!copied.isEmpty()) out.add(new Drop(block, t.id(), item, String.join(",", copied)));
+                    if (!copied.isEmpty()) out.add(new Drop(block, t.id(), item, joined(copied)));
                 });
             }
         }
         return out;
+    }
+
+    private static String joined(Set<String> copied) {
+        List<String> plain = new ArrayList<>();
+        StringBuilder own = new StringBuilder();
+        for (String c : copied) {
+            if (c.startsWith("{")) own.append('\n').append(c);
+            else plain.add(c);
+        }
+        return String.join(",", plain) + own;
+    }
+
+    /** How many loot functions of the mod's own a drop has done to it. */
+    static int own(Drop drop) {
+        return (int) drop.copies().chars().filter(c -> c == '\n').count();
+    }
+
+    /** How many a loot table (JSON) has. */
+    static int own(Object json) {
+        int n = 0;
+        if (json instanceof List<?> l) {
+            for (Object o : l) n += own(o);
+        } else if (json instanceof Map<?, ?> m) {
+            for (String key : List.of("functions", "modifier")) for (Object f : functions(m.get(key))) if (f instanceof Map<?, ?> function && ofMod(kind(function))) n++;
+            for (Object o : m.values()) n += own(o);
+        }
+        return n;
     }
 
     /** The loot table's file of a block in the content, as the game names it when the block says nothing else. */
@@ -74,10 +102,29 @@ final class Drops {
         return id(function.containsKey("function") ? function.get("function") : function.get("type"));
     }
 
-    /** One function's copies, when it copies from the block entity whatever the break is (no condition of its own). */
+    /** Whether a kind of function is none of the game's: only the mod registers it. */
+    private static boolean ofMod(String kind) {
+        return !kind.isEmpty() && !kind.startsWith("minecraft:");
+    }
+
+    /**
+     * One function's copies, when it copies from the block entity whatever the break is (no condition of its own); one of the
+     * mod's own as its codec reads it, in Minecraft 1.21.1's form and on one line.
+     */
     private static void copied(Map<?, ?> function, Set<String> out) {
-        if (!"block_entity".equals(function.get("source")) || function.containsKey("conditions") || function.containsKey("condition")) return;
+        if (function.containsKey("conditions") || function.containsKey("condition")) return;
         String kind = kind(function);
+        if (ofMod(kind)) {
+            Map<String, Object> older = new LinkedHashMap<>(Map.of("function", kind));
+            function.forEach((k, v) -> {
+                if (!k.equals("function") && (function.containsKey("function") || !k.equals("type"))) older.put((String) k, v);
+            });
+            StringBuilder line = new StringBuilder();
+            for (String l : Json.write(older).split("\n")) line.append(l.strip());
+            out.add(line.toString());
+            return;
+        }
+        if (!"block_entity".equals(function.get("source"))) return;
         if (kind.equals("minecraft:copy_name")) {
             out.add("name");
         } else if (kind.equals("minecraft:copy_components") && !function.containsKey("exclude")) {
@@ -110,8 +157,8 @@ final class Drops {
             List<Object> functions = new ArrayList<>();
             for (Object f : functions(v)) {
                 String kind = f instanceof Map<?, ?> function ? kind(function) : "";
-                if (kind.isEmpty() || kind.startsWith("minecraft:")) functions.add(withoutModFunctions(f, out));
-                else out.add(kind);
+                if (ofMod(kind)) out.add(kind);
+                else functions.add(withoutModFunctions(f, out));
             }
             if (v instanceof List<?>) kept.put((String) k, functions);
             else if (!functions.isEmpty()) kept.put((String) k, functions.get(0));

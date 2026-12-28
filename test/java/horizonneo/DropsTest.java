@@ -45,19 +45,27 @@ final class DropsTest {
                 "m:new", newer("m:new", "[" + modifier("copy_name", "") + ", " + modifier("copy_components", ", \"include\": [\"m:energy\"]") + "]"),
                 "m:one", newer("m:one", modifier("copy_components", ", \"include\": [\"m:energy\"]")),
                 "m:maybe", newer("m:maybe", modifier("copy_components", ", \"include\": [\"m:energy\"], \"condition\": \"m:rare\""))));
+        // Loot functions of the mod's own, in either form: as 1.21.1's codecs read them, each on a line; one on a condition isn't done.
+        String stamp = "{\"function\": \"m:stamp\", \"word\": \"a\\nb\", \"at\": [1, {\"to\": 2}]}";
+        tables.put("m:own", table("m:own", stamp + ", " + named + ", {\"function\": \"m:contents\"}, {\"function\": \"m:contents\", \"conditions\": []}"));
+        tables.put("m:mine", newer("m:mine", "{\"type\": \"m:contents\", \"kept\": true}"));
         List<SdkRust.Type> types = List.of(new SdkRust.Type("m:cube", List.of("m:cube", "m:lost"), "m:cube"),
-                new SdkRust.Type("m:tile", List.of("m:all", "m:plain", "m:sometimes", "m:short", "m:new", "m:one", "m:maybe"), null));
+                new SdkRust.Type("m:tile", List.of("m:all", "m:plain", "m:sometimes", "m:short", "m:new", "m:one", "m:maybe", "m:own", "m:mine"), null));
         List<Drops.Drop> drops = Drops.of(types, tables);
         c.same("each block whose table copies something whatever the break is, in the types' order", List.of(
                 new Drops.Drop("m:cube", "m:cube", "m:cube", "name,m:energy,m:config"),
                 new Drops.Drop("m:all", "m:tile", "m:other", "*"),
                 new Drops.Drop("m:short", "m:tile", "minecraft:stone", "minecraft:lore"),
                 new Drops.Drop("m:new", "m:tile", "m:new", "name,m:energy"),
-                new Drops.Drop("m:one", "m:tile", "m:one", "m:energy")), drops);
+                new Drops.Drop("m:one", "m:tile", "m:one", "m:energy"),
+                new Drops.Drop("m:own", "m:tile", "m:own", "name\n{\"function\": \"m:stamp\",\"word\": \"a\\nb\",\"at\": [1,{\"to\": 2}]}\n{\"function\": \"m:contents\"}"),
+                new Drops.Drop("m:mine", "m:tile", "m:mine", "\n{\"function\": \"m:contents\",\"kept\": true}")), drops);
+        c.same("how many a drop has done, and a table has", "2 3 1 1 0", Drops.own(drops.get(5)) + " " + Drops.own(tables.get("m:own")) + " " + Drops.own(drops.get(6)) + " " + Drops.own(tables.get("m:mine")) + " "
+                + Drops.own(tables.get("m:cube")));
         c.same("a block's loot table", "data/m/loot_table/blocks/a/b.json", Drops.file("m:a/b"));
         String written = SdkRust.types(types, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), SdkPack.ItemLooks.NONE, List.of(), List.of(), drops);
         c.yes("in types.rs", written.contains("pub const DROPS: &[(&str, &str, &str, &str)] = &[\n    (\"m:cube\", \"m:cube\", \"m:cube\", \"name,m:energy,m:config\"),\n"
-                + "    (\"m:all\", \"m:tile\", \"m:other\", \"*\"),\n"));
+                + "    (\"m:all\", \"m:tile\", \"m:other\", \"*\"),\n") && written.contains("    (\"m:mine\", \"m:tile\", \"m:mine\", \"\\n{\\\"function\\\": \\\"m:contents\\\",\\\"kept\\\": true}\"),\n"));
 
         // A table that names nothing of the mod's but loot functions is written without them; one with an entry or a
         // condition of the mod's stays out.
@@ -87,9 +95,11 @@ final class DropsTest {
             c.same("left out", Map.of("loot tables naming m:rare, which only the mod registers", List.of("data/m/loot_table/blocks/odd.json")), kept.leftOut());
             String readme = SdkPack.readme("m", kept, List.of(), List.of());
             c.yes("README.md says so", readme.contains("\n1 file of " + why + ".\n  - `data/m/loot_table/blocks/chest.json`\n"));
+            List<Drops.Drop> carried = SdkPack.drops(List.of(new SdkRust.Type("m:chest", List.of("m:chest"), null), new SdkRust.Type("m:cube", List.of("m:cube", "m:odd"), "m:cube")), kept);
             c.same("the drops of the tables the package carries, written ones too", List.of(
-                    new Drops.Drop("m:chest", "m:chest", "m:chest", "name"), new Drops.Drop("m:cube", "m:cube", "m:cube", "name,m:energy,m:config")),
-                    SdkPack.drops(List.of(new SdkRust.Type("m:chest", List.of("m:chest"), null), new SdkRust.Type("m:cube", List.of("m:cube", "m:odd"), "m:cube")), kept));
+                    new Drops.Drop("m:chest", "m:chest", "m:chest", "name\n{\"function\": \"m:contents\"}"), new Drops.Drop("m:cube", "m:cube", "m:cube", "name,m:energy,m:config")), carried);
+            c.same("one whose functions its Java does lacks nothing", Map.of(), kept.done(carried).lacking());
+            c.same("one of a block without a block entity does", kept.lacking(), kept.done(carried.subList(1, 2)).lacking());
         } finally {
             Port.delete(dir);
         }

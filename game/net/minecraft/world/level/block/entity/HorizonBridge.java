@@ -1169,11 +1169,13 @@ public final class HorizonBridge {
      * between: "name", its custom name; "*", every component; else the component types): one of that item, saved as the
      * game saves a stack. Observed in a server on each of Mekanism's blocks, broken by a player, by the level and by an
      * explosion alike (essais' explore Broken): the block entity's components (collectComponents), those the table names,
-     * given to the stack over its item's own (applyComponents), and its name when it has one.
+     * given to the stack over its item's own (applyComponents), and its name when it has one. Then the loot functions of the mod's own (`copies`, each on a
+     * line after the others), which Horizon's table hasn't, done to it (HorizonLoot).
      */
     public static CompoundTag packed(BlockEntity entity, String item, String copies) {
         net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(ResourceLocation.parse(item)));
-        java.util.Set<String> types = new java.util.HashSet<>(java.util.Arrays.asList(copies.split(",")));
+        int own = copies.indexOf('\n');
+        java.util.Set<String> types = new java.util.HashSet<>(java.util.Arrays.asList((own < 0 ? copies : copies.substring(0, own)).split(",")));
         if (types.contains("name") && entity instanceof net.minecraft.world.Nameable named && named.getCustomName() != null) {
             stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, named.getCustomName());
         }
@@ -1183,6 +1185,11 @@ public final class HorizonBridge {
             if (types.contains("*") || id != null && types.contains(id.toString())) take(taken, held);
         }
         stack.applyComponents(taken.build());
+        while (own >= 0) {
+            int next = copies.indexOf('\n', own + 1);
+            stack = net.minecraft.world.level.storage.loot.HorizonLoot.done(copies.substring(own + 1, next < 0 ? copies.length() : next), stack, entity, REGISTRIES);
+            own = next;
+        }
         return (CompoundTag) stack.save(REGISTRIES);
     }
 
@@ -1207,16 +1214,19 @@ public final class HorizonBridge {
             any = true;
         }
         if (!any || !(entity instanceof net.neoforged.neoforge.items.IItemHandlerModifiable handler)) return;
-        // A stack is in the item when the item is another without it.
+        // A stack is in the item when the item is another without it; one a loot function of the mod's own took may be anywhere, and no slot spills in NeoForge.
+        boolean own = copies.indexOf('\n') >= 0;
         StringBuilder slots = new StringBuilder();
         net.minecraft.world.item.ItemStack[] held = slotsSeen(slots(entity));
         for (int i = 0; i < held.length; i++) sawSlot(entity, held, i);
         for (int i = 0; i < held.length; i++) {
             if (held[i].isEmpty()) continue;
-            handler.setStackInSlot(i, net.minecraft.world.item.ItemStack.EMPTY);
-            CompoundTag without = packed(entity, item, copies);
-            if (without.equals(whole)) continue;
-            whole = without;
+            if (!own) {
+                handler.setStackInSlot(i, net.minecraft.world.item.ItemStack.EMPTY);
+                CompoundTag without = packed(entity, item, copies);
+                if (without.equals(whole)) continue;
+                whole = without;
+            }
             slots.append(slots.length() == 0 ? "" : ",").append(i);
         }
         slotsBack(entity, held);

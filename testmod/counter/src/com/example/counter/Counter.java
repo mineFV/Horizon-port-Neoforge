@@ -58,6 +58,7 @@ public final class Counter {
         Tallied.TYPES.register(bus);
         DialMenu.TYPES.register(bus);
         Beings.TYPES.register(bus);
+        Stamp.TYPES.register(bus);
         bus.addListener(Beings::attributes);
         Counting.TYPES.register(bus);
         Counting.SERIALIZERS.register(bus);

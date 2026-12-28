@@ -236,8 +236,10 @@ final class SdkPack {
         // Its texts in English, which a server has (HorizonLanguage).
         String english = "assets/" + id + "/lang/en_us.json";
         String lang = "/// The mod's texts in English: what its Java reads of them on a server.\npub const LANG: &str = " + (resources.containsKey(english) || made.containsKey(english) ? "include_str!(\"../" + english + "\")" : "\"{}\"") + ";\n";
+        List<Drops.Drop> drops = drops(types, content2);
+        content2 = content2.done(drops);
         sources.put(SdkRust.TYPES, (SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks, models.transmitters(), models.layered(),
-                drops(types, content2), kept.bare(), drawn) + "\n" + Entities.table(kinds) + "\n" + WorldTextures.table(world, squared) + "\n" + Models.table(models.sided(), models.tinted(), items.fluidItem()) + "\n" + logged(logged) + "\n" + Vibrations.table(Vibrations.read(code, owned, modelNotes)) + "\n" + Endermen.table(Endermen.read(code, owned, modelNotes)) + "\n" + lang + "\n" + fluids.table()).getBytes(StandardCharsets.UTF_8));
+                drops, kept.bare(), drawn) + "\n" + Entities.table(kinds) + "\n" + WorldTextures.table(world, squared) + "\n" + Models.table(models.sided(), models.tinted(), items.fluidItem()) + "\n" + logged(logged) + "\n" + Vibrations.table(Vibrations.read(code, owned, modelNotes)) + "\n" + Endermen.table(Endermen.read(code, owned, modelNotes)) + "\n" + lang + "\n" + fluids.table()).getBytes(StandardCharsets.UTF_8));
         sources.put("README.md", readme(id, content2, tabs, modelNotes, kept, tags).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
         for (byte[] b : sources.values()) sourceBytes += b.length;
@@ -841,9 +843,24 @@ final class SdkPack {
     /**
      * The content the package carries, what it leaves out (files by reason), the serializers it registers, and the files it
      * writes in another form than the mod's (each its text), with those files by what their form lacks, and what to say of its features.
+     * The loot tables among them written without the mod's own functions, as the mod has them (`whole`).
      */
     record Filtered(Map<String, Path> kept, Map<String, List<String>> leftOut, List<SdkRust.Serializer> serializers, Map<String, String> rewritten,
-            Map<String, List<String>> lacking, List<String> worldgen) {}
+            Map<String, List<String>> lacking, List<String> worldgen, Map<String, Path> whole) {
+        /** The same, the tables that lack nothing any more left unsaid: those whose every function of the mod's own its Java does to the item (`drops`). */
+        Filtered done(List<Drops.Drop> drops) throws IOException {
+            Map<String, Integer> done = new TreeMap<>();
+            for (Drops.Drop d : drops) done.merge(Drops.file(d.block()), Drops.own(d), Integer::sum);
+            Set<String> all = new TreeSet<>();
+            for (Map.Entry<String, Path> e : whole.entrySet()) if (done.getOrDefault(e.getKey(), 0) == Drops.own(read(e.getValue()))) all.add(e.getKey());
+            Map<String, List<String>> left = new TreeMap<>();
+            lacking.forEach((what, files) -> {
+                List<String> still = files.stream().filter(f -> !all.contains(f)).toList();
+                if (!still.isEmpty()) left.put(what, still);
+            });
+            return new Filtered(kept, leftOut, serializers, rewritten, left, worldgen, whole);
+        }
+    }
 
     /**
      * What of the content the game takes from a mod, as far as it is known: the game refuses a recipe whose serializer
@@ -867,6 +884,7 @@ final class SdkPack {
         Map<String, Path> kept = new TreeMap<>();
         Map<String, List<String>> leftOut = new TreeMap<>();
         Map<String, String> used = new TreeMap<>(), rewritten = new TreeMap<>();
+        Map<String, Path> whole = new TreeMap<>();
         Map<String, List<String>> lacking = new TreeMap<>();
         for (Map.Entry<String, Path> e : resources.entrySet()) {
             String n = e.getKey();
@@ -890,6 +908,7 @@ final class SdkPack {
                     String named = modType(without, LOOT_KINDS);
                     if (named != null) yield "loot tables naming " + named + ", which only the mod registers";
                     rewritten.put(n, Json.write(without));
+                    whole.put(n, e.getValue());
                     lacking.computeIfAbsent("loot tables written without " + Drops.named(functions) + ", which only the mod registers: what they drop lacks what it does", k -> new ArrayList<>()).add(n);
                     yield null;
                 }
@@ -922,7 +941,7 @@ final class SdkPack {
         }
         List<SdkRust.Serializer> serializers = new ArrayList<>();
         used.forEach((k, v) -> serializers.add(new SdkRust.Serializer(k, v)));
-        return new Filtered(kept, leftOut, serializers, rewritten, lacking, worldgen.notes());
+        return new Filtered(kept, leftOut, serializers, rewritten, lacking, worldgen.notes(), whole);
     }
 
     private static String unregistered(String kind) {
@@ -938,7 +957,7 @@ final class SdkPack {
         for (SdkRust.Type t : types) {
             for (String block : t.blocks()) {
                 String file = Drops.file(block), text = content.rewritten().get(file);
-                Path from = content.kept().get(file);
+                Path from = content.kept().getOrDefault(file, content.whole().get(file));
                 if (from != null) tables.put(block, read(from));
                 else if (text != null) {
                     try {
