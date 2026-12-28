@@ -88,10 +88,13 @@ final class ServerTagsTest {
             jar(game, "data/minecraft/tags/item/flowers.json", "{\"values\": []}", "data/minecraft/tags/item/armor.json", "{\"values\": [\"#minecraft:chest\"]}", "data/minecraft/tags/block/climbable.json", "{\"values\": []}");
             ServerTags.Carried carried = ServerTags.carried(sdk, content, game);
             c.same("the mod's entries, then NeoForge's", "{\"values\":[\"#c:ingots/tin\",\"#c:ingots/iron\"]}", values(carried, "data/c/tags/item/ingots.json"));
-            c.same("NeoForge's own in place of the members listed", "{\"values\":[{\"id\":\"minecraft:iron_ingot\",\"required\":false}]}", values(carried, "data/c/tags/item/ingots/iron.json"));
-            c.same("a tag the game has no more, its entries before the mod's", "{\"replace\":false,\"values\":[{\"id\":\"minecraft:lilac\",\"required\":false},{\"id\":\"minecraft:iron_chain\",\"required\":false},\"m:reed\"]}",
+            c.same("NeoForge's own in place of the members listed", "{\"values\":[\"minecraft:iron_ingot\"]}", values(carried, "data/c/tags/item/ingots/iron.json"));
+            c.same("a tag the game has no more, its entries before the mod's", "{\"replace\":false,\"values\":[\"minecraft:lilac\",\"minecraft:iron_chain\",\"m:reed\"]}",
                     values(carried, "data/minecraft/tags/item/tall_flowers.json"));
             c.same("which they are", List.of("minecraft:tall_flowers (item)"), carried.dropped());
+            c.same("in a package, each entry one that may not be there", Json.write(Json.parse("{\"replace\":true,\"values\":[{\"id\":\"m:reed\",\"required\":false},{\"id\":\"#c:gems\",\"required\":false},{\"id\":\"m:odd\",\"required\":true}]}")),
+                    ServerTags.optional("{\"replace\": true, \"values\": [\"m:reed\", \"#c:gems\", {\"id\": \"m:odd\", \"required\": true}]}"));
+            c.same("a file with none to change is left as it is", null, ServerTags.optional("{\"values\": [{\"id\": \"m:odd\", \"required\": false}]}"));
             c.same("the tags the game has are left to it", null, values(carried, "data/minecraft/tags/item/flowers.json"));
             c.same("how many of NeoForge's", 4, carried.loader());
             c.same("what is taken out of a tag is out of the one it came in by", "{\"values\":[]} {\"values\":[]}", values(carried, "data/minecraft/tags/item/armor.json") + " " + values(carried, "data/minecraft/tags/item/chest.json"));

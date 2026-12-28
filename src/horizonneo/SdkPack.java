@@ -250,6 +250,17 @@ final class SdkPack {
         if (sources.size() + copied.size() > MAX_SOURCES || sourceBytes > MAX_SOURCE_BYTES) {
             why.add("its sources take " + (sourceBytes >> 20) + " MiB in " + (sources.size() + copied.size()) + " files: Horizon takes 64 MiB in " + MAX_SOURCES + " at most");
         }
+        Set<String> tagged = new TreeSet<>(resources.keySet());
+        tagged.addAll(made.keySet());
+        tagged.removeIf(n -> !n.matches("data/[^/]+/tags/.+\\.json"));
+        for (String n : tagged) {
+            try {
+                String text = ServerTags.optional(made.containsKey(n) ? new String(made.get(n), StandardCharsets.UTF_8) : Files.readString(resources.get(n), StandardCharsets.UTF_8));
+                if (text != null) made.put(n, text.getBytes(StandardCharsets.UTF_8));
+            } catch (Json.Invalid e) {
+                why.add(n + " can't be read: " + e.getMessage());
+            }
+        }
         why.addAll(contentProblems(resources, owned));
         Set<String> folded = new HashSet<>();
         Set<String> names = new LinkedHashSet<>();

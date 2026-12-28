@@ -575,10 +575,10 @@ says "$OUT" "note: 1 content file: tags that take members out (\`remove\`, NeoFo
 says "$OUT" "note: 1 content file left out: data maps of the mod's own types, which its Java reads itself (src/bridge.rs has them) (README.md lists them)."
 lacks "$OUT" "has no sdk/tags.json"
 TAGS=$(cd "$K2/tagged/sdk/m/data" && for f in c/tags/item/ingots c/tags/item/gems minecraft/tags/item/flowers; do echo "$f $(tr -d ' \n' < $f.json)"; done)
-# Those of the game's own are passed over where the game Horizon follows has them no more: a tag naming one it lacks isn't loaded at all.
-if [ "$TAGS" = 'c/tags/item/ingots {"values":["m:cube",{"id":"minecraft:iron_ingot","required":false}]}
+# Each entry is one that may not be there: a tag naming something Horizon doesn't know isn't loaded at all.
+if [ "$TAGS" = 'c/tags/item/ingots {"values":[{"id":"m:cube","required":false},{"id":"minecraft:iron_ingot","required":false}]}
 c/tags/item/gems {"values":[{"id":"minecraft:diamond","required":false}]}
-minecraft/tags/item/flowers {"values":[{"id":"minecraft:poppy","required":false},"m:cube"]}' ]; then
+minecraft/tags/item/flowers {"values":[{"id":"minecraft:poppy","required":false},{"id":"m:cube","required":false}]}' ]; then
   echo "  ok: the package's tags hold what a NeoForge server's do, in its order"
 else
   echo "  FAIL: the package's tags hold otherwise: $TAGS"; failures=$((failures + 1))
