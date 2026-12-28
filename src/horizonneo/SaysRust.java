@@ -16,6 +16,7 @@ final class SaysRust {
     private static final String TEMPLATE = """
             //! What the game asks of the mod's items, blocks and entities besides its events, when their classes say it (types.rs, USED_ITEMS' and USED_BLOCKS' bits):
             //! asked of the mod's Java (bridge.rs, event: HorizonSays). Where it can't say, Horizon's own answer stays. Written by horizon-port-neoforge.
+            use std::collections::BTreeSet;
             use std::sync::{Mutex, MutexGuard, OnceLock};
 
             use mod_api::{
@@ -658,6 +659,47 @@ final class SaysRust {
                 for (entity, about) in all {
                     tell(host, entity, about);
                 }
+            }
+
+            /// Whom Horizon asked the breath of since the last look; and those whose eyes were in a fluid of the mod's one drowns in at that look.
+            static BREATHS: Mutex<(Vec<u32>, BTreeSet<u32>)> = Mutex::new((Vec::new(), BTreeSet::new()));
+
+            /// Whether an entity breathes where it is, as far as the mod's own fluids go: Horizon knows water alone, and its hook can't look at the world, which each tick's end
+            /// does (`under`).
+            pub fn breathes(entity: u32) -> bool {
+                if types::DROWNS.is_empty() {
+                    return true;
+                }
+                let mut breaths = lock(&BREATHS);
+                breaths.0.push(entity);
+                !breaths.1.contains(&entity)
+            }
+
+            /// Who, of those that breathe, has their eyes in one of them.
+            pub fn under(host: &mut dyn ServerHost) {
+                let asked = std::mem::take(&mut lock(&BREATHS).0);
+                if !asked.is_empty() {
+                    let under = asked.into_iter().filter(|&id| drowns(&mut *host, id) == Some(true)).collect();
+                    lock(&BREATHS).1 = under;
+                }
+            }
+
+            /// Eyes below its surface, by however little; then nobody breathes, fish and the dead no more than others, but one with the effects that let one, and a player who can't be
+            /// hurt (observed in NeoForge's server: essais' explore Drown and Drown2).
+            fn drowns(host: &mut dyn ServerHost, id: u32) -> Option<bool> {
+                let entity = host.entity(id)?;
+                let [x, y, z] = entity.eye_position(&*host)?;
+                let at = [x.floor() as i32, y.floor() as i32, z.floor() as i32];
+                let level = entity.level(&*host)?;
+                static BLOCKS: OnceLock<Vec<BlockKey>> = OnceLock::new();
+                let blocks = BLOCKS.get_or_init(|| types::DROWNS.iter().filter_map(|id| host.block_key(id)).collect());
+                if !blocks.contains(&level.block(&*host, at)?) || y >= f64::from(at[1]) + f64::from(level.fluid_height(&*host, at)?) {
+                    return Some(false);
+                }
+                let effects = host.living(entity).and_then(|l| l.effects(&*host)).unwrap_or_default();
+                let helped = effects.iter().any(|e| ["minecraft:water_breathing", "minecraft:conduit_power"].contains(&e.id.id(&*host).as_str()));
+                let safe = entity.uuid(&mut *host).and_then(|uuid| host.player(uuid)).and_then(|p| p.abilities(&*host)).is_some_and(|a| a.invulnerable);
+                Some(!helped && !safe)
             }
 
             /// The stack one picks of an entity of the mod's own (IEntityExtension.getPickedResult), put in their hand as the game does in creative; false for one of another's.

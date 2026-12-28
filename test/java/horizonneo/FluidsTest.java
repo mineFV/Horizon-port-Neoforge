@@ -29,7 +29,7 @@ final class FluidsTest {
         ImageIO.write(own, "png", still.toFile());
         content.put("assets/m/textures/block/brine.png", still);
         Map<String, Object> types = new TreeMap<>();
-        types.put("m:brine", Json.parse("{\"bucket\": \"m:brine_bucket\", \"fields\": {\"stillTexture\": \"m:block/brine\", \"flowingTexture\": \"m:block/brine\", \"color\": -256}}"));
+        types.put("m:brine", Json.parse("{\"bucket\": \"m:brine_bucket\", \"can_drown\": true, \"fields\": {\"stillTexture\": \"m:block/brine\", \"flowingTexture\": \"m:block/brine\", \"color\": -256}}"));
         types.put("m:heavy", Json.parse("{\"bucket\": \"m:heavy_bucket\", \"fields\": {\"stillTexture\": \"minecraft:block/water_still\", \"flowingTexture\": \"minecraft:block/water_flow\", \"color\": -15916969}}"));
         Fluids.Made made = Fluids.of(new Fluids.Read(types, pictures), content, Map.of(), new WorldTextures.Read(Map.of(), Map.of()), Set.of("m"));
         yes("both drawn", made.notes().stream().anyMatch(n -> n.contains("2 buckets drawn with the fluid in it")));
@@ -39,6 +39,7 @@ final class FluidsTest {
         yes("a box for each line of the shape, named by the game's picture", shape.contains("\"fluid\":\"minecraft:block/water_still\"") && shape.contains("\"from\":[4,8,7.498]") && shape.contains("\"to\":[12,12,8.502]")
                 && shape.contains("\"from\":[8,4,7.498]") && shape.contains("\"uv\":[4,4,12,8]") && shape.contains("\"uv\":[12,4,4,8]"));
         yes("over the game's bucket, in the fluid's colour", item.contains("\"minecraft:composite\"") && item.contains("\"minecraft:item/bucket\"") && item.contains("\"value\":-15916969"));
+        yes("those one drowns in", made.table().contains("pub const DROWNS: &[&str] = &[\"m:brine\"];\n"));
         System.exit(failed > 0 ? 1 : 0);
     }
 

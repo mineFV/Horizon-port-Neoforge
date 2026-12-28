@@ -105,7 +105,7 @@ final class Fluids {
     /** What the package declares of them, over the content's own files and what was made of them (`made`). */
     static Made of(Read fluids, Map<String, Path> content, Map<String, byte[]> made, WorldTextures.Read world, Set<String> owned) throws IOException {
         Map<String, byte[]> files = new TreeMap<>();
-        List<String> declared = new ArrayList<>(), plain = new ArrayList<>(), notes = new ArrayList<>(), looks = new ArrayList<>();
+        List<String> declared = new ArrayList<>(), plain = new ArrayList<>(), notes = new ArrayList<>(), looks = new ArrayList<>(), drowns = new ArrayList<>();
         Set<String> without = new TreeSet<>();
         Path mask = fluids.pictures().resolve(file(MASK));
         int buckets = 0;
@@ -139,12 +139,14 @@ final class Fluids {
                     + (overlay == null ? "None" : "Some(" + Machines.rust(world.pictures().getOrDefault(overlay, overlay)) + ")") + ")");
             files.put("data/" + space + "/horizon/fluid/" + name + ".json", text(to));
             declared.add(id);
+            if (Boolean.TRUE.equals(f.get("can_drown"))) drowns.add(Machines.rust(id));
             if (bucket != null && Files.isRegularFile(mask) && bucket(bucket, still, tint, mask, content, made, files)) buckets++;
         }
         if (!declared.isEmpty()) notes.add(declared.size() + " fluid" + (declared.size() == 1 ? "" : "s") + " of the mod's own (" + String.join(", ", declared) + "): declared, with their own numbers and pictures"
                 + (buckets == 0 ? "" : "; " + buckets + " bucket" + (buckets == 1 ? "" : "s") + " drawn with the fluid in it"));
         if (!plain.isEmpty()) notes.add("TODO: " + String.join(", ", plain) + ": their class of FluidType shows no pictures (stillTexture, flowingTexture): drawn as water");
-        String table = "/// The mod's own fluids: each with its pictures, at rest, flowing, and beside glass.\npub const FLUIDS: &[(&str, &str, &str, Option<&str>)] = &[" + String.join(", ", looks) + "];\n";
+        String table = "/// The mod's own fluids: each with its pictures, at rest, flowing, and beside glass.\npub const FLUIDS: &[(&str, &str, &str, Option<&str>)] = &[" + String.join(", ", looks) + "];\n"
+                + "/// Those one drowns in (NeoForge's FluidType.canDrownIn), by their block, which Horizon names as them.\npub const DROWNS: &[&str] = &[" + String.join(", ", drowns) + "];\n";
         return new Made(files, without, table, notes);
     }
 

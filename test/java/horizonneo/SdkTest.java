@@ -117,6 +117,7 @@ final class SdkTest {
                 lib.contains("fn server_started(&self, host: &mut dyn ServerHost, _: &mut ServerStartedEvent) {") && lib.contains("WORLD_KEEPS.get_existing(host.attachments(), Holder::Level)")
                 && lib.contains("bridge::server_started(kept, &mut world);") && lib.contains("bridge::server_stopping(&mut world)") && lib.contains("bridge::server_stopped(&mut |question: &[u16]|")
                 && lib.contains("WORLD_KEEPS.set(host.attachments(), Holder::Level, kept)") && lib.contains("name: \"java_world\","));
+        c.yes("nobody breathes in the mod's own fluids", lib.contains("if !says::breathes(event.entity) {\n            event.can_breathe = false;") && lib.contains("says::under(&mut *host);"));
         c.yes("the mod's menu closed with Horizon's over its block, but where another takes its place", lib.contains("fn player_container_close(&self, host: &mut dyn ServerHost, event: &mut PlayerContainerCloseEvent<'_>) {\n"
                 + "        if event.pos.is_some() && !here::is_open(event.player) && !OPENING.load("));
         c.yes("each machine's container, with its menu type", lib.contains("let container = ModContainer { slots, menu: Some(menu.to_string()), ..Default::default() };")

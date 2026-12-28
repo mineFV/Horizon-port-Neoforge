@@ -292,7 +292,7 @@ final class SdkRust {
                 ScreenMouseScrolledPreEvent, ScreenRenderForegroundEvent, ScreenTooltipEvent, ServerHost, ServerStartedEvent,
                 ServerStoppedEvent, ServerStoppingEvent, ServerTickEvent, ServerTickPhase, SoundSource, StandaloneModelsEvent, StatType, Tag, TagsUpdateCause, TagsUpdatedEvent, TerrainMaterial,
                 TerrainModelOptions, TerrainShade, TooltipEvent, TriState, UseItemEvent, UseItemOnEvent, UseOnEvent, UseWithoutItemEvent, DamageItemEvent, Despawn, EndermanAngerEvent,
-                IsNotReplaceableByPickActionEvent, IsPiglinCurrencyEvent, IsPrimaryItemForEvent, ItemDecorationsEvent, LeftClickBlockEvent, LivingDamagePostEvent, MakesPiglinsNeutralEvent, MobDespawnEvent, PlayerHarvestCheckEvent, PlayerPickItemEvent, ShouldCauseBlockBreakResetEvent,
+                IsNotReplaceableByPickActionEvent, IsPiglinCurrencyEvent, IsPrimaryItemForEvent, ItemDecorationsEvent, LeftClickBlockEvent, LivingBreatheEvent, LivingDamagePostEvent, MakesPiglinsNeutralEvent, MobDespawnEvent, PlayerHarvestCheckEvent, PlayerPickItemEvent, ShouldCauseBlockBreakResetEvent,
                 ShouldCauseReequipAnimationEvent, BlockFace, SupportType, AddServerReloadListenersEvent, FileToIdConverter, ReloadApply, ReloadResourceError, ServerReloadContext, ServerReloadListener,
                 Config, ConfigKind, ConfigLoadingEvent, ConfigReloadingEvent, RegisterConfigsEvent,
             };
@@ -578,6 +578,7 @@ final class SdkRust {
                     written(host, ended);
                     if post {
                         here::ticked(host);
+                        says::under(&mut *host);
                     }
                 }
 
@@ -853,6 +854,13 @@ final class SdkRust {
                 fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
                     bridge::joined(event.player, event.name);
                     events::of_player(host, "logged_in", event.player, event.name, &[]);
+                }
+
+                /// Whether one breathes: not in the mod's own fluids (says.rs, breathes).
+                fn living_breathe(&self, _: &dyn LoopContext, event: &mut LivingBreatheEvent<'_>) {
+                    if !says::breathes(event.entity) {
+                        event.can_breathe = false;
+                    }
                 }
 
                 fn player_logged_out(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedOutEvent<'_>) {
