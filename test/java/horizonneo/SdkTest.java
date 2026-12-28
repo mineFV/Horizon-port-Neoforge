@@ -129,6 +129,8 @@ final class SdkTest {
                 lib.contains("fn server_started(&self, host: &mut dyn ServerHost, _: &mut ServerStartedEvent) {") && lib.contains("WORLD_KEEPS.get_existing(host.attachments(), Holder::Level)")
                 && lib.contains("bridge::server_started(kept, &mut world);") && lib.contains("bridge::server_stopping(&mut world)") && lib.contains("bridge::server_stopped(&mut |question: &[u16]|")
                 && lib.contains("WORLD_KEEPS.set(host.attachments(), Holder::Level, kept)") && lib.contains("name: \"java_world\","));
+        List<Drops.Drop> drops = List.of(new Drops.Drop("m:a", "m:t", "m:a", "m:x"), new Drops.Drop("m:b", "m:t", "m:b", "m:x"), new Drops.Drop("m:c", "m:t", "minecraft:dirt", "m:x"));
+        c.same("a drop whose item isn't declared isn't named", List.of(drops.get(0), drops.get(2)), SdkPack.named(drops, Set.of("m:a")));
         String later = SdkRust.lib("m", "Machines", "1.0", "26.4.1");
         c.yes("nor on a later Horizon, whose hook gives a host and a handle", later.contains("fn living_breathe(&self, _: &mut dyn ServerHost, event: &mut LivingBreatheEvent) {\n        if !says::breathes(event.entity.id()) {"));
         c.same("the rest is the same", lib.lines().filter(l -> !l.contains("living_breathe") && !l.contains("says::breathes")).toList(), later.lines().filter(l -> !l.contains("living_breathe") && !l.contains("says::breathes")).toList());

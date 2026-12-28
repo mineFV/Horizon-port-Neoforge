@@ -239,7 +239,7 @@ final class SdkPack {
         // Its texts in English, which a server has (HorizonLanguage).
         String english = "assets/" + id + "/lang/en_us.json";
         String lang = "/// The mod's texts in English: what its Java reads of them on a server.\npub const LANG: &str = " + (resources.containsKey(english) || made.containsKey(english) ? "include_str!(\"../" + english + "\")" : "\"{}\"") + ";\n";
-        List<Drops.Drop> drops = drops(types, content2);
+        List<Drops.Drop> drops = named(drops(types, content2), known);
         content2 = content2.done(drops);
         sources.put(SdkRust.TYPES, (SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks, models.transmitters(), models.layered(),
                 drops, kept.bare(), drawn) + "\n" + Entities.table(kinds) + "\n" + WorldTextures.table(world, squared) + "\n" + Models.table(models.sided(), models.tinted(), items.fluidItem()) + "\n" + logged(logged) + "\n" + cells.table() + "\n" + Vibrations.table(Vibrations.read(code, owned, modelNotes)) + "\n" + Endermen.table(Endermen.read(code, owned, modelNotes)) + "\n" + lang + "\n" + fluids.table()).getBytes(StandardCharsets.UTF_8));
@@ -953,6 +953,11 @@ final class SdkPack {
 
     /** The keys that name a kind of loot in a loot table. */
     private static final Set<String> LOOT_KINDS = Set.of("type", "function", "condition");
+
+    /** Those whose item the content declares (`known`) or the game has: Horizon refuses to start on another one's name since Minecraft 26.4. */
+    static List<Drops.Drop> named(List<Drops.Drop> drops, Set<String> known) {
+        return drops.stream().filter(d -> known.contains(d.item()) || d.item().startsWith("minecraft:")).toList();
+    }
 
     /** What the items of these types' blocks take of their block entity (Drops), by the loot tables the package carries. */
     static List<Drops.Drop> drops(List<SdkRust.Type> types, Filtered content) throws IOException {
