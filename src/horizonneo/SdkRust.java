@@ -4010,7 +4010,8 @@ final class SdkRust {
             #[mod_api::horizon_part]
             impl MenuPart for Slots {
                 fn menu_slot_rules(&self, host: &dyn Host, event: &mut MenuSlotRulesEvent<'_>) {
-                    if !matches!(event.container, MenuContainer::Main) {
+                    // A client on another game's server hasn't what the mod goes by (its recipes): that server says what a slot takes.
+                    if !matches!(event.container, MenuContainer::Main) || away() {
                         return;
                     }
                     let Some(pos) = event.context.pos else {

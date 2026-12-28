@@ -66,6 +66,11 @@ public final class HorizonAfar {
         tell(player, "menu", buffer.horizonValues);
     }
 
+    /** The menu just opened for them has no block of the mod's under it, a chest of Horizon's in its place (HorizonBridge.menuLayout): the mod's own screen is all of it. */
+    static void alone(Player player) {
+        if (!playsHere(player)) tell(player, "alone", new HorizonValues());
+    }
+
     /** That player was sent a chunk with those block entities of the mod's in it ("x y z", spaces between them all). */
     public static void chunk(Player player, ServerLevel level, String places) {
         String[] n = places.split(" ");
@@ -108,6 +113,10 @@ public final class HorizonAfar {
                 if (there != null) there.handleUpdateTag(tag, HorizonAccess.INSTANCE);
             }
             case "!menu" -> menu(values);
+            case "!alone" -> {
+                LocalPlayer client = Minecraft.getInstance().player;
+                if (client != null) client.horizonServers().horizonAlone = client.horizonServers().containerMenu;
+            }
             default -> throw new UnsupportedOperationException("a server's " + kind + " (horizon-port-neoforge)");
         }
     }
@@ -155,6 +164,19 @@ public final class HorizonAfar {
         client.containerMenu = menu;
         int size = HorizonBridge.screenSize(me.getUUID().getMostSignificantBits(), me.getUUID().getLeastSignificantBits());
         HorizonAsk.ask("afarmenu " + (size >> 16) + " " + (size & 0xFFFF));
+    }
+
+    /** What Horizon's menu holds in its slots but the player's, by their number: the client's own menu over it, whose stacks its server has, shows them. */
+    static void slots(CompoundTag held) {
+        LocalPlayer client = Minecraft.getInstance().player;
+        if (client == null) return;
+        int n = 0;
+        for (net.minecraft.world.inventory.Slot slot : client.horizonServers().containerMenu.slots) {
+            if (HorizonBridge.theirs(slot)) continue;
+            String at = String.valueOf(n++);
+            net.minecraft.world.item.ItemStack now = held.contains(at) ? net.minecraft.world.item.ItemStack.parseOptional(HorizonAccess.INSTANCE, held.getCompound(at)) : net.minecraft.world.item.ItemStack.EMPTY;
+            if (!net.minecraft.world.item.ItemStack.matches(slot.getItem(), now)) slot.set(now);
+        }
     }
 
     /** The screen over that menu closed (HorizonBridge.screenClosed): it does too, unless its server opened another since. */

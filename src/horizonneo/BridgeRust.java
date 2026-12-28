@@ -165,6 +165,7 @@ final class BridgeRust {
             new String[] {"payload", "(JJLjava/lang/String;Ljava/lang/String;Z)V"},
             new String[] {"clientOf", "(JJLjava/lang/String;Z)V"},
             new String[] {"clientSees", "(III)Z"},
+            new String[] {"clientSlots", "(Lnet/minecraft/nbt/CompoundTag;)V"},
             new String[] {"guests", "(I)V"},
             new String[] {"chunkSent", "(JJLjava/lang/String;Ljava/lang/String;)V"},
             new String[] {"dispensed", "()Ljava/lang/String;"},
@@ -480,6 +481,10 @@ final class BridgeRust {
                     {clientSees}(pos[0], pos[1], pos[2])
                 }
 
+                fn client_slots_of(held: j::Ref) -> j::JR<()> {
+                    {clientSlots}(held)
+                }
+
                 fn guests_of(n: i32) -> j::JR<()> {
                     {guests}(n)
                 }
@@ -599,6 +604,10 @@ final class BridgeRust {
 
                 fn client_sees_of(_: [i32; 3]) -> j::JR<bool> {
                     Ok(false)
+                }
+
+                fn client_slots_of(_: j::Ref) -> j::JR<()> {
+                    Ok(())
                 }
 
                 fn guests_of(_: i32) -> j::JR<()> {
@@ -2028,6 +2037,19 @@ final class BridgeRust {
                         said(format!("the world this client came into stopped in the mod's Java: {}", j::jdescribe(&e)));
                     }
                     adopt(&mut lock(&KEPT));
+                }, world);
+            }
+
+            /// What Horizon's menu holds in its slots but the player's, by their number, for the client's own over it (HorizonAfar.slots).
+            pub fn client_slots(held: Compound, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                run(move || {
+                    if LOADED.is_err() {
+                        return;
+                    }
+                    let _side = Side::enter(2);
+                    if let Err(e) = to_java(&Tag::Compound(held)).and_then(client_slots_of) {
+                        said(format!("what a menu holds couldn't be shown: {}", j::jdescribe(&e)));
+                    }
                 }, world);
             }
 

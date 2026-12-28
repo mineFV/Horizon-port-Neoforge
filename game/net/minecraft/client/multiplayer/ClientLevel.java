@@ -70,7 +70,9 @@ public class ClientLevel extends net.minecraft.world.level.Level {
         return net.minecraft.server.HorizonServer.start().getRecipeManager();
     }
 
+    /** On another game's server its blocks are what that one says, which does the same (a barrel that opens): nothing is changed ahead of it. */
     public boolean setBlock(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, int flags, int recursionLeft) {
+        if (net.neoforged.neoforge.network.registration.HorizonPayloads.away) return false;
         throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.setBlock");
     }
 

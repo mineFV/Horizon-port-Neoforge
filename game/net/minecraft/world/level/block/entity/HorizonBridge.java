@@ -661,6 +661,11 @@ public final class HorizonBridge {
         return HorizonAfar.seen(new BlockPos(x, y, z));
     }
 
+    /** What Horizon's menu holds, on a client whose server is another game's (HorizonAfar.slots). */
+    public static void clientSlots(CompoundTag held) {
+        HorizonAfar.slots(held);
+    }
+
     /** So many play on this server from another game. */
     public static void guests(int n) {
         HorizonAfar.guests = n;
@@ -1846,7 +1851,7 @@ public final class HorizonBridge {
     }
 
     /** Whether that slot of a menu is one of its player's own. */
-    private static boolean theirs(net.minecraft.world.inventory.Slot slot) {
+    static boolean theirs(net.minecraft.world.inventory.Slot slot) {
         return slot.container instanceof net.minecraft.world.entity.player.Inventory;
     }
 
@@ -1858,6 +1863,7 @@ public final class HorizonBridge {
         net.minecraft.server.level.HorizonPlayer player = opener(most, least);
         if (player == null) return null;
         player.horizonAlone = player.containerMenu;
+        HorizonAfar.alone(player);
         StringBuilder own = new StringBuilder(), rows = new StringBuilder();
         for (net.minecraft.world.inventory.Slot slot : player.containerMenu.slots) {
             if (!theirs(slot)) own.append(own.isEmpty() ? "" : " ").append(slot.x).append(',').append(slot.y);

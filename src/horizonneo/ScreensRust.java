@@ -76,6 +76,27 @@ final class ScreensRust {
 
             pub fn afar(menu: Option<[i32; 2]>) {
                 *lock(&AFAR) = menu;
+                *lock(&HELD) = None;
+            }
+
+            /// What its Horizon menu held in its slots but the player's as the mod's Java was last told.
+            static HELD: Mutex<Option<mod_api::Compound>> = Mutex::new(None);
+
+            /// The client's own menu over that one shows what it holds.
+            fn follow(host: &dyn ClientHost, menu: mod_api::MenuRef) {
+                let own = menu.slot_count(host).unwrap_or(0).saturating_sub(36);
+                let mut now = mod_api::Compound::new();
+                for i in 0..own {
+                    if let Some(stack) = menu.slot(host, i).flatten().and_then(|stack| stack.to_nbt(host)) {
+                        now.insert(i.to_string().as_str().into(), mod_api::Tag::Compound(stack));
+                    }
+                }
+                let mut held = lock(&HELD);
+                if held.as_ref() != Some(&now) {
+                    *held = Some(now.clone());
+                    drop(held);
+                    bridge::client_slots(now, &mut crate::draws::client(host));
+                }
             }
 
             /// Whether the menu of a `block` is drawn by the mod's own screen, its background and labels its own: how large then.
@@ -133,6 +154,9 @@ final class ScreensRust {
                 let partial = f32::from_bits(PARTIAL.load(Ordering::Relaxed));
                 let held = host.modifiers().bits as i32;
                 let menu = player.container_menu(host);
+                if let Some(menu) = menu.filter(|_| crate::away() && lock(&AFAR).is_some()) {
+                    follow(host, menu);
+                }
                 let carried = crate::here::carried(player.uuid())
                     .or_else(|| menu.and_then(|menu| menu.carried(host)).flatten().and_then(|stack| stack.to_nbt(host)))
                     .unwrap_or_default();
