@@ -111,7 +111,12 @@ final class JarRust {
 
     /** refuseWhenRun: what can't be translated refuses when it runs, rather than keeping out what needs it (JavaWorld). */
     static Result translate(ModJar jar, Map<String, ClassData> model, Map<String, ClassData> outside, boolean refuseWhenRun) throws IOException {
-        return translate(classes(jar), model, outside, services(jar), carried(jar), order(jar), refuseWhenRun);
+        return translate(jar, model, outside, refuseWhenRun, true);
+    }
+
+    /** bridged: whether a bridge is written over it (JavaWorld). */
+    static Result translate(ModJar jar, Map<String, ClassData> model, Map<String, ClassData> outside, boolean refuseWhenRun, boolean bridged) throws IOException {
+        return translate(classes(jar), model, outside, services(jar), carried(jar), order(jar), refuseWhenRun, bridged);
     }
 
     /** The jar's classes in the order of its entries, by internal name (as `classes` reads them). */
@@ -224,17 +229,18 @@ final class JarRust {
 
     static Result translate(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside, Map<String, List<String>> services,
             Set<String> carried, boolean refuseWhenRun) {
-        return translate(jar, model, outside, services, carried, List.of(), refuseWhenRun);
+        return translate(jar, model, outside, services, carried, List.of(), refuseWhenRun, true);
     }
 
     /** order: the jar's classes in the order of its entries (`order`), for FML's @EventBusSubscriber classes. */
     static Result translate(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside, Map<String, List<String>> services,
-            Set<String> carried, List<String> order, boolean refuseWhenRun) {
+            Set<String> carried, List<String> order, boolean refuseWhenRun, boolean bridged) {
         JavaWorld world = new JavaWorld(jar, Library.glue(model, jar), outside);
         world.services.putAll(services);
         world.carried.addAll(carried);
         world.order.addAll(order);
         world.refuseWhenRun = refuseWhenRun;
+        world.bridged = bridged;
         // With refuseWhenRun: the methods written though they can't be translated (refusing when called), and the
         // instructions of the others that refuse when they run.
         Map<Id, String> whole = new TreeMap<>();
@@ -302,9 +308,7 @@ final class JarRust {
                 why.putAll(whyFirst);
             }
             }
-            Set<Id> reached = reached(world, needs);
-            Map<Id, List<Need>> written = new TreeMap<>();
-            for (Id id : reached) if (needs.containsKey(id)) written.put(id, needs.get(id));
+            Map<Id, List<Need>> written = fewest(world, needs);
             Map<Id, String> names = names(written.keySet());
             functionNames = names;
             Writing w = new Writing(world, written, names);
@@ -444,15 +448,33 @@ final class JarRust {
     }
 
     /**
-     * The methods to write: the jar's that are translated, and what they reach of the model's (a call, a class
-     * initializer, a method a virtual call may select).
+     * The methods to write, the fewest that have what they need: begun with the jar's and the bridge's and the objects these make, then what they reach on those, as long as that makes others. Begun from the
+     * objects of all there is, as `reached` alone is, whatever keeps only itself alive would stay: a text joined with an object leads to every class's toString, whose classes other toStrings make.
      */
-    static Set<Id> reached(JavaWorld world, Map<Id, List<Need>> needs) {
-        Instances inst = instances(world, needs);
+    private static Map<Id, List<Need>> fewest(JavaWorld world, Map<Id, List<Need>> needs) {
+        Map<Id, List<Need>> now = new TreeMap<>();
+        for (Id id : needs.keySet()) if (first(world, id)) now.put(id, needs.get(id));
+        while (true) {
+            Map<Id, List<Need>> next = new TreeMap<>();
+            for (Id id : reached(world, needs, instances(world, now))) next.put(id, needs.get(id));
+            if (next.size() == now.size()) return next;
+            now = next;
+        }
+    }
+
+    /** The jar's methods, and the bridge's (HorizonBridge: what Horizon's hook points call, Library.bridge): all else is written for them. */
+    private static boolean first(JavaWorld world, Id id) {
+        return world.jar.contains(id.owner()) || world.bridged && Library.bridge(id.owner());
+    }
+
+    /**
+     * What the jar's methods and the bridge's reach (a call, a class initializer, a method a virtual call may select on one of these objects), themselves among them.
+     */
+    private static Set<Id> reached(JavaWorld world, Map<Id, List<Need>> needs, Instances inst) {
         Set<Id> out = new TreeSet<>();
         java.util.Deque<Id> todo = new java.util.ArrayDeque<>();
-        // The jar's methods, and the bridge's (HorizonBridge: what Horizon's hook points call, Library.bridge).
-        for (Id id : needs.keySet()) if (world.jar.contains(id.owner()) || Library.bridge(id.owner())) todo.add(id);
+        Set<Need> asked = new java.util.HashSet<>();
+        for (Id id : needs.keySet()) if (first(world, id)) todo.add(id);
         while (!todo.isEmpty()) {
             Id id = todo.poll();
             if (!needs.containsKey(id) || !out.add(id)) continue;
@@ -475,21 +497,11 @@ final class JarRust {
                         for (String c : world.initOrder(n.type())) if (world.declared(c, "<clinit>", "()V") != null) todo.add(new Id(c, "<clinit>", "()V"));
                     }
                     case "dispatch" -> {
-                        for (String a : inst.arrays()) {
-                            if (!Boolean.TRUE.equals(world.subtype(a, n.type()))) continue;
-                            JavaWorld.Selected sel = arraySelects(world, n.name(), n.descriptor());
-                            if (sel.id() != null) todo.add(sel.id());
-                        }
-                        for (String c : inst.classes()) {
-                            if (!Boolean.TRUE.equals(world.subtype(c, n.type()))) continue;
-                            JavaWorld.Selected sel = world.select(c, n.name(), n.descriptor());
-                            if (sel.id() != null) todo.add(sel.id());
-                        }
-                        for (String l : inst.lambdas()) {
-                            if (!Boolean.TRUE.equals(world.subtype(l, n.type()))) continue;
-                            JavaWorld.Selected sel = world.selectOnLambda(l, n.name(), n.descriptor());
-                            if (sel.id() != null) todo.add(sel.id());
-                        }
+                        // The same call is made from thousands of methods.
+                        if (!asked.add(n)) continue;
+                        Runs runs = inst.runs(n, world);
+                        if (runs.array() != null && runs.array().id() != null) todo.add(runs.array().id());
+                        for (List<On> all : List.of(runs.classes(), runs.lambdas())) for (On on : all) if (on.selected() != null && on.selected().id() != null) todo.add(on.selected().id());
                     }
                     default -> {
                     }
@@ -793,7 +805,7 @@ final class JarRust {
     /** The needs of the methods written: only what the mod's methods reach runs, and makes objects. */
     private static Map<Id, List<Need>> reachedNeeds(JavaWorld world, Map<Id, List<Need>> needs) {
         Map<Id, List<Need>> out = new TreeMap<>();
-        for (Id id : reached(world, needs)) out.put(id, needs.get(id));
+        for (Id id : reached(world, needs, instances(world, needs))) out.put(id, needs.get(id));
         return out;
     }
 

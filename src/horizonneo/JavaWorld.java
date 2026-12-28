@@ -530,6 +530,9 @@ final class JavaWorld {
      */
     boolean refuseWhenRun;
 
+    /** Whether Horizon's side of the bridge is written over the translation (BridgeRust): HorizonBridge is written for it then, and all that leads to. */
+    boolean bridged = true;
+
     /**
      * Whether class c isn't there when the mod runs, known only with --server: not the jar's, the model's, one of the
      * server's libraries (the game's and NeoForge's among them), one the jar carries, nor the JDK's. Another mod's most

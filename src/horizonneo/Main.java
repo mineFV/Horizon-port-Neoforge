@@ -111,7 +111,7 @@ public final class Main {
                 ? "Stand-ins for the game: " + standIns + " classes, not checked against the game's (no --server)."
                 : "Stand-ins for the game: " + standIns + " classes, checked against the game's.");
         for (var e : leftOut.entrySet()) game.append("\n- left out: ").append(e.getKey().replace('/', '.')).append(": ").append(e.getValue());
-        JarRust.Result r = JarRust.translate(jar, model, outside, line.has("--refuse-when-run"));
+        JarRust.Result r = JarRust.translate(jar, model, outside, line.has("--refuse-when-run"), line.options().containsKey("--bridge"));
         java.nio.file.Files.createDirectories(dir);
         java.nio.file.Files.writeString(dir.resolve("translated.rs"), r.rust(), java.nio.charset.StandardCharsets.UTF_8);
         java.nio.file.Files.writeString(dir.resolve("translation.md"), JarRust.report(r).replaceFirst("\n\n", "\n\nRead: " + java.util.regex.Matcher.quoteReplacement(read) + ".\n\n" + java.util.regex.Matcher.quoteReplacement(game.toString()) + "\n\n"),
