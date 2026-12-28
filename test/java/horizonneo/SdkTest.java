@@ -79,6 +79,8 @@ final class SdkTest {
         c.yes("a block that fills a larger one's other cell put there with its shape, and again when that one turns or its chunk comes",
                 lib.contains("if types::FILLERS.contains(&block_of(&state)) {\n                        state = in_cell(&state, cell_at(&*host, level, pos));") && lib.contains("if set && types::CELLS.iter().any(|c| c.1.contains(key)) {")
                 && lib.contains("pub const CELL: &str = \"horizon_cell\";") && lib.contains("chunks_came(host);"));
+        c.yes("such a one broken is the larger one broken, and used, that one used", lib.contains("larger_broken(host, level, event.pos, event.state, event.tool, event.will_harvest);") && lib.contains("larger_broken(host, level, pos, event.state, None, true);")
+                && lib.contains("if open(host, level, player, menus, answered.and_then(|a| a.2)) {"));
         c.yes("the blocks around told of a change, all or but one, by the block that changed",
                 lib.contains("[\"neighbours\", x, y, z, block, except @ ..] => {") && lib.contains("[] => NeighbourUpdate::Neighbours,") && lib.contains("[face] => NeighbourUpdate::NeighboursExcept(direction(face)?),"));
         c.yes("the redstone that reaches a block, as Horizon's level answers it", lib.contains("[\"powered\", x, y, z] => level.has_neighbor_signal(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),")
@@ -190,7 +192,7 @@ final class SdkTest {
         c.yes("the client's texts, for the gauge's text and the tooltip alike", lib.contains("fn texts(host: &dyn ClientHost) -> impl FnMut(&[u16]) -> Option<Vec<u16>> + '_ {")
                 && lib.contains("let text = bridge::energy_text(stored, max, &mut texts(host));"));
         c.yes("using the block opens its menu, as the mod's own code does (Horizon's world opens only the game's containers')",
-                lib.contains("let opened = player.open_menu(&mut *host, entity);") && lib.contains("if open(host, level, player, pos, answered.and_then(|a| a.2)) {\n            takes(&*host, uuid);\n            return Some(InteractionResult::Consume);"));
+                lib.contains("let opened = player.open_menu(&mut *host, entity);") && lib.contains("if open(host, level, player, menus, answered.and_then(|a| a.2)) {\n            takes(&*host, uuid);\n            return Some(InteractionResult::Consume);"));
         c.yes("asked of the mod's Java first, which may open its own", lib.contains("let answered = used(&mut *host, level, player, event.click);") && lib.contains("Some((true, false, _)) => {\n                takes(&*host, uuid);\n                return Some(InteractionResult::Consume);\n            }")
                 && lib.contains("screens::opens(&block, screen);"));
         c.yes("a click the block took isn't the item's in the hand too", lib.contains("if took(&*host, event.click.player) {\n                *event.cancellation_result = InteractionResult::Consume;"));
@@ -204,7 +206,7 @@ final class SdkTest {
         c.yes("a click on a slot Horizon's menu has none of, done by the mod's menu", lib.contains("fn menu_button(&self, host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {")
                 && lib.contains("bridge::menu_clicked(uuid, number, carried, ") && lib.contains("*event.carried = if on_cursor.is_empty() { None } else { ItemStack::from_nbt(&*host, &on_cursor) };")
                 && lib.contains("player.give_stack(&mut *host, stack)"));
-        c.yes("for a block whose container names a menu type, or whose block entity ticks here", lib.contains("if !has && self.block.is_none() {"));
+        c.yes("for a block whose container names a menu type, or whose block entity ticks here", lib.contains("if !has && self.block.is_none() && !fills {"));
         c.yes("a slot that takes none, or as many as the mod's menu slot holds", lib.contains("Some(0) => event.may_place = false,") && lib.contains("Some(n) => event.max_stack = n,"));
         c.yes("its screen as types.rs lays it out", lib.contains("let &(_, size, slots, inventory) = types::SCREENS.iter().find(|s| s.0 == event.block)?;"));
         c.yes("a gauge's energy read back from 8 data slots", lib.contains("if data.len() < 8 {") && lib.contains("Some((read(0), read(4)))"));

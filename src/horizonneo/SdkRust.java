@@ -3150,12 +3150,15 @@ final class SdkRust {
                     let state = without_arms(host.block_state_string(event.state)?);
                     let block = state.split('[').next()?.to_string();
                     let has = types::CONTAINERS.iter().any(|c| c.0 == block);
-                    if !has && self.block.is_none() {
+                    let fills = types::FILLERS.contains(&block.as_str());
+                    if !has && self.block.is_none() && !fills {
                         return None;
                     }
                     let (pos, uuid) = (event.click.pos, event.click.player);
                     let player = host.player(uuid)?;
                     let level = host.level(host.dimension())?;
+                    // The menu that opens is the larger block's, when it is one of its other cells that is used.
+                    let menus = if fills { larger_at(&*host, level, pos).map_or(pos, |l| l.1) } else { pos };
                     let answered = used(&mut *host, level, player, event.click);
                     match answered {
                         Some((true, false, _)) => {
@@ -3167,7 +3170,7 @@ final class SdkRust {
                         None if player.is_secondary_use_active(&*host) == Some(true) => return Some(InteractionResult::Pass),
                         _ => {}
                     }
-                    if open(host, level, player, pos, answered.and_then(|a| a.2)) {
+                    if open(host, level, player, menus, answered.and_then(|a| a.2)) {
                         takes(&*host, uuid);
                         return Some(InteractionResult::Consume);
                     }
@@ -3179,7 +3182,9 @@ final class SdkRust {
                 /// A player uses the block with what a hand holds: the mod's own code says what comes of it (BlockState.useItemOn: a bucket
                 /// filled from a tank, a wrench), before the block is used without an item or the item on it (item_used).
                 fn use_item_on(&self, host: &mut dyn ServerHost, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
-                    self.block?;
+                    if self.block.is_none() && !host.block_state_string(event.state).is_some_and(|s| types::FILLERS.contains(&block_of(&s))) {
+                        return None;
+                    }
                     item_used(host, 0, event.click.player, event.click.hand, event.click.pos, Some(&event.click.hit))
                 }
 
@@ -3187,12 +3192,19 @@ final class SdkRust {
                 /// Horizon removes the block.
                 fn on_destroyed_by_player(&self, host: &mut dyn ServerHost, event: &mut OnDestroyedByPlayerEvent<'_>) -> Option<bool> {
                     broken(host, event.pos, event.state, event.will_harvest);
+                    if let Some(level) = host.level(host.dimension()) {
+                        larger_broken(host, level, event.pos, event.state, event.tool, event.will_harvest);
+                    }
                     None
                 }
 
                 /// An explosion does.
                 fn on_block_exploded(&self, host: &mut dyn ServerHost, event: &mut OnBlockExplodedEvent<'_>) {
-                    broken(host, [event.pos.x, event.pos.y, event.pos.z], event.state, true);
+                    let pos = [event.pos.x, event.pos.y, event.pos.z];
+                    broken(host, pos, event.state, true);
+                    if let Some(level) = host.level(host.dimension()) {
+                        larger_broken(host, level, pos, event.state, None, true);
+                    }
                 }
 
                 /// The block was removed from the world (broken, replaced, pushed): the bridge tells its block and the mod's
@@ -3580,15 +3592,40 @@ final class SdkRust {
 
             /// Which cell of a larger block of the mod's `pos` is, by those that are around: what CELL says there (types.rs, CELLS), "none" when it is of none.
             fn cell_at(host: &dyn Host, level: LevelRef, pos: [i32; 3]) -> &'static str {
+                larger_at(host, level, pos).map_or("none", |(value, _)| value)
+            }
+
+            /// And where that larger block is.
+            fn larger_at(host: &dyn Host, level: LevelRef, pos: [i32; 3]) -> Option<(&'static str, [i32; 3])> {
                 let mut seen: std::collections::BTreeMap<[i32; 3], String> = std::collections::BTreeMap::new();
                 for &(block, when, from, value) in types::CELLS {
                     let at = [pos[0] - from[0], pos[1] - from[1], pos[2] - from[2]];
                     let state = seen.entry(at).or_insert_with(|| state_at(host, level, at));
                     if block_of(state) == block && when.split(',').all(|w| w.is_empty() || says(state, w)) {
-                        return value;
+                        return Some((value, at));
                     }
                 }
-                "none"
+                None
+            }
+
+            /// One of the blocks that fill a larger one is broken: that one is, as the mod's own code has it (Mekanism's BlockBounding: playerDestroy, onExplosionHit), and drops what it does; `drops` false: nothing
+            /// drops, and what it holds goes with it. The mod's Java then takes the others away.
+            fn larger_broken(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], state: BlockState, tool: Option<&ItemStack>, drops: bool) {
+                if types::FILLERS.is_empty() || !host.block_state_string(state).is_some_and(|s| types::FILLERS.contains(&block_of(&s))) {
+                    return;
+                }
+                let Some((_, larger)) = larger_at(&*host, level, pos) else {
+                    return;
+                };
+                let Some(whole) = level.block_state(&*host, larger) else {
+                    return;
+                };
+                broken(host, larger, whole, drops);
+                if drops {
+                    if let Err(e) = level.destroy_block(host, larger, true, tool, false) {
+                        bridge::said(format!("the block at {larger:?}, broken by another of its cells, couldn't be: {e:?}"));
+                    }
+                }
             }
 
             fn state_at(host: &dyn Host, level: LevelRef, at: [i32; 3]) -> String {
