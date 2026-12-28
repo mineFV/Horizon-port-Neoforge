@@ -23,7 +23,7 @@ public final class HorizonGivenComponents implements DataComponentMap {
     @SuppressWarnings("unchecked")
     public <T> T get(DataComponentType<? extends T> type) {
         if (values == null) throw new IllegalStateException("the game's components of " + item + " weren't given (HorizonRegistries.known)");
-        if (!complete && !values.containsKey(type) && !told(type) && !HorizonComponentCodecs.never(type)) throw new IllegalStateException("the game's components of " + item + " aren't all modelled: " + type + " can't be answered");
+        if (!complete && !values.containsKey(type) && !told(type) && !HorizonComponentCodecs.never(type) && !lacks(type)) throw new IllegalStateException("the game's components of " + item + " aren't all modelled: " + type + " can't be answered");
         return (T) values.get(type);
     }
 
@@ -36,6 +36,17 @@ public final class HorizonGivenComponents implements DataComponentMap {
     private static boolean told(DataComponentType<?> type) {
         String id = String.valueOf(type);
         return !id.startsWith("minecraft:") || !UNTOLD.contains(id.substring(10));
+    }
+
+    /** What Horizon said its own item hasn't, once asked. */
+    private final Set<String> lacking = new java.util.HashSet<>();
+
+    /** Whether Horizon's own item of that name has none by itself; false where it isn't there to ask. */
+    private synchronized boolean lacks(DataComponentType<?> type) {
+        String id = String.valueOf(type);
+        if (lacking.contains(id)) return true;
+        if (!"false".equals(net.minecraft.world.level.HorizonWorld.item(item, "has:" + id))) return false;
+        return lacking.add(id);
     }
 
     @Override

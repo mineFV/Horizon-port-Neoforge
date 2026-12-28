@@ -175,14 +175,16 @@ public final class HorizonTags {
         return out;
     }
 
-    /** The ids of all the tags Horizon's data has for one of the three registries it holds the tags of (the files its packs have for them); null when no world says. */
+    /** The registries whose tags are all known by name: the package reads the names of the data's files (lib.rs, TAGGED). */
+    private static final Set<String> NAMED = Set.of("item", "block", "fluid", "damage_type", "entity_type", "enchantment", "potion");
+    /** The ids of all the tags Horizon's data has for one of them (the files its packs have for them); null when no world says. */
     private static final Map<String, java.util.TreeSet<String>> NAMES = new HashMap<>();
     /** The tags each value of such a registry is in, by its id. */
     private static final Map<String, Map<String, List<TagKey<?>>>> OF = new HashMap<>();
     private static int namesOf = -1;
 
     private static Set<String> named(String registry) {
-        if (!live || !(registry.equals("item") || registry.equals("block") || registry.equals("fluid") || registry.equals("damage_type") || registry.equals("entity_type"))) return null;
+        if (!live || !NAMED.contains(registry)) return null;
         if (namesOf != version) {
             NAMES.clear();
             OF.clear();

@@ -63,8 +63,8 @@ final class JarData {
         }
     }
 
-    /** Registries of the game's that neither its own data files nor NeoForge's give a tag (counted in 1.21.1's and 21.1.266's jars, 2026-12-23): the mod's are all there are. */
-    static final List<String> UNTAGGED = List.of("block_entity_type", "data_component_type", "mob_effect");
+    /** Registries of the game's that neither its own data files nor NeoForge's give a tag (counted in 1.21.1's and 21.1.266's jars, 2026-12-25): the mod's are all there are. */
+    static final List<String> UNTAGGED = List.of("attribute", "block_entity_type", "data_component_type", "mob_effect");
 
     /**
      * The tags the jar's files give the registries of those namespaces (data/NAMESPACE/tags/REGISTRY'S NAMESPACE/ITS

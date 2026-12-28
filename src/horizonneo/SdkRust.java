@@ -1298,8 +1298,8 @@ final class SdkRust {
 
             /// The registries whose tags the mod's Java looks for a value's in, and the names of all the tags the data last read has files for, of each (`data`, "tagnames").
             /// The kinds of harm's too: one is asked of as somebody is hurt, where Horizon says nothing of them.
-            const TAGGED: [&str; 5] = ["item", "block", "fluid", "damage_type", "entity_type"];
-            static TAG_NAMES: std::sync::Mutex<[Option<Vec<String>>; 5]> = std::sync::Mutex::new([None, None, None, None, None]);
+            const TAGGED: [&str; 7] = ["item", "block", "fluid", "damage_type", "entity_type", "enchantment", "potion"];
+            static TAG_NAMES: std::sync::Mutex<[Option<Vec<String>>; 7]> = std::sync::Mutex::new([None, None, None, None, None, None, None]);
 
             /// Reads the names of one of those's, as the server's data is.
             struct TagNames(usize);
@@ -1939,6 +1939,10 @@ final class SdkRust {
                 let burns = host.item_burn_time(key).unwrap_or(0);
                 let mut parts: Vec<String> = Vec::new();
                 let mut other = false;
+                // Asked of one type alone ("has:TYPE"): whether the item has one by itself.
+                if let Some(name) = types.strip_prefix("has:") {
+                    return Some(host.item_default_component(key, name).is_some().to_string());
+                }
                 for name in types.split(',').filter(|t| !t.is_empty()) {
                     let Some(value) = host.item_default_component(key, name) else {
                         continue;
