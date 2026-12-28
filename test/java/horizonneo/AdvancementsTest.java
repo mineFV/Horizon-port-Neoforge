@@ -1,5 +1,6 @@
 package horizonneo;
 
+import java.util.Map;
 import java.util.Set;
 
 /** A mod's advancements as Horizon takes them (Advancements). */
@@ -32,6 +33,11 @@ public final class AdvancementsTest {
         check("one beside an item isn't", Advancements.refused(Json.parse(held.replace("{\"predicates\"", "{\"items\":\"mod:thing\",\"predicates\"")), Set.of("mod")) != null);
         check("another mod's trigger isn't", String.valueOf(Advancements.refused(kept, Set.of("other"))), "advancements of mod:did, another mod's trigger");
         check("one under conditions isn't", Advancements.refused(Json.parse("{\"criteria\":{\"a\":{\"trigger\":\"mod:did\"}},\"neoforge:conditions\":[]}"), Set.of("mod")) != null);
+        String game = "{\"criteria\":{\"a\":{\"trigger\":\"minecraft:tick\"}}}", under = "{\"parent\":\"%s\",\"criteria\":{\"a\":{\"trigger\":\"tick\"}}}";
+        check("the package gives those with a trigger of the mod's, and those under them", String.valueOf(Advancements.given(Map.of("data/mod/advancement/root.json", own, "data/mod/advancement/on/one.json", under.formatted("mod:root"),
+                "data/mod/advancement/two.json", under.formatted("mod:on/one"), "data/mod/advancement/other.json", game, "data/mod/advancement/three.json", under.formatted("mod:other"), "data/mod/advancement/four.json", under.formatted("story/root")))),
+                "[data/mod/advancement/on/one.json, data/mod/advancement/root.json, data/mod/advancement/two.json]");
+        check("by the name the hook takes", Advancements.key("data/mod/advancement/on/one.json"), "advancement/mod:on/one");
         if (failed > 0) throw new AssertionError(failed + " of the advancements' checks failed");
         System.out.println("AdvancementsTest: ok");
     }

@@ -5,6 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * A mod's advancements (data/&lt;namespace&gt;/advancement/) as Horizon takes them: the files of 26.3's data packs, their criteria's triggers the game's or the mod's own, which its Java fires
@@ -155,6 +157,33 @@ final class Advancements {
             to.put("display", with((Map<String, Object>) display, "background", sprite));
         }
         return to.equals(from) ? json : to;
+    }
+
+    /**
+     * The files among these advancements (each its text by its file) that the package gives by itself as the world's data is read (lib.rs, data_pack_files): those with a trigger of the mod's own,
+     * and those that hang from one. Since Minecraft 26.4 Horizon passes over a content file that names a trigger it doesn't know ("Unknown minecraft:trigger_type"), and nothing makes a mod's known
+     * to it, though its API fires them (trigger_criterion).
+     */
+    static Set<String> given(Map<String, String> files) throws Json.Invalid {
+        Map<String, String> parents = new TreeMap<>();
+        Set<String> given = new TreeSet<>();
+        for (Map.Entry<String, String> e : files.entrySet()) {
+            Map<String, Object> json = Json.object(Json.parse(e.getValue()));
+            if (json.get("parent") instanceof String parent) parents.put(e.getKey(), "data/" + full(parent).replaceFirst(":", "/advancement/") + ".json");
+            for (Object c : Json.object(json.get("criteria")).values()) if (!full((String) Json.object(c).get("trigger")).startsWith("minecraft:")) given.add(e.getKey());
+        }
+        boolean more = true;
+        while (more) {
+            more = false;
+            for (Map.Entry<String, String> e : parents.entrySet()) if (given.contains(e.getValue())) more |= given.add(e.getKey());
+        }
+        return given;
+    }
+
+    /** Where a data pack's files are told apart in Horizon's hook: `advancement/<namespace>:<path>` for `data/<namespace>/advancement/<path>.json`. */
+    static String key(String file) {
+        String[] parts = file.split("/", 4);
+        return parts[2] + "/" + parts[1] + ":" + parts[3].substring(0, parts[3].length() - ".json".length());
     }
 
     private static Map<String, Object> with(Map<String, Object> map, String key, Object value) {
