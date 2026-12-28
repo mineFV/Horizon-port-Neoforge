@@ -1279,6 +1279,11 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     says "$BR/ran.txt" "4351 stone, 3840 air, 1 others from BlockPos{x=16, y=31, z=26} Block{minecraft:lever}[face=floor,facing=east,powered=true] true true"
     says "$BR/ran.txt" "sections asked: sectionempty 16 16 16, sectionempty 16 64 16, sectionempty 16 80 16, section 16 16 16, section 16 32 16"
     # A thread the mod starts waits for its answer in one of the stand-ins' classes: another turn that goes through it doesn't.
+    # One who plays from another game: told of a block entity as the tick it was put there in ends, once more each time its block changed (lit six times or put out), of none of a chunk they haven't, and
+    # not once they left.
+    says "$BR/ran.txt" 'told elsewhere: 9 !tile'
+    says "$BR/ran.txt" 'then, in 60 ticks: 9 !tile, 9 !tile, 9 !tile, 9 !tile, 9 !tile, 9 !tile'
+    says "$BR/ran.txt" 'no one there: nothing'
     says "$BR/ran.txt" 'beside one that waits: Some("yes=Byte(0)"), true'
     says "$BR/ran.txt" "unheard: true"
     says "$BR/ran.txt" "ticked as they were left: 1478; not so after all: 37"

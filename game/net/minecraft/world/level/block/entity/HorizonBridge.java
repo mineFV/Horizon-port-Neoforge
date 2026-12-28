@@ -526,6 +526,9 @@ public final class HorizonBridge {
         net.neoforged.neoforge.event.tick.ServerTickEvent event = post ? new net.neoforged.neoforge.event.tick.ServerTickEvent.Post(hasTime, server)
                 : new net.neoforged.neoforge.event.tick.ServerTickEvent.Pre(hasTime, server);
         if (post) menusTell();
+        if (post) HorizonAfar.changesTold(failed -> {
+            if (SAID.add(failed)) com.mojang.logging.LogUtils.getLogger().warn(failed);
+        });
         if (post && HorizonAfar.guests > 0) HorizonAfar.entitiesChanged();
         ticked(event, post ? "ServerTickEvent.Post" : "ServerTickEvent.Pre");
         if (post && ++ticks % 1200 == 0) net.minecraft.world.entity.HorizonEntities.purge();
@@ -829,6 +832,7 @@ public final class HorizonBridge {
      */
     public static void onLoad(BlockEntity entity) {
         entity.onLoad();
+        if (entity.getLevel() instanceof ServerLevel level) HorizonAfar.updated(level, entity.getBlockPos());
     }
 
     /**

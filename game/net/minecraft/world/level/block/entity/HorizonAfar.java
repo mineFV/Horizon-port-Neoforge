@@ -77,9 +77,31 @@ public final class HorizonAfar {
         for (int i = 0; i + 2 < n.length; i += 3) tile(player, level, new BlockPos(Integer.parseInt(n[i]), Integer.parseInt(n[i + 1]), Integer.parseInt(n[i + 2])));
     }
 
-    /** Clients are told again of a block (Level.sendBlockUpdated): its block entity's update, to those who have that chunk elsewhere. */
+    /** The blocks that changed since the last tick ended. */
+    private static final Map<ServerLevel, java.util.Set<BlockPos>> CHANGED = new java.util.LinkedHashMap<>();
+
+    /**
+     * A block changed there, was put there with a block entity, or clients are to be told of it again (Level.sendBlockUpdated): as its tick ends a level sends those who have the chunk each block that
+     * changed in it, and with it what its block entity says of itself (Horizon's hub.rs, broadcast_block_changes). Here, to those who have it in another game.
+     */
     public static void updated(ServerLevel level, BlockPos pos) {
-        for (HorizonPlayer player : watching(level, pos)) tile(player, level, pos);
+        if (guests > 0) CHANGED.computeIfAbsent(level, l -> new java.util.LinkedHashSet<>()).add(pos.immutable());
+    }
+
+    /** The tick ends: each is told once, as it is now. What one's code can't say (`failed`) keeps none of the others back. */
+    static void changesTold(Consumer<String> failed) {
+        if (CHANGED.isEmpty()) return;
+        Map<ServerLevel, java.util.Set<BlockPos>> changed = new java.util.LinkedHashMap<>(CHANGED);
+        CHANGED.clear();
+        for (Map.Entry<ServerLevel, java.util.Set<BlockPos>> e : changed.entrySet()) {
+            for (BlockPos pos : e.getValue()) {
+                try {
+                    for (HorizonPlayer player : watching(e.getKey(), pos)) tile(player, e.getKey(), pos);
+                } catch (UnsupportedOperationException | LinkageError stopped) {
+                    failed.accept("what a block entity says of itself isn't told who plays from another game: " + net.minecraft.HorizonRefused.why(stopped));
+                }
+            }
+        }
     }
 
     /** Its block entity is no more. */

@@ -1169,6 +1169,66 @@ fn main() {
     saved();
     built();
     crafted();
+    afar();
+}
+
+/// One plays here from another game, and has one chunk: as each tick ends they are told of the block entities put there and of those whose block changed, each once (HorizonAfar); of none elsewhere, and no
+/// one is once they left.
+fn afar() {
+    const THEIRS: [i32; 3] = [2000, 100, 2000];
+    const NOT: [i32; 3] = [2100, 100, 2000];
+    let told = std::cell::RefCell::new(Vec::<String>::new());
+    // Both are lit or not, as the Java last set them.
+    let lit = std::cell::RefCell::new([false; 2]);
+    let mut there = |question: &[u16]| -> Option<Vec<u16>> {
+        let asked = bare(question);
+        if let Some((who, what)) = asked.strip_prefix("payloadto ").and_then(|rest| rest.split_once(' ')) {
+            told.borrow_mut().push(format!("{} {}", who.trim_start_matches(['0', '-']), what.split('\n').next().unwrap_or_default()));
+            return Some("true".encode_utf16().collect());
+        }
+        for (i, at) in ["2000 100 2000", "2100 100 2000"].into_iter().enumerate() {
+            if asked == format!("block {at}") {
+                return Some(format!("counter:counter[lit={}]", lit.borrow()[i]).encode_utf16().collect());
+            }
+            if let Some(now) = asked.strip_prefix(&format!("set {at} lit ")).and_then(|rest| rest.split(' ').next()) {
+                let before = std::mem::replace(&mut lit.borrow_mut()[i], now == "true");
+                return Some((before != (now == "true")).to_string().encode_utf16().collect());
+            }
+        }
+        match asked.as_str() {
+            "watchers 125 125" => Some("00000000-0000-0000-0000-000000000009".encode_utf16().collect()),
+            _ if asked.starts_with("watchers ") => Some(Vec::new()),
+            _ => world(question),
+        }
+    };
+    let mut kept = std::collections::BTreeMap::from([(THEIRS, Compound::new()), (NOT, Compound::new())]);
+    // Known to the Java by the first chunk they are sent, with nothing of the mod's in it.
+    bridge::joined(9, "Elsewhere");
+    bridge::guests(1, &mut there);
+    bridge::chunk_sent((9, "Elsewhere".to_string()), String::new(), &mut there);
+    let mut turns = |n: i32, guests: i32| {
+        bridge::guests(guests, &mut there);
+        for _ in 0..n {
+            let begun = told.borrow().len();
+            bridge::server_tick(false, true, &mut there);
+            for (at, nbt) in &mut kept {
+                if let Some(now) = tick("counter:counter", "counter:counter", *at, nbt, &mut there) {
+                    *nbt = now;
+                }
+            }
+            if told.borrow().len() != begun {
+                told.borrow_mut().push("(before its tick ended)".to_string());
+            }
+            bridge::server_tick(true, true, &mut there);
+        }
+        match std::mem::take(&mut *told.borrow_mut()) {
+            told if told.is_empty() => "nothing".to_string(),
+            told => told.join(", "),
+        }
+    };
+    println!("told elsewhere: {}", turns(1, 1));
+    println!("then, in 60 ticks: {}", turns(60, 1));
+    println!("no one there: {}", turns(60, 0));
 }
 
 /// Two counters at one position of two levels, ticked in turn: each has its own ticks, and the one whose chunk goes leaves the other.

@@ -641,9 +641,13 @@ public final class HorizonWorld {
         for (java.util.Map.Entry<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> e : state.getValues().entrySet()) {
             net.minecraft.world.level.block.state.properties.Property p = e.getKey();
             String said = ask(level, "set " + at(pos) + " " + p.getName() + " " + p.getName((Comparable) e.getValue()) + " " + flags);
-            if (said == null) return did(level, whole);
+            if (said == null) {
+                changed = did(level, whole);
+                break;
+            }
             if (said.equals("true")) changed = true;
         }
+        if (changed && (flags & 2) != 0 && level instanceof net.minecraft.server.level.ServerLevel own) net.minecraft.world.level.block.entity.HorizonAfar.updated(own, pos);
         return changed;
     }
 }
