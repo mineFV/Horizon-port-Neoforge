@@ -3,6 +3,8 @@
 /test/build/
 /test/fixture/
 /out/
+# What scripts/port.sh fetches and makes
+/work/
 
 # Never commit mods, game files or decompiled code
 *.jar

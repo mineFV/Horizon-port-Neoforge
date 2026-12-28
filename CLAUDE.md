@@ -87,6 +87,7 @@ Elsewhere: `HORIZON_TOOLS` (or `--horizon-tools`) names the tools' folder.
 bash build.sh                 # build/horizon-port-neoforge.jar; warnings are errors
 bash test/run-test.sh         # builds, writes the fixture, runs everything; ends with "Everything passed."
 java -jar build/horizon-port-neoforge.jar --help
+scripts/port.sh Mod.jar       # what a person runs: fetches Horizon's source and a NeoForge server into work/, then dump, port and pack
 ```
 
 The tool's commands: `metadata`, `analyze`, `dump`, `port`, `pack`, `standins` (the game's stand-ins against a server's classes and answers), `translate` (`--server`: a NeoForge server's libraries, for the game's supertypes; `--blockers`: `blockers.md`, which missing pieces alone would bring the most methods in, an estimate: choose the next stand-ins by it, not by translation.md's first reasons). The tests that
@@ -170,6 +171,7 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
 | `game/.../HorizonCrafting.java`, `SdkRust`'s `Crafting` | The mod's own kinds of crafting recipes (a serializer of its whose type is the game's crafting): kept by Horizon as their files are, what a grid gives asked of the mod's Java (2026-12-23) |
 | `ServerTags` | The tags a NeoForge server gives a mod that no file of its own does: NeoForge's convention tags and those Minecraft 26.3 dropped since 1.21.1. `port --server` writes `sdk/tags.json` from the server's jars, `pack` puts them in the package, in the order a server's tags have |
 | `localtime.rs` | The system's local time (its zone files read), for java.time's now(), copied into the jar by `build.sh`; `test/localtime/` |
+| `scripts/port.sh` (not in `src/`) | The whole conversion from the jar alone, for whoever uses the tool (2026-12-28, the maintainer's idea). It downloads into `work/`, and asks before Minecraft's EULA and before building into the game: an agent runs it on made-up commands, as the tests do, or with `HORIZON`, `HORIZON_URL` and `SERVER` naming what is here already |
 | `Report` | `report.md` and `report.json`: what the mod does and what became of each part, how much of each class is translated, which events it listens to that nothing here sends |
 | `Toml`, `Json` | Small readers |
 

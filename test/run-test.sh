@@ -1447,6 +1447,163 @@ fi
 exits 1 tool dump "$B/jars/fabric.jar" --server "$D/server" --horizon-src "$H"
 says "$ERR" "it is made for Fabric"
 
+echo; echo "== the one script"
+# scripts/port.sh, with made-up commands in place of git, curl, cargo, java and the launcher: each writes down what it was asked and leaves what the
+# real one would. Nothing is downloaded, built or run. In a repository of its own, whose path holds a space.
+O="$PWD/$B/one"
+rm -rf "$O"; mkdir -p "$O/bin" "$O/a repo/scripts" "$O/a repo/build" "$O/a repo/src" "$O/a repo/lib" "$O/a repo/game" "$O/a repo/exporter" "$O/a repo/probe" "$O/home" "$O/my mods"
+cp scripts/port.sh "$O/a repo/scripts/port.sh"
+printf '#!/usr/bin/env bash\necho "build.sh" >> "$CALLS"\nmkdir -p "$(dirname "$0")/build"\necho tool > "$(dirname "$0")/build/horizon-port-neoforge.jar"\n' > "$O/a repo/build.sh"
+cat > "$O/bin/git" <<'EOF'
+#!/usr/bin/env bash
+echo "git $*" >> "$CALLS"
+case " $* " in
+  *" rev-parse "*) echo "${FAKE_HEAD:-a21f8a3947e9fa6fdf47cbc0f656d6444a622e2a}" ;;
+  *" fetch "*) [ "${FAKE_FAIL:-}" != git ] || exit 128 ;;
+esac
+EOF
+cat > "$O/bin/cargo" <<'EOF'
+#!/usr/bin/env bash
+echo "cargo $* (in $(basename "$PWD"))" >> "$CALLS"
+mkdir -p target/release && touch target/release/horizon-port-pack target/release/cargo-horizon-mod
+EOF
+cat > "$O/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+echo "curl $*" >> "$CALLS"
+while [ $# -gt 0 ]; do case "$1" in -o|--output) out=$2; shift;; esac; shift; done
+echo installer > "$out"
+[ "${FAKE_FAIL:-}" != curl ] || exit 22
+EOF
+printf '#!/usr/bin/env bash\necho "javac ${FAKE_JAVAC:-21.0.5}"\n' > "$O/bin/javac"
+cat > "$O/bin/java" <<'EOF'
+#!/usr/bin/env bash
+echo "java $*" >> "$CALLS"
+opt() { local want=$1; shift; while [ $# -gt 1 ]; do [ "$1" = "$want" ] && { echo "$2"; return; }; shift; done; }
+case "$*" in
+  *metadata*) [ -z "${FAKE_NOT_A_MOD:-}" ] || { echo "horizon-port-neoforge: that isn't a NeoForge mod" >&2; exit 1; }
+    printf '{"id": "%s", "dependencies": [{"modId": "neoforge", "versionRange": "[21.1,)"}%s]}\n' "${FAKE_ID:-compass}" "${FAKE_MINECRAFT:+, {\"modId\": \"minecraft\", \"versionRange\": \"$FAKE_MINECRAFT\"\}}" ;;
+  *--install-server*) d=$(opt --install-server "$@"); mkdir -p "$d/libraries"; echo '#eula=true' > "$d/eula.txt"; [ "${FAKE_FAIL:-}" != installer ] || exit 1 ;;
+  *" dump "*) f=$(opt --out "$@"); echo '{}' > "$f"; [ "${FAKE_FAIL:-}" != dump ] || exit 1; echo '{}' > "${f%.json}.machines.json" ;;
+  *" port "*) d=$(opt --out "$@"); [ ! -e "$d" ] || { echo "$d is already there" >&2; exit 1; }; [ "${FAKE_FAIL:-}" != port ] || exit 1; mkdir -p "$d/sdk" ;;
+  *" pack "*) s=$(opt --sdk "$@"); [ -f "$s/sdk.json" ] || { echo "no sdk.json in $s" >&2; exit 1; }; b=$(opt pack "$@"); mkdir -p "$b/sdk/compass"; echo hmod > "$b/sdk/compass.hmod" ;;
+esac
+EOF
+printf '#!/usr/bin/env bash\necho "launcher $*" >> "$CALLS"\n' > "$O/bin/horizon-launcher"
+chmod +x "$O/bin/"*
+cat > "$O/typed.py" <<'EOF'
+import os, pty, sys
+# A program at a terminal of its own, each of its questions answered the same way.
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[2], sys.argv[2:])
+said = b''
+while True:
+    try:
+        more = os.read(fd, 4096)
+    except OSError:
+        break
+    if not more:
+        break
+    said += more
+    if said.endswith(b'[y/N] '):
+        os.write(fd, sys.argv[1].encode() + b'\n')
+print(said.decode())
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+EOF
+echo mod > "$O/my mods/Pocket Compass.jar"
+export CALLS="$O/calls.txt"
+# one [VARIABLE=value...] -- <arguments>: the script, from another folder, in a home of its own, no one at the keyboard; typed ANSWER ...: with someone there, who answers so.
+in_one() { (cd "$O/home" && env -u HORIZON -u SERVER -u PORT_WORK HOME="$O/home" XDG_DATA_HOME="$O/home/data" PATH="$O/bin:$PATH" "$@"); }
+one() { : > "$CALLS"; local set=(X=); while [ "$1" != -- ]; do set+=("$1"); shift; done; shift; in_one "${set[@]}" bash "$O/a repo/scripts/port.sh" "$@" < /dev/null; }
+typed() { : > "$CALLS"; local answer=$1 set=(X=); shift; while [ "$1" != -- ]; do set+=("$1"); shift; done; shift; in_one "${set[@]}" python3 "$O/typed.py" "$answer" bash "$O/a repo/scripts/port.sh" "$@"; }
+W="$O/a repo/work" JAR="$O/my mods/Pocket Compass.jar" SDK=native/sdk/a397caeaceaf33013856fcc42e439022effa5edb NF="$O/a repo/work/neoforge-21.1.266"
+exits 2 one --
+exits 2 one -- "$JAR" more
+exits 1 one -- "$O/my mods/none.jar"
+exits 1 one -- "$O/bin/git"
+no_text "$CALLS"
+exits 1 one FAKE_JAVAC=17.0.2 -- "$JAR"
+says "$ERR" "21 or newer"
+# Several things missing: all said at once.
+mkdir -p "$O/few"; for c in bash env dirname basename cat grep sed find mkdir head; do ln -sf "$(command -v $c)" "$O/few/$c"; done
+exits 1 env -i HOME="$O/home" PATH="$O/few" CALLS="$CALLS" "$(command -v bash)" "$O/a repo/scripts/port.sh" "$JAR"
+for c in git curl java python3 cargo; do says "$ERR" "  $c: install"; done
+# The game's licence is the person's own to accept: no one there to answer, or an answer that isn't a yes, and nothing goes on.
+exits 1 one -- "$JAR"
+says "$OUT" "https://aka.ms/MinecraftEULA"
+says "$ERR" "write eula=true in $NF/eula.txt"
+lacks "$CALLS" " dump "
+says "$CALLS" "build.sh"
+says "$CALLS" "fetch --depth 1 https://github.com/horizon-rust/horizon a21f8a3947e9fa6fdf47cbc0f656d6444a622e2a"
+says "$CALLS" "cargo build --release -p horizon-port-pack -p cargo-horizon-mod (in horizon)"
+says "$CALLS" "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.266/neoforge-21.1.266-installer.jar"
+for a in n '' yesterday; do exits 1 typed "$a" -- "$JAR"; lacks "$CALLS" " dump "; done
+grep -q '^eula=true' "$NF/eula.txt" && { echo "  FAIL: the EULA was accepted for them"; failures=$((failures + 1)); } || echo "  ok: the EULA isn't accepted for them"
+# Accepted: the whole way, and what was done already isn't done again. Built into the game only at a yes.
+exits 0 typed Yes FAKE_MINECRAFT='[1.21.1]' -- "$JAR"
+says "$NF/eula.txt" "eula=true"
+for c in build.sh fetch cargo curl install-server; do lacks "$CALLS" "$c"; done
+says "$CALLS" "dump $JAR --server $NF --horizon-src $W/horizon --out $W/mods/compass/facts.json"
+says "$CALLS" "java -Xmx5g -jar $O/a repo/build/horizon-port-neoforge.jar port $JAR --server $NF --horizon-src $W/horizon --facts $W/mods/compass/facts.json --refuse-when-run --out $W/mods/compass/bundle"
+says "$CALLS" "pack $W/mods/compass/bundle --sdk $W/launcher/$SDK"
+says "$CALLS" "launcher native-build $W/mods/compass/bundle/sdk/compass --trust-native-code"
+says "$W/launcher/$SDK/sdk.json" '"commit": "a397caeaceaf33013856fcc42e439022effa5edb", "game": "26.4.1"'
+exits 0 typed n -- "$JAR"
+lacks "$CALLS" "launcher native-build"
+says "$OUT" "horizon-launcher native-build \"$W/mods/compass/bundle/sdk/compass\" --trust-native-code"
+exits 0 one -- "$JAR"
+lacks "$CALLS" " dump "
+lacks "$CALLS" "launcher native-build"
+says "$CALLS" " port "
+says "$OUT" "$W/mods/compass/bundle/sdk/compass.hmod"
+# Another jar of the same mod is read again, whatever its date, and so is the first once that one's reading stopped halfway.
+echo 'another version' > "$JAR"; touch -d '2020-01-01' "$JAR"
+exits 1 one FAKE_FAIL=dump -- "$JAR"
+echo mod > "$JAR"
+exits 0 one -- "$JAR"
+says "$CALLS" " dump "
+# The launcher's own game and SDK are used when they are there, and nothing is written in its folders.
+mkdir -p "$O/home/data/horizon-launcher/$SDK" "$O/home/data/horizon-launcher/minecraft"
+for i in 1 2; do exits 0 one -- "$JAR"; done
+if [ "$(cd -P "$W/launcher/minecraft" && pwd)" = "$(cd -P "$O/home/data/horizon-launcher/minecraft" && pwd)" ]; then echo "  ok: the game is where pack looks for it"; else echo "  FAIL: $W/launcher/minecraft"; failures=$((failures + 1)); fi
+ls "$O/home/data/horizon-launcher/minecraft" > "$B/out/launcher.txt"
+no_text "$B/out/launcher.txt"
+echo 'a third' > "$JAR"
+exits 0 one -- "$JAR"
+says "$CALLS" " dump "
+echo '{}' > "$O/home/data/horizon-launcher/$SDK/sdk.json"
+exits 0 one -- "$JAR"
+says "$CALLS" "--sdk $O/home/data/horizon-launcher/$SDK"
+# What fails stops it, and leaves nothing that would be taken for whole.
+exits 1 one FAKE_FAIL=port -- "$JAR"
+lacks "$CALLS" " pack "
+exits 1 one FAKE_NOT_A_MOD=1 -- "$JAR"
+exits 1 one FAKE_ID=../.. -- "$JAR"
+lacks "$CALLS" " dump "
+for v in '[1.20.4]' '[1.21.4,1.22)' '[1.21,1.21.1)' '(1.21.1,)'; do exits 1 one FAKE_MINECRAFT="$v" -- "$JAR"; says "$ERR" "for Minecraft $v"; lacks "$CALLS" " dump "; done
+for v in '[1.21,1.22)' '[1.20.6,)' '[1.20.1],[1.21.1,1.21.2)' '1.21.1'; do exits 0 one FAKE_MINECRAFT="$v" -- "$JAR"; done
+rm -rf "$W/horizon"
+exits 128 one FAKE_FAIL=git -- "$JAR"
+no_file "$W/horizon"
+exits 0 one -- "$JAR"
+says "$CALLS" "fetch"
+rm -rf "$NF" "$NF-installer.jar"
+exits 22 one FAKE_FAIL=curl -- "$JAR"
+no_file "$NF-installer.jar"
+exits 1 one FAKE_FAIL=installer -- "$JAR"
+no_file "$NF"
+# Horizon's clone beside this repository, built already, at that commit; and a server of one's own.
+mkdir -p "$O/horizon/target/release" "$O/server" && touch "$O/horizon/target/release/horizon-port-pack" "$O/horizon/target/release/cargo-horizon-mod"
+exits 1 one SERVER="$O/server" -- "$JAR"
+says "$ERR" "which holds no NeoForge server"
+mkdir "$O/server/libraries"; echo 'eula=true' > "$O/server/eula.txt"
+exits 0 one SERVER="$O/server" -- "$JAR"
+says "$CALLS" "--server $O/server --horizon-src $O/horizon"
+exits 0 one SERVER="$O/server" FAKE_HEAD=another -- "$JAR"
+says "$CALLS" "--horizon-src $W/horizon"
+exits 1 one HORIZON="$O/nowhere" -- "$JAR"
+unset CALLS
+
 echo; echo "== the command line"
 exits 0 tool --help
 exits 2 tool
