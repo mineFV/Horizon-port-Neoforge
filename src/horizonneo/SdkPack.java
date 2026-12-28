@@ -337,7 +337,7 @@ final class SdkPack {
                     + kept.menus().stream().map(Menus.Menu::type).distinct().count() + " menu types" + (gauges == 0 ? "" : "; " + gauges + " with an energy gauge drawn as the mod draws it")
                     + (kept.leftOut().isEmpty() ? "" : "; " + kept.leftOut().size() + " menu" + (kept.leftOut().size() == 1 ? "" : "s") + " left out (README.md says why)") + ".");
         }
-        out.println("  Its configs are loaded new, each value its default; no energy, tanks or faces are declared yet.");
+        out.println("  Its config files are Horizon's to keep: config/" + id + "/, made as the game first starts with it.");
         out.println("To try it: an instance on that build, with no other " + id + ".hmod (this one carries the content too): put the file in its");
         out.println("horizon-native-mods/ folder and press Build on the launcher's Mods page, or build the folder itself:");
         out.println("  horizon-launcher native-build \"" + folder + "\" --instance <name> --trust-native-code");

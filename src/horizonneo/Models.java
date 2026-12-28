@@ -223,7 +223,7 @@ final class Models {
                     && content.containsKey("assets/" + sprite[0] + "/textures/" + sprite[1] + ".png")) {
                 layered.add(l);
                 notes.add(l.block() + " drawn by its block entity as its renderer draws the model layer " + l.layer() + " (" + String.join(", ", l.parts())
-                        + ") with " + l.sprite() + ", the lid closed: a lid opening isn't drawn");
+                        + ") with " + l.sprite() + ", the lid closed, wherever the mod's own renderer, translated, doesn't (src/draws.rs)");
             }
         }
         List<Sided> sided = sided(content, models, rewritten, files, notes);
@@ -512,7 +512,7 @@ final class Models {
         notes.add(loaders.size() + " model" + (loaders.size() == 1 ? "" : "s") + " drawn through " + TRANSMITTER + " (" + String.join(", ", loaders.keySet())
                 + "), written as the OBJ it wraps, through NeoForge's obj loader, showing what the loader draws without data (an item: the centre); "
                 + drawn.size() + " block" + (drawn.size() == 1 ? "" : "s") + " drawn by their block entity, a model for each piece, as the connections the server sends give them"
-                + " (lib.rs), a painted one's glass over it; not drawn here: what a transmitter carries (the mod's renderers), the opaque textures of"
+                + " (lib.rs), a painted one's glass over it; what a transmitter carries is the mod's own renderer's to draw (src/draws.rs); not drawn: the opaque textures of"
                 + " Mekanism's client setting opaqueTransmitters (off unless the player turns it on)");
         if (!undrawn.isEmpty()) notes.add(undrawn.size() + " block" + (undrawn.size() == 1 ? "" : "s") + " whose blockstate turns a transmitter's model or names several,"
                 + " drawn as the model without data (" + String.join(", ", undrawn) + ")");
