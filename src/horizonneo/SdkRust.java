@@ -993,8 +993,8 @@ final class SdkRust {
                     // A server that runs in this very program is the one its client is on.
                     let away = !SERVES.load(std::sync::atomic::Ordering::Relaxed);
                     AWAY.store(away, std::sync::atomic::Ordering::Relaxed);
-                    let player = host.local_player().map(|p| (p.uuid(), p.entity().name(&*host).unwrap_or_default()));
-                    bridge::client_of(player, away, &mut draws::client(&*host));
+                    another_level(&*host);
+                    client_of(host, away);
                     events::of_client(host, "client_logged_in");
                 }
 
@@ -1008,6 +1008,9 @@ final class SdkRust {
                 }
 
                 fn client_player_clone(&self, host: &mut dyn ClientHost, _: &mut ClientPlayerCloneEvent) {
+                    if another_level(&*host) && away() {
+                        client_of(host, true);
+                    }
                     events::of_client(host, "client_clone");
                 }
 
@@ -1436,6 +1439,19 @@ final class SdkRust {
                 let all: Vec<u128> = host.players().server_players().iter().map(|p| p.uuid()).filter(|uuid| Some(*uuid) != gone).collect();
                 let n = all.into_iter().filter(|uuid| !plays_here(&*host, *uuid)).count();
                 bridge::guests(n as i32, &mut |question: &[u16]| answer(&mut *host, None, None, question, false));
+            }
+
+            /// This program's client is in a world, of its own server's or of another game's (bridge.rs, client_of): nothing of the one before stays.
+            fn client_of(host: &dyn ClientHost, away: bool) {
+                let player = host.local_player().map(|p| (p.uuid(), p.entity().name(host).unwrap_or_default()));
+                bridge::client_of(player, away, &mut draws::client(host));
+            }
+
+            /// Whether the client's player is in another dimension than when it was last asked.
+            fn another_level(host: &dyn ClientHost) -> bool {
+                static LAST: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+                let now = host.local_player().and_then(|p| p.level(host)).and_then(|l| l.dimension().id(host)).map(|d| d.to_string());
+                std::mem::replace(&mut *LAST.lock().unwrap_or_else(|e| e.into_inner()), now.clone()) != now
             }
 
             /// The channel they go by.
