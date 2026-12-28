@@ -1319,8 +1319,8 @@ final class SdkRust {
 
             /// The registries whose tags the mod's Java looks for a value's in, and the names of all the tags the data last read has files for, of each (`data`, "tagnames").
             /// The kinds of harm's too: one is asked of as somebody is hurt, where Horizon says nothing of them.
-            const TAGGED: [&str; 7] = ["item", "block", "fluid", "damage_type", "entity_type", "enchantment", "potion"];
-            static TAG_NAMES: std::sync::Mutex<[Option<Vec<String>>; 7]> = std::sync::Mutex::new([None, None, None, None, None, None, None]);
+            const TAGGED: [&str; 10] = ["item", "block", "fluid", "damage_type", "entity_type", "enchantment", "potion", "attribute", "mob_effect", "block_entity_type"];
+            static TAG_NAMES: std::sync::Mutex<[Option<Vec<String>>; 10]> = std::sync::Mutex::new([const { None }; 10]);
 
             /// Reads the names of one of those's, as the server's data is.
             struct TagNames(usize);

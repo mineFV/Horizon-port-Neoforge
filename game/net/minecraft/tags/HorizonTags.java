@@ -176,7 +176,7 @@ public final class HorizonTags {
     }
 
     /** The registries whose tags are all known by name: the package reads the names of the data's files (lib.rs, TAGGED). */
-    private static final Set<String> NAMED = Set.of("item", "block", "fluid", "damage_type", "entity_type", "enchantment", "potion");
+    private static final Set<String> NAMED = Set.of("item", "block", "fluid", "damage_type", "entity_type", "enchantment", "potion", "attribute", "mob_effect", "block_entity_type");
     /** The ids of all the tags Horizon's data has for one of them (the files its packs have for them); null when no world says. */
     private static final Map<String, java.util.TreeSet<String>> NAMES = new HashMap<>();
     /** The tags each value of such a registry is in, by its id. */
