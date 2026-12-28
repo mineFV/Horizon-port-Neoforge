@@ -84,6 +84,8 @@ final class HorizonEvents {
             boolean looks = name.equals("player_tick_post") && net.minecraft.advancements.critereon.HorizonCriteria.asks();
             // A chunk that comes or goes is told to those who asked for a capability in it, whoever hears its event.
             looks |= name.equals("chunk_load") || name.equals("chunk_unload");
+            // A client's level is told of with its player: LevelEvent.Load, Unload.
+            looks |= name.equals("client_logged_in") || name.equals("client_logged_out");
             if (looks || !(NeoForge.EVENT_BUS instanceof HorizonEventBus bus) || bus.heard(event)) names.append(names.length() == 0 ? "" : ",").append(name);
         });
         return names.toString();
