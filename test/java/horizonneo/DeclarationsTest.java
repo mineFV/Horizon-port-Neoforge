@@ -47,6 +47,11 @@ final class DeclarationsTest {
         sticky.put("speed_factor", 0.2);
         blocks.put("m:sticky", sticky);
 
+        for (String name : List.of("Bench", "Orb", "Lamp")) {
+            blocks.put("m:" + name.toLowerCase(java.util.Locale.ROOT), modBlock(List.of("com.example." + name, Declarations.BASE_ENTITY, Declarations.BLOCK, Declarations.BEHAVIOUR),
+                    Map.of(), "", Map.of("", state(0, true, STONE_SOUND, CUBE(), CUBE(), false)), "minecraft:air"));
+        }
+
         Map<String, Object> items = Map.of(
                 "m:machine", Map.of("class", "net.minecraft.world.item.BlockItem", "max_stack_size", 16L, "rarity", "rare", "block", "m:machine",
                         "components", Map.of("minecraft:max_stack_size", 16L, "m:energy", Map.of())));
@@ -57,10 +62,18 @@ final class DeclarationsTest {
         c.same("sounds: the first vanilla block by id with the same events, whatever its class, not air", "minecraft:oak_stairs", Declarations.sounds(STONE_SOUND, blocks));
         c.same("sounds no vanilla block has", null, Declarations.sounds(Map.of("break", "m:own.break"), blocks));
 
+        // How one made on BaseEntityBlock is drawn is read in its class: these are the stand-ins', which answer a model, say nothing, and ask another.
+        Map<String, ClassData> model = Library.classes();
         Path dir = Files.createTempDirectory("declarations-test-");
         try {
-            Declarations.Made made = Declarations.declare(facts, dir, List.of("m:machine", "m:crowded", "m:frame", "m:stair", "m:sticky", "m:gone"));
-            c.same("declared: the plain ones", List.of("m:machine", "m:crowded", "m:frame"), made.declared());
+            Declarations.Made made = Declarations.declare(facts, dir, List.of("m:machine", "m:crowded", "m:frame", "m:stair", "m:sticky", "m:gone", "m:bench", "m:orb", "m:lamp"), Map.of(
+                    "com/example/Bench", model.get("net/minecraft/world/level/block/BarrelBlock"), "com/example/Orb", model.get("net/minecraft/world/level/block/Blocks"),
+                    "com/example/Lamp", model.get("net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase")));
+            c.same("declared: the plain ones", List.of("m:machine", "m:crowded", "m:frame", "m:bench", "m:orb", "m:lamp"), made.declared());
+            c.same("one made for a block entity, drawn as its model since its class says so", null, read(dir.resolve("data/m/horizon/block/bench.json")).get("render_shape"));
+            c.same("by its block entity alone when it says nothing", "INVISIBLE", read(dir.resolve("data/m/horizon/block/orb.json")).get("render_shape"));
+            c.yes("one whose class chooses is drawn as its model, which is said", !read(dir.resolve("data/m/horizon/block/lamp.json")).containsKey("render_shape")
+                    && made.notes().get("m:lamp").stream().anyMatch(n -> n.contains("getRenderShape")));
             c.yes("a block of a vanilla subclass stays left out, with why", String.valueOf(made.left().get("m:stair")).contains("StairBlock"));
             c.yes("so does one no plain template has the factors of", String.valueOf(made.left().get("m:sticky")).contains("speed and jump factors"));
             c.same("and one the facts don't have", "not in the facts", made.left().get("m:gone"));
