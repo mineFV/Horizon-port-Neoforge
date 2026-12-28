@@ -5,69 +5,49 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** The machines' helpers, from made-up machines facts: nothing here is a real mod's. */
+/** What the package has of the machines, from made-up machines facts: nothing here is a real mod's. */
 final class MachinesTest {
     public static void main(String[] args) throws Exception {
         Checks c = new Checks("Machines");
-        Map<String, Map<String, Object>> blocks = new TreeMap<>();
-        blocks.put("m:press", block("m:press_type", true, Map.of(
-                "slots", 2L,
-                "faces", Map.of(
-                        "up", Map.of("slots", 1L, "reaches", List.of(0L), "inputs", List.of(0L), "outputs", List.of()),
-                        "north", Map.of("slots", 1L, "reaches", List.of(0L), "inputs", List.of(), "outputs", List.of()),
-                        "down", Map.of("slots", 1L, "reaches", List.of(1L), "inputs", List.of(), "outputs", List.of(1L)))),
-                Map.of("unsided", Map.of("capacity", 1000L, "insert_at_most", 0L),
-                        "faces", Map.of("west", Map.of("capacity", 1000L, "insert_at_most", 100L, "extract_at_most", 0L),
-                                "east", Map.of("capacity", 1000L, "insert_at_most", 50L, "extract_at_most", 40L)),
-                        "filled", 40L)));
-        blocks.put("m:lamp", block("m:lamp_type", false, Map.of(), Map.of()));
-        Map<String, Object> crate = block("m:crate_type", false, Map.of("slots", 300L, "faces", Map.of()), Map.of());
-        blocks.put("m:crate", crate);
-        Map<String, Object> broken = new LinkedHashMap<>(block(null, false, Map.of(), Map.of()));
+        Map<String, Object> blocks = new LinkedHashMap<>();
+        blocks.put("m:press", block("m:press_type", true));
+        blocks.put("m:lamp", block("m:lamp_type", false));
+        blocks.put("m:small_crate", block("m:crate_type", true));
+        blocks.put("m:big_crate", block("m:crate_type", true));
+        Map<String, Object> broken = new LinkedHashMap<>(block(null, false));
         broken.put("unread", Map.of("block_entity", "java.lang.IllegalStateException: no level"));
         blocks.put("m:broken", broken);
+        Map<String, Object> read = new LinkedHashMap<>();
+        read.put("blocks", blocks);
+        read.put("block_entity_types", Map.of("m:press_type", List.of("m:press"), "m:lamp_type", List.of("m:lamp"), "m:crate_type", List.of("m:big_crate", "m:small_crate")));
 
-        Map<String, List<String>> notes = new TreeMap<>();
-        Machines.Body entity = Machines.body("block_entity", blocks, notes);
-        c.same("block_entity: each block whose type was read", 3, entity.count());
-        c.yes("its type", entity.text().contains("\"m:press\" => \"m:press_type\","));
-        c.yes("one not read is said, with why", notes.get("m:broken").get(0).contains("no level"));
+        // A translation that lacks what the bridge calls: nothing is written for the package, and why is said.
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("machines-test-");
+        try {
+            JarRust.Result nothing = new JarRust.Result(0, Map.of(), Map.of(), "// nothing", Map.of(), Map.of());
+            Machines.Made none = Machines.write(dir.resolve("sdk"), info("m"), read, nothing);
+            c.yes("no bridge, and why", none.bridgeProblem().startsWith("the translation lacks ") && none.ticked().isEmpty());
+            c.yes("nothing written then", !java.nio.file.Files.exists(dir.resolve("sdk")));
+            c.yes("said in words", Machines.words(none).get(0).contains("**Their code isn't here**: the translation lacks "));
 
-        Machines.Body ticks = Machines.body("block_entity_ticks", blocks, notes);
-        c.same("ticks: only those NeoForge ticks", 1, ticks.count());
-        c.yes("set for them", ticks.text().contains("\"m:press\"") && !ticks.text().contains("\"m:lamp\""));
-
-        Machines.Body container = Machines.body("block_entity_container", blocks, notes);
-        c.same("a container for the block with slots that fit; the one with too many is commented out", 1, container.count());
-        c.yes("faces in Direction's order: down, up, north, south, west, east",
-                container.text().contains("faces: [vec![1], vec![0], vec![0], Vec::new(), Vec::new(), Vec::new()],"));
-        c.yes("inputs and outputs, from every face", container.text().contains("inputs: vec![0],") && container.text().contains("outputs: vec![1],"));
-        c.yes("too many slots: commented out", container.text().contains("        // \"m:crate\" => Some("));
-        c.yes("and said", notes.get("m:crate").stream().anyMatch(n -> n.contains("300 item slots")));
-        c.yes("a slot that takes items through one face of those that reach it is said",
-                notes.get("m:press").stream().anyMatch(n -> n.contains("slot 0 takes items through up only") && n.contains("north, up")));
-        c.yes("no menu, said", notes.get("m:press").stream().anyMatch(n -> n.contains("MenuProvider")));
-
-        Machines.Body energy = Machines.body("block_entity_energy", blocks, notes);
-        c.same("energy: the press", 1, energy.count());
-        c.yes("the highest rate in, from the faces that took some", energy.text().contains("max_insert: 100,"));
-        c.yes("the faces that took and gave", energy.text().contains("insert_faces: [false, false, false, false, true, true],")
-                && energy.text().contains("extract_faces: [false, false, false, false, false, true],"));
-        c.yes("faces at different rates are said", notes.get("m:press").stream().anyMatch(n -> n.contains("different rates")));
-        c.yes("an extract measured on a buffer not filled up is said", notes.get("m:press").stream().anyMatch(n -> n.contains("filled to 40 of 1000")));
-
-        c.same("no fluids: nothing written", 0, Machines.body("block_entity_fluids", blocks, notes).count());
-
-        EventTable.Hook hook = new EventTable.Hook("block_entity_ticks", "x::native_block_entity_ticks", "block_entity_ticks", null, 0, null, null, null, 15, null,
-                "fn native_block_entity_ticks(&self, block: &str, on: &mut bool)",
-                List.of(new EventTable.Binding("game", "&crate::game::Game<'_>", "&*self"), new EventTable.Binding("block", "&str", "block"),
-                        new EventTable.Binding("on", "&mut bool", "&mut *on")), null);
-        c.yes("a hook point without the parameter a helper sets isn't used", String.valueOf(Machines.unusable(hook, ticks.uses())).contains("no parameter `ticks`"));
-
-        // The bridged tick answers the mod's world questions from the level: its key and its game time too.
-        String bridged = Machines.bridgedTick(Map.of("m:press_type", "m:press"), "port_m_bridge", blocks).text();
-        c.yes("the bridged tick answers a level's key", bridged.contains("[\"dimension\"] => game.dim.id().to_string(),"));
-        c.yes("the bridged tick answers the game time", bridged.contains("[\"time\"] => game.world.game_time.to_string(),"));
+            // One that has it (its functions named by hand): the translation, the bridge, the types.
+            Machines.Made made = Machines.write(dir.resolve("sdk"), info("m"), read, bridged());
+            c.same("no problem", null, made.bridgeProblem());
+            c.same("the blocks and their types", List.of(5, 3), List.of(made.blocks(), made.types()));
+            c.same("the types it ticks: those one block alone makes", Map.of("m:press_type", "m:press"), made.ticked());
+            c.yes("the others said, each by its block", made.notes().keySet().equals(java.util.Set.of("m:small_crate", "m:big_crate")) && made.notes().get("m:big_crate").get(0).contains("is made by 2 blocks"));
+            c.same("the translation as it is", "pub fn jexport_mod() {}", java.nio.file.Files.readString(dir.resolve("sdk/java.rs")));
+            c.yes("the bridge reaches it", java.nio.file.Files.readString(dir.resolve("sdk/bridge.rs")).contains("use crate::java as j;"));
+            Map<String, Object> types = Json.object(Json.parse(java.nio.file.Files.readString(dir.resolve("sdk/types.json"))));
+            c.same("each type, its blocks, and which ticks", "[{id=m:crate_type, blocks=[m:big_crate, m:small_crate], ticker=null}, {id=m:lamp_type, blocks=[m:lamp], ticker=null}, {id=m:press_type, blocks=[m:press], ticker=m:press}]",
+                    types.get("types").toString());
+            c.yes("in words", Machines.words(made).get(0).startsWith("What NeoForge gave of them in a server (`dump`): 5 blocks with a block entity, of 3 types, each placed alone and new. What they do is the mod's own Java, translated: Horizon ticks 1 type"));
+            String report = Machines.report(read, made);
+            c.yes("the report, block by block", report.contains("| `m:press` | `m:press_type` | yes |  | progress |  |\n") && report.contains("| `m:lamp` | `m:lamp_type` | no |  | progress |  |\n"));
+            c.yes("what wasn't read is said, with why", report.contains("| `m:broken` |  | no |  | progress | block_entity couldn't be read (java.lang.IllegalStateException: no level) |"));
+        } finally {
+            Checks.delete(dir);
+        }
 
         c.same("Rust strings are quoted", "\"a\\\"b\"", Machines.rust("a\"b"));
         // The game's ids dump read (the facts' items, the machines file's game_ids) are what the bridge gives the
@@ -81,12 +61,9 @@ final class MachinesTest {
         c.same("no fluids there", null, given.get("fluid"));
         Map<String, String> f = new LinkedHashMap<>();
         for (String[] m : BridgeRust.NEEDED) f.put(m[0], "f_" + m[0]);
-        String module = BridgeRust.module("super::java", ModInfo.minimal("m"), f, given, false);
+        String module = BridgeRust.module("super::java", info("m"), f, given, false);
         c.yes("its configs loaded new when Horizon doesn't hand their files over", module.contains("const CONFIG_FILES: bool = false;"));
-        c.yes("and read from them when it does", BridgeRust.module("super::java", ModInfo.minimal("m"), f, given, true).contains("const CONFIG_FILES: bool = true;"));
-        Machines.Body register = Machines.configBody("register_configs", "port_m_bridge", "m");
-        c.yes("each config listed for Horizon, in its kind", register.text().contains("crate::game::port_m_bridge::configs()") && register.text().contains("crate::game::NativeConfig::new(\"m\", kind, &text).file(&file)"));
-        c.yes("a file read handed to the bridge, the mod's own", Machines.configBody("config_reloading", "port_m_bridge", "m").text().contains("if config.mod_id == \"m\" {\n        crate::game::port_m_bridge::config(&config.file, &config.text, true);"));
+        c.yes("and read from them when it does", BridgeRust.module("super::java", info("m"), f, given, true).contains("const CONFIG_FILES: bool = true;"));
         c.yes("the bridge gives the items", module.contains("j::f_known(text(\"item\"), text(\"minecraft:air,minecraft:stone\"))"));
         c.yes("and the items' components", module.contains("j::f_known(text(\"components\"), text(\"minecraft:stone=max_stack_size:64,other\"))"));
         c.yes("and the fluids observed", module.contains("j::f_known(text(\"fluid\"), text(" + Machines.rust(BridgeRust.FLUIDS) + "))"));
@@ -160,13 +137,23 @@ final class MachinesTest {
         System.exit(c.done());
     }
 
-    static Map<String, Object> block(String type, boolean ticks, Map<String, Object> items, Map<String, Object> energy) {
+    /** What is known of a mod by its id alone. */
+    static ModInfo info(String id) {
+        return new ModInfo(id, id, "0", null, List.of(), List.of());
+    }
+
+    /** A translation that has every method the bridge calls. */
+    private static JarRust.Result bridged() {
+        Map<JarRust.Id, String> functions = new java.util.TreeMap<>();
+        for (String[] m : BridgeRust.NEEDED) functions.put(new JarRust.Id(BridgeRust.BRIDGE, m[0], m[1]), "f_" + m[0]);
+        return new JarRust.Result(functions.size(), Map.of(), Map.of(), "pub fn jexport_mod() {}", functions, Map.of());
+    }
+
+    static Map<String, Object> block(String type, boolean ticks) {
         Map<String, Object> b = new LinkedHashMap<>();
         if (type != null) b.put("block_entity", type);
         b.put("ticks_on_server", ticks);
         b.put("saved", List.of("progress"));
-        if (!items.isEmpty()) b.put("items", items);
-        if (!energy.isEmpty()) b.put("energy", energy);
         b.put("unread", Map.of());
         return b;
     }

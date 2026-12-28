@@ -27,8 +27,7 @@ import java.util.zip.ZipOutputStream;
  * 2026-11-18 (it leaves a `.hnmod` out: "Made for the old native mod format"). One folder, and the same files as
  * `<mod id>.hmod`, flat (docs/modding/src/how-to/native-mods/02-the-package.md at f1bb66f): the content's manifest with
  * `[native]` pinned to the SDK's build, its assets/ and data/, a Cargo crate on `horizon-mod-api`, and the code
- * (`port`'s sdk/bridge.rs and sdk/types.json, the translation from mixins/<id>/java.rs, lib.rs and types.rs written
- * here, SdkRust).
+ * (`port`'s sdk/java.rs, the translation, bridge.rs and types.json; lib.rs and types.rs written here, SdkRust).
  *
  * The pins are the SDK's own (`sdk.json`, as the launcher keeps it: `native/sdk/<commit>/` in its folder): the build's
  * commit and game, the mixins' revision; its content API must be the content's. A type whose id or blocks the package
@@ -60,7 +59,7 @@ final class SdkPack {
         Path sdkFile = o.sdk().resolve("sdk.json");
         Map<String, Object> sdk = null;
         if (!Files.isRegularFile(sdkFile)) {
-            why.add(o.sdk() + " has no sdk.json: give the SDK's folder, as the launcher keeps it (native/sdk/<commit>/ in its folder)");
+            why.add(o.sdk() + " has no sdk.json: give the SDK's folder, as the launcher keeps it (native/sdk/<commit>/ in its folder, empty until it first builds a native mod for that version)");
         } else {
             try {
                 sdk = Json.object(Json.parse(Files.readString(sdkFile, StandardCharsets.UTF_8)));
@@ -109,13 +108,11 @@ final class SdkPack {
             }
         }
         Path code = bundle.resolve(Machines.SDK_FOLDER);
-        Path bridge = code.resolve("bridge.rs"), typesFile = code.resolve("types.json");
-        if (!Files.isRegularFile(bridge) || !Files.isRegularFile(typesFile)) {
-            why.add("the bundle has no " + Machines.SDK_FOLDER + "/bridge.rs and types.json: `port` writes them with the bridge, which needs --facts with dump's "
-                    + "machines file and the mod's own object translated");
+        Path bridge = code.resolve("bridge.rs"), typesFile = code.resolve("types.json"), translation = code.resolve(Machines.JAVA);
+        if (!Files.isRegularFile(bridge) || !Files.isRegularFile(typesFile) || !Files.isRegularFile(translation)) {
+            why.add("the bundle hasn't the mod's code, " + Machines.SDK_FOLDER + "/" + Machines.JAVA + ", bridge.rs and types.json: `port` writes them when it is given --facts with dump's "
+                    + "machines file, and can translate the mod's own object");
         }
-        Path translation = id == null ? null : bundle.resolve("mixins").resolve(id).resolve("java.rs");
-        if (translation != null && !Files.isRegularFile(translation)) why.add("the bundle has no mixins/" + id + "/java.rs, the translation the bridge runs");
         if (!why.isEmpty()) return refused(why, out);
 
         // The types the package can claim: its own namespaces, and blocks its content declares.

@@ -60,7 +60,6 @@ final class Analyzer {
     static final String DIST = "net/neoforged/api/distmarker/Dist";
     static final String DEFERRED_REGISTER = "net/neoforged/neoforge/registries/DeferredRegister";
     static final String CONFIG_TYPE = "net/neoforged/fml/config/ModConfig$Type";
-    static final String CONFIG_SCREEN = "net/neoforged/neoforge/client/gui/IConfigScreenFactory";
     static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
     static final String DEFAULT_TRANSFORMER = "META-INF/accesstransformer.cfg";
 
@@ -140,7 +139,7 @@ final class Analyzer {
         a.subscribed();
         a.listeners.sort(Comparator.comparing(Listener::handlerClass));
         return new Analysis(new Census(a.classes.size(), a.assets, a.data), entryPoints, a.listeners, a.registries(), a.configs(),
-                a.configScreens(), mixins, a.accessTransformers(), a.gameClasses(), a.apiAreas(), facts.hasJars(),
+                mixins, a.accessTransformers(), a.gameClasses(), a.apiAreas(), facts.hasJars(),
                 a.unreadRegisters.stream().distinct().toList(),
                 // The same thing seen twice (two constructors of one class) is said once.
                 a.warnings.stream().distinct().toList());
@@ -445,7 +444,7 @@ final class Analyzer {
     private BusOf bus(String event, Bus site, String siteWords, List<String> notes) {
         BusFacts.Answer type = event == null ? new BusFacts.Answer(Bus.UNKNOWN, null) : facts.of(event, classes);
         if (site != Bus.UNKNOWN && type.bus() != Bus.UNKNOWN && site != type.bus()) {
-            notes.add("it is added to the " + word(site) + " bus, but by " + type.from() + Wiring.WRONG_BUS + word(type.bus()) + " bus");
+            notes.add("it is added to the " + word(site) + " bus, but by " + type.from() + " its event is posted on the " + word(type.bus()) + " bus");
             return new BusOf(Bus.UNKNOWN, null);
         }
         if (site != Bus.UNKNOWN) return new BusOf(site, siteWords);
@@ -634,13 +633,6 @@ final class Analyzer {
                 }
             }
         }
-        return out;
-    }
-
-    /** The classes that name NeoForge's config screen factory: they make one, or hand one to NeoForge. */
-    private List<String> configScreens() {
-        List<String> out = new ArrayList<>();
-        for (ClassData c : classes.values()) if (c.classRefs.contains(CONFIG_SCREEN)) out.add(c.name);
         return out;
     }
 

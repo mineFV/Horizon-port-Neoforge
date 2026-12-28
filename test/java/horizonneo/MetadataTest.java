@@ -125,34 +125,22 @@ final class MetadataTest {
         c.yes("a Mixin entry without a config and a dependency without a modId are left out", lenient.mixins().isEmpty() && lenient.dependencies().isEmpty());
         c.same("... with a warning each", 2, lenient.warnings().size());
 
-        // Who counts as an author.
-        c.same("the whole text and each name between commas", List.of("Mine, Second Author", "Mine", "Second Author"), NeoForgeFrontend.authors("Mine, Second Author"));
-        c.same("one author", List.of("Solo"), NeoForgeFrontend.authors("Solo"));
-        c.same("no author", List.of(), NeoForgeFrontend.authors(""));
-        c.same("`and` doesn't split", List.of("A and B"), NeoForgeFrontend.authors("A and B"));
-        c.same("blanks between commas aren't names", List.of("A ,, B", "A", "B"), NeoForgeFrontend.authors(" A ,, B "));
-
-        // The loader-neutral view.
+        // What the rest of the tool goes by.
         ModInfo info = NeoForgeFrontend.read(jar(FULL, "1.2.3")).info();
-        c.same("loader", "neoforge", info.loader());
-        c.same("the file it was read from", "META-INF/neoforge.mods.toml", info.metadataFile());
         c.same("id, name, version", List.of("pocketcompass", "Pocket Compass", "1.2.3"), List.of(info.id(), info.name(), info.version()));
-        c.same("licences", List.of("MIT"), info.licences());
-        c.same("authors", List.of("Mine, Second Author", "Mine", "Second Author"), info.authors());
         c.same("Mixin configs", List.of("pocketcompass.mixins.json", "pocketcompass.compat.mixins.json"), info.mixinConfigs());
         ModInfo two = NeoForgeFrontend.read(jar("license = \"MIT\"\n[[mods]]\nmodId = \"first\"\n[[mods]]\nmodId = \"second\"\n", null)).info();
         c.same("a jar with two mods: the first is the jar's mod", "first", two.id());
         c.yes("... and the warnings say so", two.warnings().stream().anyMatch(w -> w.contains("lists 2 mods: only the first, `first`, is converted")));
         ModInfo placeholder = NeoForgeFrontend.read(jar("license = \"${mod_license}\"\n[[mods]]\nmodId = \"m\"\n", null)).info();
-        c.same("a placeholder licence: no licence handed on", List.of(), placeholder.licences());
-        c.yes("... and the warnings say why", placeholder.warnings().stream().anyMatch(w -> w.contains("build placeholder nobody filled in (`${mod_license}`)")));
+        c.yes("a placeholder licence is no licence, and the warnings say why", placeholder.warnings().stream().anyMatch(w -> w.contains("build placeholder nobody filled in (`${mod_license}`)")));
         c.refuses("a jar without the file", "has no META-INF/neoforge.mods.toml", () -> NeoForgeFrontend.read(jar(null, null)));
 
         // Entries that may be licence files, by name.
         for (String yes : List.of("LICENSE", "LICENSE.txt", "license.md", "META-INF/LICENSE_pocketcompass.md", "COPYING.LESSER", "UNLICENSE", "assets/x/licence.txt")) {
             c.yes(yes + " may be a licence file", ModJar.licenceLike(yes));
         }
-        for (String no : List.of("META-INF/neoforge.mods.toml", "README.md", "com/example/Main.class", "../LICENSE", "/LICENSE", "a\\LICENSE")) {
+        for (String no : List.of("META-INF/neoforge.mods.toml", "README.md", "com/example/Main.class", "com/example/License.class", "assets/x/textures/item/license.png", "data/x/advancement/configuration_copying.json", "../LICENSE", "/LICENSE", "a\\LICENSE")) {
             c.yes(no + " isn't a licence file", !ModJar.licenceLike(no));
         }
 

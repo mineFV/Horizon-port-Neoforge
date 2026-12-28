@@ -2,11 +2,10 @@
 # Writes the test fixture into test/fixture/:
 #   pocketcompass/  "Pocket Compass", a made-up NeoForge mod: its Java, its resources, its manifest;
 #   oddities/       a second one, of things done oddly, that an analysis has to own up to not reading;
-#   tidy/           a third one, with nothing in it that a converter can't finish;
+#   tidy/           a third one, with no assets and no data;
 #   extras/         classes laid over Pocket Compass for one test each;
-#   horizon-src/    a stand-in for Horizon's source: a few hook points, to convert against;
+#   horizon-src/    a stand-in for Horizon's source: its NeoForge oracle, for `dump`;
 #   facts/          made-up facts in the NeoForge oracle's format, for `port --facts`;
-#   fake-port/      a stand-in for horizon-port.jar that compiles nothing, for `check --compile`;
 #   stubs/          stand-ins for the game, NeoForge, FML, the event bus and Mixin that they compile
 #                   against. Only their names and shapes matter: they do nothing and aren't put in the
 #                   mods' jars.
@@ -756,44 +755,7 @@ EOF
 
 # ---------------------------------------------------------------- classes laid over the mod for one test each
 
-# A Mixin class no config lists, with an injector a converter would switch on if it were handed over.
 X=fixture/extras
-javafile $X/stray com.example.pocketcompass.mixin.StrayMixin <<'EOF'
-package com.example.pocketcompass.mixin;
-
-import net.minecraft.client.Minecraft;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
-@Mixin(Minecraft.class)
-public abstract class StrayMixin {
-    @Inject(method = "tick", at = @At("HEAD"))
-    private void pocketcompass$stray(CallbackInfo ci) {}
-}
-EOF
-# The mod saying it has a config screen of its own.
-javafile $X/screen com.example.pocketcompass.ConfigScreens <<'EOF'
-package com.example.pocketcompass;
-
-import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
-
-public final class ConfigScreens implements IConfigScreenFactory {
-    @Override
-    public Object createScreen(Object container, Object parent) {
-        return new CompassScreen();
-    }
-}
-EOF
-javafile $S net.neoforged.neoforge.client.gui.IConfigScreenFactory <<'EOF'
-package net.neoforged.neoforge.client.gui;
-
-public interface IConfigScreenFactory {
-    Object createScreen(Object container, Object parent);
-}
-EOF
-
 # Assets that a content mod declares things from: an item model, and a blockstate with no property.
 mkdir -p "$X/content/assets/pocketcompass/models/item" "$X/content/assets/pocketcompass/models/block" "$X/content/assets/pocketcompass/blockstates"
 echo '{ "parent": "minecraft:item/generated", "textures": { "layer0": "pocketcompass:item/pocket_compass" } }' > "$X/content/assets/pocketcompass/models/item/pocket_compass.json"
@@ -841,7 +803,7 @@ echo '{ "parent": "minecraft:block/cube_all", "textures": { "all": "pocketcompas
 
 # ---------------------------------------------------------------- a third mod: nothing a converter can't finish
 
-# No event, no registry, no Mixin: horizon-port sees nothing left to do in it.
+# No event, no registry, no Mixin, no assets and no data.
 T=fixture/tidy
 mkdir -p "$T/resources/META-INF"
 cat > "$T/resources/META-INF/neoforge.mods.toml" <<'EOF'
@@ -869,196 +831,12 @@ public final class Tidy {
 }
 EOF
 
-# ---------------------------------------------------------------- a stand-in for Horizon's source
-
-# What horizon-port reads of it: its commit, the game version, the horizon-mixins commit, and Rust to index.
-# The hook points are a handful with made-up contents. Nothing here is Horizon's code.
-H=fixture/horizon-src
-mkdir -p "$H/crates/horizon-client/src/game" "$H/crates/horizon-core/src" "$H/launcher/src"
-echo "0123456789abcdef0123456789abcdef01234567" > "$H/.horizon-revision"
-echo 'pub const VANILLA_VERSION: &str = "26.3";' > "$H/crates/horizon-core/src/version.rs"
-echo 'pub const MIXINS_REV: &str = "89abcdef0123456789abcdef0123456789abcdef";' > "$H/launcher/src/native_mods.rs"
-cat > "$H/crates/horizon-client/src/game.rs" <<'EOF'
-mod native_hooks;
-
-pub struct Game<'a> {
-    pub name: &'a str,
-}
-EOF
-cat > "$H/crates/horizon-client/src/game/native_hooks.rs" <<'EOF'
-use super::Game;
-use horizon_client::containers::{ModBlockEntity, ModContainer, ModEnergyBuffer};
-use horizon_world::nbt::Compound;
-
-pub struct NativeMod {
-    pub id: String,
-    pub title: String,
-    pub description: String,
-    pub keys: Vec<[String; 3]>,
-}
-
-impl Game<'_> {
-    /// The mods listed in Options > Mods.
-    pub(super) fn native_mods(&mut self, mods: &mut Vec<NativeMod>) {
-        let _ = mods;
-    }
-
-    /// Once per tick.
-    pub(super) fn native_tick(&mut self) {}
-
-    /// A mod's settings page.
-    pub(super) fn native_settings(&mut self, mod_id: &str, buttons: &mut Vec<String>) {
-        let _ = (mod_id, buttons);
-    }
-
-    /// A click on a mod's settings page.
-    pub(super) fn native_settings_click(&mut self, mod_id: &str, button: usize) {
-        let _ = (mod_id, button);
-    }
-
-    /// A player breaks the block at `pos`. Set `canceled` to keep it.
-    pub(super) fn native_destroy_block(&mut self, pos: [i32; 3], canceled: &mut bool) {
-        let _ = (pos, canceled);
-    }
-
-    /// The server's tick, before and after.
-    pub(super) fn native_server_tick(&mut self, after: bool) {
-        let _ = after;
-    }
-
-    /// `name` joined the game.
-    pub(super) fn native_player_logged_in(&self, name: &str) {
-        let _ = name;
-    }
-
-    /// Before the GUI is drawn.
-    pub(super) fn native_gui_render_pre(&mut self) {}
-
-    /// A key the mod listed was pressed.
-    pub(super) fn native_key_press(&mut self, key: &str) {
-        let _ = key;
-    }
-
-    /// Block `block` gets a block entity: set `entity` to its id and saved compound. API 15.
-    pub(super) fn native_block_entity(&mut self, block: &str, entity: &mut Option<(String, Compound)>) {
-        let _ = (block, entity);
-    }
-
-    /// Whether block `block`'s block entity ticks. API 15.
-    pub(super) fn native_block_entity_ticks(&self, block: &str, ticks: &mut bool) {
-        let _ = (block, ticks);
-    }
-
-    /// A server tick of the block entity at `pos`. API 17.
-    pub(super) fn native_block_entity_tick(&mut self, pos: [i32; 3], entity: &mut ModBlockEntity) {
-        let _ = (pos, entity);
-    }
-
-    /// Block `block`'s block entity has item slots. API 16.
-    pub(super) fn native_block_entity_container(&self, block: &str, container: &mut Option<ModContainer>) {
-        let _ = (block, container);
-    }
-
-    /// Block `block`'s block entity has an energy buffer. API 142.
-    pub(super) fn native_block_entity_energy(&self, block: &str, energy: &mut Option<ModEnergyBuffer>) {
-        let _ = (block, energy);
-    }
-}
-EOF
-# Horizon's hook catalogue, in its shape: what the event table is read from. The labels are made up to
-# give one event of each kind: named alone, named with a note, sharing a hook point, another phase only,
-# said to have no counterpart, and named for a hook point that has no function in the source.
-cat > "$H/native-hooks.json" <<'EOF'
-{
-  "helpers": [],
-  "hooks": [
-    { "name": "mods", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_mods", "mod_api": { "contract": "collect" } },
-    { "name": "tick", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_tick", "neoforge": "ClientTickEvent.Post",
-      "side": "client", "cancellable": false, "mod_api": { "contract": "listen" } },
-    { "name": "settings", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_settings", "mod_api": { "contract": "collect" } },
-    { "name": "settings_click", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_settings_click", "mod_api": { "contract": "listen" } },
-    { "name": "destroy_block", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_destroy_block", "neoforge": "BlockEvent.BreakEvent",
-      "side": "server", "cancellable": true, "mod_api": { "contract": "cancel", "out": "canceled" } },
-    { "name": "server_tick", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_server_tick",
-      "neoforge": "ServerTickEvent.Pre / .Post", "side": "server", "mod_api": { "contract": "listen" } },
-    { "name": "player_logged_in", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_player_logged_in",
-      "neoforge": "PlayerEvent.PlayerLoggedInEvent (once the player is in the world, not before)", "side": "server", "mod_api": { "contract": "listen" } },
-    { "name": "gui_render_pre", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_gui_render_pre", "neoforge": "RenderGuiEvent.Pre",
-      "side": "client", "mod_api": { "contract": "listen" } },
-    { "name": "key_press", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_key_press",
-      "neoforge": "none (InputEvent.Key hears every key; this hears the mod's own keys only)", "side": "client", "mod_api": { "contract": "listen" } },
-    { "name": "register_key_mappings", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_register_key_mappings",
-      "neoforge": "RegisterKeyMappingsEvent", "side": "client", "mod_api": { "contract": "collect" } },
-    { "name": "block_entity", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_block_entity", "mod_api": { "contract": "replace", "out": "entity" } },
-    { "name": "block_entity_ticks", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_block_entity_ticks", "mod_api": { "contract": "listen" } },
-    { "name": "block_entity_tick", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_block_entity_tick", "mod_api": { "contract": "listen" } },
-    { "name": "block_entity_container", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_block_entity_container",
-      "neoforge": "Capabilities.Item.BLOCK", "cancellable": false, "mod_api": { "contract": "replace", "out": "container" } },
-    { "name": "block_entity_energy", "version": 1, "target": "horizon_client::game::native_hooks::Game<'_>::native_block_entity_energy",
-      "neoforge": "Capabilities.Energy.BLOCK", "side": "server", "mod_api": { "contract": "replace", "out": "energy" } }
-  ]
-}
-EOF
-# A hook point that is only being prepared: not in the catalogue, so not in the hooks API.
-mkdir -p "$H/tools/native-hook-fragments"
-echo "Fragments: hook points asked for, not merged yet." > "$H/tools/native-hook-fragments/README.md"
-cat > "$H/tools/native-hook-fragments/client_chat.json" <<'EOF'
-{
-  "hooks": [
-    { "name": "client_chat_received", "target": "horizon_client::game::native_hooks::Game<'_>::native_client_chat_received",
-      "neoforge": "ClientChatReceivedEvent", "side": "client", "cancellable": true, "mod_api": { "contract": "cancel", "out": "canceled" } }
-  ]
-}
-EOF
-# One very long line, as Horizon's source has: horizon-port needs a bigger stack than Java's default to read it.
-{
-  printf 'pub const LONG: &str = "'
-  head -c 400000 /dev/zero | tr '\0' 'a'
-  printf '";\n'
-} > "$H/crates/horizon-client/src/game/long_line.rs"
-
-# ---------------------------------------------------------------- a stand-in for horizon-port.jar
-
-# For `check --compile`: it says what it was given and ends as FAKE_PORT tells it, so that nothing is
-# compiled in the tests. It has no list of hook points to give.
-mkdir -p fixture/fake-port
-cat > fixture/fake-port/FakePort.java <<'EOF'
-import java.lang.management.ManagementFactory;
-
-public final class FakePort {
-    public static void main(String[] args) {
-        if (args.length == 0 || !args[0].equals("check")) {
-            System.err.println("fake horizon-port: it only checks");
-            System.exit(1);
-        }
-        System.out.println("fake horizon-port: " + String.join(" ", args));
-        System.out.println("its stack: " + ManagementFactory.getRuntimeMXBean().getInputArguments().stream().filter(a -> a.startsWith("-Xss")).findFirst().orElse("default"));
-        String how = String.valueOf(System.getenv("FAKE_PORT"));
-        if (how.equals("fail")) {
-            // As cargo does: its errors aren't on standard output.
-            System.out.flush();
-            System.err.println("src/lib.rs:3:5: error[E0425]: cannot find value `x` in this scope");
-            System.err.flush();
-            System.out.println("The bundle's Rust doesn't compile (above).");
-            System.exit(1);
-        }
-        if (how.equals("other-horizon")) {
-            System.out.println("  Horizon changed: `fn items(&self) -> &Items {` isn't in horizon-client/src/game.rs");
-            System.out.println("The state the translated code reads isn't all in this Horizon: regenerate the bundle for it.");
-            System.exit(1);
-        }
-        if (how.equals("no-cargo")) {
-            System.out.println("No cargo found. The check crate is in target/horizon-check: run `cargo check` there.");
-            return;
-        }
-        System.out.println("ok: the bundle's Rust compiles against Horizon's helpers");
-    }
-}
-EOF
+# ---------------------------------------------------------------- what `dump` writes, and its oracle
 
 # Facts in the NeoForge oracle's format (Horizon's tools/neoforge_oracle.py), made up for Pocket Compass: its
 # plain block, as hard as iron and lit, and its compass, one to a stack. A vanilla block too, for a template.
 # `port --facts` hands them to horizon-port-pack's carry.
+H=fixture/horizon-src
 mkdir -p fixture/facts
 cat > fixture/facts/pocketcompass.json <<'EOF'
 {
@@ -1163,6 +941,59 @@ cat > fixture/facts/pocketcompass.machines.json <<'EOF'
       "unread": {}
     }
   }
+}
+EOF
+
+# The same for the Counter mod (testmod/counter), whose own object the tool translates: its counter, lit or not, which
+# ticks, and nothing of its other blocks. "One block" is every state of these.
+STATE='"hardness": 2.0, "emission": 0, "requires_tool": false, "can_occlude": true, "replaceable": false, "random_ticks": false, "map_color": 7368816, "map_color_id": 11,
+        "sound": { "volume": 1.0, "pitch": 1.0, "break": "minecraft:block.stone.break", "step": "minecraft:block.stone.step",
+          "place": "minecraft:block.stone.place", "hit": "minecraft:block.stone.hit", "fall": "minecraft:block.stone.fall" },
+        "outline": [[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]], "collision": [[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]'
+cat > fixture/facts/counter.json <<EOF
+{
+  "schema": 1,
+  "minecraft": "1.21.1",
+  "namespaces": ["counter"],
+  "tools": ["hand"],
+  "blocks": {
+    "minecraft:stone": {
+      "class": ["net.minecraft.world.level.block.Block", "net.minecraft.world.level.block.state.BlockBehaviour"],
+      "properties": {}, "default": "", "item": "minecraft:stone",
+      "explosion_resistance": 6.0, "friction": 0.6, "speed_factor": 1.0, "jump_factor": 1.0,
+      "states": { "": { $STATE } },
+      "placement": { "up": "", "north": "" }
+    },
+    "counter:counter": {
+      "class": ["com.example.counter.CounterBlock", "net.minecraft.world.level.block.Block", "net.minecraft.world.level.block.state.BlockBehaviour"],
+      "properties": { "lit": ["true", "false"] }, "default": "lit=false", "item": "counter:counter",
+      "explosion_resistance": 2.0, "friction": 0.6, "speed_factor": 1.0, "jump_factor": 1.0,
+      "states": { "lit=true": { $STATE }, "lit=false": { $STATE } },
+      "placement": { "up": "lit=false", "north": "lit=false" }
+    }
+  },
+  "vanilla_items": ["minecraft:air", "minecraft:stone"],
+  "items": {
+    "counter:counter": { "class": "com.example.counter.CounterItem", "max_stack_size": 64, "rarity": "uncommon",
+      "block": "counter:counter", "components": { "minecraft:max_stack_size": 64, "minecraft:rarity": "uncommon" } }
+  },
+  "recipes": {},
+  "tags": { "block": {}, "item": {} }
+}
+EOF
+cat > fixture/facts/counter.machines.json <<'EOF'
+{
+  "schema": 1,
+  "namespaces": ["counter"],
+  "block_entity_types": { "counter:counter": { "blocks": ["counter:counter"] } },
+  "menu_types": [],
+  "blocks": {
+    "counter:counter": {
+      "block_entity": "counter:counter", "class": "com.example.counter.CounterBlockEntity", "ticks_on_server": true,
+      "ticker": "com.example.counter.CounterBlock$$Lambda", "saved": ["ticks"], "unread": {}
+    }
+  },
+  "configs": { "counter-common.toml": { "type": "common", "text": "ticks_per_second = 20\n" } }
 }
 EOF
 

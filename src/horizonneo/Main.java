@@ -11,13 +11,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** horizon-port-neoforge: turns a NeoForge mod into a Horizon native-mod bundle, through Horizon-Translator's pipeline. */
+/** horizon-port-neoforge: turns a NeoForge mod into a native mod for Horizon. */
 public final class Main {
-    /** Exit codes. REFUSED is the code horizon-port gives when a licence doesn't allow porting. */
-    static final int DONE = 0, FAILED = 1, USAGE = 2, REFUSED = 3;
-
-    /** The loader whose metadata a command goes by. */
-    enum Loader { NEOFORGE, FABRIC }
+    /** Exit codes. */
+    static final int DONE = 0, FAILED = 1, USAGE = 2;
 
     /** The command line was wrong. */
     static final class Usage extends Exception {
@@ -58,20 +55,13 @@ public final class Main {
                 return DONE;
             }
             case "metadata" -> {
-                return metadata(Line.read(args, Set.of("--loader"), Set.of("--json")), out);
-            }
-            case "license" -> {
-                return license(Line.read(args, Set.of("--loader", "--i-am-the-author", "--translator"), Set.of()), out, err);
+                return metadata(Line.read(args, Set.of(), Set.of("--json")), out);
             }
             case "analyze" -> {
-                return analyze(Line.read(args, Set.of("--loader", "--out", "--neoforge-jar", "--translator"), Set.of()), out, err);
+                return analyze(Line.read(args, Set.of("--out", "--neoforge-jar"), Set.of()), out);
             }
             case "port" -> {
-                return port(Line.read(args, Set.of("--loader", "--out", "--neoforge-jar", "--translator", "--horizon-src", "--horizon-revision",
-                        "--i-am-the-author", "--horizon-tools", "--facts", "--server"), Set.of("--allow-approximate", "--refuse-when-run")), out, err);
-            }
-            case "check" -> {
-                return check(Line.read(args, Set.of("--horizon-src", "--translator", "--horizon-tools"), Set.of("--compile")), out, err);
+                return port(Line.read(args, Set.of("--out", "--neoforge-jar", "--horizon-src", "--horizon-tools", "--facts", "--server"), Set.of("--allow-approximate", "--refuse-when-run")), out);
             }
             case "translate" -> {
                 return translate(Line.read(args, Set.of("--out", "--server", "--bridge", "--blockers-for"), Set.of("--blockers", "--refuse-when-run", "--sdk-bridge")), out, err);
@@ -90,20 +80,10 @@ public final class Main {
                 return dump(Line.read(args, Set.of("--server", "--horizon-src", "--out", "--python"), Set.of()), out, err);
             }
             case "pack" -> {
-                return pack(Line.read(args, Set.of("--horizon-src", "--translator", "--horizon-tools", "--out", "--sdk"), Set.of()), out, err);
+                return pack(Line.read(args, Set.of("--sdk", "--out"), Set.of()), out);
             }
             default -> throw new Usage("unknown command `" + args[0] + "`");
         }
-    }
-
-    // ---- check ----
-
-    private static int check(Line line, PrintStream out, PrintStream err) throws Usage, IOException {
-        Path bundle = line.only("bundle folder");
-        String horizonSrc = line.options().get("--horizon-src");
-        if (horizonSrc == null) throw new Usage("`check` needs --horizon-src <Horizon's source folder>");
-        return Check.run(bundle, new Check.Options(Path.of(horizonSrc), line.options().get("--translator"), line.options().get("--horizon-tools"),
-                line.has("--compile")), out, err);
     }
 
     // ---- translate ----
@@ -111,8 +91,8 @@ public final class Main {
     private static int translate(Line line, PrintStream out, PrintStream err) throws Usage, IOException, ModsToml.Invalid {
         Path path = line.only("mod jar");
         ModJar jar = ModJar.open(path);
-        if (!jar.neoforge()) throw new Usage("`translate` takes a NeoForge mod: " + path.getFileName() + " has no " + ModsToml.PATH);
-        String id = NeoForgeFrontend.read(jar).info().id();
+        NeoForgeFrontend frontend = frontend(jar);
+        String id = frontend.info().id();
         Path dir = line.options().containsKey("--out") ? Path.of(line.options().get("--out")) : Path.of("out", id.replaceAll("[^A-Za-z0-9_-]", "_") + "-translated");
         Map<String, ClassData> outside = Map.of();
         String read = "no --server: the supertypes of the game's classes aren't known";
@@ -134,7 +114,7 @@ public final class Main {
         JarRust.Result r = JarRust.translate(jar, model, outside, line.has("--refuse-when-run"));
         java.nio.file.Files.createDirectories(dir);
         java.nio.file.Files.writeString(dir.resolve("translated.rs"), r.rust(), java.nio.charset.StandardCharsets.UTF_8);
-        java.nio.file.Files.writeString(dir.resolve("translation.md"), JarRust.report(r, -1).replaceFirst("\n\n", "\n\nRead: " + java.util.regex.Matcher.quoteReplacement(read) + ".\n\n" + java.util.regex.Matcher.quoteReplacement(game.toString()) + "\n\n"),
+        java.nio.file.Files.writeString(dir.resolve("translation.md"), JarRust.report(r).replaceFirst("\n\n", "\n\nRead: " + java.util.regex.Matcher.quoteReplacement(read) + ".\n\n" + java.util.regex.Matcher.quoteReplacement(game.toString()) + "\n\n"),
                 java.nio.charset.StandardCharsets.UTF_8);
         out.println("Read: " + read + ".");
         out.println(game);
@@ -169,7 +149,7 @@ public final class Main {
                 out.println("problem: no bridge: the translation lacks " + String.join(", ", missing));
             } else {
                 String nbt = line.has("--sdk-bridge") ? BridgeRust.SDK_NBT : BridgeRust.GAME_NBT;
-                java.nio.file.Files.writeString(dir.resolve("bridge.rs"), BridgeRust.module(line.options().get("--bridge"), NeoForgeFrontend.read(jar).info(), functions, Map.of(), false, nbt),
+                java.nio.file.Files.writeString(dir.resolve("bridge.rs"), BridgeRust.module(line.options().get("--bridge"), frontend.info(), functions, Map.of(), false, nbt),
                         java.nio.charset.StandardCharsets.UTF_8);
                 out.println("Written: " + dir.resolve("bridge.rs") + ", Horizon's side of the bridge, which reaches the translation as " + line.options().get("--bridge")
                         + (line.has("--sdk-bridge") ? ", for an SDK package (its NBT from mod_api)." : "."));
@@ -187,60 +167,35 @@ public final class Main {
         if (server == null) throw new Usage("`dump` needs --server <a NeoForge server folder, made by NeoForge's installer>");
         if (horizonSrc == null) throw new Usage("`dump` needs --horizon-src <Horizon's source folder, which holds its NeoForge oracle>");
         ModJar jar = ModJar.open(path);
-        if (!jar.neoforge()) throw new Usage("`dump` takes a NeoForge mod: " + path.getFileName() + " has no " + ModsToml.PATH);
-        return Dump.run(jar, NeoForgeFrontend.read(jar), new Dump.Options(Path.of(server), Path.of(horizonSrc), file == null ? null : Path.of(file), line.options().get("--python")), out, err);
+        return Dump.run(jar, frontend(jar), new Dump.Options(Path.of(server), Path.of(horizonSrc), file == null ? null : Path.of(file), line.options().get("--python")), out, err);
     }
 
     // ---- pack ----
 
-    private static int pack(Line line, PrintStream out, PrintStream err) throws Usage, IOException {
+    private static int pack(Line line, PrintStream out) throws Usage, IOException {
         Path bundle = line.only("bundle folder");
-        String horizonSrc = line.options().get("--horizon-src"), file = line.options().get("--out");
-        if (line.options().get("--sdk") != null) {
-            // An SDK package: its pins are the SDK's, and nothing of Horizon's source is read.
-            if (horizonSrc != null || line.options().get("--horizon-tools") != null || line.options().get("--translator") != null) {
-                throw new Usage("`pack --sdk` reads the SDK's folder alone: it takes no --horizon-src, --horizon-tools or --translator");
-            }
-            return SdkPack.run(bundle, new SdkPack.Options(Path.of(line.options().get("--sdk")), file == null ? null : Path.of(file)), out);
-        }
-        if (horizonSrc == null) throw new Usage("`pack` needs --horizon-src <Horizon's source folder>, or --sdk <an SDK's folder>");
-        return Pack.run(bundle, new Pack.Options(Path.of(horizonSrc), line.options().get("--translator"), line.options().get("--horizon-tools"),
-                file == null ? null : Path.of(file)), out, err);
+        String sdk = line.options().get("--sdk"), dir = line.options().get("--out");
+        if (sdk == null) throw new Usage("`pack` needs --sdk <the SDK of the build of Horizon you play, native/sdk/<commit>/ in its launcher's folder>");
+        return SdkPack.run(bundle, new SdkPack.Options(Path.of(sdk), dir == null ? null : Path.of(dir)), out);
     }
 
     // ---- port ----
 
-    private static int port(Line line, PrintStream out, PrintStream err) throws Usage, IOException, ModsToml.Invalid {
-        Path path = line.only("mod jar");
-        String horizonSrc = line.options().get("--horizon-src");
-        if (horizonSrc == null) throw new Usage("`port` needs --horizon-src <Horizon's source folder>");
-        ModJar jar = ModJar.open(path);
-        String outDir = line.options().get("--out"), revision = line.options().get("--horizon-revision"), author = line.options().get("--i-am-the-author");
-        if (loader(jar, line.option("--loader", "auto")) == Loader.FABRIC) {
-            if (line.has("--facts")) throw new Usage("--facts is for a NeoForge mod: a Fabric jar goes to horizon-port as it is");
-            // horizon-port's own job: it gets the jar as it is, with the options it knows (and the stack Horizon's source takes).
-            List<String> args = new ArrayList<>(List.of("port", path.toString(), "--horizon-src", horizonSrc));
-            for (String option : List.of("--horizon-revision", "--i-am-the-author", "--out")) {
-                if (line.has(option)) {
-                    args.add(option);
-                    args.add(line.options().get(option));
-                }
-            }
-            Translator.Run run = Translator.locate(line.options().get("--translator")).run(List.of(Port.STACK), args, 1800, null);
-            out.print(run.out());
-            err.print(run.err());
-            return run.exit();
-        }
-        NeoForgeFrontend frontend = NeoForgeFrontend.read(jar);
+    private static int port(Line line, PrintStream out) throws Usage, IOException, ModsToml.Invalid {
+        ModJar jar = ModJar.open(line.only("mod jar"));
+        NeoForgeFrontend frontend = frontend(jar);
         if (line.has("--facts") && !java.nio.file.Files.isRegularFile(Path.of(line.options().get("--facts")))) {
             throw new Usage("--facts names " + line.options().get("--facts") + ", which isn't a file (`dump` writes it)");
         }
-        Path server = line.has("--server") ? Path.of(line.options().get("--server")) : null;
+        Path server = path(line, "--server");
         if (server != null && !java.nio.file.Files.isDirectory(server.resolve("libraries"))) throw new Usage(server + " isn't a NeoForge server: it has no libraries/ folder");
-        Port.Options options = new Port.Options(Path.of(horizonSrc), revision, author, outDir == null ? null : Path.of(outDir), line.options().get("--translator"),
-                line.options().get("--horizon-tools"), line.has("--allow-approximate"), line.has("--facts") ? Path.of(line.options().get("--facts")) : null,
-                server, line.has("--refuse-when-run"));
-        return Port.run(jar, frontend, facts(line), options, out, err);
+        return Port.run(jar, frontend, facts(line), new Port.Options(path(line, "--horizon-src"), path(line, "--out"), line.options().get("--horizon-tools"),
+                line.has("--allow-approximate"), path(line, "--facts"), server, line.has("--refuse-when-run")), out);
+    }
+
+    /** The path an option gives, or null. */
+    private static Path path(Line line, String option) {
+        return line.has(option) ? Path.of(line.options().get(option)) : null;
     }
 
     /** What is known of each event's bus: NeoForge's documentation, or its own jars when they are given. */
@@ -254,98 +209,40 @@ public final class Main {
 
     // ---- analyze ----
 
-    private static int analyze(Line line, PrintStream out, PrintStream err) throws Usage, IOException, ModsToml.Invalid {
+    private static int analyze(Line line, PrintStream out) throws Usage, IOException, ModsToml.Invalid {
         Path path = line.only("mod jar");
         ModJar jar = ModJar.open(path);
         String outDir = line.options().get("--out");
-        if (loader(jar, line.option("--loader", "auto")) == Loader.FABRIC) {
-            // horizon-port's own job: it gets the jar as it is.
-            List<String> args = new ArrayList<>(List.of("analyze", path.toString()));
-            if (outDir != null) {
-                args.add("--out");
-                args.add(outDir);
-            }
-            Translator.Run run = Translator.locate(line.options().get("--translator")).run(args, 300);
-            out.print(run.out());
-            err.print(run.err());
-            return run.exit();
-        }
-        NeoForgeFrontend frontend = NeoForgeFrontend.read(jar);
+        NeoForgeFrontend frontend = frontend(jar);
         Analysis analysis = Analyzer.analyze(jar, frontend, facts(line));
         // The mod's id comes from the jar: only its plain characters go into a folder's name.
         Path dir = outDir != null ? Path.of(outDir) : Path.of("out", frontend.info().id().replaceAll("[^A-Za-z0-9_-]", "_"));
-        Report.write(dir, jar, frontend, analysis);
-        out.println(Report.summary(frontend, analysis));
+        Report report = new Report(jar, frontend, analysis, null);
+        report.write(dir);
+        out.println(report.summary());
         out.println("Report: " + dir.resolve("report.md"));
         return DONE;
-    }
-
-    // ---- license ----
-
-    private static int license(Line line, PrintStream out, PrintStream err) throws Usage, IOException, ModsToml.Invalid {
-        Path path = line.only("mod jar");
-        ModJar jar = ModJar.open(path);
-        String author = line.options().get("--i-am-the-author");
-        if (loader(jar, line.option("--loader", "auto")) == Loader.FABRIC) {
-            // horizon-port's own job: it gets the jar as it is, and its answer is passed on as it is.
-            List<String> args = new ArrayList<>(List.of("license", path.toString()));
-            if (author != null) {
-                args.add("--i-am-the-author");
-                args.add(author);
-            }
-            Translator.Run run = Translator.locate(line.options().get("--translator")).run(args, 120);
-            out.print(run.out());
-            err.print(run.err());
-            return run.exit();
-        }
-        ModInfo info = NeoForgeFrontend.read(jar).info();
-        LicenceCheck.Verdict verdict = LicenceCheck.run(jar, info, author, Translator.locate(line.options().get("--translator")));
-        out.print(verdict.report());
-        return verdict.allowed() ? DONE : REFUSED;
     }
 
     // ---- metadata ----
 
     private static int metadata(Line line, PrintStream out) throws Usage, IOException, ModsToml.Invalid {
         ModJar jar = ModJar.open(line.only("mod jar"));
-        if (loader(jar, line.option("--loader", "auto")) == Loader.FABRIC) {
-            throw new IOException(jar.name() + " is a Fabric mod: horizon-port reads those itself (`horizon-port analyze`)");
-        }
-        NeoForgeFrontend frontend = NeoForgeFrontend.read(jar);
+        NeoForgeFrontend frontend = frontend(jar);
         out.print(line.has("--json") ? Json.write(describe(jar, frontend)) : text(jar, frontend));
         return DONE;
     }
 
-    /** Which loader's metadata to go by: the one asked for, or the only one the jar has. */
-    static Loader loader(ModJar jar, String asked) throws Usage, IOException {
-        switch (asked) {
-            case "neoforge" -> {
-                if (jar.neoforge()) return Loader.NEOFORGE;
-                throw new IOException(jar.name() + " has no " + ModsToml.PATH + ": " + whatItIs(jar));
-            }
-            case "fabric" -> {
-                if (jar.fabric()) return Loader.FABRIC;
-                throw new IOException(jar.name() + " has no " + ModJar.FABRIC + ": " + whatItIs(jar));
-            }
-            case "auto" -> {
-                if (jar.neoforge() && jar.fabric()) {
-                    throw new Usage(jar.name() + " is made for both NeoForge and Fabric: say which to go by with --loader neoforge or --loader fabric");
-                }
-                if (jar.neoforge()) return Loader.NEOFORGE;
-                if (jar.fabric()) return Loader.FABRIC;
-                throw new IOException(jar.name() + ": " + whatItIs(jar));
-            }
-            default -> throw new Usage("--loader takes auto, neoforge or fabric, not `" + asked + "`");
-        }
+    /** The jar's own words on itself, as NeoForge reads them: what every command that takes a mod begins with. */
+    static NeoForgeFrontend frontend(ModJar jar) throws IOException, ModsToml.Invalid {
+        if (!jar.neoforge()) throw new IOException(jar.name() + " isn't a NeoForge mod, the only kind this tool ports: " + whatItIs(jar));
+        return NeoForgeFrontend.read(jar);
     }
 
     private static String whatItIs(ModJar jar) {
-        if (jar.neoforge()) return "it is a NeoForge mod";
-        if (jar.fabric()) return "it is a Fabric mod";
-        if (jar.legacyForge()) {
-            return "its " + ModJar.LEGACY_FORGE + " is Forge's, or NeoForge's before 20.5, which this tool doesn't read";
-        }
-        return "it has neither " + ModsToml.PATH + " nor " + ModJar.FABRIC + ", so it isn't a NeoForge or Fabric mod";
+        if (jar.fabric()) return "it is made for Fabric";
+        if (jar.legacyForge()) return "its " + ModJar.LEGACY_FORGE + " is Forge's, or NeoForge's before 20.5";
+        return "it has no " + ModsToml.PATH;
     }
 
     private static String text(ModJar jar, NeoForgeFrontend frontend) {
@@ -385,8 +282,8 @@ public final class Main {
         ModsToml toml = frontend.toml();
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("jar", jar.name());
-        m.put("loader", info.loader());
-        m.put("metadata", info.metadataFile());
+        m.put("loader", "neoforge");
+        m.put("metadata", ModsToml.PATH);
         m.put("id", info.id());
         m.put("name", info.name());
         m.put("version", info.version());
@@ -394,7 +291,6 @@ public final class Main {
         m.put("license", toml.declaredLicense());
         m.put("licenseFiles", jar.licenceFiles());
         m.put("authors", toml.mods().get(0).authors());
-        m.put("authorNames", info.authors());
         List<Object> mixins = new ArrayList<>();
         for (ModsToml.MixinConfig c : toml.mixins()) {
             Map<String, Object> o = new LinkedHashMap<>();
@@ -462,80 +358,47 @@ public final class Main {
     }
 
     static final String HELP = """
-            horizon-port-neoforge: NeoForge mods to Horizon native-mod bundles
+            horizon-port-neoforge: NeoForge mods to native mods for Horizon
 
-              metadata <mod.jar> [--json] [--loader neoforge]
+            To port a mod: `dump` (what NeoForge knows of it), `port` (its Java and its content), then
+            `pack` (the package Horizon's launcher builds). README.md shows the three in order.
+
+              metadata <mod.jar> [--json]
                   What the jar's META-INF/neoforge.mods.toml says: the mod, its licence and
                   authors, its dependencies, its Mixin configs and access transformers.
                   Text, or JSON with --json. Nothing else in the jar is read.
 
-              license <mod.jar> [--i-am-the-author NAME] [--loader auto|neoforge|fabric] [--translator JAR]
-                  Whether the mod's licence lets you decompile and port it, by horizon-port's own
-                  rules: open licences (MIT, Apache, GPL, LGPL, MPL...) do, with their conditions;
-                  All Rights Reserved, no-derivatives, unknown and missing licences don't, unless
-                  NAME is one of the mod's authors. It goes by `license` in
-                  META-INF/neoforge.mods.toml and by the jar's LICENSE / COPYING files; the
-                  strictest wins. Exit code 0 when it is allowed, 3 when it isn't.
-                  A Fabric jar goes to horizon-port as it is.
-
-              analyze <mod.jar> [--out DIR] [--neoforge-jar JAR[:JAR...]] [--loader auto|neoforge|fabric]
+              analyze <mod.jar> [--out DIR] [--neoforge-jar JAR[:JAR...]]
                   What the mod does, read from its class files and resources without decompiling
                   anything: its @Mod classes, its event listeners with the bus and the side of
                   each, what it registers, its configs, its Mixin classes and its access
                   transformers. Writes DIR/report.md and DIR/report.json (default DIR:
                   out/<mod id>). --neoforge-jar: NeoForge's own jars, read for the bus each event
                   is posted on; without them a bus is given only where the mod's code or
-                  NeoForge's documentation tells it. A Fabric jar goes to horizon-port as it is.
+                  NeoForge's documentation tells it.
 
-              port <mod.jar> --horizon-src FOLDER [--horizon-revision SHA] [--i-am-the-author NAME] [--out DIR]
-                   [--allow-approximate] [--horizon-tools DIR] [--neoforge-jar JAR[:JAR...]] [--loader auto|neoforge|fabric]
-                   [--facts FILE] [--server FOLDER] [--refuse-when-run]
-                  The licence check, then horizon-port's own `port` on a copy of the jar: it
-                  decompiles it, matches its Mixins against that Horizon source and translates
-                  the Java that doesn't need the game to Rust. Writes a Horizon native-mod bundle
-                  to DIR (default: out/<mod id>-horizon; a folder that is already there isn't
-                  written over), with PORTING.md and report/. The decompiled Java isn't kept,
-                  in the bundle or anywhere else. Each event listener is put on the hook point
-                  that Horizon's hook catalogue (native-hooks.json in that source) names for its
-                  event: switched on when the catalogue names one hook point with nothing more
-                  to read, written commented out with the reason otherwise. --allow-approximate
-                  also switches on those whose hook point comes with a note. A listener's own
-                  code isn't translated: its helper has a TODO. The jar's data and assets are
-                  carried over by Horizon's own horizon-port-pack and packed as <mod id>.hmod, a
-                  content mod, by its cargo-horizon-mod (in --horizon-tools, else the
-                  HORIZON_TOOLS variable, else the source's target/release; this tool doesn't
-                  build them). A carry that declares blocks or items copies vanilla ones by
-                  guess: it is left as a folder under todo/, or packed as it is with
-                  --allow-approximate. With --facts (what `dump` wrote), the carry is
-                  horizon-port-pack's pipeline (import, inventory, carry), which takes each
-                  block's template and properties, and each item's, from those facts: it is
-                  packed, and PORTING.md lists the blocks with no template and what a
-                  template doesn't reproduce. With the machines file `dump` writes beside the
-                  facts, the mod's block entities are put on Horizon's block-entity hook points
-                  with what NeoForge gave of them (type, ticking, item slots and their faces,
-                  energy, fluid tanks); what they do is a TODO, and report/machines.md lists
-                  what isn't carried over; the mod's own Java, translated by this tool, runs
-                  them where its bridge can (java.rs, bridge.rs). --server: the translation
-                  reads that NeoForge server's libraries, as translate --server does, and with
-                  the bridge, its jars' tags are kept for `pack --sdk` (sdk/tags.json).
-                  --refuse-when-run: what can't be translated refuses when it runs, as
-                  translate --refuse-when-run. Nothing of the mod is compiled or run. The Horizon commit is
-                  --horizon-revision, else the source's .horizon-revision, else git's HEAD there.
-                  A Fabric jar goes to horizon-port as it is.
-
-              check <bundle-folder> --horizon-src FOLDER [--compile] [--horizon-tools DIR]
-                  Goes over a bundle `port` wrote, or one you edited since, against that Horizon
-                  source, by reading alone: the manifest reads and every file it names is there,
-                  each helper is one function with a parameter for each binding, each target is
-                  a function of that source (and what a binding names is something its hook
-                  point takes there), the
-                  hooks API the bundle asks for covers its hook points, the Rust files' brackets
-                  pair up, no decompiled Java or class file is in it, and its .hmod passes
-                  `cargo horizon-mod check`. It says how many TODOs are left. --compile then
-                  runs horizon-port's own `check`: cargo type-checks the bundle's Rust against
-                  stand-ins for Horizon's helpers (it writes <bundle>/target/; nothing of the
-                  mod is run). The last line is `RESULT: ok`, `RESULT: ok, not compiled` or
-                  `RESULT: failed (...)`; exit code 0 or 1.
+              port <mod.jar> [--facts FILE] [--server FOLDER] [--refuse-when-run] [--out DIR]
+                   [--horizon-src FOLDER | --horizon-tools DIR] [--allow-approximate] [--neoforge-jar JAR[:JAR...]]
+                  All that a package for Horizon is made of (`pack` makes it), written to DIR
+                  (default: out/<mod id>-horizon; a folder that is already there isn't written
+                  over). sdk/: the mod's Java translated to Rust by this tool's own translator (as
+                  `translate`), Horizon's side of the bridge to it, and what the package declares
+                  of the mod: block entity types, menus, creative tabs, fluids, entities, tags...
+                  content/ and <mod id>.hmod: its data and assets, carried over by Horizon's own
+                  horizon-port-pack and packed by its cargo-horizon-mod. report/ and PORTING.md:
+                  what became of each part, and what is left out.
+                  --facts: what `dump` wrote, its machines file beside it: the code needs both, and
+                  each block and item is declared with the mod's own numbers. Without them, only
+                  the content is carried over, its blocks and items copying vanilla ones by guess:
+                  left as a folder under todo/ to check, or packed as it is with
+                  --allow-approximate.
+                  --server: the translation reads that NeoForge server's libraries, as translate
+                  --server does, and its jars' tags are kept for the package. --refuse-when-run:
+                  what can't be translated refuses when it runs, as translate --refuse-when-run.
+                  Horizon's two tools: in --horizon-tools, else the HORIZON_TOOLS variable, else
+                  where cargo builds them in --horizon-src (cargo build --release
+                  -p horizon-port-pack -p cargo-horizon-mod, there). --neoforge-jar: as analyze.
+                  Nothing is decompiled, and nothing of the mod is compiled or run.
 
               translate <mod.jar> [--out DIR] [--server FOLDER] [--bridge PATH [--sdk-bridge]] [--blockers]
                         [--blockers-for CLASS.METHOD,...] [--refuse-when-run]
@@ -619,45 +482,27 @@ public final class Main {
                   `port --facts` reads, and the oracle's output beside it. Nothing is
                   compiled or run in Horizon.
 
-              pack <bundle-folder> --horizon-src FOLDER [--out FILE] [--horizon-tools DIR]
-                  Packs a bundle as <mod id>.hnmod, the file Horizon's launcher installs and
-                  builds into the game (default FILE: in the bundle's folder). First the checks
-                  of `check`, by reading; a bundle with a problem isn't packed. The file is made
-                  as Horizon's docs/api/mod-files.md says: horizon-native.json, then the files of
-                  mixins/<id>/, with the Horizon commit pinned in horizon-mixin.toml, and it is
-                  put through `cargo horizon-mod check`. A bundle that isn't a finished port is
-                  packed as it is, TODOs and all: built, it changes nothing in the game yet, and
-                  the build tells whether Horizon takes it and compiles it. Nothing is compiled
-                  and nothing is installed here: building native code is yours to start.
-
               pack <bundle-folder> --sdk FOLDER [--out DIR]
-                  Packs a bundle as an SDK package, the native mod format Horizon's launcher
-                  builds since about 2026-11-18 (it leaves a .hnmod out): the folder <id>/ and
-                  the file <id>.hmod, in DIR (default: the bundle's sdk/). FOLDER is the SDK of
-                  the build to pin, as the launcher keeps it (native/sdk/<commit>/, holding
-                  sdk.json): [native] names its commit, game and mixins revision, and its
-                  content API must be the content's. It holds the content (content/), a Cargo
-                  crate on horizon-mod-api, and the code: the translation (mixins/<id>/java.rs),
-                  Horizon's side of the bridge and the block entity types that `port` wrote
-                  in sdk/ (it does with the bridge: --facts with dump's machines file), and
-                  lib.rs, whose Hooks declare each type with a Part that ticks it through the
-                  mod's own Java. A type whose id or blocks the package can't claim is left
-                  out, with why; Horizon's package rules are checked by reading. It says
-                  nothing of what it uses (no uses.json): it builds on that build alone. A
-                  ticking machine whose use opens a menu in NeoForge (sdk/menus.json, which
-                  `port` writes from the machines file) keeps its item slots in Horizon, in
-                  step with its Java, and gets that menu: its slots where NeoForge's menu
-                  puts them, and the energy gauge the tool knows (Mekanism's cubes').
-                  NeoForge's convention tags (c:ingots...) and the tags the game dropped
-                  since the mod's Minecraft are in it, from sdk/tags.json, as a NeoForge
-                  server fills them; which were dropped is read in the game's own jar, where
-                  the launcher keeps it beside its SDKs. Not yet in it: energy, tanks and
-                  the slots' faces. Nothing is compiled and nothing is installed.
+                  Makes the package of a bundle `port` wrote: the folder <mod id>/ and the file
+                  <mod id>.hmod, in DIR (default: the bundle's sdk/), as Horizon's launcher builds
+                  native mods. FOLDER is the SDK of the build of Horizon to pin, as the launcher
+                  keeps it (native/sdk/<commit>/, holding sdk.json): [native] names its commit,
+                  game and mixins revision, and its content API must be the content's. It holds
+                  the content (content/), a Cargo crate on horizon-mod-api, and the code: the
+                  translation (sdk/java.rs), Horizon's side of the bridge, and lib.rs, whose
+                  Hooks declare each block entity type with a Part that ticks it through the
+                  mod's own Java. A type whose id or blocks the package can't claim is left out,
+                  with why; Horizon's package rules are checked by reading. It says nothing of
+                  what it uses (no uses.json): it builds on that build alone. A ticking machine
+                  whose use opens a menu in NeoForge (sdk/menus.json) keeps its item slots in
+                  Horizon, in step with its Java, and gets that menu, its slots where NeoForge's
+                  menu puts them. NeoForge's convention tags (c:ingots...) and the tags the game
+                  dropped since the mod's Minecraft are in it, from sdk/tags.json, as a NeoForge
+                  server fills them; which were dropped is read in the game's own jar, where the
+                  launcher keeps it beside its SDKs. Its README.md lists what it leaves out.
+                  Nothing is compiled and nothing is installed: building native code is yours to
+                  start (horizon-launcher native-build).
 
-            horizon-port.jar is Horizon-Translator's converter, built in its clone
-            (bash mod-converter/build.sh). It is found through --translator, else the
-            HORIZON_PORT_JAR variable, else a Horizon-Translator/ folder beside this tool.
-
-            Exit codes: 0 done, 1 failed, 2 wrong command line, 3 the licence doesn't allow it.
+            Exit codes: 0 done, 1 failed, 2 wrong command line.
             """;
 }

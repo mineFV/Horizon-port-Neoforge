@@ -434,8 +434,7 @@ final class Content {
             }
             default -> out.add("The mod's data and assets are in **`" + r.file() + "`**, a content mod (" + r.files() + (r.files() == 1 ? " file" : " files")
                     + "; its folder is `" + r.folder() + "/`): carried over by Horizon's `horizon-port-pack`, " + r.why()
-                    + ". Put it in `horizon-mods/` in Horizon's game folder and switch it on in Options > Mods. It has the native bundle's id: Horizon can "
-                    + "also take a mod's content and code as one `.hmod`, which this tool doesn't make, and whether it takes the two side by side wasn't tried.");
+                    + ". It is the content alone: the package `pack` makes has it with the mod's code.");
         }
         if (r.summary() != null && (r.packed() || r.state().equals("todo"))) {
             out.add("");

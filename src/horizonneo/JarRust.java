@@ -2875,10 +2875,9 @@ final class JarRust {
     }
 
     /** translation.md: the count, the reasons, and each method left out with why. */
-    static String report(Result r, int horizonPort) {
+    static String report(Result r) {
         StringBuilder b = new StringBuilder("# What horizon-port-neoforge's own translator translated\n\n");
         b.append(r.translated().size()).append(" of ").append(r.methods()).append(" methods with a body, from their bytecode");
-        if (horizonPort >= 0) b.append(" (horizon-port, from decompiled Java: ").append(horizonPort).append(")");
         b.append(". Objects, arrays, fields, inheritance, lambdas, exceptions and the library model (texts, boxes, collections, Class objects, streams...) are translated; the game comes next.\n\n");
         b.append("| Why the others aren't | Methods |\n|---|---|\n");
         r.reasons().forEach((w, n) -> b.append("| ").append(w.replace("|", "\\|")).append(" | ").append(n).append(" |\n"));

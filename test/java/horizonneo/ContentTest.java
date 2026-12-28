@@ -47,7 +47,7 @@ final class ContentTest {
             c.same("what the code registers that isn't declared: a block's own item goes with its block", List.of("block m:odd_block"), Content.undeclared(declared, a));
             c.same("with nothing declared, every block and item", List.of("block m:gem_block", "block m:odd_block", "item m:gem", "item m:gem_block"),
                     Content.undeclared(List.of(), a));
-            Analysis wrapped = new Analysis(a.census(), List.of(), List.of(), a.registries(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), false,
+            Analysis wrapped = new Analysis(a.census(), List.of(), List.of(), a.registries(), List.of(), List.of(), List.of(), List.of(), List.of(), false,
                     List.of("MyBlockRegister"), List.of());
             c.same("with a register that wasn't read, one not found isn't known: not read, not no", List.of(
                     new Declared("block", "m:gem_block", "minecraft:stone", true),
@@ -91,9 +91,8 @@ final class ContentTest {
         Map<String, String> leftOut = Map.of("todo/content-left-out/data/m/recipe/x.json", "a recipe whose NeoForge conditions don't pass");
         String packed = String.join("\n", Content.words(new Result("packed", "m.hmod", "content", 3, "Content only: 1 block port.", List.of("1 block", "2 recipes"), List.of(),
                 two, List.of("block m:odd_block"), leftOut, "packed and checked by `cargo horizon-mod`")));
-        c.yes("a packed one: the file, and where it goes", packed.startsWith("The mod's data and assets are in **`m.hmod`**, a content mod (3 files; its folder is `content/`)")
-                && packed.contains("Put it in `horizon-mods/`"));
-        c.yes("that it wasn't tried beside the native mod", packed.contains("whether it takes the two side by side wasn't tried"));
+        c.yes("a packed one: the file, and what it is", packed.startsWith("The mod's data and assets are in **`m.hmod`**, a content mod (3 files; its folder is `content/`)")
+                && packed.contains("It is the content alone: the package `pack` makes has it with the mod's code."));
         c.yes("Horizon's own words on the jar", packed.contains("What `horizon-port-pack` says of the jar: Content only: 1 block port. It carries: 1 block; 2 recipes."));
         c.yes("each declaration, with what it copies", packed.contains("| block `m:gem_block` | `minecraft:stone` | yes |"));
         c.yes("one whose registers weren't all read says so", String.join("\n", Content.words(new Result("todo", null, "todo/content", 1, null, List.of(), List.of(),
@@ -134,7 +133,7 @@ final class ContentTest {
     }
 
     private static Analysis analysis(int assets, int data, List<Registry> registries) {
-        return new Analysis(new Analysis.Census(1, assets, data), List.of(), List.of(), registries, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), false, List.of(), List.of());
+        return new Analysis(new Analysis.Census(1, assets, data), List.of(), List.of(), registries, List.of(), List.of(), List.of(), List.of(), List.of(), false, List.of(), List.of());
     }
 
     private static void write(Path file, String text) throws Exception {

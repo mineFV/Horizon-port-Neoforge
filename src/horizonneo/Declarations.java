@@ -203,9 +203,9 @@ final class Declarations {
             if (!components.isEmpty()) file.put("components", components);
             List<String> own = new ArrayList<>();
             for (String c : Json.object(item.get("components")).keySet()) if (!c.startsWith("minecraft:")) own.add(c);
-            if (!own.isEmpty()) why.add("its item's components of the mod's own (" + String.join(", ", own) + ") need a native mod to register them");
+            if (!own.isEmpty()) why.add("its item's components of the mod's own (" + String.join(", ", own) + "): the package's code registers them");
         }
-        if (classes.size() > 2) why.add("class " + classes.get(0) + " (behaviour beyond " + BLOCK + "): its code isn't ported");
+        if (classes.size() > 2) why.add("class " + classes.get(0) + " (behaviour beyond " + BLOCK + "): the package's code has it");
         return file;
     }
 

@@ -9,10 +9,13 @@ mods are kept in `essais/`, out of git.
 
 ## What this is
 
-`horizon-port-neoforge` turns a **NeoForge** mod jar into a [Horizon](https://github.com/horizon-rust/horizon)
-native-mod bundle, in the format Horizon-Translator's Fabric converter (`horizon-port`) writes. Horizon retired that
-format around 2026-11-18 (its launcher leaves a `.hnmod` out, "made for the old native mod format"): `pack --sdk` makes
-the current one from the bundle, an SDK package (below, "Found the hard way").
+`horizon-port-neoforge` turns a **NeoForge** mod jar into a native mod for [Horizon](https://github.com/horizon-rust/horizon):
+an SDK package, the format its launcher builds since about 2026-11-18 (below, "Found the hard way"). `port` writes all it
+is made of in one folder, the bundle, and `pack` makes the package.
+
+Until 2026-12-28 `port` went through Horizon-Translator's Fabric converter (`horizon-port`), for the licence check, the
+Mixins and a bundle in the format Horizon had retired. The maintainer had it taken out, nothing of it reaching the package,
+and with it Fabric mods and the licence check ("for those who use it, I find it too much").
 
 **The goal is the whole mod** (decided by the maintainer, 2026-11-14): its content with its real properties,
 its machines (block entities, menus, screens) and its logic, not only its wiring. The plan, in order:
@@ -21,11 +24,9 @@ its machines (block entities, menus, screens) and its logic, not only its wiring
 1. `dump`: the mod's real facts, read in NeoForge by Horizon's own oracle (done);
 2. the content mod from those facts: `port --facts` runs horizon-port-pack's pipeline on them, then declares
    the blocks it leaves out (no vanilla template with their states) with state properties of their own (done);
-3. the machines wired on Horizon's block-entity hook points, from what NeoForge gives of them (`dump`'s machines
-   file): type, ticking, item slots and their faces, energy, fluid tanks (done); menus and screens are left (below);
-4. **our own translator**, from bytecode to Rust, written from scratch here. It replaces horizon-port's
-   translation of the mod's code (2% of Mekanism's methods). horizon-port keeps the licence check, the Mixin
-   matching and the Fabric path. Steps (a) and (b) are done: `translate` writes methods of numbers with Java's exact
+3. the machines, from what NeoForge gives of them (`dump`'s machines file): types, ticking, menus (done);
+4. **our own translator**, from bytecode to Rust, written from scratch here. Steps (a) and (b) are done: `translate`
+   writes methods of numbers with Java's exact
    semantics, and objects in a uniform model chosen by the maintainer (2026-11-14): every object is an
    `Arc<Obj>` with a class id and its fields in slots, `null` is `None`, a virtual or interface call matches on
    the class, lambdas and arrays are objects too. Step (c) has begun: a method returns a `Result` (what Java throws is
@@ -36,8 +37,8 @@ its machines (block entities, menus, screens) and its logic, not only its wiring
    and kin, Collections, Arrays, Comparator), Optional, StringBuilder, and Class objects (one for each type, class
    constants, getClass, isInstance, names, getEnumConstants, Enum.valueOf, Integer.TYPE and kin); lambdas box, unbox and widen as
    LambdaMetafactory does; EnumMap and EnumSet; streams (Stream, IntStream, LongStream, Collectors, spliterators),
-   run as the JDK runs a sequential one. Step (c) is done but for what `lib/README.md` lists. Then (d) the game's API; then its
-   output goes into `port`'s bundle. Its flow is rebuilt as loops and labelled blocks.
+   run as the JDK runs a sequential one. Step (c) is done but for what `lib/README.md` lists. Then (d) the game's API, done for
+   all of Mekanism's methods (2026-12-25). Its flow is rebuilt as loops and labelled blocks.
 
 ### Step (d), the game's API: the maintainer's decisions (2026-11-16)
 
@@ -58,14 +59,12 @@ stand-ins of our own, each behaviour certain (rule 4) or left out with a `TODO`.
 5. **Libraries shipped with the game**: stand-ins in `lib/`, from their public API, for the classes the mod uses
    (Guava's HashBasedTable, fastutil's maps and sets), an iteration order exactly theirs or the class stays out;
    slf4j's Logger writes to Horizon's output.
-6. **The translation stays out of the bundle for now.** First, one translated method wired on
-   `block_entity_tick`: its first run in the game, built by the maintainer (rule 2).
+6. **The translation stays out of the bundle for now** (it is the package's code since 2026-12-02). First, one translated
+   method wired on `block_entity_tick`: its first run in the game, built by the maintainer (rule 2).
 
 It is separate code that **calls** other programs and never contains theirs:
 
-- `horizon-port.jar` (Horizon-Translator): licence check, decompiling, Mixin matching, Java to Rust (until ours), `hooks`, `check`;
-- Horizon's `native-hooks.json`: which hook point stands for which NeoForge event;
-- Horizon's `horizon-port-pack` and `cargo-horizon-mod`: the content mod (`.hmod`), and checking a `.hmod` or `.hnmod`;
+- Horizon's `horizon-port-pack` and `cargo-horizon-mod`: the content mod (`.hmod`), and checking it;
 - Horizon's `tools/neoforge_oracle.py` (Python 3.11+): a NeoForge server with the mod and Horizon's exporter, for `dump`.
   Our own exporter (`exporter/`, carried in the jar as source) goes beside it through the oracle's `--deps`.
 
@@ -76,12 +75,11 @@ Java 21, no dependencies, one jar.
 ```
 <parent>/
   horizon-port-neoforge/   this repository
-  Horizon-Translator/      an unmodified clone; its jar is built there: bash mod-converter/build.sh
-  horizon/                 a clone of horizon-rust/horizon; target/release/ holds its two tools once cargo built them
+  horizon/                 a clone of horizon-rust/horizon, at a21f8a3947; target/release/ holds its two tools once cargo built them
   essais/                  optional: real mods tried by hand, their bundles and logs. Never in git
 ```
 
-Elsewhere: `HORIZON_PORT_JAR` (or `--translator`) names the jar, `HORIZON_TOOLS` (or `--horizon-tools`) the tools' folder.
+Elsewhere: `HORIZON_TOOLS` (or `--horizon-tools`) names the tools' folder.
 
 ## Commands
 
@@ -91,16 +89,14 @@ bash test/run-test.sh         # builds, writes the fixture, runs everything; end
 java -jar build/horizon-port-neoforge.jar --help
 ```
 
-The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, `dump`, `standins` (the game's stand-ins against a server's classes and answers), `translate` (`--server`: a NeoForge server's libraries, for the game's supertypes; `--blockers`: `blockers.md`, which missing pieces alone would bring the most methods in, an estimate: choose the next stand-ins by it, not by translation.md's first reasons). The tests need
-`horizon-port.jar`; the ones that pack a `.hmod` or check a `.hnmod` are skipped, with a note, without Horizon's tools.
+The tool's commands: `metadata`, `analyze`, `dump`, `port`, `pack`, `standins` (the game's stand-ins against a server's classes and answers), `translate` (`--server`: a NeoForge server's libraries, for the game's supertypes; `--blockers`: `blockers.md`, which missing pieces alone would bring the most methods in, an estimate: choose the next stand-ins by it, not by translation.md's first reasons). The tests that
+carry a mod's content over are skipped, with a note, without Horizon's tools.
 
 ## Rules that are not up for interpretation
 
-1. **Horizon-Translator has no licence file.** Never copy, adapt or modify its code, here or in its clone; only
-   run its jar. Reading it to learn what it does is fine. Look for a `LICENSE` there at the start of a session:
-   if one has appeared, tell the maintainer before doing anything with it.
-2. **A converted mod is never compiled or run on your own.** `port`, `check` and `pack` compile nothing.
-   `check --compile` (cargo type-checks the bundle) only when the maintainer asks for that run. Never start
+1. **Horizon-Translator has no licence file.** Nothing of its code (`horizon-port`) may come in here, copied or adapted.
+   Its clone isn't used any more.
+2. **A converted mod is never compiled or run on your own.** `port` and `pack` compile nothing. Never start
    `horizon-launcher native-build` or pass `--trust-native-code`: Horizon's docs make that the player's decision.
    One exception, decided by the maintainer (2026-11-14): `dump` has Horizon's oracle load the original NeoForge
    mod in a NeoForge server (the one the maintainer installed, linked into Horizon's `.local/neoforge-oracle/`
@@ -114,13 +110,13 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
    agent control (`horizon-ctl`, beside the installed version; the launcher's `mcp`) to check them. Only this tool's
    packages, only that instance: the maintainer's own instances and worlds aren't touched.
 3. **Ask before downloading anything**: mods, NeoForge's installer or jars, the game, tools. Each time.
-4. **No guessed correspondence.** Something is switched on only when it is certain (the catalogue names one
-   hook point for the event, the target is in the source, ...). Anything else is written commented out with a
-   `TODO` and the reason. When unsure whether a case is certain, it isn't.
-5. **Decompiled code stays out**: out of the bundle, out of git, deleted when a conversion ends. No mod jar,
+4. **No guessed correspondence.** Something is done only when it is certain: observed in the game, or read in Horizon's
+   code, the public API or documentation. Anything else is left out, or left with a `TODO`, and the reason said. When
+   unsure whether a case is certain, it isn't.
+5. **Decompiled code stays out**: nothing here decompiles a mod. No mod jar,
    class file, game file or prepared resource is ever committed (`.gitignore` refuses `*.jar`, `*.class`, `*-src/`).
-6. **The Fabric path is not ours to change.** A Fabric jar goes to `horizon-port` as it is. The Translator's own
-   tests (`bash mod-converter/test/run-test.sh` in its clone) must still pass after any change here.
+6. **NeoForge's mods alone, whatever their licence** (the maintainer, 2026-12-28). A jar made for Fabric is refused in plain
+   words. A mod's licence isn't checked: `port` says which it is, and whoever shares the result answers for it.
 7. **Git**: small commits that say one thing. Push to origin each time five commits are waiting (the maintainer's
    rule, 2026-12-19), once the tests that came with them passed, and say so; otherwise only when asked.
 8. **Language**: code, comments, README and commits are in English. The maintainer writes in French: answer in French.
@@ -129,19 +125,14 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 
 | File (`src/horizonneo/`) | What it does |
 |---|---|
-| `Main` | The command line; a Fabric jar is handed to horizon-port unchanged |
-| `ModJar`, `ModsToml`, `NeoForgeFrontend`, `ModInfo`, `ModFrontend` | Reading `META-INF/neoforge.mods.toml`; `ModFrontend` is the seam between a loader and the rest |
-| `LicenceCheck` | `license`, by horizon-port's rules, on a stand-in for the metadata |
+| `Main` | The command line |
+| `ModJar`, `ModsToml`, `NeoForgeFrontend`, `ModInfo` | Reading `META-INF/neoforge.mods.toml` |
 | `ClassData`, `Analyzer`, `Analysis`, `BusFacts` | `analyze`: listeners, registries, configs, Mixins, read from class files without decompiling |
-| `StandIn` | The copy of the jar that horizon-port is given (a `fabric.mod.json`, strict JSON Mixin configs) |
-| `Port` | `port`: the whole conversion, in a temporary folder that is always deleted |
-| `Bundle` | Goes over horizon-port's bundle: strips decompiled Java, turns off what isn't certain, rewrites `PORTING.md` |
-| `EventTable`, `Wiring` | Horizon's catalogue as an event table; listeners put on hook points, or commented out with why |
+| `Port`, `Porting` | `port`: the whole conversion, in a temporary folder that is always deleted; PORTING.md, what the bundle says of itself |
 | `Declarations` | Blocks the carry left out, declared from the facts on a plain template with state properties of their own |
 | `Content`, `HorizonTools` | The jar's data and assets as a content mod, through Horizon's own tools |
-| `Check`, `RustText` | `check`: a bundle against a Horizon source, by reading; `--compile` hands it to horizon-port's check |
 | `Dump` | `dump`: links the maintainer's NeoForge server into Horizon's oracle folder, compiles our machines exporter against its jars, runs Horizon's oracle with it |
-| `Machines` | The block entities in the machines file, on Horizon's block-entity hook points; `report/machines.md` |
+| `Machines` | The machines file: the package's code written from it (`sdk/`: the translation, the bridge, the block entity types), what the bridge gives the stand-ins of the server's; `report/machines.md` |
 | `exporter/` (not in `src/`) | The NeoForge mod `dump` compiles at run time: places each block with a block entity and writes `<facts>.machines.json`, with the mod's creative tabs as NeoForge builds them for a player who isn't an operator, and each block's menu, the one it hands a player who uses it when it is no MenuProvider, with the item handler slot each menu slot shows (since 2026-12-04), and the game's ids the stand-ins are given (`game_ids`: the entity types whole, in the registry's order, since 2026-12-08) |
 | `lib/` (not in `src/`), `Library` | The translator's model of Java's library: our own Java, from the API specification, compiled by `build.sh` with `--patch-module java.base=lib` into the jar's `model/`; its `native` methods in Rust |
 | `StandIns`, `probe/` (not in `src/`) | `standins`: the stand-ins' signatures against a server's classes, and one probe compiled against both and run, their answers compared; with `--horizon-src`, the probe also runs as a mod (`probe/server/`) in a NeoForge server through `dump`'s path, the game's registries filled; with `--client` (a launcher's `libraries` folder with NeoForge's client of the same version, read and run as a library: no window, no game), the client's own classes too, and ClientProbe (`probe/client/`), a canvas on each side saying in the same words what is drawn |
@@ -153,10 +144,9 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `Tickers` | Which of the mod's methods a block entity's ticker runs: read in the ticker's class as the JVM wrote it during `dump` (else by its class's name), in `report/machines.md` |
 | `BridgeRust`, `game/.../HorizonBridge.java` | The bridge (step d, decision 4): HorizonBridge, translated with the mod, makes, ticks, loads and saves its block entities as the game does, and fires the server's ticks; BridgeRust writes Horizon's side, `bridge.rs`, which keeps the objects by position and turns NBT both ways; `jexport_mod` (JarRust) makes the mod's @Mod object first, and HorizonSubscribers registers its @EventBusSubscriber classes |
 | `testmod/counter/` (not in `src/`) | A made-up NeoForge mod (MIT) whose block entity counts its ticks and saves them: the end-to-end test, built against NeoForge (`build.sh`) or against the stand-ins (the tests) |
-| `Pack` | `pack`: the bundle as a `.hnmod`, written as Horizon's `docs/api/mod-files.md` says |
-| `SdkRust`, `SdkPack` | `pack --sdk`: the bundle as an SDK package (a folder and its `.hmod`): the content, `[native]` pinned to an SDK's build, a crate on `horizon-mod-api` whose `impl Hooks` declares each block entity type with a Part that ticks it through the bridge (`lib.rs`, `types.rs`), the bridge on `mod_api` (BridgeRust.SDK_NBT) and the translation, which `port` leaves in `sdk/` and `mixins/<id>/`; the mod's creative tabs (`sdk/creative_tabs.json`, from the machines file) as Horizon's content declares one |
-| `Models` | `pack --sdk`: a block model drawn through a model loader of the mod's that the tool knows (Mekanism's energy cube), written with the elements the loader draws without the block entity's data, and the item the mod draws from that block given its model; Mekanism's data-based models as the one drawn without data; its transmitters' OBJ through NeoForge's loader, in pieces their block entity draws from its connections (`SdkRust`'s lib.rs); the blocks a renderer of the mod's draws as an entity model layer (`LAYERED`: the personal chest) |
-| `Menus` | `port` writes `sdk/menus.json` from the machines file, `pack --sdk` declares them: each machine's container, its menu type (`data/<ns>/horizon/menu/`), its screen laid out as NeoForge's menu lays it out, and the energy gauge the tool knows (Mekanism's cubes'), drawn as the mod draws it |
+| `SdkRust`, `SdkPack` | `pack`: the bundle as an SDK package (a folder and its `.hmod`): the content, `[native]` pinned to an SDK's build, a crate on `horizon-mod-api` whose `impl Hooks` declares each block entity type with a Part that ticks it through the bridge (`lib.rs`, `types.rs`), the bridge on `mod_api` (BridgeRust.SDK_NBT) and the translation, which `port` leaves in `sdk/`; the mod's creative tabs (`sdk/creative_tabs.json`, from the machines file) as Horizon's content declares one |
+| `Models` | `pack`: a block model drawn through a model loader of the mod's that the tool knows (Mekanism's energy cube), written with the elements the loader draws without the block entity's data, and the item the mod draws from that block given its model; Mekanism's data-based models as the one drawn without data; its transmitters' OBJ through NeoForge's loader, in pieces their block entity draws from its connections (`SdkRust`'s lib.rs); the blocks a renderer of the mod's draws as an entity model layer (`LAYERED`: the personal chest) |
+| `Menus` | `port` writes `sdk/menus.json` from the machines file, `pack` declares them: each machine's container, its menu type (`data/<ns>/horizon/menu/`), its screen laid out as NeoForge's menu lays it out, and the energy gauge the tool knows (Mekanism's cubes'), drawn as the mod draws it |
 | `apis/` (not in `src/`), `game/.../HorizonMekanism.java` | The glue for Mekanism's own API: what its menu slot takes, its energy; compiled against `apis/` (the API's signatures alone, left out of the model by `build.sh`), in Mekanism's translation alone (`Library.glue`) |
 | `EntitiesRust`, `game/.../HorizonEntities.java` | `src/entities.rs` of a package (2026-12-23): what the mod's Java asks of Horizon's entities, players, rays, drops, blasts and chunks, answered through Horizon's API; the tags among the answers handed as they are (`bridge::hand`). Type-check it after each change (`essais/tools/counter_api.sh`) |
 | `ScreensRust`, `ScreenTextures`, `game/.../HorizonScreens.java`, `HorizonDrawing` | The mod's own screens (2026-12-23): its Java draws a frame on a GuiGraphics that writes down the pieces, `bridge.rs` gives them to the package's `screens.rs`, which paints them through Horizon's API under and over the slots, hands the mouse and the keys to the screen first, and sends its server the clicks on slots Horizon's menu has none of (a menu button's number); the textures they draw, where Horizon's screens find a mod's |
@@ -174,28 +164,27 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `Reflection`, `game/.../HorizonScan.java` | What of the mod's classes its code finds at run time by a name, and what FML's scan of its jar gives: listed as it is translated, only they are found |
 | `AccessOpener` | The game's classes with what NeoForge's access transformer opens, for `standins` to run them as a library |
 | `leveldat.rs` | Whether a world is hardcore, read in its level.dat: Horizon's API doesn't say it |
-| `Worldgen` | `pack --sdk`: the mod's features and NeoForge's biome modifiers, which Horizon reads where their types are the game's; Mekanism's own types (its ores, its salt), the game's with their numbers in its config, written with that config's defaults (`dump` keeps the mods' config files since 2026-12-23, `port` writes `sdk/configs.json`) |
+| `Worldgen` | `pack`: the mod's features and NeoForge's biome modifiers, which Horizon reads where their types are the game's; Mekanism's own types (its ores, its salt), the game's with their numbers in its config, written with that config's defaults (`dump` keeps the mods' config files since 2026-12-23, `port` writes `sdk/configs.json`) |
 | `Drops` | What the item of a broken block takes of its block entity, read in the mod's loot tables (`copy_components`, `copy_name`), in 1.21.1's form and in 26.3's, which the carry writes; the tables naming loot functions of the mod's written without them, those its Java does to what a block drops (HorizonLoot). `SdkRust`'s lib.rs asks the Java for it (`bridge::broken`, `packed`) and puts it on the drop |
 | `JarData` | What of the mod's data files the bridge gives the stand-ins: how many recipe files, its own registries' tags and those of the game's registries that have none but the mod's (component types), its data maps' files (`HorizonDataMaps` reads them) |
 | `game/.../HorizonCrafting.java`, `SdkRust`'s `Crafting` | The mod's own kinds of crafting recipes (a serializer of its whose type is the game's crafting): kept by Horizon as their files are, what a grid gives asked of the mod's Java (2026-12-23) |
-| `ServerTags` | The tags a NeoForge server gives a mod that no file of its own does: NeoForge's convention tags and those Minecraft 26.3 dropped since 1.21.1. `port --server` writes `sdk/tags.json` from the server's jars, `pack --sdk` puts them in the package, in the order a server's tags have |
+| `ServerTags` | The tags a NeoForge server gives a mod that no file of its own does: NeoForge's convention tags and those Minecraft 26.3 dropped since 1.21.1. `port --server` writes `sdk/tags.json` from the server's jars, `pack` puts them in the package, in the order a server's tags have |
 | `localtime.rs` | The system's local time (its zone files read), for java.time's now(), copied into the jar by `build.sh`; `test/localtime/` |
-| `Report` | `report.md` and `report.json` |
-| `Toml`, `Json`, `Translator` | Small readers, and the one place that starts `horizon-port.jar` |
+| `Report` | `report.md` and `report.json`: what the mod does and what became of each part, how much of each class is translated, which events it listens to that nothing here sends |
+| `Toml`, `Json` | Small readers |
 
 ## How the code and the tests are written
 
 - Final package-private classes, records for data, no reflection, no third-party library. A comment says why.
   `exporter/` is a NeoForge mod, not the tool: it uses the game's Gson, and reads two private fields of the game
   (`AbstractContainerMenu.dataSlots`, `Level.freshBlockEntities`), each with why.
-- What the tool prints is plain and owns up to what it didn't read: `ok:`, `problem:`, `note:`, `not checked:`.
+- What the tool prints is plain and owns up to what it didn't read (`note:`).
 - Unit tests are plain programs (`test/java/horizonneo/*Test.java`, counted by `Checks`). Command-line tests are
   in `test/run-test.sh`, with `exits`, `says`, `lacks`, `is_file`, `no_file`.
 - The fixture is written by `test/make-fixture.sh`: made-up mods and stand-ins for NeoForge, the game and
   Horizon's source. Nothing in it comes from a real mod. When a real jar shows a bug, reproduce its shape in
   the fixture, then fix it.
-- The tests compile nothing but their own Java: `check --compile` runs against a stand-in for horizon-port. One
-  exception: where `rustc` is, the translation of their own made-up class (`test/translate/`) is compiled and run
+- The tests compile nothing but their own Java. One exception: where `rustc` is, the translation of their own made-up class (`test/translate/`) is compiled and run
   beside the Java, on the same inputs, and the outputs must be the same. Never a real mod's translation.
 - Every change comes with its test, and `--help` says what a command does and what it doesn't.
 
@@ -591,15 +580,6 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   oracle runs `java` itself), the JVM writes each lambda's class to `DUMP_LAMBDA_PROXY_CLASS_FILES/a/b/Owner$$Lambda.0x...class`
   where the server runs, the exporter puts the ticker's in the machines file, and its code is one call: the method.
 
-- **Run horizon-port with `-Xss512m`** on a real Horizon source: its comment stripper overflows Java's default
-  stack on Horizon's long lines. `Port.STACK` does it everywhere.
-- **horizon-port's `check` knows one Horizon commit** (`a46ce6898bd72016e061aaec1afc1375b384deac`, in its
-  `scripts/get-horizon.sh`). On a newer source it stops before cargo. `git archive` of that commit, from a
-  Horizon clone, gives a source it accepts.
-- **horizon-port packs only a finished port** (no `TODO`, nothing commented out), so `Pack` writes the `.hnmod`
-  itself, from Horizon's documentation, and has `cargo horizon-mod check` read it.
-- **The launcher's `native-build` takes `<bundle>/mixins/<id>`**, the folder holding `horizon-mixin.toml`, or the
-  folder above it. Not the bundle's root. That was the retired format's; an SDK package's folder is built as it is.
 - **Horizon's native mods are SDK packages since about 2026-11-18** (mod-API merge #16941, `[[inject]]` removed in
   #19576; launcher 0.2.103 and 0.2.108 leave a `.hnmod` out). Read in its source at f1bb66f (the mirror's signed
   horizon-source.tar.gz, 2026-12-02) and in the SDK the launcher keeps (`native/sdk/<commit>/sdk.json` and
@@ -722,9 +702,6 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   energy cube's bar shows for a single stack only (its own isBarVisible); its tooltip's first lines (stored energy,
   capacity) come before ItemBlockTooltip's, which ask the client's keys (MekanismKeyHandler, a client class): the item's
   code stops there, its lines before kept and what stopped it said once.
-- **horizon-port does things a NeoForge mod doesn't mean**: it converts every `@Mixin` class, listed or not; it
-  turns a settings page on when a class extends a game screen; it copies decompiled Java into comments; it
-  refuses lenient JSON. `StandIn` and `Bundle` are where each is dealt with.
 - **Real mods register listeners in more ways than the documentation shows**: a method marked `@SubscribeEvent`
   and also given to `addListener`, `register(FIELD)`, `register(Thing.get())`. Mods that wrap `DeferredRegister`
   in classes of their own (Mekanism) aren't read through the wrapper; the report says so.
@@ -888,8 +865,6 @@ build, the game):
   walks on, layers drawn over an armour stand, Item.onDestroyed;
 - known and left: lava beside a block (its fluid log's third state), a key's name on another keyboard layout, the shape of a transporter's end that pushes or pulls (a pixel wider), the
   slanted rim of a painted one's glass, the bounding blocks' own particles;
-- the listener helpers the tool writes for the native path have never been compiled against Horizon itself, and that
-  path has no format any more (`.hnmod` was retired);
 - the tests run `dump` against a stand-in for the oracle, never a server, and the machines exporter only compiles and
   runs against a real one: a change to either needs a `dump` by hand;
 - the facts read blocks without a level: what a block decides from its neighbours or its block entity isn't in them;

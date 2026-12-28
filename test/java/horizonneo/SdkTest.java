@@ -250,7 +250,7 @@ final class SdkTest {
         // Horizon's side of the bridge, on mod_api: JavaString reached as Compound's key type; the retired format's unchanged.
         Map<String, String> f = new TreeMap<>();
         for (String[] m : BridgeRust.NEEDED) f.put(m[0], "f_" + m[0]);
-        String sdk = BridgeRust.module("crate::java", ModInfo.minimal("m"), f, Map.of(), false, BridgeRust.SDK_NBT);
+        String sdk = BridgeRust.module("crate::java", MachinesTest.info("m"), f, Map.of(), false, BridgeRust.SDK_NBT);
         c.yes("its NBT from mod_api", sdk.contains("use mod_api::{Compound, Tag};") && !sdk.contains("horizon_world"));
         c.yes("JavaString as Compound's key type", sdk.contains("type JavaString = <Compound as Keyed>::Key;"));
         c.yes("and its constructor", sdk.contains("fn JavaString(units: Vec<u16>) -> JavaString {"));
@@ -263,27 +263,27 @@ final class SdkTest {
         c.yes("no placeholder left", !sdk.contains("{NBT}") && !sdk.contains("{JAVA}") && !sdk.contains("{dataLoaded}") && !sdk.contains("{levelTick}"));
         c.yes("the data's reading and a level's ticks run the mod's Java, once it is loaded", sdk.contains("pub fn data_loaded(reload: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {")
                 && sdk.contains("j::f_dataLoaded(reload)") && sdk.contains("pub fn level_tick(post: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {") && sdk.contains("j::f_levelTick(post)"));
-        String game = BridgeRust.module("super::java", ModInfo.minimal("m"), f, Map.of(), false);
+        String game = BridgeRust.module("super::java", MachinesTest.info("m"), f, Map.of(), false);
         c.yes("the retired format's from the game's crate", game.contains("use horizon_world::nbt::{Compound, JavaString, Tag};") && !game.contains("mod_api"));
 
         // Without Mekanism's API (HorizonMekanism), the bridge knows no slot rule nor energy; with it, it asks them.
         c.yes("without the glue, no slot rule nor energy known", BridgeRust.glue(Map.of()).contains("Ok(None)"));
         Map<String, String> g = new TreeMap<>(f);
         for (String[] x : BridgeRust.GLUE) g.put(x[0], "g_" + x[1]);
-        String withGlue = BridgeRust.module("crate::java", ModInfo.minimal("m"), g, Map.of(), false, BridgeRust.SDK_NBT);
+        String withGlue = BridgeRust.module("crate::java", MachinesTest.info("m"), g, Map.of(), false, BridgeRust.SDK_NBT);
         c.yes("with it, the mod's menu slot asked", withGlue.contains("Ok(Some(j::g_slotTakes(object.clone(), slot as i32, stack)?))"));
         c.yes("and its energy", withGlue.contains("let (stored, max) = (j::g_energy(object.clone())?, j::g_maxEnergy(object.clone())?);"));
         c.yes("no placeholder left in either", !withGlue.contains("{GLUE}") && !sdk.contains("{GLUE}") && !withGlue.contains("{glue"));
         c.yes("an energy gauge's text: none without its glue", withGlue.contains("fn energy_text_of(energy: i64, max: i64) -> j::JR<Option<String>> {\n    let _ = (energy, max);\n    Ok(None)")
                 && sdk.contains("pub fn energy_text(energy: i64, max: i64, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<String> {"));
         g.put(BridgeRust.GLUE_TEXT[0], "g_" + BridgeRust.GLUE_TEXT[1]);
-        String withText = BridgeRust.module("crate::java", ModInfo.minimal("m"), g, Map.of(), false, BridgeRust.SDK_NBT);
+        String withText = BridgeRust.module("crate::java", MachinesTest.info("m"), g, Map.of(), false, BridgeRust.SDK_NBT);
         c.yes("with it, the mod's own text, read back", withText.contains("let text = j::g_energyText(energy, max)?;")
                 && withText.contains("Ok(j::jbridge_units(&text).map(|u| String::from_utf16_lossy(&u)))") && !withText.contains("{glue"));
         c.yes("no item looks without HorizonBridge's", withText.contains("fn item_bar_of(tag: j::Ref) -> j::JR<Option<Option<(i32, u32)>>> {\n    let _ = tag;\n    Ok(None)")
                 && withText.contains("fn item_tooltip_of(tag: j::Ref, _: bool) -> j::JR<Option<String>> {\n    let _ = tag;\n    Ok(None)") && !withText.contains("{LOOKS}"));
         for (String[] l : BridgeRust.LOOKS) g.put(l[0], "b_" + l[0]);
-        String withLooks = BridgeRust.module("crate::java", ModInfo.minimal("m"), g, Map.of(), false, BridgeRust.SDK_NBT);
+        String withLooks = BridgeRust.module("crate::java", MachinesTest.info("m"), g, Map.of(), false, BridgeRust.SDK_NBT);
         c.yes("with them, the item's own bar asked", withLooks.contains("let bar = j::b_itemBar(tag)?;")
                 && withLooks.contains("Ok(Some(if bar < 0 { None } else { Some(((bar >> 32) as i32, (bar & 0xFFFFFF) as u32)) }))"));
         c.yes("and its tooltip's lines, what stopped it said", withLooks.contains("j::b_itemTooltipOver(tag, advanced)")

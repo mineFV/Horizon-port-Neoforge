@@ -8,9 +8,6 @@ import java.util.List;
  *
  * Class names are internal names (`com/example/Mod`), as class files write them.
  *
- * configScreens: the mod's classes that name NeoForge's `IConfigScreenFactory`, which is how a mod
- * says it has a settings screen of its own.
- *
  * unreadRegisters: where the mod makes or uses a DeferredRegister whose entries couldn't be read (a register
  * not kept in a static field, one reached through the mod's own wrapper). What it registers isn't in
  * `registries`, so a block or item missing from there may still be registered.
@@ -21,7 +18,6 @@ record Analysis(
         List<Listener> listeners,
         List<Registry> registries,
         List<ConfigUse> configs,
-        List<String> configScreens,
         List<MixinClass> mixins,
         List<AccessFile> accessTransformers,
         List<GameClass> gameClasses,
@@ -35,7 +31,6 @@ record Analysis(
         listeners = List.copyOf(listeners);
         registries = List.copyOf(registries);
         configs = List.copyOf(configs);
-        configScreens = List.copyOf(configScreens);
         mixins = List.copyOf(mixins);
         accessTransformers = List.copyOf(accessTransformers);
         gameClasses = List.copyOf(gameClasses);

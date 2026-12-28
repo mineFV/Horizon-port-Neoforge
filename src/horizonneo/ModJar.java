@@ -10,15 +10,15 @@ import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.jar.Manifest;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 
 /**
- * A mod jar, as far as the converter looks before the licence check: which loaders' metadata it holds,
- * the NeoForge metadata's text, the manifest's version, and the names of the entries that look like
- * licence files. No class is read here.
+ * A mod's jar, as far as its metadata goes: which loaders' it holds, the NeoForge one's text, the manifest's
+ * version, and the names of its licence files. No class is read here.
  *
  * modsToml is null without a META-INF/neoforge.mods.toml; jarVersion is null without an
  * Implementation-Version in the manifest.
@@ -29,7 +29,7 @@ record ModJar(Path path, boolean neoforge, boolean fabric, boolean legacyForge, 
     /** Fabric's metadata file, and the one Forge and NeoForge before 20.5 use. */
     static final String FABRIC = "fabric.mod.json", LEGACY_FORGE = "META-INF/mods.toml";
 
-    /** The most a metadata or licence entry may unpack to: a zip's sizes are its own claim. */
+    /** The most a metadata entry may unpack to: a zip's sizes are its own claim. */
     static final int MAX_TEXT = 1 << 20;
 
     ModJar {
@@ -72,21 +72,22 @@ record ModJar(Path path, boolean neoforge, boolean fabric, boolean legacyForge, 
         }
     }
 
+    /** The kinds of files that are never a licence's text, whatever their name. */
+    private static final Set<String> NOT_TEXT = Set.of("CLASS", "JAVA", "KT", "JSON", "JSON5", "MCMETA", "PNG", "JPG", "GIF", "OGG", "WAV", "NBT", "TOML", "PROPERTIES", "LANG",
+            "JS", "XML", "YML", "YAML", "JAR", "ZIP", "OBJ", "MTL", "GLSL", "FSH", "VSH");
+
     /**
-     * Whether an entry's name says it may be a licence: LICENSE, LICENCE, COPYING, UNLICENSE... anywhere
-     * in the jar. This errs on the wide side: horizon-port decides which of them count.
+     * Whether an entry's name says it is a licence: LICENSE, LICENCE, COPYING or UNLICENSE as a word of its own
+     * (`LICENSE.txt`, `COPYING.LESSER`, `fastutil-LICENSE-2.0`), anywhere in the jar, on a file of text.
      */
     static boolean licenceLike(String entry) {
         if (entry.startsWith("/") || entry.contains("..") || entry.contains("\\")) return false;
         String base = entry.substring(entry.lastIndexOf('/') + 1).toUpperCase(Locale.ROOT);
-        return base.contains("LICEN") || base.startsWith("COPYING");
-    }
-
-    /** The first `cap` bytes of an entry, at most: enough of a licence file to tell which licence it is. */
-    static byte[] head(ZipFile zip, ZipEntry entry, int cap) throws IOException {
-        try (InputStream in = zip.getInputStream(entry)) {
-            return in.readNBytes(cap);
+        if (NOT_TEXT.contains(base.substring(base.lastIndexOf('.') + 1))) return false;
+        for (String word : base.split("[^A-Z]+")) {
+            if (word.matches("(?:UN)?LICEN[CS]ES?|COPYING")) return true;
         }
+        return false;
     }
 
     /** All of an entry, refused when it unpacks to more than `cap` bytes. */

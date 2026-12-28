@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,70 +24,103 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * What an analysed mod's parts become in Horizon, as far as this tool knows yet, written as
- * report.md (to read) and report.json (the same, for programs).
+ * What an analysed mod's parts become in Horizon, written as report.md (to read) and report.json (the same, for programs).
  *
- * Each part gets one of horizon-port's statuses, plus `info` for what needs no conversion:
+ * Each part gets one of these statuses:
  *
- * - auto: known in Horizon, the wiring can be generated;
+ * - translated: its Java, which `port` translates to Rust and the package runs in Horizon;
  * - content: data and assets, a content mod (.hmod);
- * - needs-mapping: this kind of thing carries over, but its Horizon counterpart isn't looked up yet;
- * - needs-translation: no direct equivalent, someone has to rewrite it;
- * - unsupported: outside what this converter covers;
+ * - left-out: nothing here carries it over;
  * - info: nothing to convert.
  *
- * A status is never a guess: what isn't known to carry over is not `auto` or `content`.
+ * A status is never a guess: after `port` it is read in the translation and in the content it made, and what isn't known is said.
  */
 final class Report {
-    private Report() {}
-
     /** One part of the mod and what becomes of it. horizon and note may be null. */
     record Feature(String category, String source, String detail, String horizon, String status, String note) {}
 
+    private static final String TRANSLATED = "translated", CONTENT = "content", LEFT_OUT = "left-out", INFO = "info";
+
     private static final String[][] STATUSES = {
-        {"auto", "Known in Horizon: the wiring can be generated."},
-        {"content", "Data and assets: a content mod (.hmod)."},
-        {"needs-mapping", "Carries over, but its Horizon counterpart isn't looked up yet."},
-        {"needs-translation", "No direct equivalent: someone has to rewrite it."},
-        {"unsupported", "Outside what this converter covers."},
-        {"info", "Nothing to convert."},
+        {TRANSLATED, "Its Java, which `port` translates to Rust and the package runs in Horizon."},
+        {CONTENT, "Data and assets: a content mod (.hmod)."},
+        {LEFT_OUT, "Nothing here carries it over."},
+        {INFO, "Nothing to convert."},
     };
 
-    private static final String LATER_EVENTS = "Its Horizon hook point comes from Horizon's hook catalogue when the mod is converted (`port`).";
-    private static final String LATER_MIXINS = "Matched against Horizon's own functions by horizon-port when the mod is converted (`port`).";
     private static final String LATER_CONTENT = "Carried over by Horizon's horizon-port-pack when the mod is converted (`port`).";
-    private static final String BY_HAND = "Not converted: it goes into PORTING.md as work to do by hand.";
 
     /** The game's packages a mod's class may extend into, and what such a class is; anything else is plain code. */
     private static final String[][] FAMILIES = {
-        {"net/minecraft/world/level/block/entity/", "a block entity", "unsupported"},
-        {"net/minecraft/world/level/block/", "a block", "needs-translation"},
-        {"net/minecraft/world/item/", "an item", "needs-translation"},
-        {"net/minecraft/world/entity/", "an entity", "unsupported"},
-        {"net/minecraft/client/gui/", "a screen or a widget", "unsupported"},
-        {"net/minecraft/world/inventory/", "a menu", "unsupported"},
-        {"net/minecraft/client/renderer/", "rendering code", "unsupported"},
-        {"net/minecraft/client/model/", "rendering code", "unsupported"},
-        {"net/minecraft/client/particle/", "rendering code", "unsupported"},
-        {"net/minecraft/world/level/levelgen/", "world generation in code", "unsupported"},
+        {"net/minecraft/world/level/block/entity/", "a block entity"},
+        {"net/minecraft/world/level/block/", "a block"},
+        {"net/minecraft/world/item/", "an item"},
+        {"net/minecraft/world/entity/", "an entity"},
+        {"net/minecraft/client/gui/", "a screen or a widget"},
+        {"net/minecraft/world/inventory/", "a menu"},
+        {"net/minecraft/client/renderer/", "rendering code"},
+        {"net/minecraft/client/model/", "rendering code"},
+        {"net/minecraft/client/particle/", "rendering code"},
+        {"net/minecraft/world/level/levelgen/", "world generation in code"},
     };
 
-    /** Writes dir/report.md and dir/report.json for a jar that was only analysed. */
-    static void write(Path dir, ModJar jar, NeoForgeFrontend frontend, Analysis analysis) throws IOException {
-        write(dir, jar, frontend, analysis, null);
+    private final ModJar jar;
+    private final NeoForgeFrontend frontend;
+    private final Analysis a;
+    /** What `port` made of the mod, null when it was only analysed. */
+    private final Port.Outcome converted;
+    /** Every event the stand-ins' code or the mod's own makes, and so sends, with the classes each extends. */
+    private final Set<String> sent;
+    /** By class, once translated: how many methods it has, how many are translated, and how many instructions of these refuse when they run. */
+    private final Map<String, int[]> shares = new HashMap<>();
+
+    /** converted: what `port` made of the mod, null when it was only analysed. */
+    Report(ModJar jar, NeoForgeFrontend frontend, Analysis analysis, Port.Outcome converted) throws IOException {
+        this.jar = jar;
+        this.frontend = frontend;
+        this.a = analysis;
+        this.converted = converted;
+        Map<String, ClassData> classes = new HashMap<>(Library.classes());
+        classes.putAll(JarRust.classes(jar));
+        this.sent = made(classes);
+        if (converted != null && converted.java() != null) {
+            JarRust.Result java = converted.java();
+            java.translated().keySet().forEach(m -> {
+                int[] n = shares.computeIfAbsent(m.owner(), k -> new int[3]);
+                n[0]++;
+                n[1]++;
+                n[2] += java.at().getOrDefault(m, Map.of()).size();
+            });
+            java.why().keySet().forEach(m -> shares.computeIfAbsent(m.owner(), k -> new int[3])[0]++);
+        }
     }
 
-    /** The same; `converted` is what `port` made of the mod, null when it was only analysed. */
-    static void write(Path dir, ModJar jar, NeoForgeFrontend frontend, Analysis analysis, Bundle.Outcome converted) throws IOException {
+    /** The classes some code of these makes an object of, with the classes they extend. */
+    private static Set<String> made(Map<String, ClassData> classes) {
+        Set<String> out = new HashSet<>();
+        for (ClassData c : classes.values()) {
+            for (ClassData.Method m : c.methods) {
+                for (ClassData.Op op : m.code()) {
+                    if (op.kind() != ClassData.Kind.NEW) continue;
+                    ClassData up = classes.get(op.owner());
+                    for (String name = op.owner(); name != null && out.add(name); up = classes.get(name)) name = up == null ? null : up.superName;
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Writes dir/report.md and dir/report.json. */
+    void write(Path dir) throws IOException {
         Files.createDirectories(dir);
-        Files.writeString(dir.resolve("report.md"), markdown(jar, frontend, analysis, converted), StandardCharsets.UTF_8);
-        Files.writeString(dir.resolve("report.json"), Json.write(json(jar, frontend, analysis, converted)), StandardCharsets.UTF_8);
+        Files.writeString(dir.resolve("report.md"), markdown(), StandardCharsets.UTF_8);
+        Files.writeString(dir.resolve("report.json"), Json.write(json()), StandardCharsets.UTF_8);
     }
 
     /** One line for the terminal. */
-    static String summary(NeoForgeFrontend frontend, Analysis a) {
+    String summary() {
         ModInfo info = frontend.info();
-        Map<String, Integer> counts = counts(features(a));
+        Map<String, Integer> counts = counts(features());
         List<String> parts = new ArrayList<>();
         for (String[] s : STATUSES) if (counts.get(s[0]) > 0) parts.add(counts.get(s[0]) + " " + s[0]);
         return info.name() + " " + info.version() + ": " + a.census().classes() + " classes, " + a.entryPoints().size() + " @Mod classes, "
@@ -96,180 +130,145 @@ final class Report {
 
     // ---- what each part becomes ----
 
-    static List<Feature> features(Analysis a) {
-        return features(a, null);
-    }
-
-    static List<Feature> features(Analysis a, Bundle.Outcome converted) {
+    List<Feature> features() {
         List<Feature> out = new ArrayList<>();
         for (EntryPoint e : a.entryPoints()) {
-            out.add(new Feature("entrypoint", dotted(e.className()), "@Mod(\"" + e.modId() + "\"), " + sideWords(e.side()),
-                    "the mod's row in Options > Mods", "auto",
-                    e.unknownParameters().isEmpty() ? null
-                            : "Its constructor takes " + String.join(", ", e.unknownParameters()) + ", which NeoForge doesn't hand a @Mod class."));
+            out.add(code("entrypoint", dotted(e.className()), "@Mod(\"" + e.modId() + "\"), " + sideWords(e.side()), e.className(),
+                    e.unknownParameters().isEmpty() ? null : "Its constructor takes " + String.join(", ", e.unknownParameters()) + ", which NeoForge doesn't hand a @Mod class."));
         }
-        for (int i = 0; i < a.listeners().size(); i++) out.add(feature(a.listeners().get(i), wired(converted, i)));
+        for (Listener l : a.listeners()) out.add(feature(l));
         Set<String> registeredClasses = new HashSet<>();
         for (Registry r : a.registries()) {
             for (Registration e : r.entries()) {
                 if (e.objectClass() != null) registeredClasses.add(e.objectClass());
-                out.add(carried(feature(r, e, a), r, e, converted == null ? null : converted.content()));
+                out.add(feature(r, e));
             }
         }
         for (ConfigUse c : a.configs()) {
-            out.add(new Feature("config", or(c.spec(), "?"), "a " + or(c.type(), "?") + " config, registered in " + c.registeredIn(), null, "needs-translation",
-                    "Horizon reads config files for native mods (its `register_configs` hook); this converter doesn't write them yet."));
+            out.add(new Feature("config", or(c.spec(), "?"), "a " + or(c.type(), "?") + " config, registered in " + c.registeredIn(), null, TRANSLATED, "Its files are in Horizon's config folder."));
         }
         for (MixinClass m : a.mixins()) {
             String targets = m.targets().isEmpty() ? "?" : String.join(", ", m.targets().stream().map(ClassData::simple).toList());
             // A Mixin class no config lists is never applied: there is nothing of it to convert.
-            String status = m.config() == null ? "info" : "needs-mapping";
-            String note = m.config() == null ? "No Mixin config lists this class, so Mixin doesn't apply it." : LATER_MIXINS;
-            boolean matched = converted != null && m.config() != null;
-            if (m.injectors().isEmpty()) {
-                out.add(new Feature("mixin", dotted(m.className()), "a Mixin into " + targets + " with no injector", null,
-                        matched ? "needs-translation" : status,
-                        matched ? "No injector: it adds members or an interface to a class of the game, which has to be done by hand." : note));
-            }
-            for (Injector i : m.injectors()) {
-                String source = dotted(m.className()) + "." + i.handler();
-                if (matched) out.add(matched(source, injectorWords(i, targets), converted.handlers().get(m.className() + "." + i.handler())));
-                else out.add(new Feature("mixin", source, injectorWords(i, targets), null, status, note));
-            }
+            String status = m.config() == null ? INFO : LEFT_OUT;
+            String note = m.config() == null ? "No Mixin config lists this class, so Mixin doesn't apply it."
+                    : "It changes a class of the game's own code, which Horizon doesn't have: what it does has to be done there by hand.";
+            if (m.injectors().isEmpty()) out.add(new Feature("mixin", dotted(m.className()), "a Mixin into " + targets + " with no injector", null, status, note));
+            for (Injector i : m.injectors()) out.add(new Feature("mixin", dotted(m.className()) + "." + i.handler(), injectorWords(i, targets), null, status, note));
         }
         for (AccessFile f : a.accessTransformers()) {
             out.add(new Feature("access", f.file(), f.lines().size() + (f.lines().size() == 1 ? " access transformer entry" : " access transformer entries")
                     + (f.declared() ? "" : " (the metadata doesn't list this file)"),
-                    null, "info", "Nothing to convert on its own: a native mod's code sits inside Horizon's game module and reads its fields directly."));
+                    null, INFO, "Nothing to convert on its own: the stand-ins for the game's classes declare what mods call as mods see it."));
         }
         for (GameClass g : a.gameClasses()) {
             if (registeredClasses.contains(g.className())) continue;
-            String[] family = family(g.gameSuper());
-            out.add(new Feature("class", dotted(g.className()), "extends " + ClassData.simple(g.gameSuper()) + (family == null ? "" : ": " + family[1]),
-                    null, family == null ? "needs-translation" : family[2], family != null && family[2].equals("unsupported") ? BY_HAND : null));
+            String family = family(g.gameSuper());
+            out.add(code("class", dotted(g.className()), "extends " + ClassData.simple(g.gameSuper()) + (family == null ? "" : ": " + family), g.className(), null));
         }
         for (ApiArea area : a.apiAreas()) {
             boolean buildTime = area.area().equals("data generators") || area.area().equals("game tests");
             out.add(new Feature("api", String.join(", ", area.usedBy().stream().map(ClassData::simple).toList()), "uses " + area.area(), null,
-                    buildTime ? "info" : "unsupported", buildTime ? "It runs when the mod is built or tested, not in the game." : BY_HAND));
+                    buildTime ? INFO : TRANSLATED, buildTime ? "It runs when the mod is built or tested, not in the game." : "As far as the stand-ins for NeoForge's classes go."));
         }
         if (a.census().assets() + a.census().data() > 0) {
             Content.Result content = converted == null ? null : converted.content();
             out.add(new Feature("content", "the jar's resources", count(a.census().assets(), "asset file") + ", " + count(a.census().data(), "data file"),
-                    content != null && content.packed() ? "`" + content.file() + "`" : "a content mod (.hmod)", "content",
+                    content != null && content.packed() ? "`" + content.file() + "`" : "a content mod (.hmod)", content == null || content.packed() ? CONTENT : LEFT_OUT,
                     content == null ? LATER_CONTENT : sentence(List.of(content.packed() ? "in `" + content.file() + "`, " + content.why() : content.why()))));
         }
         return out;
     }
 
-    /**
-     * A Mixin handler after `port`: horizon-port's status for it, unless the bundle doesn't have it
-     * switched on, in which case it can't be `auto`.
-     */
-    private static Feature matched(String source, String detail, Bundle.Handler h) {
-        if (h == null || h.status() == null) {
-            return new Feature("mixin", source, detail, null, "needs-mapping", "horizon-port's report doesn't name it"
-                    + (h == null || h.state().equals("absent") ? ", and it isn't in the bundle." : "."));
-        }
-        String where = switch (h.state()) {
-            case "on" -> "On, in the injection `" + h.injection() + "`.";
-            case "off" -> "Written commented out, as `" + h.injection() + "`.";
-            default -> "Not in the bundle.";
-        };
-        String status = h.state().equals("on") || !h.status().equals("auto") ? h.status() : "needs-translation";
-        return new Feature("mixin", source, detail, h.horizon(), status, h.note() == null ? where : where + " " + h.note());
+    /** A part that is a class of the mod's: its code, and once translated, how much of it is. */
+    private Feature code(String category, String source, String detail, String className, String note) {
+        String share = share(className);
+        boolean none = share == null ? converted != null : shares.get(className)[1] == 0 && shares.get(className)[0] > 0;
+        List<String> notes = new ArrayList<>();
+        if (note != null) notes.add(note);
+        if (share != null) notes.add(share);
+        else if (converted != null) notes.add("the mod's Java isn't translated here");
+        return new Feature(category, source, detail, null, none ? LEFT_OUT : TRANSLATED, sentence(notes));
     }
 
-    /** What `port` made of the listener at that place in the analysis; null when it wasn't converted, or with no event table. */
-    private static Wiring.Wired wired(Bundle.Outcome converted, int index) {
-        return converted == null || index >= converted.listeners().size() ? null : converted.listeners().get(index);
+    /** How much of a class's code is translated, in words; null when nothing of the mod's was. */
+    private String share(String className) {
+        if (converted == null || converted.java() == null) return null;
+        int[] n = shares.computeIfAbsent(className, k -> new int[3]);
+        if (n[0] == 0) return "it has no method of its own";
+        String refusing = n[2] == 0 ? "" : ", " + count(n[2], "instruction") + " of which " + (n[2] == 1 ? "refuses" : "refuse") + " when run";
+        return n[1] == n[0] ? (n[0] == 1 ? "its one method is" : "its " + n[0] + " methods are") + " translated" + refusing
+                : n[1] + " of its " + n[0] + " methods " + (n[1] == 1 ? "is" : "are") + " translated" + refusing;
     }
 
-    private static Feature feature(Listener l, Wiring.Wired w) {
+    /** Whether something here sends that event: the stand-ins, as Horizon tells what happens, or the mod itself. */
+    private boolean sent(Listener l) {
+        return l.event() != null && sent.contains(l.event());
+    }
+
+    /** The events the mod listens to that nothing here sends, by their short names: their listeners never run in Horizon. */
+    List<String> unsent() {
+        return a.listeners().stream().filter(l -> l.registered() && l.event() != null && !sent(l)).map(l -> ClassData.simple(l.event())).distinct().sorted().toList();
+    }
+
+    private Feature feature(Listener l) {
         String event = l.event() == null ? "an event that couldn't be read" : ClassData.simple(l.event());
         String detail = event + ", " + (l.bus() == Bus.UNKNOWN ? "bus not known" : Analyzer.word(l.bus()) + " bus") + ", " + sideWords(l.side());
         List<String> notes = new ArrayList<>(l.notes());
-        String status = "needs-mapping";
-        if (w != null && !(w.state().equals("none") && w.level() == null)) {
-            // After `port`: the event table's answer, and where the listener is in the bundle.
-            String hook = w.hook() == null ? null : "hook `" + w.hook() + "`";
-            switch (w.state()) {
-                case "on" -> {
-                    notes.add("on, in the injection `" + w.injection() + "`: its handler is still to port");
-                    return new Feature("listener", handler(l), detail, hook, "auto", sentence(notes));
-                }
-                case "off" -> notes.add("written commented out, as `" + w.injection() + "`");
-                default -> { }
-            }
-            notes.add(w.why());
-            status = switch (w.level()) {
-                case EXACT, APPROXIMATE, SEVERAL, PHASE, PENDING -> "needs-mapping";
-                case DATA -> "content";
-                default -> "needs-translation";
-            };
-            return new Feature("listener", handler(l), detail, hook, status, sentence(notes));
-        }
-        if (l.registered()) {
-            notes.add(LATER_EVENTS);
-        } else if (l.registeredBy().startsWith("@EventBusSubscriber")) {
+        if (!l.registered() && l.registeredBy().startsWith("@EventBusSubscriber")) {
             // Sure: NeoForge takes such a class's static methods and nothing else.
-            status = "info";
             notes.add(0, "not registered, so NeoForge doesn't call it");
-        } else {
-            // Not sure: a registration this didn't read may still exist.
-            notes.add(0, "no registration that covers it was found: if nothing registers it, NeoForge never calls it");
-            notes.add(LATER_EVENTS);
+            return new Feature("listener", handler(l), detail, null, INFO, sentence(notes));
         }
-        return new Feature("listener", handler(l), detail, null, status, sentence(notes));
+        // Not sure: a registration this didn't read may still exist.
+        if (!l.registered()) notes.add(0, "no registration that covers it was found: if nothing registers it, NeoForge never calls it");
+        if (l.event() != null && !sent(l)) {
+            notes.add("nothing here sends that event yet: it never runs in Horizon");
+            return new Feature("listener", handler(l), detail, null, LEFT_OUT, sentence(notes));
+        }
+        return code("listener", handler(l), detail, l.handlerClass(), notes.isEmpty() ? null : sentence(notes));
     }
 
-    /**
-     * A block or item that is plain content, after `port`: whether the content mod declares it, and
-     * that the vanilla template it copies there is a guess.
-     */
-    private static Feature carried(Feature f, Registry r, Registration e, Content.Result content) {
-        if (content == null || !f.status().equals("content") || r.namespace() == null || e.name() == null) return f;
-        if (!content.packed() && !content.state().equals("todo")) {
-            return new Feature(f.category(), f.source(), f.detail(), f.horizon(), "content", "Not carried over: " + content.why() + ".");
-        }
-        String id = r.namespace() + ":" + e.name(), kind = "BLOCK".equals(r.kind()) ? "block" : "item";
-        Content.Declared declared = null;
-        for (Content.Declared d : content.declared()) {
-            // A block's own item goes with its block.
-            if (d.id().equals(id) && (d.kind().equals(kind) || d.kind().equals("block"))) declared = d;
-        }
-        String where = content.packed() ? "`" + content.file() + "`" : "`" + content.folder() + "/`, which isn't packed";
-        if (declared == null) {
-            return new Feature(f.category(), f.source(), f.detail(), null, "needs-translation",
-                    "The content mod doesn't declare it: the jar has no blockstate or item model that Horizon's carry takes it from.");
-        }
-        return new Feature(f.category(), f.source(), f.detail(), content.packed() ? "`" + content.file() + "`" : null, content.packed() ? "content" : "needs-mapping",
-                "Declared in " + where + ", as a copy of `" + declared.template() + "`: Horizon's guess, to check against the mod's code.");
-    }
-
-    private static Feature feature(Registry r, Registration e, Analysis a) {
+    private Feature feature(Registry r, Registration e) {
         String kind = or(r.kind(), "?");
         String source = e.holderField() != null ? e.holderField() : ClassData.simple(r.declaredIn()) + "." + r.field();
         String detail = kind + " " + id(r, e) + (e.objectClass() == null ? "" : " (" + ClassData.simple(e.objectClass()) + ")");
-        if (!kind.equals("BLOCK") && !kind.equals("ITEM")) {
-            return new Feature("registry", source, detail, null, "needs-translation", "Registered in code: this converter only carries blocks and items so far.");
+        if (!kind.equals("BLOCK") && !kind.equals("ITEM")) return code("registry", source, detail, r.declaredIn(), null);
+        // A block or an item: the content mod declares it, and what its own class does is that class's Java.
+        String behaviour = null;
+        if (e.objectClass() != null && !e.objectClass().startsWith("net/minecraft/")) {
+            for (GameClass g : a.gameClasses()) if (g.className().equals(e.objectClass()) && !g.methods().isEmpty()) behaviour = "its class has behaviour of its own (" + String.join(", ", g.methods()) + ")";
+            if (share(e.objectClass()) != null) behaviour = (behaviour == null ? "" : behaviour + ": ") + share(e.objectClass());
         }
-        if (e.objectClass() == null) {
-            return new Feature("registry", source, detail, null, "needs-translation", "What it registers couldn't be read, so it can't be said to be plain content.");
-        }
-        if (e.classFrom() != null && e.classFrom().contains("supertype")) {
-            return new Feature("registry", source, detail, null, "needs-translation",
-                    "What it makes couldn't be read: " + ClassData.simple(e.objectClass()) + " is only " + e.classFrom() + ".");
-        }
-        if (!e.objectClass().startsWith("net/minecraft/")) {
-            for (GameClass g : a.gameClasses()) {
-                if (g.className().equals(e.objectClass()) && !g.methods().isEmpty()) {
-                    return new Feature("registry", source, detail, null, "needs-translation", "Its class has behaviour of its own (" + String.join(", ", g.methods())
-                            + "): the block or item itself is content, that behaviour needs native code.");
-                }
+        Content.Result content = converted == null ? null : converted.content();
+        List<String> notes = new ArrayList<>();
+        String status = CONTENT, where = "a content mod (.hmod)";
+        if (content == null) {
+            notes.add("declared by the content mod `port` makes");
+        } else if (!content.packed() && !content.state().equals("todo")) {
+            status = LEFT_OUT;
+            where = null;
+            notes.add("not carried over: " + content.why());
+        } else {
+            Content.Declared declared = null;
+            String wanted = r.namespace() + ":" + e.name(), own = kind.equals("BLOCK") ? "block" : "item";
+            for (Content.Declared d : content.declared()) {
+                // A block's own item goes with its block.
+                if (d.id().equals(wanted) && (d.kind().equals(own) || d.kind().equals("block"))) declared = d;
+            }
+            if (declared == null) {
+                status = LEFT_OUT;
+                where = null;
+                notes.add("the content mod doesn't declare it: the jar has no blockstate or item model that Horizon's carry takes it from");
+            } else {
+                where = content.packed() ? "`" + content.file() + "`" : null;
+                if (!content.packed()) status = LEFT_OUT;
+                notes.add("declared in " + (content.packed() ? where : "`" + content.folder() + "/`, which isn't packed") + ", on `" + declared.template() + "`"
+                        + (content.oracle() != null ? ", with the mod's own numbers" : ": Horizon's guess, to check against the mod's code"));
             }
         }
-        return new Feature("registry", source, detail, "a content mod (.hmod)", "content", LATER_CONTENT);
+        if (behaviour != null) notes.add(behaviour);
+        return new Feature("registry", source, detail, where, status, sentence(notes));
     }
 
     static Map<String, Integer> counts(List<Feature> features) {
@@ -279,40 +278,28 @@ final class Report {
         return counts;
     }
 
-    private static String[] family(String gameClass) {
-        for (String[] f : FAMILIES) if (gameClass.startsWith(f[0])) return f;
+    private static String family(String gameClass) {
+        for (String[] f : FAMILIES) if (gameClass.startsWith(f[0])) return f[1];
         return null;
     }
 
     // ---- report.md ----
 
-    static String markdown(ModJar jar, NeoForgeFrontend frontend, Analysis a) {
-        return markdown(jar, frontend, a, null);
-    }
-
-    static String markdown(ModJar jar, NeoForgeFrontend frontend, Analysis a, Bundle.Outcome converted) {
+    String markdown() {
         ModInfo info = frontend.info();
         ModsToml toml = frontend.toml();
-        List<Feature> features = features(a, converted);
+        List<Feature> features = features();
         Map<String, Integer> counts = counts(features);
         StringBuilder b = new StringBuilder();
         b.append("# ").append(info.name()).append(' ').append(info.version()).append(": what it does, and what converts to Horizon\n\n");
         b.append('`').append(jar.name()).append("`, a NeoForge mod (`").append(info.id()).append("`). Declared licence: ")
-                .append(toml.declaredLicense() == null ? "none" : "`" + toml.declaredLicense() + "`")
-                .append(converted == null ? " (the `license` command says whether it may be ported).\n\n"
-                        : " (horizon-port's licence rules allow porting it: see `PORTING.md`).\n\n");
-        if (converted == null) {
-            b.append("Read from the jar's class files and resources: names, annotations and the order of the calls in each method. ")
-                    .append("Nothing was decompiled, and nothing of the mod was run.\n\n");
-        } else {
-            b.append("The Mixin matching and the Java to Rust translation are horizon-port's, done on a copy of the jar; the source it decompiled ")
-                    .append("for that has been deleted. Everything else was read from the jar's class files and resources: names, annotations and ")
-                    .append("the order of the calls in each method. Nothing of the mod was compiled or run.\n\n");
-        }
+                .append(toml.declaredLicense() == null ? "none" : "`" + toml.declaredLicense() + "`").append(".\n\n");
+        b.append("Read from the jar's class files and resources: names, annotations and the order of the calls in each method. Nothing was decompiled, and nothing of the mod was ")
+                .append(converted == null ? "" : "compiled or ").append("run.\n\n");
         b.append("| Status | Parts | Meaning |\n|---|---:|---|\n");
         for (String[] s : STATUSES) b.append("| ").append(s[0]).append(" | ").append(counts.get(s[0])).append(" | ").append(s[1]).append(" |\n");
 
-        if (converted != null) conversion(b, a, converted);
+        if (converted != null) conversion(b);
 
         b.append("\n## Entry points\n\n");
         if (a.entryPoints().isEmpty()) {
@@ -329,10 +316,9 @@ final class Report {
             b.append("None.\n");
         } else {
             b.append("| Event | Bus | Side | Handler | Registered by | Status |\n|---|---|---|---|---|---|\n");
-            for (int i = 0; i < a.listeners().size(); i++) {
-                Listener l = a.listeners().get(i);
+            for (Listener l : a.listeners()) {
                 row(b, l.event() == null ? "not read" : code(ClassData.simple(l.event())), l.bus() == Bus.UNKNOWN ? "not known" : Analyzer.word(l.bus()), l.side(),
-                        code(handler(l)), l.registered() ? l.registeredBy() : "not registered (" + l.registeredBy() + ")", feature(l, wired(converted, i)).status());
+                        code(handler(l)), l.registered() ? l.registeredBy() : "not registered (" + l.registeredBy() + ")", feature(l).status());
             }
             List<String> remarks = new ArrayList<>();
             for (Listener l : a.listeners()) {
@@ -364,8 +350,7 @@ final class Report {
             for (Registry r : a.registries()) {
                 for (Registration e : r.entries()) {
                     row(b, or(r.kind(), "not read"), code(id(r, e)), e.objectClass() == null ? "not read" : code(ClassData.simple(e.objectClass())),
-                            code(e.how()), e.holderField() == null ? "" : code(e.holderField()),
-                            carried(feature(r, e, a), r, e, converted == null ? null : converted.content()).status());
+                            code(e.how()), e.holderField() == null ? "" : code(e.holderField()), feature(r, e).status());
                 }
                 if (r.entries().isEmpty()) row(b, or(r.kind(), "not read"), "nothing read", "", "", code(ClassData.simple(r.declaredIn()) + "." + r.field()), "");
             }
@@ -445,86 +430,53 @@ final class Report {
         return b.toString();
     }
 
-    /** What `port` made: the bundle's injections, each Mixin handler, and how much Java became Rust. */
-    private static void conversion(StringBuilder b, Analysis a, Bundle.Outcome o) {
+    /** What `port` made: the content, and how much of the mod's Java became Rust. */
+    private void conversion(StringBuilder b) {
         b.append("\n## What the conversion made\n\n");
-        b.append("- Injections on: ").append(o.on().isEmpty() ? "none" : "`" + String.join("`, `", o.on()) + "`").append(".\n");
-        b.append("- Injections written commented out: ").append(o.off().isEmpty() ? "none" : "`" + String.join("`, `", o.off()) + "`").append(".\n");
-        Bundle.Translation t = o.translation();
-        b.append("- Java translated to Rust: ");
-        if (t == null) {
-            b.append("horizon-port gave no count.\n");
+        JarRust.Result java = converted.java();
+        if (java == null) {
+            b.append("- Java: not translated, which takes what `dump` reads of the mod in NeoForge (`port --facts`).\n");
         } else {
-            b.append(t.methods()).append(" of ").append(t.methodsOf()).append(t.methodsOf() == 1 ? " method" : " methods");
-            if (t.fields() != null) b.append(" and ").append(t.fields()).append(" of ").append(t.fieldsOf()).append(t.fieldsOf() == 1 ? " static field" : " static fields");
-            b.append(", by horizon-port's count (`translation.md` lists each one and why).\n");
+            int places = java.at().values().stream().mapToInt(Map::size).sum();
+            b.append("- Java: ").append(java.translated().size()).append(" of ").append(java.methods()).append(java.methods() == 1 ? " method" : " methods").append(" translated to Rust");
+            if (places > 0) b.append("; ").append(count(places, "instruction")).append(" of theirs ").append(places == 1 ? "refuses" : "refuse").append(" when run");
+            b.append(" (`translation.md` lists each).\n");
         }
-        long listeners = a.listeners().stream().filter(Listener::registered).count();
-        b.append("- Event listeners on a hook point: ").append(o.listenersOn()).append(" of ").append(listeners)
-                .append(o.listeners().isEmpty() && listeners > 0 ? " (the Horizon source given has no hook catalogue, `native-hooks.json`, to go by).\n"
-                        : " (from Horizon's hook catalogue; a listener that is on still has its handler to port).\n");
-        if (o.listeners().stream().anyMatch(w -> !w.state().equals("none"))) {
-            b.append("\n| Listener | NeoForge event | The table's answer | Hook point | In the bundle |\n|---|---|---|---|---|\n");
-            for (Wiring.Wired w : o.listeners()) {
-                if (w.state().equals("none")) continue;
-                row(b, code(handler(w.listener())), Wiring.eventName(w.listener().event()), w.level().name().toLowerCase(java.util.Locale.ROOT),
-                        w.hook() == null ? "" : code(w.hook()), w.state().equals("on") ? "on, in `" + w.injection() + "`" : "commented out, as `" + w.injection() + "`");
-            }
+        if (converted.machines() != null) {
+            b.append("- Block entities: ").append(count(converted.machines().ticked().size(), "type")).append(" ticked by the mod's own Java (`machines.md`).\n");
         }
-        if (o.content() != null) {
-            Content.Result c = o.content();
-            b.append("- Content: ").append(c.packed() ? "`" + c.file() + "`, " + c.why() : c.why()).append(".\n");
-        }
-        if (!o.handlers().isEmpty()) {
-            b.append("\n| Mixin handler | horizon-port's status | In Horizon | In the bundle |\n|---|---|---|---|\n");
-            for (Map.Entry<String, Bundle.Handler> e : o.handlers().entrySet()) {
-                Bundle.Handler h = e.getValue();
-                String where = switch (h.state()) {
-                    case "on" -> "on, in `" + h.injection() + "`";
-                    case "off" -> "commented out, as `" + h.injection() + "`";
-                    default -> "not in it";
-                };
-                String name = e.getKey();
-                row(b, code(ClassData.simple(name.substring(0, name.lastIndexOf('.'))) + name.substring(name.lastIndexOf('.'))),
-                        or(h.status(), "not reported"), or(h.horizon(), ""), where);
-            }
-        }
-        if (!o.changes().isEmpty()) {
-            b.append("\nChanged after horizon-port wrote the bundle:\n\n");
-            for (String c : o.changes()) b.append("- ").append(c).append('\n');
+        Content.Result c = converted.content();
+        b.append("- Content: ").append(c.packed() ? "`" + c.file() + "`, " + c.why() : c.why()).append(".\n");
+        long listeners = a.listeners().stream().filter(Listener::registered).count(), silent = a.listeners().stream().filter(l -> l.registered() && l.event() != null && !sent(l)).count();
+        if (silent > 0) {
+            b.append("- Event listeners: ").append(silent).append(" of ").append(listeners).append(silent == 1 ? " listens" : " listen").append(" to an event nothing here sends yet: ")
+                    .append(String.join(", ", unsent())).append(".\n");
         }
     }
 
     // ---- report.json ----
 
-    static Map<String, Object> json(ModJar jar, NeoForgeFrontend frontend, Analysis a) {
-        return json(jar, frontend, a, null);
-    }
-
-    static Map<String, Object> json(ModJar jar, NeoForgeFrontend frontend, Analysis a, Bundle.Outcome converted) {
+    Map<String, Object> json() {
         ModInfo info = frontend.info();
         ModsToml toml = frontend.toml();
-        List<Feature> features = features(a, converted);
+        List<Feature> features = features();
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("tool", "horizon-port-neoforge");
         root.put("schema", 1);
         root.put("jar", jar.name());
         root.put("mod", map("id", info.id(), "name", info.name(), "version", info.version(), "description", info.description(),
-                "loader", info.loader(), "license", toml.declaredLicense(), "authors", toml.mods().get(0).authors()));
+                "loader", "neoforge", "license", toml.declaredLicense(), "authors", toml.mods().get(0).authors()));
         root.put("counts", counts(features));
         if (converted != null) {
-            Bundle.Translation t = converted.translation();
-            root.put("conversion", map("bundle", converted.modId(), "injectionsOn", converted.on(), "injectionsOff", converted.off(),
-                    "translation", t == null ? null : map("methods", t.methods(), "methodsOf", t.methodsOf(), "fields", t.fields(), "fieldsOf", t.fieldsOf()),
-                    "listenersOn", (int) converted.listenersOn(), "listeners", (int) a.listeners().stream().filter(Listener::registered).count(),
-                    "changes", converted.changes(), "decompiledLinesRemoved", converted.javaLines()));
+            JarRust.Result java = converted.java();
+            Machines.Made machines = converted.machines();
+            root.put("conversion", map("java", java == null ? null : map("methods", java.methods(), "translated", java.translated().size(), "refusingInstructions",
+                    java.at().values().stream().mapToInt(Map::size).sum()), "blockEntityTypesTicked", machines == null ? null : List.copyOf(machines.ticked().keySet()), "eventsNotSent", unsent()));
             Content.Result c = converted.content();
-            if (c != null) {
-                List<Object> declared = new ArrayList<>();
-                for (Content.Declared d : c.declared()) declared.add(map("kind", d.kind(), "id", d.id(), "template", d.template(), "registered", d.registered()));
-                root.put("content", map("state", c.state(), "file", c.file(), "folder", c.folder(), "files", c.files(), "summary", c.summary(), "ports", c.ports(),
-                        "skipped", c.skipped(), "declared", declared, "undeclared", c.undeclared(), "leftOut", c.leftOut(), "why", c.why()));
-            }
+            List<Object> declared = new ArrayList<>();
+            for (Content.Declared d : c.declared()) declared.add(map("kind", d.kind(), "id", d.id(), "template", d.template(), "registered", d.registered()));
+            root.put("content", map("state", c.state(), "file", c.file(), "folder", c.folder(), "files", c.files(), "summary", c.summary(), "ports", c.ports(),
+                    "skipped", c.skipped(), "declared", declared, "undeclared", c.undeclared(), "leftOut", c.leftOut(), "why", c.why()));
         }
         root.put("census", map("classes", a.census().classes(), "assets", a.census().assets(), "data", a.census().data()));
 
@@ -536,19 +488,11 @@ final class Report {
         root.put("entryPoints", entryPoints);
 
         List<Object> listeners = new ArrayList<>();
-        for (int i = 0; i < a.listeners().size(); i++) {
-            Listener l = a.listeners().get(i);
-            Wiring.Wired w = wired(converted, i);
-            Map<String, Object> listener = map("event", l.event() == null ? null : dotted(l.event()), "handlerClass", dotted(l.handlerClass()),
+        for (Listener l : a.listeners()) {
+            listeners.add(map("event", l.event() == null ? null : dotted(l.event()), "handlerClass", dotted(l.handlerClass()),
                     "handlerMethod", l.handlerMethod(), "lambda", l.lambda(), "registeredBy", l.registeredBy(), "registered", l.registered(),
                     "bus", Analyzer.word(l.bus()), "busFrom", l.busFrom(), "side", l.side(), "sideFrom", l.sideFrom(),
-                    "priority", l.priority(), "receiveCanceled", l.receiveCanceled(), "hook", w == null ? null : w.hook(), "status", feature(l, w).status(),
-                    "notes", l.notes());
-            if (w != null) {
-                listener.put("converted", map("level", w.level() == null ? null : w.level().name().toLowerCase(java.util.Locale.ROOT), "bundle", w.state(),
-                        "injection", w.injection(), "why", w.why()));
-            }
-            listeners.add(listener);
+                    "priority", l.priority(), "receiveCanceled", l.receiveCanceled(), "sent", l.event() == null ? null : sent(l), "status", feature(l).status(), "notes", l.notes()));
         }
         root.put("listeners", listeners);
 
@@ -556,7 +500,7 @@ final class Report {
         for (Registry r : a.registries()) {
             List<Object> entries = new ArrayList<>();
             for (Registration e : r.entries()) {
-                Feature f = carried(feature(r, e, a), r, e, converted == null ? null : converted.content());
+                Feature f = feature(r, e);
                 entries.add(map("id", id(r, e), "how", e.how(), "class", e.objectClass() == null ? null : dotted(e.objectClass()), "classFrom", e.classFrom(),
                         "holder", e.holderField(), "status", f.status(), "note", f.note()));
             }
@@ -573,13 +517,8 @@ final class Report {
         for (MixinClass m : a.mixins()) {
             List<Object> injectors = new ArrayList<>();
             for (Injector i : m.injectors()) {
-                Map<String, Object> injector = map("annotation", i.annotation(), "handler", i.handler(), "methods", i.methods(), "at", i.at(),
-                        "atTarget", i.atTarget(), "cancellable", i.cancellable());
-                Bundle.Handler h = converted == null ? null : converted.handlers().get(m.className() + "." + i.handler());
-                if (h != null) {
-                    injector.put("converted", map("status", h.status(), "horizon", h.horizon(), "note", h.note(), "bundle", h.state(), "injection", h.injection()));
-                }
-                injectors.add(injector);
+                injectors.add(map("annotation", i.annotation(), "handler", i.handler(), "methods", i.methods(), "at", i.at(),
+                        "atTarget", i.atTarget(), "cancellable", i.cancellable()));
             }
             mixins.add(map("class", dotted(m.className()), "config", m.config(), "environment", m.environment(),
                     "targets", m.targets().stream().map(Report::dotted).toList(), "injectors", injectors));
