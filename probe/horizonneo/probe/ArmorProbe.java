@@ -20,6 +20,14 @@ final class ArmorProbe {
                     .append(' ').append(m.toughness()).append(' ').append(m.knockbackResistance()).append(' ').append(m.layers().size()).append(' ').append(m.layers().get(0).dyeable())
                     .append(' ').append(m.repairIngredient() != null).append(' ').append(m.equals(m));
         });
+        p("armor layer pictures", () -> {
+            StringBuilder b = new StringBuilder();
+            for (ArmorMaterial.Layer layer : new ArmorMaterial.Layer[] {new ArmorMaterial.Layer(net.minecraft.resources.ResourceLocation.parse("probe:plate")),
+                    new ArmorMaterial.Layer(net.minecraft.resources.ResourceLocation.parse("probe:in/folder"), "_over", true)}) {
+                b.append(layer.texture(false)).append(' ').append(layer.texture(true)).append(' ').append(layer.dyeable()).append(' ');
+            }
+            return b;
+        });
     }
 
     static void p(String key, java.util.function.Supplier<Object> call) {

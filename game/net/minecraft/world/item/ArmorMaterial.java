@@ -27,6 +27,11 @@ public record ArmorMaterial(java.util.Map<ArmorItem.Type, Integer> defense, int 
             this(assetName, "", false);
         }
 
+        /** Its picture, the outer one or the leggings' (observed: ArmorProbe). */
+        public net.minecraft.resources.ResourceLocation texture(boolean innerTexture) {
+            return assetName.withPath("textures/models/armor/" + assetName.getPath() + "_layer_" + (innerTexture ? 2 : 1) + suffix + ".png");
+        }
+
         public boolean dyeable() {
             return dyeable;
         }

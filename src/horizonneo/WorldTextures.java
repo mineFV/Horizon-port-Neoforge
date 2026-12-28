@@ -28,7 +28,7 @@ final class WorldTextures {
     /** Where they are put again, in the mod's textures. */
     static final String FOLDER = "block/horizon_port/";
     private static final Pattern RENDERED = Pattern.compile("assets/([a-z0-9_.-]+)/(render/.+)\\.png"), PARTICLES = Pattern.compile("assets/([a-z0-9_.-]+)/particles/.+\\.json"),
-            ATLASES = Pattern.compile("assets/([a-z0-9_.-]+)/atlases/.+\\.json"),
+            ARMOUR = Pattern.compile("assets/([a-z0-9_.-]+)/textures/entity/equipment/humanoid(|_leggings)/([a-z0-9_.-]+)\\.png"), ATLASES = Pattern.compile("assets/([a-z0-9_.-]+)/atlases/.+\\.json"),
             BLOCKS = Pattern.compile("assets/([a-z0-9_.-]+)/textures/((?:block|item)/.+)\\.png"), MODELS = Pattern.compile("assets/[a-z0-9_.-]+/models/.+\\.(?:json|mtl)"),
             NAMED = Pattern.compile("([a-z0-9_.-]+):((?:block|item)/[a-z0-9_./-]+)");
     private static final List<String> GAME = List.of("minecraft:block/water_still", "minecraft:block/water_flow", "minecraft:block/water_overlay", "minecraft:block/lava_still", "minecraft:block/lava_flow");
@@ -54,6 +54,9 @@ final class WorldTextures {
             if (m.matches() && owned.contains(m.group(1)) && !named.contains(m.group(1) + ":" + m.group(2))) {
                 pictures.put(m.group(1) + ":" + m.group(2), m.group(1) + ":" + m.group(2));
             }
+            // Its plain armour, by the name the mod's code has for each of its two pictures (ArmorMaterial.Layer), where the content has them since 1.21.2.
+            m = ARMOUR.matcher(e.getKey());
+            if (m.matches() && owned.contains(m.group(1))) again(resources, files, pictures, m.group(1), "models/armor/" + m.group(3) + (m.group(2).isEmpty() ? "_layer_1" : "_layer_2"), e.getKey());
             m = PARTICLES.matcher(e.getKey());
             if (m.matches() && owned.contains(m.group(1))) {
                 for (String id : listed(e.getValue(), "textures")) {

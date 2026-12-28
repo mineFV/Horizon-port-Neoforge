@@ -1182,7 +1182,6 @@ says "$TR/out/translated.rs" 'fn jfd_sin(a: f64) -> f64 {'
 says "$TR/out/translated.rs" 'fn jfd_pow(a: f64, b: f64) -> f64 {'
 says "$TR/out/translated.rs" 'mod jfdlibm {'
 says "$TR/out/translated.rs" 'fn jcmpg_f32(a: f32, b: f32) -> i32 {'
-lacks "$TR/out/translated.rs" 'fn jsignum_f32'
 says "$TR/out/translated.rs" 'pub fn numbers__instance(mut l0: Ref) -> JR<i32> {'
 says "$TR/out/translated.rs" 'static JINIT_'
 says "$TR/out/translated.rs" '/// `com.example.numbers.Shapes$Area.twiceArea()I`, called virtually: the method each class selects.'
@@ -1214,6 +1213,8 @@ javac --release 21 -cp "$TR/game:$TR/client" -d "$TR/gamey" test/translate/gamey
 sed 's/numbers/gamey/g; s/Numbers/Gamey/' "$TR/jar/META-INF/neoforge.mods.toml" > "$TR/gamey/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/gamey.jar" -C "$TR/gamey" .
 exits 0 tool translate "$B/jars/gamey.jar" --out "$TR/gamey-out"
+# A helper nothing of it uses isn't written.
+lacks "$TR/gamey-out/translated.rs" 'fn jsignum_f32'
 # What keeps the methods out, piece by piece: each untranslated method's reasons, followed through what it calls.
 exits 0 tool translate "$B/jars/gamey.jar" --out "$TR/gamey-blockers" --blockers
 says "$OUT" "blockers.md, what keeps the mod's methods out, piece by piece (an estimate)."

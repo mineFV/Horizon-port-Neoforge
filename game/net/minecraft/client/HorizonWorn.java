@@ -49,6 +49,28 @@ public final class HorizonWorn {
         return new ModelPart(List.of(), parts);
     }
 
+    /** The armour of one of Horizon's mobs, as it has its boxes ("minecraft:zombie#helmet"...): for each slot a body with the parts it covers alone; null when it says nothing of them. */
+    private static Map<net.minecraft.world.entity.EquipmentSlot, HumanoidModel<LivingEntity>> pieces(EntityRendererProvider.Context context, String mob) {
+        Map<net.minecraft.world.entity.EquipmentSlot, HumanoidModel<LivingEntity>> all = new LinkedHashMap<>();
+        Map<net.minecraft.world.entity.EquipmentSlot, String> layers = new LinkedHashMap<>();
+        layers.put(net.minecraft.world.entity.EquipmentSlot.CHEST, "chestplate");
+        layers.put(net.minecraft.world.entity.EquipmentSlot.LEGS, "leggings");
+        layers.put(net.minecraft.world.entity.EquipmentSlot.FEET, "boots");
+        layers.put(net.minecraft.world.entity.EquipmentSlot.HEAD, "helmet");
+        try {
+            for (Map.Entry<net.minecraft.world.entity.EquipmentSlot, String> e : layers.entrySet()) {
+                ModelPart root = context.bakeLayer(new net.minecraft.client.model.geom.ModelLayerLocation(net.minecraft.resources.ResourceLocation.withDefaultNamespace(mob), e.getValue()));
+                Map<String, ModelPart> parts = new LinkedHashMap<>();
+                for (String part : List.of("head", "hat", "body", "right_arm", "left_arm", "right_leg", "left_leg")) parts.put(part, root.hasChild(part) ? root.getChild(part) : new ModelPart(List.of(), Map.of()));
+                all.put(e.getKey(), new HumanoidModel<>(new ModelPart(List.of(), parts)));
+            }
+        } catch (UnsupportedOperationException e) {
+            com.mojang.logging.LogUtils.getLogger().warn("the mod's plain armour isn't drawn over a " + mob + ": " + net.minecraft.HorizonRefused.why(e));
+            return null;
+        }
+        return all;
+    }
+
     /** The players' renderers, one for each kind of arms, and what the mod adds to them, asked once its client's files are read. */
     static void load(EntityRendererProvider.Context context, Consumer<Event> post) {
         RENDERERS.clear();
@@ -63,8 +85,10 @@ public final class HorizonWorn {
             EntityType<?> type = net.neoforged.neoforge.registries.HorizonRegistries.knownEntityType("minecraft:" + name);
             if (type == null) continue;
             HorizonMobRenderer renderer = new HorizonMobRenderer(context, new HumanoidModel<>(body()));
-            renderer.addLayer(new HumanoidArmorLayer<LivingEntity, HumanoidModel<LivingEntity>, HumanoidModel<LivingEntity>>(renderer, new HumanoidModel<>(body()), new HumanoidModel<>(body()),
-                    context.getModelManager()));
+            HumanoidArmorLayer<LivingEntity, HumanoidModel<LivingEntity>, HumanoidModel<LivingEntity>> armour = new HumanoidArmorLayer<>(renderer, new HumanoidModel<>(body()), new HumanoidModel<>(body()),
+                    context.getModelManager());
+            if (!name.equals("armor_stand")) armour.horizonPieces = pieces(context, name);
+            renderer.addLayer(armour);
             MOBS.put(type, renderer);
         }
         post.accept(new EntityRenderersEvent.AddLayers(new LinkedHashMap<>(MOBS), new LinkedHashMap<>(RENDERERS), context));
