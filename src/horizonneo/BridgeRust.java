@@ -835,17 +835,19 @@ final class BridgeRust {
                 pub rest: Vec<Painted>,
             }
 
-            /// How many times each thing that couldn't be drawn stopped: after twenty, it isn't asked for any more.
-            static STOPPED: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
+            /// How many times each thing that couldn't be drawn stopped, and when it last did: after twenty, it is asked for once in ten seconds (what it lacked may have come: a chunk, an entity).
+            static STOPPED: Mutex<BTreeMap<String, (u32, std::time::Instant)>> = Mutex::new(BTreeMap::new());
 
             fn stopped(what: &str, e: &j::Ref) {
                 j::jdrawn();
-                *lock(&STOPPED).entry(what.to_string()).or_default() += 1;
+                let now = std::time::Instant::now();
+                let times = lock(&STOPPED).get(what).map_or(1, |known| known.0.saturating_add(1));
+                lock(&STOPPED).insert(what.to_string(), (times, now));
                 said(format!("{}: left out, the mod's Java stopped: {}", what, j::jdescribe(e)));
             }
 
             fn gives_up(what: &str) -> bool {
-                lock(&STOPPED).get(what).is_some_and(|n| *n >= 20)
+                lock(&STOPPED).get(what).is_some_and(|(times, last)| *times >= 20 && last.elapsed().as_secs() < 10)
             }
 
             /// The mod's client side made ready to draw the world, once (HorizonBridge.clientLoad): the block entity types it draws, each
