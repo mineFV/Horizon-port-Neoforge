@@ -39,6 +39,39 @@ public final class HorizonEventBus implements IEventBus {
     }
 
     private final List<Entry> entries = new ArrayList<>();
+    private static final EventPriority[] PRIORITIES = EventPriority.values();
+
+    /** The listeners to one class of an event's at a priority, in the order given; `unknown`: the groups of theirs whose order isn't known (post). */
+    private record Step(Class<?> level, List<Entry> here, java.util.Set<Integer> unknown) {}
+
+    /**
+     * What an event of a class goes to at each priority, worked out as one is first posted there and forgotten as a listener comes or goes. A game posts some twenty events a tick and a dozen a
+     * frame, most to one listener or none: looked for each time among all the mod's, they took a third of what its Java did (2026-12-28). Never changed in place: another thread may read it.
+     */
+    private volatile Map<Class<?>, Step[][]> steps = Map.of();
+
+    private Step[] steps(Class<?> event, EventPriority priority) {
+        Map<Class<?>, Step[][]> known = steps;
+        Step[][] all = known.get(event);
+        Step[] found = all == null ? null : all[priority.ordinal()];
+        if (found != null) return found;
+        List<Step> now = new ArrayList<>();
+        for (Class<?> level = event; level != null; level = level.getSuperclass()) {
+            List<Entry> here = new ArrayList<>();
+            for (Entry e : entries) if (e.listener.priority() == priority && typeOf(e) == level) here.add(e);
+            if (!here.isEmpty()) now.add(new Step(level, here, unordered(here)));
+            if (level == Event.class) break;
+        }
+        found = now.toArray(new Step[0]);
+        Step[][] next = new Step[PRIORITIES.length][];
+        if (all != null) System.arraycopy(all, 0, next, 0, next.length);
+        next[priority.ordinal()] = found;
+        Map<Class<?>, Step[][]> more = new HashMap<>(known);
+        more.put(event, next);
+        steps = more;
+        return found;
+    }
+
     /** The targets registered, each with its group: one equal to a target registered is the same (observed). */
     private final Map<Object, Integer> targets = new HashMap<>();
     private int groups;
@@ -84,6 +117,7 @@ public final class HorizonEventBus implements IEventBus {
         int group = ++groups;
         targets.put(target, group);
         for (Listener l : found) entries.add(new Entry(l, target, group));
+        steps = Map.of();
     }
 
     /** The listeners a registration of that target gives (register). */
@@ -104,7 +138,7 @@ public final class HorizonEventBus implements IEventBus {
             if (type == null || !Event.class.isAssignableFrom(type)) {
                 throw refused(c, "its @SubscribeEvent method " + subscriberName(id) + " doesn't take one event, which isn't observed");
             }
-            found.add(new Listener(EventPriority.values()[(flags >> 2) & 7], (flags & 2) != 0, type, new Subscriber(id, isClass ? null : target)));
+            found.add(new Listener(PRIORITIES[(flags >> 2) & 7], (flags & 2) != 0, type, new Subscriber(id, isClass ? null : target)));
         }
         if (wrong != null) {
             throw refused(c, "NeoForge refuses it (an IllegalArgumentException), its @SubscribeEvent method " + wrong
@@ -171,6 +205,7 @@ public final class HorizonEventBus implements IEventBus {
     @Override
     public <T extends Event> void addListener(EventPriority priority, boolean receiveCanceled, Class<T> type, Consumer<T> listener) {
         entries.add(new Entry(new Listener(priority, receiveCanceled, type, listener), null, ++groups));
+        steps = Map.of();
     }
 
     @Override
@@ -192,6 +227,7 @@ public final class HorizonEventBus implements IEventBus {
         Integer group = targets.remove(target);
         if (group != null) {
             entries.removeIf(e -> e.group == group);
+            steps = Map.of();
             return;
         }
         for (Entry e : entries) {
@@ -210,7 +246,7 @@ public final class HorizonEventBus implements IEventBus {
      */
     @Override
     public <T extends Event> T post(T event) {
-        for (EventPriority priority : EventPriority.values()) post(priority, event, null);
+        for (EventPriority priority : PRIORITIES) post(priority, event, null);
         return event;
     }
 
@@ -228,17 +264,17 @@ public final class HorizonEventBus implements IEventBus {
      * sake (the bridge's ModifyDefaultComponentsEvent: Mekanism adds one listener per item).
      */
     public <T extends Event> T postPassingRefusals(T event, Consumer<UnsupportedOperationException> refused) {
-        for (EventPriority priority : EventPriority.values()) post(priority, event, refused);
+        for (EventPriority priority : PRIORITIES) post(priority, event, refused);
         return event;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private <T extends Event> T post(EventPriority priority, T event, Consumer<UnsupportedOperationException> refused) {
-        List<Entry> all = new ArrayList<>(entries);
-        for (Class<?> level = event.getClass(); level != null; level = level.getSuperclass()) {
-            List<Entry> here = new ArrayList<>();
-            for (Entry e : all) if (e.listener.priority() == priority && typeOf(e) == level) here.add(e);
-            java.util.Set<Integer> unknown = unordered(here), told = new java.util.HashSet<>();
+        for (Step step : steps(event.getClass(), priority)) {
+            Class<?> level = step.level();
+            List<Entry> here = step.here();
+            java.util.Set<Integer> unknown = step.unknown();
+            java.util.Set<Integer> told = unknown.isEmpty() ? unknown : new java.util.HashSet<>();
             for (Entry e : here) {
                 if (!unknown.contains(e.group) || !told.add(e.group)) continue;
                 UnsupportedOperationException x = new UnsupportedOperationException("two @SubscribeEvent methods of " + registered(e.target) + " listen to "
@@ -264,7 +300,6 @@ public final class HorizonEventBus implements IEventBus {
                             ? new UnsupportedOperationException("the listener " + subscriberName(s.id()) + " refused: " + x.getMessage(), x) : x);
                 }
             }
-            if (level == Event.class) break;
         }
         return event;
     }

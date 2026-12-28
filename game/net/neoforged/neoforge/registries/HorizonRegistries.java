@@ -13,6 +13,13 @@ import net.minecraft.resources.ResourceKey;
  */
 public final class HorizonRegistries {
     private static final Map<ResourceKey<?>, Supplier<?>> SUPPLIERS = new java.util.LinkedHashMap<>();
+    /** The same keys by their registry, in the same order. */
+    private static final Map<net.minecraft.resources.ResourceLocation, List<ResourceKey<?>>> NAMED = new java.util.HashMap<>();
+
+    private static void put(ResourceKey<?> key, Supplier<?> supplier) {
+        if (SUPPLIERS.put(key, supplier) == null) NAMED.computeIfAbsent(key.registry(), r -> new java.util.ArrayList<>()).add(key);
+    }
+
     private static final Map<ResourceKey<?>, Object> VALUES = new HashMap<>();
     /** The key of each value made, by identity. */
     private static final Map<Object, ResourceKey<?>> KEYS = new java.util.IdentityHashMap<>();
@@ -258,7 +265,7 @@ public final class HorizonRegistries {
 
     /** What NeoForge registers of its own when a mod asks for it (milk as a fluid). Not the game's API. */
     public static synchronized void neoForges(ResourceKey<?> key, Supplier<?> supplier) {
-        SUPPLIERS.putIfAbsent(key, supplier);
+        if (!SUPPLIERS.containsKey(key)) put(key, supplier);
     }
 
     /** Observed: the game's fluids' types, NeoForgeMod's; another library's fluid's type isn't modelled. */
@@ -648,7 +655,7 @@ public final class HorizonRegistries {
     static void registerNow(ResourceKey<?> key, Object value) {
         synchronized (HorizonRegistries.class) {
             if (SUPPLIERS.containsKey(key) || VALUES.containsKey(key)) throw new IllegalStateException("Adding duplicate key '" + key + "' to registry");
-            SUPPLIERS.put(key, () -> value);
+            put(key, () -> value);
         }
         get(key);
     }
@@ -704,7 +711,7 @@ public final class HorizonRegistries {
             if (!register.getRegistryKey().location().equals(registry.location())) continue;
             for (DeferredHolder<?, ?> entry : register.getEntries()) keys.add(entry.getKey());
         }
-        for (ResourceKey<?> key : SUPPLIERS.keySet()) if (key.registry().equals(registry.location())) keys.add(key);
+        keys.addAll(NAMED.getOrDefault(registry.location(), List.of()));
         return List.copyOf(keys);
     }
 
@@ -716,7 +723,7 @@ public final class HorizonRegistries {
     }
 
     static synchronized void add(ResourceKey<?> key, Supplier<?> supplier) {
-        SUPPLIERS.put(key, supplier);
+        put(key, supplier);
     }
 
     /** The value registered at key, made the first time; null when nothing was registered there. */
