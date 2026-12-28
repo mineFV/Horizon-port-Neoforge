@@ -1127,10 +1127,21 @@ final class BridgeRust {
                 (!placed && late.id == id && &late.before == nbt).then_some(late.after)
             }
 
-            /// One written nowhere, its chunk gone meanwhile: kept until it comes back.
-            pub fn late(write: Write) {
+            /// One that couldn't be written, its chunk going or gone: what is kept of it says again that Horizon hasn't that, for its
+            /// chunk's next turn, or its unloading (tell). One let go already, as the server stops, waits for its chunk to come back,
+            /// kept with the world: true, and the world's compound is another (world_kept).
+            pub fn late(write: Write) -> bool {
+                if let Some(k) = lock(&KEPT).get_mut(&write.pos) {
+                    if k.saved == write.after {
+                        k.saved = write.before;
+                        k.next.get_or_insert(write.after);
+                        k.refused = true;
+                    }
+                    return false;
+                }
                 lock(&LATE).insert(write.pos, Late { id: write.id, before: write.before, after: write.after });
                 lock(&DATA).1 = true;
+                true
             }
 
             /// Its Java saved, as the game saves a block entity: `k.next`, when that isn't what Horizon has. Its items are
@@ -1166,6 +1177,7 @@ final class BridgeRust {
             /// What is saved of it and not in Horizon's compound yet, to write there now.
             fn write_now(pos: At, k: &mut Kept) -> Option<Write> {
                 let after = k.next.take()?;
+                k.refused = false;
                 let before = std::mem::replace(&mut k.saved, after.clone());
                 Some(Write { pos, id: k.id.clone(), before, after })
             }
@@ -1180,7 +1192,7 @@ final class BridgeRust {
                     .filter(|(pos, k)| {
                         let turn = (now + (pos[0] >> 4).wrapping_mul(31).wrapping_add(pos[2] >> 4).rem_euclid(SAVE_EVERY as i32) as u64) % SAVE_EVERY == 0;
                         // One that doesn't tick may still be changed by those that do: its chunk's turn comes for it too.
-                        stopping || turn || k.new || k.ticker.is_some() && (k.unsaved && (k.ticked < now || k.drawn && (told || k.told)) || k.next.is_some() && k.ticked < now)
+                        stopping || turn || k.new || k.ticker.is_some() && (k.unsaved && (k.ticked < now || k.drawn && (told || k.told)) || k.next.is_some() && k.ticked < now && !k.refused)
                     })
                     .map(|(pos, _)| *pos)
                     .collect();
@@ -1211,16 +1223,22 @@ final class BridgeRust {
                     Ok(_) => {}
                     Err(e) => said(format!("the mod's saved data couldn't be saved: {}", j::jdescribe(&e))),
                 }
-                if !std::mem::replace(&mut data.1, false) {
-                    return None;
-                }
+                let changed = data.1;
+                drop(data);
+                changed.then(world_kept)
+            }
+
+            /// What the world keeps of the mod's, as it is now.
+            pub fn world_kept() -> Compound {
+                let mut data = lock(&DATA);
+                data.1 = false;
                 let mut late = Compound::new();
                 for (pos, l) in lock(&LATE).iter() {
                     let one = [("id", Tag::String(JavaString::from(l.id.as_str()))), ("before", Tag::Compound(l.before.clone())), ("after", Tag::Compound(l.after.clone()))];
                     late.insert(JavaString::from(format!("{} {} {} {}", pos[0], pos[1], pos[2], dimension(pos[3])).as_str()), Tag::Compound(one.into_iter().map(|(k, v)| (JavaString::from(k), v)).collect()));
                 }
                 let whole = [("data", Tag::Compound(data.0.clone())), ("late", Tag::Compound(late))];
-                Some(whole.into_iter().map(|(k, v)| (JavaString::from(k), v)).collect())
+                whole.into_iter().map(|(k, v)| (JavaString::from(k), v)).collect()
             }
 
             /// The block entity at `pos` saved now, whatever its turn, and what is left to write: for who reads its compound at once.
@@ -2604,6 +2622,8 @@ final class BridgeRust {
                 /// Java has run since it was saved, and whether it has been saved at all; whether Horizon's clients draw it from
                 /// its compound.
                 next: Option<Compound>,
+                /// Whether Horizon refused to write it last, its chunk going (late).
+                refused: bool,
                 ticked: u64,
                 unsaved: bool,
                 new: bool,
@@ -3853,7 +3873,7 @@ final class BridgeRust {
                         said(format!("{} at {:?}: what its block does once placed stopped in the mod's Java: {}", id, pos, j::jdescribe(&e)));
                     }
                 }
-                Ok(Some(Kept { id: id.to_string(), object, ticker: None, loaded: false, saved: nbt.clone(), keys: BTreeSet::new(), next: None, ticked: 0, unsaved: true, new: true,
+                Ok(Some(Kept { id: id.to_string(), object, ticker: None, loaded: false, saved: nbt.clone(), keys: BTreeSet::new(), next: None, refused: false, ticked: 0, unsaved: true, new: true,
                     drawn: false, told: false, horizon: Vec::new(), java: None, slots: 0 }))
             }
 

@@ -1459,27 +1459,28 @@ final class SdkRust {
 
             /// What the bridge left to write as a server's tick ended (Ended): each block entity's compound, the keys the Java
             /// wrote last taken out and those it saves now put in, so that Horizon's own (its item slots) stay; one whose chunk has gone
-            /// meanwhile kept for when it comes back.
+            /// meanwhile, or is going (Horizon still reads it then, and writes it no more), kept for when it comes back.
             fn written(host: &mut dyn ServerHost, ended: bridge::Ended) {
+                let mut world = ended.world;
                 for write in ended.writes {
                     let [x, y, z, level] = write.pos;
                     let entity = host.level(&bridge::dimension(level)).and_then(|l| host.block_entity(l, [x, y, z]));
-                    let Some((entity, mut data)) = entity.and_then(|e| Some((e, e.data(&*host)?))) else {
-                        bridge::late(write);
-                        continue;
-                    };
-                    for key in write.before.keys() {
-                        data.remove(key);
-                    }
-                    data.extend(write.after);
-                    if let Err(e) = entity.replace_data(&mut *host, data) {
-                        bridge::said(format!("{} at {:?}: what its Java saves couldn't be written: {e:?}", write.id, write.pos));
+                    let put = entity.and_then(|entity| {
+                        let mut data = entity.data(&*host)?;
+                        for key in write.before.keys() {
+                            data.remove(key);
+                        }
+                        data.extend(write.after.clone());
+                        entity.replace_data(&mut *host, data).ok()
+                    });
+                    if put.is_none() && bridge::late(write) {
+                        world = Some(bridge::world_kept());
                     }
                 }
                 for (entity, saved) in ended.entities {
                     keep_own(host, entity, saved);
                 }
-                if let Some(kept) = ended.world {
+                if let Some(kept) = world {
                     if let Err(e) = WORLD_KEEPS.set(host.attachments(), Holder::Level, kept) {
                         bridge::said(format!("what the world keeps of the mod's can't be written: {e:?}"));
                     }

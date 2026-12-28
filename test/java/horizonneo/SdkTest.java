@@ -109,8 +109,8 @@ final class SdkTest {
                 && lib.contains("slots_kept().entry(at).or_insert_with(|| event.entity.items.to_vec());"));
         c.yes("the slots the Java changed written, then told to the bridge", lib.contains("ItemStack::from_nbt(&*host, &saved)") && lib.contains("bridge::wrote(at, &now);"));
         c.yes("what the bridge saves at a server's tick's end written, what of it Horizon has kept", lib.contains("let ended = bridge::server_tick(post, running, &mut world);") && lib.contains("            ended\n        };\n        written(host, ended);")
-                && lib.contains("for key in write.before.keys() {\n            data.remove(key);\n        }\n        data.extend(write.after);") && lib.contains("entity.replace_data(&mut *host, data)")
-                && lib.contains("bridge::late(write);"));
+                && lib.contains("for key in write.before.keys() {\n                data.remove(key);\n            }\n            data.extend(write.after.clone());\n            entity.replace_data(&mut *host, data).ok()"));
+        c.yes("one that can't be written, its chunk going, kept, and in what the world keeps when the server stops", lib.contains("if put.is_none() && bridge::late(write) {\n            world = Some(bridge::world_kept());"));
         c.yes("what another of the Java's threads asks answered as the server's tick ends", lib.contains("if post {\n                bridge::asides(&mut world);\n            }"));
         c.yes("what the Java asks of entities, players, rays and blasts answered by entities.rs", lib.contains("mod entities;") && lib.contains("if let Ok(told) = entities::answer(&mut *host, level, &question) {"));
         c.yes("a server that starts, stops and has stopped told to the bridge, what its world keeps of the mod's attached to its level",

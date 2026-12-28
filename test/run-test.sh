@@ -1718,10 +1718,12 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     says "$BR/ran.txt" 'no longer ticked: Some("=6 330")'
     says "$BR/ran.txt" "its chunk gone: 37 64 5 minecraft:overworld was saved 98 behind (true)"
     says "$BR/ran.txt" 'its chunk back: Some("+37 331")'
-    says "$BR/ran.txt" "the server stops: 397, 330 and 333 ticks"
+    says "$BR/ran.txt" 'refused as its chunk goes: [(331, false)], at once again false, then kept from what it was true'
+    says "$BR/ran.txt" 'its chunk back too: Some("+6 331")'
+    says "$BR/ran.txt" "the server stops: 496, 332 and 432 ticks"
     says "$BR/ran.txt" 'the world keeps: {counter_opened:{times:Int(2)},"horizon:names":{00000000-0000-0000-0000-000000000007:"Somebody",00000000-0000-0001-0000-000000000002:"Drover",00000000-0000-0005-0000-000000000006:"Clicker",41c82c87-7afb-4024-ba57-13d2c99cae77:"Turner"},"horizon:players":{00000000-0000-0005-0000-000000000006:{"counter:times":Int(2)}}}; 0 late'
     says "$BR/ran.txt" "the world opened again: stopping:2 unload unload stopped:true about:true load:true load:false starting started:3 "
-    says "$BR/ran.txt" "ticked twice: 398, 331 and 334 ticks written"
+    says "$BR/ran.txt" "ticked twice: 497, 333 and 433 ticks written"
     # What the player's tallies attached to them: through a death what says it stays, above; back in the next world, and through a return from the End, all.
     says "$BR/ran.txt" 'kept of the player: {00000000-0000-0005-0000-000000000006:{"counter:last":"in the air","counter:times":Int(3)}}'
     # Most ticks find the block entity as the last one left it, and copy nothing of it.
@@ -1747,7 +1749,7 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     # A thread the mod starts looks through a chunk (Searcher), answered as the server ticks, a chunk's blocks sixteen high at a time.
     says "$BR/ran.txt" "4351 stone, 3840 air, 1 others from BlockPos{x=16, y=31, z=26} Block{minecraft:lever}[face=floor,facing=east,powered=true] true true"
     says "$BR/ran.txt" "sections asked: sectionempty 16 16 16, sectionempty 16 64 16, sectionempty 16 80 16, section 16 16 16, section 16 32 16"
-    says "$BR/ran.txt" "ticked as they were left: 1279; not so after all: 34"
+    says "$BR/ran.txt" "ticked as they were left: 1478; not so after all: 35"
     # A block entity the mod asks for before it ticks, blocks it sets, replaces and takes away itself (the same notes in a NeoForge
     # server: essais' explore Piles), items used by their own code and the block's, and a slot of more than a stack.
     says "$BR/ran.txt" 'pile: {"horizon:slots":Byte(1),notes:"north 7 again true; built true true true [made level cleared invalidated:false]; there 40; replaced true true true [onRemove:pump,false,true removed:false invalidated:true after:true]; taken true true true true",ticks:Int(5)}'
@@ -1787,12 +1789,13 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     says "$BR/ran.txt" 'a recipe that can'\''t be read: nothing'
     # The bridge's words: Counter's listener whose lambda refuses (Counter.chance), passed by; the stack whose start its
     # codec refuses, as the game says it reading such a stack (ItemStack.parse); the call made while it waited, of an item whose bar is Horizon's; the server ticks' two of one class whose
-    # order is unknown, said once; the recipe its serializer refuses and
+    # order is unknown, said once; the armour's boxes over a mob, which this test's client doesn't give; the recipe its serializer refuses and
     # the item its data map names that isn't there, each time they are read, as the game says them, how many recipes were read, and the crafting recipe that can't be. Nothing else.
     SAID="[WARN] ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: a lambda's method isn't translated: com.example.counter.Counter.chance(Lnet/neoforged/neoforge/event/ModifyDefaultComponentsEvent;)V (horizon-port-neoforge)
 [ERROR] Tried to load invalid item: 'seconds below 0: -5 missed input: {\"counter:start\":{seconds:-5L}}'
 [counter] an item: its bar couldn't be drawn: java.lang.UnsupportedOperationException: an item's own bar is Horizon's: isBarVisible (horizon-port-neoforge)
 [WARN] ServerTickEvent.Pre: passed by, the others ran: two @SubscribeEvent methods of com.example.counter.ServerTicks\$Twins listen to net.neoforged.neoforge.event.tick.ServerTickEvent\$Pre at NORMAL: NeoForge calls them in the order getDeclaredMethods gives, which isn't known (horizon-port-neoforge)
+[WARN] the mod's plain armour isn't drawn over a zombie: java.lang.UnsupportedOperationException: the boxes of the game's model layer minecraft:zombie#chestplate isn't modelled (horizon-port-neoforge)
 [ERROR] Parsing error loading recipe counter:broken: Value 0 outside of range [1:1000]
 [ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist
 [WARN] 4 of 5 recipes read

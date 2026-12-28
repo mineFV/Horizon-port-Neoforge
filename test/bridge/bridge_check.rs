@@ -1395,6 +1395,30 @@ fn saved() {
     }).collect::<Vec<_>>().join(", ") + &format!(" ({})", late.len() == 1 && before == count(&compounds[&FAR])));
     let back = whole(&mut compounds, &mut kept, &[A, FAR]).map(|(_, s)| s.split(", ").filter(|one| one.contains("+37")).collect::<Vec<_>>().join(", "));
     println!("its chunk back: {:?}", back);
+    // As its chunk goes Horizon still reads the one at 6, and writes it no more: what it was then is not lost with the chunk.
+    whole(&mut compounds, &mut kept, &[A, B, FAR]);
+    bridge::server_tick(false, true, &mut world);
+    let mut refused = Vec::new();
+    for write in bridge::server_tick(true, true, &mut world).writes {
+        let at = here(write.pos);
+        if at == B {
+            refused.push((count(&write.after), bridge::late(write)));
+        } else if let Some(next) = compounds.get(&at).map(|before| written(before, &write)) {
+            compounds.insert(at, next);
+        }
+    }
+    kept = None;
+    let again = whole(&mut compounds, &mut kept, &[A, FAR]).is_some_and(|(_, s)| s.contains("=6"));
+    bridge::unloaded(o(B));
+    waited = 0;
+    while kept.is_none() && waited < 200 {
+        whole(&mut compounds, &mut kept, &[A, FAR]);
+        waited += 1;
+    }
+    let of = |name: &str| part(&kept, "late").values().filter_map(|v| match v { Tag::Compound(c) => c.get(&JavaString::from(name)).cloned(), _ => None }).collect::<Vec<_>>();
+    println!("refused as its chunk goes: {refused:?}, at once again {again}, then kept from what it was {}", of("before") == [Tag::Compound(compounds[&B].clone())]);
+    let back = whole(&mut compounds, &mut kept, &[A, B, FAR]).map(|(_, s)| s.split(", ").filter(|one| one.contains("+6")).collect::<Vec<_>>().join(", "));
+    println!("its chunk back too: {:?}", back);
     // A player uses a tally twice in the air, then dies: of what is attached to them, what says so is kept, with the world.
     let who = (5u128 << 64) | 6;
     for _ in 0..2 {
