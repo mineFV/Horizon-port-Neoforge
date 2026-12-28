@@ -2,7 +2,7 @@ package net.minecraft.server.level;
 
 /**
  * The stand-in for the game's ChunkMap: a level's, with its players' map (as the mod's access transformer opens it),
- * which knows none (PlayerMap); its other members refusing.
+ * (PlayerMap); its other members refusing.
  */
 public class ChunkMap extends net.minecraft.world.level.chunk.storage.ChunkStorage implements net.minecraft.server.level.ChunkHolder.PlayerProvider, net.minecraft.server.level.GeneratingChunkMap {
     /** HorizonBridge's level's (ServerChunkCache): the game's own constructor takes the server's storage and loops. */

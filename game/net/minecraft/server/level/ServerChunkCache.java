@@ -9,6 +9,7 @@ public class ServerChunkCache extends net.minecraft.world.level.chunk.ChunkSourc
     ServerChunkCache(ServerLevel level) {
         super();
         this.level = level;
+        chunkMap.playerMap.horizonLevel = level;
     }
     private final ServerLevel level;
     public final net.minecraft.server.level.ChunkMap chunkMap = new ChunkMap();
