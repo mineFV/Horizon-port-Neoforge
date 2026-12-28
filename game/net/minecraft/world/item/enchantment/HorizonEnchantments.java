@@ -50,6 +50,9 @@ public final class HorizonEnchantments {
         if (known != null) return known;
         String file = net.minecraft.world.level.HorizonWorld.file(id.getNamespace() + ":enchantment/" + id.getPath() + ".json");
         if (file == null) return null;
+        // While the world was asked for its file, another thread may have made it.
+        known = READ.get(id);
+        if (known != null) return known;
         JsonObject json = com.google.gson.JsonParser.parseString(file).getAsJsonObject();
         List<net.minecraft.world.entity.EquipmentSlotGroup> slots = new ArrayList<>();
         for (JsonElement slot : json.getAsJsonArray("slots")) {

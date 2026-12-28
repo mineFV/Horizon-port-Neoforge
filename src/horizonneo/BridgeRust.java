@@ -1788,7 +1788,11 @@ final class BridgeRust {
             fn aside(question: &[u16]) -> Option<Vec<u16>> {
                 let (answer, answered) = channel();
                 lock(&ASIDE).as_mut()?.push((question.to_vec(), answer));
-                told_with(answered.recv().ok()?)
+                // The stand-ins' own monitors aren't held meanwhile: whose turn it is may need one, and the server's comes after it, or not at all while the game is paused.
+                let held = j::jours_let_go();
+                let said = answered.recv();
+                j::jours_taken_back(held);
+                told_with(said.ok()?)
             }
 
             /// From a thread of Horizon's that has no server's world: what the server's answers at its next tick, or while it waits for its turn (asides, serve). None when it doesn't within a tenth of a
@@ -2235,14 +2239,14 @@ final class BridgeRust {
             }
 
             /// The players whose menu the mod's Java opened since this was last asked, but by a use Horizon was answered (HorizonBridge.menusOpened).
-            pub fn menus_opened() -> Vec<u128> {
+            pub fn menus_opened(world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Vec<u128> {
                 let told = run(|| {
                     if LOADED.is_err() {
                         return None;
                     }
                     let _side = Side::enter(1);
                     menus_opened_of().ok().flatten()
-                }, &mut |_| None);
+                }, world);
                 let number = |n: &str| n.parse::<i64>().ok().map(|n| u128::from(n as u64));
                 told.flatten().unwrap_or_default().lines().filter_map(|line| line.split_once(' ')).filter_map(|(most, least)| Some(number(most)? << 64 | number(least)?)).collect()
             }

@@ -845,6 +845,9 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
 - **A click beside the frame isn't always a click outside** (2026-12-28; AbstractContainerScreen): a helmet taken from a cube's side bar was thrown to the ground, the slot being past the screen's edge. The
   bar had been drawn, and looked at; nobody had taken anything from it. What a screen shows and what it does are two checks.
 - **What aims at a block may do nothing to it** (2026-12-28; `larger_at`): with their shapes right, a digital miner's upper cells could be aimed at, and neither opened its screen nor gave it back when broken.
+- **A monitor held while the world is asked can stop the game for good** (2026-12-28; JarRust, `jours_let_go`): the digital miner's thread asked what a tag holds inside a synchronized stand-in, the client's turn wanted
+  the same class as its world loaded, and the server, which answers such a thread, waited for that turn. A thread that isn't the one whose turn it is lets go of the stand-ins' own monitors while it waits (never the
+  mod's), so whatever makes something after asking looks again whether another thread has made it. `essais/tools/held` lists where one is held as the world is asked. A frozen game is told by `gdb -p`.
 
 ## Not verified yet
 

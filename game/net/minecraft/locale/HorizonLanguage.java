@@ -64,9 +64,10 @@ public final class HorizonLanguage extends Language {
 
     private String own(String key) {
         if (own == null) {
-            own = new HashMap<>();
             String file = net.minecraft.world.level.HorizonAsk.ask("ownlang");
-            if (file != null) read(file, own);
+            Map<String, String> read = new HashMap<>();
+            if (file != null) read(file, read);
+            own = read;
         }
         return own.get(key);
     }

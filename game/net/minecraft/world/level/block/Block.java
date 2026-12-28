@@ -110,6 +110,8 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
 
     /** HorizonGameBlocks': whether it was made while no world answered, its states not known yet. Not the game's API. */
     boolean horizonUnstated;
+    /** What its states were made of, as Horizon says them (HorizonGameBlocks.settle). */
+    String horizonStated;
 
     /** HorizonGameBlocks': its states, known since it was made. Not the game's API. */
     void horizonRestate(net.minecraft.world.level.block.state.StateDefinition<Block, BlockState> states) {

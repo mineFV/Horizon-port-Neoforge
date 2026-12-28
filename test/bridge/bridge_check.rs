@@ -986,6 +986,45 @@ fn main() {
         other => format!("{other:?}"),
     };
     println!("held: {held}");
+    // A thread of its own asks what a tag holds, and no one answers it yet: another of Horizon's threads, which has no world to answer it with, asks the
+    // Java something that goes through the same classes, and doesn't wait for it. Then the server answers it.
+    let open = || {
+        let mut about = Compound::new();
+        about.insert(JavaString::from("state"), Tag::String(JavaString::from("counter:counter[lit=false]")));
+        about.insert(JavaString::from("how"), Tag::String(JavaString::from("WATER")));
+        about
+    };
+    let tagged = |question: &[u16]| match bare(question).as_str() {
+        "intag fluid minecraft:empty minecraft:water" => Some("false".encode_utf16().collect()),
+        "intag block counter:counter counter:unheard" => Some("true".encode_utf16().collect()),
+        _ => world(question),
+    };
+    let asked = bridge::event("block_open", open(), &mut |question| tagged(question)).map(|said| shown(&said));
+    ticks([1015, 100, 1000], 1, &mut Compound::new());
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    let (done, over) = std::sync::mpsc::channel();
+    let about = open();
+    std::thread::spawn(move || done.send(bridge::event("block_open", about, &mut |_| None).map(|said| shown(&said))));
+    let said = over.recv_timeout(std::time::Duration::from_secs(20));
+    println!("beside one that waits: {}", said.map_or("it waits too".to_string(), |said| format!("{said:?}, {}", said == asked)));
+    // Its question, then whatever else that brings it to ask.
+    let mut left = 5000;
+    while left > 0 {
+        let mut heard = false;
+        bridge::asides(&mut |question: &[u16]| {
+            heard = true;
+            tagged(question)
+        });
+        left = if heard { 300 } else { left - 1 };
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let mut told = Compound::new();
+    ticks([1015, 101, 1000], 1, &mut told);
+    let told = match told.get(&JavaString::from("goings")) {
+        Some(Tag::String(text)) => String::from_utf16_lossy(&text.0).split("unheard: ").nth(1).unwrap_or("none").to_string(),
+        other => format!("{other:?}"),
+    };
+    println!("unheard: {told}");
     // A block with a menu and a screen of its own, opened by its own code (DialBlock): used crouching, nothing; used, its
     // menu open and its screen drawn, its frame split where the slots go, each part from the furthest to the nearest. The mouse over its
     // button, then its gauge: a tooltip; pressed, the button sends its server a message, handled at the server's next

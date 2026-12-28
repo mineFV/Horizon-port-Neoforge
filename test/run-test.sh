@@ -1052,7 +1052,7 @@ echo; echo "== bridge"
 # Horizon's NBT (test/bridge/) and run as Horizon's block-entity tick runs it: the mod's own Java counts the ticks and saves them.
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
 # All but Counter.chance, which calls Math.random: the model refuses it, its method reference refusing when run.
-says "$OUT" "counter.jar: 345 of 346 methods translated from their bytecode"
+says "$OUT" "counter.jar: 347 of 348 methods translated from their bytecode"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1278,7 +1278,10 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     # A thread the mod starts looks through a chunk (Searcher), answered as the server ticks, a chunk's blocks sixteen high at a time.
     says "$BR/ran.txt" "4351 stone, 3840 air, 1 others from BlockPos{x=16, y=31, z=26} Block{minecraft:lever}[face=floor,facing=east,powered=true] true true"
     says "$BR/ran.txt" "sections asked: sectionempty 16 16 16, sectionempty 16 64 16, sectionempty 16 80 16, section 16 16 16, section 16 32 16"
-    says "$BR/ran.txt" "ticked as they were left: 1478; not so after all: 35"
+    # A thread the mod starts waits for its answer in one of the stand-ins' classes: another turn that goes through it doesn't.
+    says "$BR/ran.txt" 'beside one that waits: Some("yes=Byte(0)"), true'
+    says "$BR/ran.txt" "unheard: true"
+    says "$BR/ran.txt" "ticked as they were left: 1478; not so after all: 37"
     # A block entity the mod asks for before it ticks, blocks it sets, replaces and takes away itself (the same notes in a NeoForge
     # server: essais' explore Piles), items used by their own code and the block's, and a slot of more than a stack.
     says "$BR/ran.txt" 'pile: {"horizon:slots":Byte(1),notes:"north 7 again true; built true true true [made level cleared invalidated:false]; there 40; replaced true true true [onRemove:pump,false,true removed:false invalidated:true after:true]; taken true true true true",ticks:Int(5)}'
@@ -1365,7 +1368,7 @@ echo; echo "== from the jar to the package"
 # `port` on made-up facts of the Counter mod, then `pack` on a stand-in for an SDK's folder.
 if [ -x "$TOOLS/horizon-port-pack" ] && [ -x "$TOOLS/cargo-horizon-mod" ]; then
   exits 0 tool port "$B/jars/counter.jar" --horizon-tools "$TOOLS" --facts test/fixture/facts/counter.json --refuse-when-run --out "$BR/ported"
-  says "$OUT" 'Java: 346 of 346 methods translated to Rust'
+  says "$OUT" 'Java: 348 of 348 methods translated to Rust'
   says "$OUT" "Machines: 1 block with a block entity; 1 type ticked by the mod's own Java (report/machines.md)"
   says "$OUT" 'Content: counter.hmod'
   for f in sdk/java.rs sdk/bridge.rs sdk/types.json sdk/recipes.json sdk/configs.json content/horizon-mod.toml report/translation.md; do is_file "$BR/ported/$f"; done

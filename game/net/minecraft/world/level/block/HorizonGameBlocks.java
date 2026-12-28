@@ -148,6 +148,7 @@ public final class HorizonGameBlocks {
 
     /** Its default state, Horizon's. */
     private static void settle(Block block, String said) {
+        block.horizonStated = said;
         String text = said.substring(said.indexOf(';') + 1);
         BlockState state = find(block, text);
         if (state != null) block.registerDefaultState(state);
@@ -224,7 +225,8 @@ public final class HorizonGameBlocks {
     /** The states of a block of the game's as Horizon says them now: one made while no world answered gets its own; as it was while none does. */
     static synchronized void restate(Block block) {
         String said = HorizonWorld.states(String.valueOf(block.horizonId()));
-        if (said == null) return;
+        // Made of that already, by another thread while the world was asked: its states stay the same objects.
+        if (said == null || said.equals(block.horizonStated)) return;
         HorizonRegistries.metBlock(String.valueOf(block.horizonId()));
         making = properties(said);
         try {

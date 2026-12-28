@@ -179,11 +179,14 @@ final class HereRust {
 
             /// A tick of the server's ends: menus the mod opened otherwise than by a use Horizon asked about (a button of its screen's) are opened, those open kept in step.
             pub fn ticked(host: &mut dyn ServerHost) {
-                for uuid in bridge::menus_opened() {
+                let level = host.level(crate::OVERWORLD);
+                // With a world to answer of: a thread of the mod's may hold what this turn waits for.
+                for uuid in bridge::menus_opened(&mut |question: &[u16]| crate::answer(&mut *host, level, Some(crate::OVERWORLD), question, false)) {
                     if let Some(player) = host.player(uuid) {
                         let level = player.level(&*host);
                         if !open(host, level, player) {
-                            bridge::menu_closed(uuid, &mut |_| None);
+                            let dimension = level.and_then(|l| l.dimension().id(&*host)).map(|d| d.to_string());
+                            bridge::menu_closed(uuid, &mut |question: &[u16]| crate::answer(&mut *host, level, dimension.as_deref(), question, false));
                         }
                     }
                 }

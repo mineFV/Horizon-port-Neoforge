@@ -1293,6 +1293,11 @@ final class MethodRust {
         final Map<Integer, Boolean> sides;
         int temps;
 
+        /** "_ours" in a stand-in for one of the game's classes, whose monitors may be let go while its thread waits for the world (JarRust, jours_let_go). */
+        private String ours() {
+            return world.jar.contains(owner) || Library.library(owner) ? "" : "_ours";
+        }
+
         Writer(String owner, ClassData.Method m, ClassData.Pool pool, String function, JavaWorld world, Names names) {
             this.owner = owner;
             this.m = m;
@@ -1455,7 +1460,7 @@ final class MethodRust {
             boolean synced = (m.access() & SYNCHRONIZED) != 0;
             if (synced) {
                 String monitor = m.isStatic() ? "jclass_object(" + names.id(owner) + ")" : locals.get(0).get('A') + ".clone()";
-                out.append("    let jmonitor: Ref = ").append(monitor).append(";\n    jmonitor_enter(&jmonitor)?;\n");
+                out.append("    let jmonitor: Ref = ").append(monitor).append(";\n    jmonitor_enter").append(ours()).append("(&jmonitor)?;\n");
                 String type = "JR<" + (r.equals("V") ? "()" : rust(r)) + ">";
                 out.append("    let jresult: ").append(type).append(" = (|| -> ").append(type).append(" {\n");
             }
@@ -1473,7 +1478,7 @@ final class MethodRust {
                 });
                 out.append("            _ => unreachable!(),\n        }\n    }\n");
             }
-            if (synced) out.append("    })();\n    jmonitor_exit(&jmonitor)?;\n    jresult\n");
+            if (synced) out.append("    })();\n    jmonitor_exit").append(ours()).append("(&jmonitor)?;\n    jresult\n");
             out.append("}\n");
             return new Done(out.toString(), helpers);
         }
@@ -1733,7 +1738,7 @@ final class MethodRust {
                 } else if (op == MONITORENTER || op == MONITOREXIT) {
                     V v = stack.removeLast();
                     settle();
-                    lines.add((op == MONITORENTER ? "jmonitor_enter(" : "jmonitor_exit(") + ref(v) + ")?;");
+                    lines.add((op == MONITORENTER ? "jmonitor_enter" : "jmonitor_exit") + ours() + "(" + ref(v) + ")?;");
                 } else if (op == ATHROW) {
                     V v = stack.removeLast();
                     lines.add("return Err(jthrow(" + val(v) + "));");

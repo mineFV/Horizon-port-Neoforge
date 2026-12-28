@@ -41,6 +41,9 @@ public final class HorizonDamageTypes {
         if (known != null) return known;
         String file = net.minecraft.world.level.HorizonWorld.file(id.getNamespace() + ":damage_type/" + id.getPath() + ".json");
         if (file == null) return null;
+        // While the world was asked for its file, another thread may have made it.
+        known = TYPES.get(id);
+        if (known != null) return known;
         com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(file).getAsJsonObject();
         DamageType made = new DamageType(json.get("message_id").getAsString(), named(DamageScaling.values(), json.get("scaling").getAsString()), json.get("exhaustion").getAsFloat(),
                 json.has("effects") ? named(DamageEffects.values(), json.get("effects").getAsString()) : DamageEffects.HURT,

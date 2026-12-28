@@ -33,6 +33,9 @@ public final class HorizonRegistries {
             net.minecraft.world.level.block.Block other = OTHERS.get(id);
             if (other == null) {
                 other = net.minecraft.world.level.block.HorizonGameBlocks.make(id);
+                // While the world was asked what its states are, another thread may have made it.
+                net.minecraft.world.level.block.Block there = OTHERS.get(id);
+                if (there != null) return there;
                 other.horizonRegistered(location);
                 other.horizonOther(true);
                 OTHERS.put(id, other);
@@ -54,11 +57,15 @@ public final class HorizonRegistries {
             if (other == null) {
                 if (itemBlocks == null) throw new IllegalStateException("whether " + id + " is a block's item wasn't given (HorizonRegistries.known: item_blocks)");
                 String blockId = itemBlocks.get(id);
+                // The block it puts down first: making that asks the world, and another thread may make this item meanwhile.
+                net.minecraft.world.level.block.Block down = blockId == null ? null : block(blockId);
+                net.minecraft.world.item.Item there = ITEMS.get(id);
+                if (there != null) return there;
                 net.minecraft.world.level.material.Fluid content = bucket(id);
                 other = content != null ? new net.minecraft.world.item.BucketItem(content, new net.minecraft.world.item.Item.Properties())
                         : FISHES.contains(id) ? new net.minecraft.world.item.HorizonFishBucket(fluid("minecraft:water"))
                         : net.minecraft.world.item.SpawnEggItem.horizonEgg(id) ? net.minecraft.world.item.SpawnEggItem.horizonOf(new net.minecraft.world.item.Item.Properties()) : blockId == null ? new net.minecraft.world.item.Item(new net.minecraft.world.item.Item.Properties())
-                        : new net.minecraft.world.item.BlockItem(block(blockId), new net.minecraft.world.item.Item.Properties());
+                        : new net.minecraft.world.item.BlockItem(down, new net.minecraft.world.item.Item.Properties());
                 other.horizonRegistered(location);
                 other.horizonGiven(given(id));
                 String name = givenName(id);

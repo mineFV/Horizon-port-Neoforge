@@ -2579,6 +2579,76 @@ final class JarRust {
                 }
             }
 
+            thread_local! {
+                /// The monitors this thread entered in the stand-ins' own code, once for each time, in order.
+                #[allow(dead_code)]
+                static JOURS: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+            }
+
+            /// monitorenter, in the stand-ins' own code.
+            #[allow(dead_code)]
+            fn jmonitor_enter_ours(r: &Ref) -> JR<()> {
+                jmonitor_enter(r)?;
+                let key = Arc::as_ptr(jobj(r)?) as usize;
+                JOURS.with(|ours| ours.borrow_mut().push(key));
+                Ok(())
+            }
+
+            /// monitorexit there.
+            #[allow(dead_code)]
+            fn jmonitor_exit_ours(r: &Ref) -> JR<()> {
+                let key = Arc::as_ptr(jobj(r)?) as usize;
+                JOURS.with(|ours| {
+                    let mut ours = ours.borrow_mut();
+                    if let Some(last) = ours.iter().rposition(|k| *k == key) {
+                        ours.remove(last);
+                    }
+                });
+                jmonitor_exit(r)
+            }
+
+            /// Lets go of the monitors this thread holds by the stand-ins' own code alone, while it waits long for what the world answers: who needs one of them
+            /// may be who the answer waits for. Never the mod's own. What was let go, for jours_taken_back.
+            #[allow(dead_code)]
+            pub fn jours_let_go() -> Vec<(usize, u32)> {
+                let ours = JOURS.with(|ours| ours.borrow().clone());
+                let mut gone: Vec<(usize, u32)> = Vec::new();
+                if ours.is_empty() {
+                    return gone;
+                }
+                let me = std::thread::current().id();
+                let (lock, released, _) = &*JMONITORS;
+                let mut m = jlock(lock);
+                for key in &ours {
+                    let times = ours.iter().filter(|k| *k == key).count() as u32;
+                    if m.held.get(key).is_some_and(|(owner, count)| *owner == me && *count == times) {
+                        m.held.remove(key);
+                        gone.push((*key, times));
+                    }
+                }
+                if !gone.is_empty() && m.blocked > 0 {
+                    released.notify_all();
+                }
+                gone
+            }
+
+            /// Takes them back, in the order they were entered.
+            #[allow(dead_code)]
+            pub fn jours_taken_back(gone: Vec<(usize, u32)>) {
+                if gone.is_empty() {
+                    return;
+                }
+                let me = std::thread::current().id();
+                let (lock, released, _) = &*JMONITORS;
+                let mut m = jlock(lock);
+                for (key, times) in gone {
+                    while m.held.contains_key(&key) {
+                        m = jmonitor_blocked(m, released);
+                    }
+                    m.held.insert(key, (me, times));
+                }
+            }
+
             /// athrow: the exception, or a NullPointerException for null.
             #[allow(dead_code)]
             fn jthrow(e: Ref) -> Ref {

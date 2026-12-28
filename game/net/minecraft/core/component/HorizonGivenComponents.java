@@ -58,7 +58,8 @@ public final class HorizonGivenComponents implements DataComponentMap {
         String id = String.valueOf(type);
         if (lacking.contains(id)) return true;
         if (!"false".equals(net.minecraft.world.level.HorizonWorld.item(item, "has:" + id))) return false;
-        return lacking.add(id);
+        lacking.add(id);
+        return true;
     }
 
     @Override

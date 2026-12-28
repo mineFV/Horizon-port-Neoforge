@@ -49,6 +49,28 @@ final class Searcher extends Thread {
         }
     }
 
+    private static volatile String unheard;
+
+    /**
+     * A thread of its own asks what a tag holds, once the tick that began it is over, and is answered at a later one: what else asks the game's data
+     * meanwhile goes on. Then says what it was told.
+     */
+    static String asks(BlockState state) {
+        if (unheard != null) return unheard;
+        unheard = "unheard: nothing yet ";
+        Thread asker = new Thread(() -> {
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            unheard = "unheard: " + state.is(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("counter", "unheard"))) + " ";
+        });
+        asker.setDaemon(true);
+        asker.start();
+        return "";
+    }
+
     @Override
     public void run() {
         int stones = 0, lit = 0, airs = 0;
