@@ -169,7 +169,7 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `Fluids`, `ItemContent` | The mod's fluids as Horizon declares them (`data/<ns>/horizon/fluid/`), buckets drawn with their fluid; what a furnace burns and what glides, where an item's template says otherwise than NeoForge |
 | `Advancements`, `game/.../HorizonCriteria.java` | The mod's advancements in 26.3's form, its own triggers fired by its Java |
 | `Arms` | The shape of the mod's transmitters, arms and all, as one more property of the block's state (`horizon_arms`), which the Java never sees |
-| `Boxes`, `Cells` | A block's shape in the sixteen boxes Horizon takes for one, as near to the whole as may be; the blocks that fill the other cells of a larger one (Mekanism's bounding blocks) with its shape there, by one more property of their state (`horizon_cell`), which the Java never sees |
+| `Boxes`, `Cells` | A block's shape in the sixteen boxes Horizon takes for one, as near to the whole as may be; the blocks that fill the other cells of a larger one (Mekanism's bounding blocks) with its shape there, by one more property of their state (`horizon_cell`), which the Java never sees. A click, a tool or a break on one is the machine's (lib.rs, `larger_at`) |
 | `Reflection`, `game/.../HorizonScan.java` | What of the mod's classes its code finds at run time by a name, and what FML's scan of its jar gives: listed as it is translated, only they are found |
 | `AccessOpener` | The game's classes with what NeoForge's access transformer opens, for `standins` to run them as a library |
 | `leveldat.rs` | Whether a world is hardcore, read in its level.dat: Horizon's API doesn't say it |
@@ -863,6 +863,9 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   at, the rest walked through. "The template's full cube is kept", said the package, and nobody read it. In sixteen boxes they are within a few hundredths of what they were.
 - **A check that fails may be wrong itself** (2026-12-28): of eighteen that failed in the game on 2026-12-25, most were: a chest that is put down by one who crouches, a floor laid after the fall,
   a block out of reach; and two of those hid a true one. Read what the mod does (its own classes say) before calling it a defect, and again before saying it to anyone.
+- **A click beside the frame isn't always a click outside** (2026-12-28; AbstractContainerScreen): a helmet taken from a cube's side bar was thrown to the ground, the slot being past the screen's edge. The
+  bar had been drawn, and looked at; nobody had taken anything from it. What a screen shows and what it does are two checks.
+- **What aims at a block may do nothing to it** (2026-12-28; `larger_at`): with their shapes right, a digital miner's upper cells could be aimed at, and neither opened its screen nor gave it back when broken.
 
 ## Not verified yet
 

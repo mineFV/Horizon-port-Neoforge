@@ -18,7 +18,7 @@ is just below.
 | | |
 |---|---|
 | **Played in Horizon** | Machines, their recipes, menus and own screens; cables, pipes, tubes and transporters, with the game's own chests and hoppers; tanks, bins and energy cubes; QIO, formulaic assemblicator, digital miner; boiler, evaporation plant, induction matrix, SPS and dynamic tank; dispensers, chunk loading, the Nether, blocks under water; Meka-Tool, MekaSuit, jetpack, scuba gear, flamethrower, Robit; ores, advancements, `/mek` |
-| **Known not to work yet** | Putting a personal chest or barrel down by hand; drowning in the mod's fluids; the game's anvil with the mod's gear |
+| **Known not to work yet** | Swimming and floating in the mod's own fluids; its settings for ores (`world.toml`) |
 | **Never tried** | Multiplayer |
 | **Waiting for Horizon's API** | Nether portals framed with refined obsidian, walking on powder snow, gear on armour stands |
 

@@ -50,7 +50,8 @@ Items' data components (net/minecraft/core/component, 2026-11-17): their types (
 durability), maps, patches, a stack's and an item's (from its properties), set, taken out and compared as a server does,
 and written to and read from NBT for the types whose codec is a number's; other codecs are kept as objects of no
 behaviour. The game's own items' components are given (HorizonRegistries.known: `dump`'s machines file, `game_ids`):
-where an item of the game's has a type that isn't modelled, what lists its types says it can't. A map of eight types or
+where an item of the game's has a type that isn't modelled, what lists its types says it can't; what it changes of who
+has it (a sword's damage) is asked of Horizon when it is first wanted (HorizonGivenComponents, ItemAttributeModifiers.horizonRead). A map of eight types or
 more iterates, in the game, in its types' identity hashes' order, which changes from run to run: here, in the order
 they were set.
 
