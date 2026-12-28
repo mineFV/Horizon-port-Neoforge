@@ -50,15 +50,14 @@ public final class HorizonPayloads {
     /** For the client of the player who plays here; not when it is no one's, or not one it is given. */
     public static void tell(net.minecraft.world.entity.player.Player player, CustomPacketPayload payload) {
         net.minecraft.client.player.LocalPlayer own = net.minecraft.client.Minecraft.getInstance().player;
-        if (player != null && (own == null || own.horizonServers() != player)) {
+        if (player == null) {
+            // Every one of them: those of other games by the network.
+            if (net.minecraft.world.level.block.entity.HorizonAfar.guests > 0) for (Player each : net.minecraft.server.HorizonServer.start().getPlayerList().getPlayers()) if (own == null || own.horizonServers() != each) tell(each, payload);
+        } else if (!net.minecraft.world.level.block.entity.HorizonAfar.playsHere(player)) {
             net.minecraft.world.level.HorizonAsk.ask("payloadto " + player.getUUID() + " " + written(payload));
             return;
         }
-        if (player == null) {
-            // Every one of them: the others by the network.
-            for (Player each : net.minecraft.server.HorizonServer.start().getPlayerList().getPlayers()) if (own == null || own.horizonServers() != each) tell(each, payload);
-            if (own == null) return;
-        }
+        if (own == null || player != null && own.horizonServers() != player) return;
         java.util.function.BiConsumer<CustomPacketPayload, Player> now;
         synchronized (TOLD) {
             now = AT_ONCE.get(payload.type().id().toString());
@@ -114,6 +113,14 @@ public final class HorizonPayloads {
     public static void receive(String text, Player player, boolean toServer, java.util.function.Consumer<String> failed) {
         int line = text.indexOf('\n');
         String id = text.substring(0, Math.max(line, 0));
+        if (id.startsWith("!") && !toServer) {
+            try {
+                net.minecraft.world.level.block.entity.HorizonAfar.receive(id, io.netty.buffer.HorizonWire.read(text.substring(line + 1)));
+            } catch (RuntimeException e) {
+                failed.accept("what the server says of its own (" + id + ") stopped: " + net.minecraft.HorizonRefused.why(e));
+            }
+            return;
+        }
         CustomPacketPayload.Type<?> type = TYPES.get(id);
         if (type == null) {
             failed.accept("another game sent the payload " + id + ", which the mod has none of here");

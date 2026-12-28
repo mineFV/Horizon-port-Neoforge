@@ -163,6 +163,10 @@ final class BridgeRust {
             new String[] {"enchantments", "(Lnet/minecraft/nbt/CompoundTag;)Ljava/lang/String;"},
             new String[] {"anvil", "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/nbt/CompoundTag;Ljava/lang/String;Z)Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"payload", "(JJLjava/lang/String;Ljava/lang/String;Z)V"},
+            new String[] {"clientOf", "(JJLjava/lang/String;Z)V"},
+            new String[] {"clientSees", "(III)Z"},
+            new String[] {"guests", "(I)V"},
+            new String[] {"chunkSent", "(JJLjava/lang/String;Ljava/lang/String;)V"},
             new String[] {"dispensed", "()Ljava/lang/String;"},
             new String[] {"dispense", "(Lnet/minecraft/nbt/CompoundTag;III)Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"breaking", "(JJLjava/lang/String;III)F"},
@@ -467,6 +471,24 @@ final class BridgeRust {
                     {payload}(most, least, text(player.map_or("", |p| &p.1)), j::jbridge_string(units), player.is_some())
                 }
 
+                fn client_player_of(player: Option<&Player>, away: bool) -> j::JR<()> {
+                    let (most, least) = halves(player.map_or(0, |p| p.0));
+                    {clientOf}(most, least, player.map_or(None, |p| text(&p.1)), away)
+                }
+
+                fn client_sees_of(pos: [i32; 3]) -> j::JR<bool> {
+                    {clientSees}(pos[0], pos[1], pos[2])
+                }
+
+                fn guests_of(n: i32) -> j::JR<()> {
+                    {guests}(n)
+                }
+
+                fn chunk_sent_of(player: &Player, places: &str) -> j::JR<()> {
+                    let (most, least) = halves(player.0);
+                    {chunkSent}(most, least, text(&player.1), text(places))
+                }
+
                 fn dispense_of(stack: j::Ref, at: [i32; 3]) -> j::JR<j::Ref> {
                     {dispense}(stack, at[0], at[1], at[2])
                 }
@@ -568,6 +590,22 @@ final class BridgeRust {
                 }
 
                 fn payload_of(_: Option<&Player>, _: &[u16]) -> j::JR<()> {
+                    Ok(())
+                }
+
+                fn client_player_of(_: Option<&Player>, _: bool) -> j::JR<()> {
+                    Ok(())
+                }
+
+                fn client_sees_of(_: [i32; 3]) -> j::JR<bool> {
+                    Ok(false)
+                }
+
+                fn guests_of(_: i32) -> j::JR<()> {
+                    Ok(())
+                }
+
+                fn chunk_sent_of(_: &Player, _: &str) -> j::JR<()> {
                     Ok(())
                 }
 
@@ -1016,6 +1054,9 @@ final class BridgeRust {
                 j::jdrawn();
                 if let Err(e) = client_frame_of(player, eye, turned, partial, ticks) {
                     stopped("a frame of the world", &e);
+                }
+                if ticks > 0 && AWAY.load(Ordering::Relaxed) {
+                    meet(&blocks, here);
                 }
                 if ticks > 0 {
                     let far = |pos: &At| (0..3).map(|k| (f64::from(pos[k]) + 0.5 - eye[k]).powi(2)).sum::<f64>();
@@ -1970,6 +2011,65 @@ final class BridgeRust {
                         said(format!("a message of the mod's another game sent stopped in its Java: {}", j::jdescribe(&e)));
                     }
                 }, world);
+            }
+
+            /// Whether this game's client is on the server of another: its Java keeps block entities of its own then, made as they are seen (HorizonAfar).
+            static AWAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+            /// This game's client is in a world, on its own server or on another game's (`away`); or in none.
+            pub fn client_of(player: Option<Player>, away: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                AWAY.store(away && player.is_some(), Ordering::Relaxed);
+                run(move || {
+                    if LOADED.is_err() {
+                        return;
+                    }
+                    let _side = Side::enter(2);
+                    if let Err(e) = client_player_of(player.as_ref(), away) {
+                        said(format!("the world this client came into stopped in the mod's Java: {}", j::jdescribe(&e)));
+                    }
+                    adopt(&mut lock(&KEPT));
+                }, world);
+            }
+
+            /// So many play on this server from other games.
+            pub fn guests(n: i32, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                run(move || {
+                    if LOADED.is_ok() {
+                        let _side = Side::enter(1);
+                        if let Err(e) = guests_of(n) {
+                            said(format!("who plays from another game couldn't be told: {}", j::jdescribe(&e)));
+                        }
+                    }
+                }, world);
+            }
+
+            /// One of them was sent a chunk with those block entities of the mod's in it ("x y z", spaces between).
+            pub fn chunk_sent(player: Player, places: String, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                run(move || {
+                    if LOADED.is_err() {
+                        return;
+                    }
+                    let _side = Side::enter(1);
+                    if let Err(e) = chunk_sent_of(&player, &places) {
+                        said(format!("the block entities of a chunk couldn't be told to who plays from another game: {}", j::jdescribe(&e)));
+                    }
+                    adopt(&mut lock(&KEPT));
+                }, world);
+            }
+
+            /// On another game's server: the client's own of the block entities in sight, made as they are met; a block that changed has another.
+            fn meet(blocks: &BTreeMap<[i32; 3], u32>, here: i32) {
+                for pos in blocks.keys() {
+                    if let Err(e) = client_sees_of(*pos) {
+                        stopped("a block entity seen", &e);
+                    }
+                }
+                let mut kept = lock(&KEPT);
+                adopt(&mut kept);
+                let new: Vec<At> = kept.iter().filter(|(at, k)| at[3] == here && !k.loaded).map(|(at, _)| *at).collect();
+                for at in new {
+                    load(&mut kept, at);
+                }
             }
 
             /// What an anvil makes of a thing of the mod's and another (HorizonBridge.anvil): what comes of it, the levels it costs and how many of the other. None: Horizon's own stays.

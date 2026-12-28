@@ -71,14 +71,25 @@ final class ScreensRust {
                 };
             }
 
+            /// On another game's server: how large the mod's own screen is over the menu that one opened for this client last (HorizonAfar.menu); None: over none.
+            static AFAR: Mutex<Option<[i32; 2]>> = Mutex::new(None);
+
+            pub fn afar(menu: Option<[i32; 2]>) {
+                *lock(&AFAR) = menu;
+            }
+
             /// Whether the menu of a `block` is drawn by the mod's own screen, its background and labels its own: how large then.
             pub fn own(block: &str) -> Option<[i32; 2]> {
+                if crate::away() {
+                    return *lock(&AFAR);
+                }
                 lock(&OWN).get(block).copied()
             }
 
             /// Whether the screen is over a menu of the mod's with no block (here.rs): the chest Horizon opened for it, on the client of the one who plays here.
             fn alone(host: &dyn ClientHost, screen: &ScreenView<'_>) -> bool {
-                screen.menu.is_some_and(|menu| menu.starts_with("minecraft:generic_9x")) && host.local_player().is_some_and(|player| crate::here::is_open(player.uuid()))
+                screen.menu.is_some_and(|menu| menu.starts_with("minecraft:generic_9x"))
+                    && if crate::away() { lock(&AFAR).is_some() } else { host.local_player().is_some_and(|player| crate::here::is_open(player.uuid())) }
             }
 
             /// Whether a screen of the mod's own is open, over no menu.
@@ -589,6 +600,10 @@ final class ScreensRust {
                     let (what, about) = asked.split_once(' ').unwrap_or((&asked, ""));
                     let answer = match what {
                         "textwidth" => host.text_width(&text_of(host, about)?).ok()?.to_string(),
+                        "afarmenu" => {
+                            afar(about.split_once(' ').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?])));
+                            "true".to_string()
+                        }
                         "textsplit" => {
                             let (width, json) = about.split_once(' ')?;
                             let lines = host.text_split(&text_of(host, json)?, width.parse().ok()?).ok()?;

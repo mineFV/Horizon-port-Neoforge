@@ -16,6 +16,11 @@ public interface IBlockEntityExtension {
     /** Observed (probe/RemovalProbe.java): nothing, a block entity's own aside. */
     default void onChunkUnloaded() {}
 
+    /** What its server's update tag brings a client's (observed: essais' explore UpdateTags): read as what it saves is, unless its class says. */
+    default void handleUpdateTag(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider lookupProvider) {
+        ((net.minecraft.world.level.block.entity.BlockEntity) this).loadWithComponents(tag, lookupProvider);
+    }
+
     /** Observed: nothing on a server's level (a model's data is the client's). */
     default void requestModelDataUpdate() {}
 

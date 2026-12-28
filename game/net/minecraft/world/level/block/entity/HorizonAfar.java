@@ -1,0 +1,168 @@
+package net.minecraft.world.level.block.entity;
+
+import io.netty.buffer.HorizonValues;
+import io.netty.buffer.HorizonWire;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Consumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HorizonAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.HorizonPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.level.HorizonAsk;
+
+/**
+ * Not the game's: a player whose game is another than their server's, each a program of its own with this same package. The server's Java tells theirs, beside the mod's own payloads (HorizonPayloads), of the menus
+ * it opens for them and of the block entities of the chunks they are sent; there one of each is made anew at the same place, for the mod's client code to find as it finds the server's own in a world played alone.
+ */
+public final class HorizonAfar {
+    private HorizonAfar() {}
+
+    /** This game's client is on another game's server from now on, or no more: the level it shows is where that is known without a class of a client's own (HorizonPayloads.there). */
+    static void on(boolean away) {
+        net.neoforged.neoforge.network.registration.HorizonPayloads.away = away;
+        net.neoforged.neoforge.network.registration.HorizonPayloads.there = away ? ClientLevel.HORIZON : null;
+    }
+
+    /** This game's own player, by the type any player has. */
+    static Player me() {
+        return Minecraft.getInstance().player;
+    }
+
+    // ---- on the server
+
+    /** How many play on this server from another game: none in a world played alone, where nothing here is asked. */
+    public static volatile int guests;
+
+    /** Whether that player's client is this very program's. */
+    public static boolean playsHere(Player player) {
+        return guests == 0 || "here".equals(HorizonAsk.ask("plays " + player.getUUID()));
+    }
+
+    private static void tell(Player player, String kind, HorizonValues values) {
+        HorizonAsk.ask("payloadto " + player.getUUID() + " !" + kind + "\n" + HorizonWire.write(values));
+    }
+
+    /** A menu the mod opened for that player (ServerPlayer.openMenu): their client makes its own of its type, of what the opener wrote for it. */
+    public static void opened(Player player, AbstractContainerMenu menu, int window, Component title, Consumer<RegistryFriendlyByteBuf> writes) {
+        if (playsHere(player)) return;
+        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(null, HorizonAccess.INSTANCE);
+        buffer.horizonValues.add(net.neoforged.neoforge.registries.HorizonRegistries.idOf(menu.getType()));
+        buffer.horizonValues.add(window);
+        buffer.horizonValues.add(title);
+        if (writes != null) writes.accept(buffer);
+        tell(player, "menu", buffer.horizonValues);
+    }
+
+    /** That player was sent a chunk with those block entities of the mod's in it ("x y z", spaces between them all). */
+    public static void chunk(Player player, ServerLevel level, String places) {
+        String[] n = places.split(" ");
+        for (int i = 0; i + 2 < n.length; i += 3) tile(player, level, new BlockPos(Integer.parseInt(n[i]), Integer.parseInt(n[i + 1]), Integer.parseInt(n[i + 2])));
+    }
+
+    /** Clients are told again of a block (Level.sendBlockUpdated): its block entity's update, to those who have that chunk elsewhere. */
+    public static void updated(ServerLevel level, BlockPos pos) {
+        if (guests == 0) return;
+        String told = net.minecraft.world.level.HorizonWorld.ask(level, "watchers " + (pos.getX() >> 4) + " " + (pos.getZ() >> 4));
+        if (told == null || told.isEmpty()) return;
+        for (String uuid : told.split(" ")) {
+            HorizonPlayer player = HorizonPlayer.known(java.util.UUID.fromString(uuid));
+            if (player != null) tile(player, level, pos);
+        }
+    }
+
+    private static void tile(Player player, ServerLevel level, BlockPos pos) {
+        BlockEntity entity = level.getBlockEntity(pos);
+        if (entity == null || entity instanceof HorizonGameBlockEntity) return;
+        HorizonValues values = new HorizonValues();
+        values.add(pos);
+        values.add(entity.getUpdateTag(HorizonAccess.INSTANCE));
+        tell(player, "tile", values);
+    }
+
+    // ---- in the game of who plays on another's server
+
+    /** What that server said of the block entities there, by their places. */
+    private static final Map<BlockPos, CompoundTag> TAGS = new HashMap<>();
+
+    /** One of these came. */
+    public static void receive(String kind, HorizonValues values) {
+        switch (kind) {
+            case "!tile" -> {
+                BlockPos pos = (BlockPos) values.take();
+                CompoundTag tag = (CompoundTag) values.take();
+                TAGS.put(pos, tag);
+                BlockEntity there = HorizonBridge.keptAt(ClientLevel.HORIZON, pos);
+                if (there != null) there.handleUpdateTag(tag, HorizonAccess.INSTANCE);
+            }
+            case "!menu" -> menu(values);
+            default -> throw new UnsupportedOperationException("a server's " + kind + " (horizon-port-neoforge)");
+        }
+    }
+
+    /** The client's own of the block entity its server has there, just made (HorizonBridge.make): given what that one said of it. */
+    static BlockEntity made(BlockEntity made) {
+        made.setLevel(ClientLevel.HORIZON);
+        CompoundTag tag = TAGS.get(made.getBlockPos());
+        if (tag != null) made.handleUpdateTag(tag, HorizonAccess.INSTANCE);
+        made.clearRemoved();
+        return made;
+    }
+
+    /** One of the mod's blocks with a block entity is seen there: whether the client has its own; one of another block that was there goes. */
+    static boolean seen(BlockPos pos) {
+        BlockEntity before = HorizonBridge.keptAt(ClientLevel.HORIZON, pos);
+        if (before != null && ClientLevel.HORIZON.getBlockState(pos).getBlock() != before.getBlockState().getBlock()) HorizonBridge.letGo(pos);
+        return ClientLevel.HORIZON.getBlockEntity(pos) != null;
+    }
+
+    /** The client is in another world than it was, or in none: nothing of that one stays. */
+    static void left() {
+        TAGS.clear();
+        for (BlockPos pos : HorizonBridge.keptPlaces()) HorizonBridge.letGo(pos);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void menu(HorizonValues values) {
+        ResourceLocation id = (ResourceLocation) values.take();
+        int window = (Integer) values.take();
+        Component title = (Component) values.take();
+        MenuType<?> type = (MenuType<?>) ((net.minecraft.core.Registry) BuiltInRegistries.MENU).get(id);
+        if (type == null) throw new UnsupportedOperationException("a menu " + id + " (horizon-port-neoforge)");
+        LocalPlayer before = Minecraft.getInstance().player;
+        if (before == null) return;
+        HorizonPlayer me = before.horizonServers();
+        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(null, HorizonAccess.INSTANCE);
+        buffer.horizonValues = values;
+        me.containerMenu = me.inventoryMenu;
+        LocalPlayer client = new LocalPlayer(me);
+        Minecraft.getInstance().player = client;
+        AbstractContainerMenu menu = type.create(window, client.getInventory(), buffer);
+        me.containerMenu = menu;
+        me.horizonProvider = new SimpleMenuProvider(null, title);
+        client.containerMenu = menu;
+        int size = HorizonBridge.screenSize(me.getUUID().getMostSignificantBits(), me.getUUID().getLeastSignificantBits());
+        HorizonAsk.ask("afarmenu " + (size >> 16) + " " + (size & 0xFFFF));
+    }
+
+    /** The screen over that menu closed (HorizonBridge.screenClosed): it does too, unless its server opened another since. */
+    static void closed(AbstractContainerMenu shown) {
+        LocalPlayer client = Minecraft.getInstance().player;
+        if (client == null || shown == null || client.horizonServers().containerMenu != shown) return;
+        client.horizonServers().closeContainer();
+        client.containerMenu = client.horizonServers().containerMenu;
+        HorizonAsk.ask("afarmenu none");
+    }
+}

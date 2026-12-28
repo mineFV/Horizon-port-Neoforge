@@ -273,7 +273,7 @@ final class SdkRust {
             use mod_api::{
                 AffectNeighborsAfterRemovalEvent, AnvilUpdateEvent, AttachmentCodec, AttachmentType, BiomeSearch, BlockDropsEvent, BlockEntityDrawContext, BlockEntityItemError,
                 BlockEntityPart, BlockEntityRef, BlockEntityRenderBoundingBoxEvent, BlockSide, ResourceHandler, Transaction, BlockEntitySubmitEvent, BakeModelLoaderEvent, CameraPoseEvent, Command, EntityInteractSpecificEvent, MenuClickedEvent, ItemModelUpdateEvent, RegisterCommandsEvent, RegisterItemModelsEvent, RegisterModelLoadersEvent, RegisterSpecialModelRendererEvent, RunModCommandEvent, DispenseItemEvent, Dispensed, PlayerBreakSpeedEvent, ServerTickRateChangedEvent, InputKeyEvent, KeyAction, ClientInformationUpdatedEvent, MainHand, AttributeModifier, AttributeOperation, BreakBlockEvent, CanPerformActionEvent, EquipmentSlotGroup, HurtEnemyEvent, InventoryTickEvent, ItemAttributeModifierEvent,
-                ItemInteractMobEvent, LivingEntityUseItemFinishEvent, LivingEntityUseItemStartEvent, OnUseTickEvent, ReleaseUsingEvent, UseAnimation, UseAnimationEvent, UseDurationEvent, ChunkLoadEvent, ChunkUnloadEvent, ComputeFogColorEvent, RenderFogEvent, ClientResourcesReloadedEvent, RegisterEntityRenderersEvent,
+                ItemInteractMobEvent, LivingEntityUseItemFinishEvent, LivingEntityUseItemStartEvent, OnUseTickEvent, ReleaseUsingEvent, UseAnimation, UseAnimationEvent, UseDurationEvent, ChunkLoadEvent, ChunkSentEvent, ChunkUnloadEvent, ComputeFogColorEvent, RenderFogEvent, ClientResourcesReloadedEvent, RegisterEntityRenderersEvent,
                 RegisterRenderPipelinesEvent, RenderLevelStageEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
                 BlockEntityUpdateTagEvent, BlockHighlightEvent, EntityInvulnerabilityCheckEvent, EntityLeaveLevelEvent, EntityPlaceEvent, EntityRef, EntitySizeEvent, EntityTickListenedEvent,
                 EntityTickPreEvent, EntityUuid, BlockEntityViewDistanceEvent, BlockPart, BlockState, BlockUpdateFlags,
@@ -859,6 +859,7 @@ final class SdkRust {
                 /// A player joined: the mod's Java knows their name from now on.
                 fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
                     bridge::joined(event.player, event.name);
+                    count_guests(host, None);
                     events::of_player(host, "logged_in", event.player, event.name, &[]);
                 }
 
@@ -871,6 +872,26 @@ final class SdkRust {
 
                 fn player_logged_out(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedOutEvent<'_>) {
                     events::of_player(host, "logged_out", event.player, event.name, &[]);
+                    count_guests(host, Some(event.player));
+                }
+
+                /// A chunk went to a player: those whose game is another than this one are told of the mod's block entities in it (HorizonAfar.chunk).
+                fn chunk_sent(&self, host: &mut dyn ServerHost, event: &mut ChunkSentEvent) {
+                    if plays_here(&*host, event.player.uuid()) {
+                        return;
+                    }
+                    let (level, [x, z]) = (event.chunk.level(), event.chunk.pos());
+                    let Some((min, height)) = level.height(&*host) else {
+                        return;
+                    };
+                    let there = level.block_entities(&*host, [x << 4, min, z << 4], [(x << 4) + 16, min + height, (z << 4) + 16]).unwrap_or_default();
+                    let places: Vec<String> = there.iter().filter(|b| b.id.starts_with("{MOD}:")).map(|b| b.pos.map(|n| n.to_string()).join(" ")).collect();
+                    if places.is_empty() {
+                        return;
+                    }
+                    let who = (event.player.uuid(), event.player.name(&*host).unwrap_or_default());
+                    let dimension = level.dimension().id(&*host);
+                    bridge::chunk_sent(who, places.join(" "), &mut |question: &[u16]| answer(&mut *host, Some(level), dimension.as_deref(), question, false));
                 }
 
                 fn player_respawned(&self, host: &mut dyn ServerHost, event: &mut PlayerRespawnedEvent<'_>) {
@@ -947,11 +968,20 @@ final class SdkRust {
                 }
 
                 fn client_player_logging_in(&self, host: &mut dyn ClientHost, _: &mut ClientPlayerLoggingInEvent) {
+                    // A server that runs in this very program is the one its client is on.
+                    let away = !SERVES.load(std::sync::atomic::Ordering::Relaxed);
+                    AWAY.store(away, std::sync::atomic::Ordering::Relaxed);
+                    let player = host.local_player().map(|p| (p.uuid(), p.entity().name(&*host).unwrap_or_default()));
+                    bridge::client_of(player, away, &mut draws::client(&*host));
                     events::of_client(host, "client_logged_in");
                 }
 
                 fn client_player_logging_out(&self, host: &mut dyn ClientHost, _: &mut ClientPlayerLoggingOutEvent) {
                     events::of_client(host, "client_logged_out");
+                    if AWAY.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                        screens::afar(None);
+                        bridge::client_of(None, false, &mut draws::client(&*host));
+                    }
                 }
 
                 fn client_player_clone(&self, host: &mut dyn ClientHost, _: &mut ClientPlayerCloneEvent) {
@@ -999,6 +1029,7 @@ final class SdkRust {
                 /// The server has opened its world, nothing ticking yet: the mod's Java is given back what the world keeps of it
                 /// (WORLD_KEEPS), and told what NeoForge tells of a server that starts (bridge.rs, server_started).
                 fn server_started(&self, host: &mut dyn ServerHost, _: &mut ServerStartedEvent) {
+                    SERVES.store(true, std::sync::atomic::Ordering::Relaxed);
                     let kept = match WORLD_KEEPS.get_existing(host.attachments(), Holder::Level) {
                         Ok(kept) => kept,
                         Err(e) => {
@@ -1027,6 +1058,7 @@ final class SdkRust {
 
                 /// It has stopped: nothing of its world stays for the next one, opened in the same game.
                 fn server_stopped(&self, host: &mut dyn ServerHost, _: &mut ServerStoppedEvent) {
+                    SERVES.store(false, std::sync::atomic::Ordering::Relaxed);
                     bridge::server_stopped(&mut |question: &[u16]| answer(&mut *host, None, None, question, false));
                     entities::tickets_gone();
                     here::gone();
@@ -1327,6 +1359,26 @@ final class SdkRust {
 
             /// The mod's own messages between this game and another with this package (HorizonPayloads): its Java's, whole, two bytes for each of its units.
             struct Mail;
+
+            /// Whether a server runs in this program; whether its client is on the server of another.
+            static SERVES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            static AWAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+            pub fn away() -> bool {
+                AWAY.load(std::sync::atomic::Ordering::Relaxed)
+            }
+
+            /// Whether the client of that player is this very program's: its world's owner, who joins it first (Players::server_players' documentation). A dedicated server has none.
+            fn plays_here(host: &dyn ServerHost, uuid: u128) -> bool {
+                bridge::ON_CLIENT.load(std::sync::atomic::Ordering::Relaxed) && host.players().server_players().first().is_some_and(|p| p.uuid() == uuid)
+            }
+
+            /// How many play from other games is told, `gone` being about to go.
+            fn count_guests(host: &mut dyn ServerHost, gone: Option<u128>) {
+                let all: Vec<u128> = host.players().server_players().iter().map(|p| p.uuid()).filter(|uuid| Some(*uuid) != gone).collect();
+                let n = all.into_iter().filter(|uuid| !plays_here(&*host, *uuid)).count();
+                bridge::guests(n as i32, &mut |question: &[u16]| answer(&mut *host, None, None, question, false));
+            }
 
             /// The channel they go by.
             fn mail() -> PayloadId {
@@ -1675,6 +1727,7 @@ final class SdkRust {
                 let words: Vec<&str> = question.split(' ').collect();
                 let answer = match words.as_slice() {
                     ["hastime"] => host.server_has_time().to_string(),
+                    ["plays", uuid] => if plays_here(&*host, u128::from_str_radix(&uuid.replace('-', ""), 16).ok()?) { "here" } else { "elsewhere" }.to_string(),
                     ["hardcore"] => leveldat::hardcore(&host.world_dir()?)?.to_string(),
                     ["viewdistance"] => host.server_view_distance()?.to_string(),
                     ["stat", uuid, kind, id, amount] => {
@@ -1697,6 +1750,12 @@ final class SdkRust {
                     _ => {
                         let level = level?;
                         match words.as_slice() {
+                            // Who, of those that play from another game, has that chunk.
+                            ["watchers", x, z] => {
+                                let all = level.chunk_ref(&*host, [x.parse().ok()?, z.parse().ok()?])?.watchers(&*host)?;
+                                let uuid = |u: u128| format!("{:08x}-{:04x}-{:04x}-{:04x}-{:012x}", u >> 96, u >> 80 & 0xFFFF, u >> 64 & 0xFFFF, u >> 48 & 0xFFFF, u & 0xFFFF_FFFF_FFFF);
+                                all.iter().map(|p| p.uuid()).filter(|u| !plays_here(&*host, *u)).map(uuid).collect::<Vec<_>>().join(" ")
+                            }
                             ["found", x, y, z] => {
                                 let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
                                 let state = level.block_state(&*host, pos).and_then(|s| host.block_state_string(s)).map(without_arms)?;

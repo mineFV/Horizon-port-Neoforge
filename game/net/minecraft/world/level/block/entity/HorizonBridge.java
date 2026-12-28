@@ -632,10 +632,43 @@ public final class HorizonBridge {
         BlockState state = block.defaultBlockState();
         BlockEntity made = entityBlock.newBlockEntity(new BlockPos(x, y, z), state);
         if (made == null) return null;
+        if (net.neoforged.neoforge.network.registration.HorizonPayloads.away) return HorizonAfar.made(made);
         if (saved != null) made.loadWithComponents(saved, REGISTRIES);
         made.setLevel(LEVEL);
         made.clearRemoved();
         return made;
+    }
+
+    /** The one kept there goes, on a client whose server is another game's: told so, and Horizon's side lets it go too. */
+    static void letGo(BlockPos pos) {
+        removeBlockEntity(LEVEL, pos);
+        net.minecraft.world.level.HorizonWorld.ask(LEVEL, "gone " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+    }
+
+    static java.util.List<BlockPos> keptPlaces() {
+        return java.util.List.copyOf(LEVEL.horizonKept.keySet());
+    }
+
+    /** This game's client is in a world: of its own server's, or of another game's (`away`); then its player is made here, whom its server's Java has there. In none: the name is null. */
+    public static void clientOf(long most, long least, String name, boolean away) {
+        if (net.neoforged.neoforge.network.registration.HorizonPayloads.away) HorizonAfar.left();
+        HorizonAfar.on(away && name != null);
+        if (net.neoforged.neoforge.network.registration.HorizonPayloads.away) net.minecraft.client.HorizonClient.player(player(most, least, name));
+    }
+
+    /** A block of the mod's with a block entity is in sight of a client whose server is another game's (HorizonAfar.seen). */
+    public static boolean clientSees(int x, int y, int z) {
+        return HorizonAfar.seen(new BlockPos(x, y, z));
+    }
+
+    /** So many play on this server from another game. */
+    public static void guests(int n) {
+        HorizonAfar.guests = n;
+    }
+
+    /** One of them was sent a chunk with those block entities of the mod's (HorizonAfar.chunk). */
+    public static void chunkSent(long most, long least, String name, String places) {
+        HorizonAfar.chunk(player(most, least, name), LEVEL, places);
     }
 
     /** For another of the mod's threads (LevelChunk.getBlockEntity): one kept there, if any. */
@@ -1074,7 +1107,7 @@ public final class HorizonBridge {
 
     /** A message of the mod's that another game sent (HorizonPayloads.receive): that player's, whose server this is, or that of the server this game's client is on. */
     public static void payload(long most, long least, String name, String text, boolean toServer) {
-        net.neoforged.neoforge.network.registration.HorizonPayloads.receive(text, toServer ? player(most, least, name) : net.minecraft.client.Minecraft.getInstance().player, toServer,
+        net.neoforged.neoforge.network.registration.HorizonPayloads.receive(text, toServer ? player(most, least, name) : HorizonAfar.me(), toServer,
                 failed -> com.mojang.logging.LogUtils.getLogger().warn(failed));
     }
 
@@ -1122,7 +1155,9 @@ public final class HorizonBridge {
 
     /** Horizon closed the screen. */
     public static void screenClosed() {
+        net.minecraft.world.inventory.AbstractContainerMenu shown = net.minecraft.client.gui.screens.HorizonScreens.over();
         net.minecraft.client.gui.screens.HorizonScreens.closing();
+        if (net.neoforged.neoforge.network.registration.HorizonPayloads.away) HorizonAfar.closed(shown);
     }
 
     /**

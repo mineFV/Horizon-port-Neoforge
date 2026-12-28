@@ -87,6 +87,7 @@ public abstract class ServerPlayer extends net.minecraft.world.entity.player.Pla
         this.horizonProvider = menu;
         this.horizonWrites = extraDataWriter;
         this.horizonOpened = true;
+        net.minecraft.world.level.block.entity.HorizonAfar.opened(this, made, containerCounter, menu.getDisplayName(), extraDataWriter);
         return OptionalInt.of(containerCounter);
     }
 

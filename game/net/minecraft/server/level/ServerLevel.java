@@ -93,6 +93,7 @@ public class ServerLevel extends Level implements WorldGenLevel {
     @Override
     public void sendBlockUpdated(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState oldState, net.minecraft.world.level.block.state.BlockState newState, int flags) {
         net.minecraft.world.level.HorizonWorld.ask(this, "blockupdated " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        net.minecraft.world.level.block.entity.HorizonAfar.updated(this, pos);
     }
 
     /** Whether the blocks of that chunk tick (ChunkPos.asLong). */

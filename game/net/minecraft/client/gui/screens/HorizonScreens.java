@@ -133,6 +133,8 @@ public final class HorizonScreens {
     /** The menu a client shows of the one its server opened: that one, or its own, as the game's client makes it: by the menu's type, of what the opener wrote (ServerPlayer.openMenu). */
     private static AbstractContainerMenu shown(HorizonPlayer player, LocalPlayer client, AbstractContainerMenu open) {
         owned = null;
+        // On another game's server it is its own already.
+        if (net.neoforged.neoforge.network.registration.HorizonPayloads.away) return open;
         for (java.util.function.Predicate<AbstractContainerMenu> which : OWN) {
             if (!which.test(open)) continue;
             net.minecraft.network.RegistryFriendlyByteBuf buffer = new net.minecraft.network.RegistryFriendlyByteBuf(new net.minecraft.network.FriendlyByteBuf(null), net.minecraft.core.HorizonAccess.INSTANCE);
@@ -269,6 +271,11 @@ public final class HorizonScreens {
         boolean was = closed;
         closed = false;
         return was;
+    }
+
+    /** The menu the screen that is open is over; null when it is over none. */
+    public static AbstractContainerMenu over() {
+        return menu;
     }
 
     /** Horizon closed it: the screen is told. */

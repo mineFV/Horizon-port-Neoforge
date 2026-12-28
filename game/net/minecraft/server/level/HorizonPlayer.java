@@ -115,6 +115,12 @@ public final class HorizonPlayer extends ServerPlayer implements net.minecraft.w
 
     // ---- one of Horizon's entities ----
 
+    /** In their client's world, when this is that client's own of them, on another game's server (HorizonAfar). */
+    @Override
+    public net.minecraft.world.level.Level level() {
+        return net.neoforged.neoforge.network.registration.HorizonPayloads.there != null ? net.neoforged.neoforge.network.registration.HorizonPayloads.there : super.level();
+    }
+
     @Override
     public String horizonKey() {
         return "p" + getUUID();

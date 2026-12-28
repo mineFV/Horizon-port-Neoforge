@@ -951,6 +951,15 @@ final class DrawsRust {
                             layer(&host.bake_layer(id)?, "root", &mut out);
                             out
                         }
+                        // On another game's server: a block of the mod's there has a block entity, which its Java makes its own of (HorizonAfar).
+                        ["found", x, y, z] if crate::away() => {
+                            let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
+                            let level = host.local_player()?.level(host)?;
+                            let state = crate::without_arms(host.block_state_string(level.block_state(host, pos)?)?);
+                            let id = host.block_entity(level, pos)?.kind(host)?.id(host);
+                            bridge::found(state.split('[').next()?.to_string(), id, Compound::new());
+                            "true".to_string()
+                        }
                         ["surface", map, x, z] => {
                             let heights = host.client_surface_heights(&[(x.parse().ok()?, z.parse().ok()?)], crate::heightmap(map)?).ok()?;
                             heights.first()?.map_or_else(|| "-".to_string(), |y| y.to_string())
