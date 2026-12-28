@@ -1790,7 +1790,7 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     says "$BR/ran.txt" 'a recipe that can'\''t be read: nothing'
     # The bridge's words: Counter's listener whose lambda refuses (Counter.chance), passed by; the stack whose start its
     # codec refuses, as the game says it reading such a stack (ItemStack.parse); the call made while it waited, of an item whose bar is Horizon's; the server ticks' two of one class whose
-    # order is unknown, said once; the armour's boxes over a mob, which this test's client doesn't give; the recipe its serializer refuses and
+    # order is unknown, said once; the armour's boxes over a mob, which this test's client doesn't give; a menu left open by one the test's world says nothing of as it stops; the recipe its serializer refuses and
     # the item its data map names that isn't there, each time they are read, as the game says them, how many recipes were read, and the crafting recipe that can't be. Nothing else.
     SAID="[WARN] ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: a lambda's method isn't translated: com.example.counter.Counter.chance(Lnet/neoforged/neoforge/event/ModifyDefaultComponentsEvent;)V (horizon-port-neoforge)
 [ERROR] Tried to load invalid item: 'seconds below 0: -5 missed input: {\"counter:start\":{seconds:-5L}}'
@@ -1801,6 +1801,7 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
 [ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist
 [WARN] 4 of 5 recipes read
 [ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist
+[WARN] a menu open as the server stops isn't closed: java.lang.UnsupportedOperationException: Horizon doesn't say where or how Clicker is (horizon-port-neoforge)
 [ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist
 [ERROR] Parsing error loading a recipe of counter:kit: Pattern references symbol 'n' but it's not defined in the key ({\"pattern\":[\"nn\"],\"key\":{},\"result\":{\"id\":\"counter:counter\"}})"
     if [ "$(cat "$BR/said.txt")" = "$SAID" ]; then

@@ -372,9 +372,19 @@ public final class HorizonBridge {
         net.neoforged.neoforge.server.permission.PermissionAPI.horizonRegister(nodes.getNodes());
     }
 
-    /** It is about to stop: its level still there, its block entities not yet saved a last time. */
+    /**
+     * It is about to stop: its level still there, its block entities not yet saved a last time. Then all leave it, and one who leaves closes the menu they have open, which Horizon
+     * tells of but as its server stops (its Hooks::player_container_close's documentation).
+     */
     public static void serverStopping() {
         ticked(new net.neoforged.neoforge.event.server.ServerStoppingEvent(net.minecraft.server.HorizonServer.start()), "ServerStoppingEvent");
+        for (net.minecraft.server.level.HorizonPlayer player : net.minecraft.server.level.HorizonPlayer.all()) {
+            try {
+                player.closeContainer();
+            } catch (UnsupportedOperationException | LinkageError e) {
+                com.mojang.logging.LogUtils.getLogger().warn("a menu open as the server stops isn't closed: " + net.minecraft.HorizonRefused.why(e));
+            }
+        }
     }
 
     /**

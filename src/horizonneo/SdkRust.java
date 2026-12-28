@@ -286,7 +286,7 @@ final class SdkRust {
                 LevelHost, LevelRef, LevelSide, LevelTickPostEvent, LevelTickPreEvent, LevelTicksHost, MenuButtonEvent, MenuClosedEvent, MenuContainer,
                 MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef, NeighborChangedEvent,
                 NeighborNotifyEvent, NeighbourUpdate, OnBlockExplodedEvent, OnBlockPlacedByEvent, OnChunkUnloadedEvent,
-                OnDestroyedByPlayerEvent, OnItemUseFirstEvent, PlayLevelSoundAtPositionEvent, PlayerCloneEvent, PlayerLoggedInEvent, PlayerRef, RecipeInput, Registrar, RegistrationContext, RenderFramePreEvent, RightClickBlockEvent, RightClickItemEvent, Screen,
+                OnDestroyedByPlayerEvent, OnItemUseFirstEvent, PlayLevelSoundAtPositionEvent, PlayerCloneEvent, PlayerContainerCloseEvent, PlayerLoggedInEvent, PlayerRef, RecipeInput, Registrar, RegistrationContext, RenderFramePreEvent, RightClickBlockEvent, RightClickItemEvent, Screen,
                 ScreenCharTypedPreEvent, ScreenClosingEvent, ScreenDrawEvent, ScreenEvent, ScreenKeyPressedPreEvent,
                 GuiLayerDrawEvent, GuiLayerPreEvent, GetEnchantmentLevelEvent, RegisterEntityLayersEvent, RenderArmEvent, RenderLivingPreEvent, FluidModel, RegisterFluidModelsEvent, RegisterGuiLayersEvent, ScreenRenderPreEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent, ScreenMouseDraggedPreEvent,
                 ScreenMouseScrolledPreEvent, ScreenRenderForegroundEvent, ScreenTooltipEvent, ServerHost, ServerStartedEvent,
@@ -1248,7 +1248,16 @@ final class SdkRust {
                     if (1..=2).contains(&result) { Flow::Cancel } else { Flow::Continue }
                 }
 
-                /// A player closed a machine's menu: the mod's is closed too, unless this one took its place (`OPENING`).
+                /// A player closed the menu of a block of the mod's, Horizon's own over its block entity (`open`): the mod's is closed too (Mekanism's
+                /// personal chests shut their lid by it), unless another of the mod's takes its place (`OPENING`).
+                fn player_container_close(&self, host: &mut dyn ServerHost, event: &mut PlayerContainerCloseEvent<'_>) {
+                    if event.pos.is_some() && !here::is_open(event.player) && !OPENING.load(std::sync::atomic::Ordering::Relaxed) {
+                        let level = host.level(event.dimension);
+                        bridge::menu_closed(event.player, &mut |question: &[u16]| answer(&mut *host, level, Some(event.dimension), question, false));
+                    }
+                }
+
+                /// A player closed a menu opened over none (here.rs), which Horizon tells of by this alone: the mod's is closed too, unless this one took its place (`OPENING`).
                 fn menu_closed(&self, host: &mut dyn ServerHost, event: &mut MenuClosedEvent) {
                     if here::closed(event.uuid, event.window) && !OPENING.load(std::sync::atomic::Ordering::Relaxed) {
                         let dimension = Some(host.dimension());
