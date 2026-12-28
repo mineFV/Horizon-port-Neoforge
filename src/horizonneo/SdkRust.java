@@ -274,7 +274,7 @@ final class SdkRust {
                 BlockEntityPart, BlockEntityRef, BlockEntityRenderBoundingBoxEvent, BlockSide, ResourceHandler, Transaction, BlockEntitySubmitEvent, BakeModelLoaderEvent, CameraPoseEvent, Command, EntityInteractSpecificEvent, MenuClickedEvent, ItemModelUpdateEvent, RegisterCommandsEvent, RegisterItemModelsEvent, RegisterModelLoadersEvent, RegisterSpecialModelRendererEvent, RunModCommandEvent, DispenseItemEvent, Dispensed, PlayerBreakSpeedEvent, ServerTickRateChangedEvent, InputKeyEvent, KeyAction, ClientInformationUpdatedEvent, MainHand, AttributeModifier, AttributeOperation, BreakBlockEvent, CanPerformActionEvent, EquipmentSlotGroup, HurtEnemyEvent, InventoryTickEvent, ItemAttributeModifierEvent,
                 ItemInteractMobEvent, LivingEntityUseItemFinishEvent, LivingEntityUseItemStartEvent, OnUseTickEvent, ReleaseUsingEvent, UseAnimation, UseAnimationEvent, UseDurationEvent, ChunkLoadEvent, ChunkUnloadEvent, ComputeFogColorEvent, RenderFogEvent, ClientResourcesReloadedEvent, RegisterEntityRenderersEvent,
                 RegisterRenderPipelinesEvent, RenderLevelStageEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
-                BlockEntityUpdateTagEvent, BlockHighlightEvent, EntityInvulnerabilityCheckEvent, EntityLeaveLevelEvent, EntityRef, EntitySizeEvent, EntityTickListenedEvent,
+                BlockEntityUpdateTagEvent, BlockHighlightEvent, EntityInvulnerabilityCheckEvent, EntityLeaveLevelEvent, EntityPlaceEvent, EntityRef, EntitySizeEvent, EntityTickListenedEvent,
                 EntityTickPreEvent, EntityUuid, BlockEntityViewDistanceEvent, BlockPart, BlockState, BlockUpdateFlags,
                 BlockClick, BlockHit, BuildCreativeModeTabContentsEvent, ChunkTicketLevelUpdatedEvent, ClientHost, ClientPlayerCloneEvent, ClientPlayerLoggingInEvent, ClientPlayerLoggingOutEvent, ClientTickPostEvent,
                 ClientTickPreEvent, ItemCraftedEvent, LevelRandomHost, LivingDeathEvent, LivingFallEvent, LivingIncomingDamageEvent, LivingJumpPowerEvent, LivingSpeedEvent, LoopContext, LoopSide, MouseScrollingEvent, PlayerChangedDimensionEvent,
@@ -693,6 +693,13 @@ final class SdkRust {
                         does(host, bridge::Does { what: 5, slot, number: 0, entity: 0, state, at: event.pos }, false);
                     }
                     Flow::Continue
+                }
+
+                /// An enderman is about to put its block down: none on those of the mod's that NeoForge's tag for it holds (types.rs, BARE).
+                fn entity_place(&self, host: &mut dyn ServerHost, event: &mut EntityPlaceEvent) -> Flow {
+                    let on = host.block_state_string(event.placed_against).is_some_and(|state| types::BARE.contains(&state.split('[').next().unwrap_or("")));
+                    let enderman = on && event.placer.and_then(|placer| placer.kind(&*host)).is_some_and(|kind| kind.id(&*host) == "minecraft:enderman");
+                    if enderman { Flow::Cancel } else { Flow::Continue }
                 }
 
                 /// Whether a player's tool gets a block's drops: as one of the mod's has it (says.rs).

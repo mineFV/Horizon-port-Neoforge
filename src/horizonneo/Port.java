@@ -121,7 +121,9 @@ final class Port {
             if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) Fluids.write(bundle.resolve(Machines.SDK_FOLDER), machines, o.server());
             if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) SdkPack.writeComponentTypes(bundle.resolve(Machines.SDK_FOLDER), machines);
             // The tags the mod finds in a server that its files don't give: NeoForge's, and the game's of then (the server's jars).
+            // What its jar says in NeoForge's own namespace, that NeoForge itself acts by: the content carries none of it.
             if (Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) Vibrations.write(bundle.resolve(Machines.SDK_FOLDER), jar.path());
+            if (Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) Endermen.write(bundle.resolve(Machines.SDK_FOLDER), jar.path());
             if (o.server() != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) ServerTags.write(bundle.resolve(Machines.SDK_FOLDER), jar.path(), o.server());
             // Its machines' menus, as NeoForge made them for a player using each (the machines file).
             if (machines != null && Files.isDirectory(bundle.resolve(Machines.SDK_FOLDER))) Menus.write(bundle.resolve(Machines.SDK_FOLDER), machines);
