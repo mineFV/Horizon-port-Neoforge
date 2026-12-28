@@ -155,6 +155,14 @@ final class ServerTags {
     }
 
     /**
+     * Those entries, each of the game's own passed over where the game Horizon follows has it no more (1.21.1's one boat, the flowing water 26.4 has no more by itself): a tag that names
+     * something that isn't there isn't loaded at all.
+     */
+    private static List<Object> there(List<Object> values) {
+        return values.stream().map(v -> v instanceof String s && s.startsWith("minecraft:") ? (Object) optional(s) : v).toList();
+    }
+
+    /**
      * What the package carries of them: files (each its text), how many are the loader's, the tags the game dropped, and
      * the files of the mod's that take members out of a tag; missing: why some aren't there, or null.
      */
@@ -184,7 +192,7 @@ final class ServerTags {
             for (Map.Entry<String, Object> tag : Json.object(registry.getValue()).entrySet()) {
                 String path = path(registry.getKey(), tag.getKey());
                 Path mods = own.contains(tag.getKey()) ? content.get(path) : null;
-                files.put(path, text(mods == null ? Map.of() : parse(mods), mods == null ? List.of() : Json.array(parse(mods).get("values")), Json.array(tag.getValue())));
+                files.put(path, text(mods == null ? Map.of() : parse(mods), mods == null ? List.of() : Json.array(parse(mods).get("values")), there(Json.array(tag.getValue()))));
                 loader[0]++;
             }
         }
@@ -199,7 +207,7 @@ final class ServerTags {
                     String path = path(registry.getKey(), tag.getKey());
                     if (now.tags().getOrDefault(registry.getKey(), Map.of()).containsKey(tag.getKey()) || now.unread().contains(path)) continue;
                     Path mods = content.get(path);
-                    files.put(path, text(mods == null ? Map.of() : parse(mods), Json.array(tag.getValue()), mods == null ? List.of() : Json.array(parse(mods).get("values"))));
+                    files.put(path, text(mods == null ? Map.of() : parse(mods), there(Json.array(tag.getValue())), mods == null ? List.of() : Json.array(parse(mods).get("values"))));
                     dropped.add(tag.getKey() + " (" + registry.getKey() + ")");
                 }
             }

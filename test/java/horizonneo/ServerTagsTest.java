@@ -88,8 +88,8 @@ final class ServerTagsTest {
             jar(game, "data/minecraft/tags/item/flowers.json", "{\"values\": []}", "data/minecraft/tags/item/armor.json", "{\"values\": [\"#minecraft:chest\"]}", "data/minecraft/tags/block/climbable.json", "{\"values\": []}");
             ServerTags.Carried carried = ServerTags.carried(sdk, content, game);
             c.same("the mod's entries, then NeoForge's", "{\"values\":[\"#c:ingots/tin\",\"#c:ingots/iron\"]}", values(carried, "data/c/tags/item/ingots.json"));
-            c.same("NeoForge's own in place of the members listed", "{\"values\":[\"minecraft:iron_ingot\"]}", values(carried, "data/c/tags/item/ingots/iron.json"));
-            c.same("a tag the game has no more, its entries before the mod's", "{\"replace\":false,\"values\":[\"minecraft:lilac\",\"minecraft:iron_chain\",\"m:reed\"]}",
+            c.same("NeoForge's own in place of the members listed", "{\"values\":[{\"id\":\"minecraft:iron_ingot\",\"required\":false}]}", values(carried, "data/c/tags/item/ingots/iron.json"));
+            c.same("a tag the game has no more, its entries before the mod's", "{\"replace\":false,\"values\":[{\"id\":\"minecraft:lilac\",\"required\":false},{\"id\":\"minecraft:iron_chain\",\"required\":false},\"m:reed\"]}",
                     values(carried, "data/minecraft/tags/item/tall_flowers.json"));
             c.same("which they are", List.of("minecraft:tall_flowers (item)"), carried.dropped());
             c.same("the tags the game has are left to it", null, values(carried, "data/minecraft/tags/item/flowers.json"));
