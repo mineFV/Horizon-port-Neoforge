@@ -162,6 +162,7 @@ final class BridgeRust {
             new String[] {"attributes", "(Lnet/minecraft/nbt/CompoundTag;Ljava/lang/String;)Ljava/lang/String;"},
             new String[] {"enchantments", "(Lnet/minecraft/nbt/CompoundTag;)Ljava/lang/String;"},
             new String[] {"anvil", "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/nbt/CompoundTag;Ljava/lang/String;Z)Lnet/minecraft/nbt/CompoundTag;"},
+            new String[] {"payload", "(JJLjava/lang/String;Ljava/lang/String;Z)V"},
             new String[] {"dispensed", "()Ljava/lang/String;"},
             new String[] {"dispense", "(Lnet/minecraft/nbt/CompoundTag;III)Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"breaking", "(JJLjava/lang/String;III)F"},
@@ -461,6 +462,11 @@ final class BridgeRust {
                     {anvil}(left, right, name.and_then(text), creative)
                 }
 
+                fn payload_of(player: Option<&Player>, units: &[u16]) -> j::JR<()> {
+                    let (most, least) = halves(player.map_or(0, |p| p.0));
+                    {payload}(most, least, text(player.map_or("", |p| &p.1)), j::jbridge_string(units), player.is_some())
+                }
+
                 fn dispense_of(stack: j::Ref, at: [i32; 3]) -> j::JR<j::Ref> {
                     {dispense}(stack, at[0], at[1], at[2])
                 }
@@ -559,6 +565,10 @@ final class BridgeRust {
 
                 fn anvil_of(_: j::Ref, _: j::Ref, _: Option<&str>, _: bool) -> j::JR<j::Ref> {
                     Ok(None)
+                }
+
+                fn payload_of(_: Option<&Player>, _: &[u16]) -> j::JR<()> {
+                    Ok(())
                 }
 
                 fn dispense_of(_: j::Ref, _: [i32; 3]) -> j::JR<j::Ref> {
@@ -1947,6 +1957,19 @@ final class BridgeRust {
                     }
                 }, world)
                 .flatten()
+            }
+
+            /// A message of the mod's another game sent (HorizonBridge.payload): that player's to this server; without one, that of the server this game's client is on. Its units are no text's.
+            pub fn payload(player: Option<Player>, units: Vec<u16>, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                run(move || {
+                    if LOADED.is_err() {
+                        return;
+                    }
+                    let _side = Side::enter(if player.is_some() { 1 } else { 2 });
+                    if let Err(e) = payload_of(player.as_ref(), &units) {
+                        said(format!("a message of the mod's another game sent stopped in its Java: {}", j::jdescribe(&e)));
+                    }
+                }, world);
             }
 
             /// What an anvil makes of a thing of the mod's and another (HorizonBridge.anvil): what comes of it, the levels it costs and how many of the other. None: Horizon's own stays.

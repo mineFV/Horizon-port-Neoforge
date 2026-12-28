@@ -71,7 +71,8 @@ public interface ByteBufCodecs {
     }
 
     static <T> StreamCodec<Object, T> registry(net.minecraft.resources.ResourceKey<?> registry) {
-        return new HorizonStreamCodecs.Opaque<>("registry");
+        return new HorizonStreamCodecs.Made<>((buffer, value) -> HorizonStreamCodecs.held(buffer, "registry").add(new io.netty.buffer.HorizonValues.Registered(registry, value)),
+                buffer -> HorizonStreamCodecs.<T>taken(buffer));
     }
 
     static <T> StreamCodec<Object, net.minecraft.core.Holder<T>> holderRegistry(net.minecraft.resources.ResourceKey<?> registry) {

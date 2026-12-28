@@ -11,8 +11,8 @@ import net.neoforged.neoforge.network.registration.HorizonPayloads;
 /**
  * The stand-in for NeoForge's PacketDistributor: sending the mod's payloads. What the mod's own screens and keys send its server (a button pressed) is
  * handled by it in its next turn, for the player whose client it is (HorizonPayloads, HorizonScreens); sent by no client, it is refused. Of those the
- * server sends, the client of the player who plays here is handed the ones that change only what a client keeps for itself (HorizonPayloads.clients);
- * the others have no receiver: that client has the server's own objects, and another player's doesn't run the mod's.
+ * server sends, the client of the player who plays here is handed the ones that change only what a client keeps for itself (HorizonPayloads.clients): it has the
+ * server's own objects for the rest. Another player's game is sent them all.
  */
 public final class PacketDistributor {
     private PacketDistributor() {}
@@ -35,10 +35,9 @@ public final class PacketDistributor {
         for (CustomPacketPayload other : payloads) HorizonPayloads.tell(player, other);
     }
 
-    /** The player who plays here, as the server has them; null when no one does. */
-    private static Player own() {
-        net.minecraft.client.player.LocalPlayer client = net.minecraft.client.Minecraft.getInstance().player;
-        return client == null ? null : client.horizonServers();
+    /** Each player on the server that is told of it. */
+    private static void tell(java.util.function.Predicate<Player> whom, CustomPacketPayload payload, CustomPacketPayload... payloads) {
+        for (ServerPlayer player : java.util.List.copyOf(net.minecraft.server.HorizonServer.start().getPlayerList().getPlayers())) if (whom.test(player)) tell(player, payload, payloads);
     }
 
     /** Whether they are told of what is in that chunk. */
@@ -51,30 +50,26 @@ public final class PacketDistributor {
     }
 
     public static void sendToPlayersInDimension(ServerLevel level, CustomPacketPayload payload, CustomPacketPayload... payloads) {
-        tell(null, payload, payloads);
+        tell(player -> player.level() == level, payload, payloads);
     }
 
     public static void sendToPlayersNear(ServerLevel level, ServerPlayer excluded, double x, double y, double z, double radius, CustomPacketPayload payload, CustomPacketPayload... payloads) {
-        Player own = own();
-        if (own != null && own != excluded && own.distanceToSqr(x, y, z) < radius * radius) tell(own, payload, payloads);
+        tell(player -> player != excluded && player.level() == level && player.distanceToSqr(x, y, z) < radius * radius, payload, payloads);
     }
 
     public static void sendToPlayersTrackingChunk(ServerLevel level, ChunkPos chunkPos, CustomPacketPayload payload, CustomPacketPayload... payloads) {
-        Player own = own();
-        if (own != null && tracks(own, chunkPos.x, chunkPos.z)) tell(own, payload, payloads);
+        tell(player -> player.level() == level && tracks(player, chunkPos.x, chunkPos.z), payload, payloads);
     }
 
     public static void sendToAllPlayers(CustomPacketPayload payload, CustomPacketPayload... payloads) {
-        tell(null, payload, payloads);
+        tell(player -> true, payload, payloads);
     }
 
     public static void sendToPlayersTrackingEntity(Entity entity, CustomPacketPayload payload, CustomPacketPayload... payloads) {
-        Player own = own();
-        if (own != null && own != entity && tracks(own, entity.blockPosition().getX() >> 4, entity.blockPosition().getZ() >> 4)) tell(own, payload, payloads);
+        tell(player -> player != entity && player.level() == entity.level() && tracks(player, entity.blockPosition().getX() >> 4, entity.blockPosition().getZ() >> 4), payload, payloads);
     }
 
     public static void sendToPlayersTrackingEntityAndSelf(Entity entity, CustomPacketPayload payload, CustomPacketPayload... payloads) {
-        Player own = own();
-        if (own != null && (own == entity || tracks(own, entity.blockPosition().getX() >> 4, entity.blockPosition().getZ() >> 4))) tell(own, payload, payloads);
+        tell(player -> player == entity || player.level() == entity.level() && tracks(player, entity.blockPosition().getX() >> 4, entity.blockPosition().getZ() >> 4), payload, payloads);
     }
 }

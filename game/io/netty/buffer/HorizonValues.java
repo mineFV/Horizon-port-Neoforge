@@ -17,7 +17,21 @@ public final class HorizonValues {
 
     public Object take() {
         if (next >= values.size()) throw new UnsupportedOperationException("a network buffer read past what was written in it (horizon-port-neoforge)");
-        return values.get(next++);
+        Object value = values.get(next++);
+        return value instanceof Registered one ? one.value() : value;
+    }
+
+    /** A value of a registry's, with which: its name is all another game needs of it (HorizonWire). */
+    public record Registered(net.minecraft.resources.ResourceKey<?> registry, Object value) {
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        net.minecraft.resources.ResourceLocation id() {
+            return ((net.minecraft.core.Registry) net.neoforged.neoforge.registries.HorizonRegistries.registry(registry)).getKey(value);
+        }
+    }
+
+    /** All it holds, in its order. */
+    List<Object> all() {
+        return new ArrayList<>(values);
     }
 
     private static final int MOST = 256;
@@ -36,6 +50,14 @@ public final class HorizonValues {
             THEIRS.add(this);
         }
         return array;
+    }
+
+    /** The values an array stands for; null for one of plain bytes. */
+    static HorizonValues standsFor(byte[] array) {
+        synchronized (ARRAYS) {
+            for (int i = ARRAYS.size() - 1; i >= 0; i--) if (ARRAYS.get(i) == array) return THEIRS.get(i);
+        }
+        return null;
     }
 
     /** What such an array stands for, read from its start. */

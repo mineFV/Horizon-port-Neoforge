@@ -14,6 +14,11 @@ public final class HorizonStreamCodecs {
         throw new UnsupportedOperationException("the network isn't modelled (horizon-port-neoforge): " + made);
     }
 
+    @SuppressWarnings("unchecked")
+    static <T> T taken(Object buffer) {
+        return (T) held(buffer, "a value").take();
+    }
+
     static int number(Object buffer) {
         return (Integer) held(buffer, "a number").take();
     }

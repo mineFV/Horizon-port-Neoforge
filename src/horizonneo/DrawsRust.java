@@ -924,6 +924,11 @@ final class DrawsRust {
                 let mut others = crate::screens::client(host);
                 move |question: &[u16]| {
                     let asked = String::from_utf16_lossy(question);
+                    // A message for the server this client is on, another game.
+                    if asked.starts_with("payloadup ") {
+                        crate::to_server(&question[10..]);
+                        return Some("true".encode_utf16().collect());
+                    }
                     let words: Vec<&str> = asked.split(' ').collect();
                     let answer = match words.as_slice() {
                         ["bytes", id] => return Some(host.resource(PackType::ClientResources, &Identifier::parse(id).ok()?)?.into_iter().map(u16::from).collect()),

@@ -253,7 +253,7 @@ final class SdkRust {
 
     /** `lib.rs`, for the mod `id` (`name` and `version` as its manifest gives them). */
     static String lib(String id, String name, String version) {
-        return LIB_TEMPLATE.replace("{NAME}", name + " " + version).replace("{MOD}", id).replace("{ARMS}", Arms.PROPERTY).replace("{CELL}", Cells.PROPERTY);
+        return LIB_TEMPLATE.replace("{VERSION}", version).replace("{NAME}", name + " " + version).replace("{MOD}", id).replace("{ARMS}", Arms.PROPERTY).replace("{CELL}", Cells.PROPERTY);
     }
 
     /** In two parts: a constant of Java's is at most 65535 bytes. */
@@ -286,7 +286,7 @@ final class SdkRust {
                 LevelHost, LevelRef, LevelSide, LevelTickPostEvent, LevelTickPreEvent, LevelTicksHost, MenuButtonEvent, MenuClosedEvent, MenuContainer,
                 MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef, NeighborChangedEvent,
                 NeighborNotifyEvent, NeighbourUpdate, OnBlockExplodedEvent, OnBlockPlacedByEvent, OnChunkUnloadedEvent,
-                OnDestroyedByPlayerEvent, OnItemUseFirstEvent, PlayLevelSoundAtPositionEvent, PlayerCloneEvent, PlayerContainerCloseEvent, PlayerLoggedInEvent, PlayerRef, RecipeInput, Registrar, RegistrationContext, RenderFramePreEvent, RightClickBlockEvent, RightClickItemEvent, Screen,
+                OnDestroyedByPlayerEvent, OnItemUseFirstEvent, PlayLevelSoundAtPositionEvent, PlayerCloneEvent, PlayerContainerCloseEvent, PlayerLoggedInEvent, PlayerRef, IPayloadContext, IPayloadHandler, PayloadBytes, PayloadDirection, PayloadHandleError, PayloadId, RecipeInput, Registrar, RegistrationContext, RenderFramePreEvent, RightClickBlockEvent, RightClickItemEvent, Screen,
                 ScreenCharTypedPreEvent, ScreenClosingEvent, ScreenDrawEvent, ScreenEvent, ScreenKeyPressedPreEvent,
                 GuiLayerDrawEvent, GuiLayerPreEvent, GetEnchantmentLevelEvent, RegisterEntityLayersEvent, RenderArmEvent, RenderLivingPreEvent, FluidModel, RegisterFluidModelsEvent, RegisterGuiLayersEvent, ScreenRenderPreEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent, ScreenMouseDraggedPreEvent,
                 ScreenMouseScrolledPreEvent, ScreenRenderForegroundEvent, ScreenTooltipEvent, ServerHost, ServerStartedEvent,
@@ -330,6 +330,8 @@ final class SdkRust {
                         Ok(mod_api::InstanceDirectory::Windows(path)) => bridge::configs_in(<std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(path).into(), "{MOD}"),
                         other => bridge::said(format!("where the game's files are isn't known, and what the mod's own code changes of its configs isn't kept: {other:?}")),
                     }
+                    // The mod's own messages, for those whose game is another than this one.
+                    registrar.payload_handlers().registrar("{VERSION}").optional().play_bidirectional(mail(), std::sync::Arc::new(Mail), Some(std::sync::Arc::new(Mail)));
                     draws::register(registrar);
                     screens::register_keys(registrar);
                     entities::register_tickets(registrar);
@@ -1148,6 +1150,7 @@ final class SdkRust {
                     screens::keys_ticked(host);
                     draws::ticked(host);
                     events::of_client(host, "client_tick_post");
+                    send_mail(host);
                 }
 
                 fn render_frame_pre(&self, _: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
@@ -1321,6 +1324,58 @@ final class SdkRust {
             /// The kinds of harm's too: one is asked of as somebody is hurt, where Horizon says nothing of them.
             const TAGGED: [&str; 10] = ["item", "block", "fluid", "damage_type", "entity_type", "enchantment", "potion", "attribute", "mob_effect", "block_entity_type"];
             static TAG_NAMES: std::sync::Mutex<[Option<Vec<String>>; 10]> = std::sync::Mutex::new([const { None }; 10]);
+
+            /// The mod's own messages between this game and another with this package (HorizonPayloads): its Java's, whole, two bytes for each of its units.
+            struct Mail;
+
+            /// The channel they go by.
+            fn mail() -> PayloadId {
+                PayloadId("{MOD}:java".to_string())
+            }
+
+            /// One of them asked to be sent, `what` before it: none of its units is a text's to be mended.
+            fn posted<'a>(question: &'a [u16], what: &str) -> Option<&'a [u16]> {
+                let what: Vec<u16> = what.encode_utf16().collect();
+                question.strip_prefix(what.as_slice())
+            }
+
+            fn bytes(units: &[u16]) -> PayloadBytes {
+                PayloadBytes(units.iter().flat_map(|u| u.to_le_bytes()).collect())
+            }
+
+            impl IPayloadHandler for Mail {
+                fn handle(&self, payload: PayloadBytes, context: &mut dyn IPayloadContext) -> Result<(), PayloadHandleError> {
+                    let units: Vec<u16> = payload.0.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+                    if context.flow() == PayloadDirection::ToServer {
+                        let player = context.player().ok();
+                        let (Some(player), Ok(host)) = (player, context.server_host()) else {
+                            return Ok(());
+                        };
+                        let who = (player.uuid(), player.name(&*host).unwrap_or_default());
+                        let level = player.level(&*host);
+                        let dimension = level.and_then(|l| l.dimension().id(&*host)).map(|d| d.to_string());
+                        bridge::payload(Some(who), units, &mut |question: &[u16]| answer(&mut *host, level, dimension.as_deref(), question, false));
+                    } else if let Ok(host) = context.client_host() {
+                        bridge::payload(None, units, &mut draws::client(&*host));
+                    }
+                    Ok(())
+                }
+            }
+
+            /// What this game's client has to send the server it is on, sent as its tick ends: where it is asked nothing may be sent.
+            static MAIL: std::sync::Mutex<Vec<PayloadBytes>> = std::sync::Mutex::new(Vec::new());
+
+            pub fn to_server(units: &[u16]) {
+                MAIL.lock().unwrap_or_else(|e| e.into_inner()).push(bytes(units));
+            }
+
+            fn send_mail(host: &mut dyn ClientHost) {
+                for one in std::mem::take(&mut *MAIL.lock().unwrap_or_else(|e| e.into_inner())) {
+                    if let Err(e) = host.send_payload_to_server(&mail(), one) {
+                        bridge::said(format!("what the mod's client sends its server can't be: {e:?}"));
+                    }
+                }
+            }
 
             /// Reads the names of one of those's, as the server's data is.
             struct TagNames(usize);
@@ -1568,6 +1623,15 @@ final class SdkRust {
             /// (ConfigServerHost::server_view_distance: PlayerList.getViewDistance's); a line for one player ("tell"); and of its
             /// data (`data`).
             fn answer(host: &mut dyn ServerHost, level: Option<LevelRef>, dimension: Option<&str>, question: &[u16], ticking: bool) -> Option<Vec<u16>> {
+                // A message for a player whose game is another: "payloadto UUID units".
+                if let Some(units) = posted(question, "payloadto ") {
+                    let uuid = u128::from_str_radix(&String::from_utf16_lossy(units.get(..36)?).replace('-', ""), 16).ok()?;
+                    let sent = host.player(uuid)?.send_payload(&mut *host, &mail(), bytes(units.get(37..)?));
+                    if let Err(e) = &sent {
+                        bridge::said(format!("what the mod's server sends a player's game can't be: {e:?}"));
+                    }
+                    return Some(sent.is_ok().to_string().encode_utf16().collect());
+                }
                 let question = String::from_utf16_lossy(question);
                 // Of another level than this one, which it names.
                 if let Some((there, asked)) = question.strip_prefix("in ").and_then(|rest| rest.split_once(' ')) {

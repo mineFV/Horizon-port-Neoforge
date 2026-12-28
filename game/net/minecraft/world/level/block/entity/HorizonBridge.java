@@ -1072,6 +1072,12 @@ public final class HorizonBridge {
         net.minecraft.client.HorizonClient.keysNow(text);
     }
 
+    /** A message of the mod's that another game sent (HorizonPayloads.receive): that player's, whose server this is, or that of the server this game's client is on. */
+    public static void payload(long most, long least, String name, String text, boolean toServer) {
+        net.neoforged.neoforge.network.registration.HorizonPayloads.receive(text, toServer ? player(most, least, name) : net.minecraft.client.Minecraft.getInstance().player, toServer,
+                failed -> com.mojang.logging.LogUtils.getLogger().warn(failed));
+    }
+
     /** A frame of the world begins, seen from there by that player; so many of the client's ticks went by since the last. */
     public static void clientFrame(long most, long least, double x, double y, double z, float yRot, float xRot, float partialTick, int ticks) {
         net.minecraft.client.HorizonClient.player(net.minecraft.server.level.HorizonPlayer.known(new java.util.UUID(most, least)));

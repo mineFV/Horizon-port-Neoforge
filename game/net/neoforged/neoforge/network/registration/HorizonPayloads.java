@@ -50,7 +50,15 @@ public final class HorizonPayloads {
     /** For the client of the player who plays here; not when it is no one's, or not one it is given. */
     public static void tell(net.minecraft.world.entity.player.Player player, CustomPacketPayload payload) {
         net.minecraft.client.player.LocalPlayer own = net.minecraft.client.Minecraft.getInstance().player;
-        if (own == null || player != null && own.horizonServers() != player) return;
+        if (player != null && (own == null || own.horizonServers() != player)) {
+            net.minecraft.world.level.HorizonAsk.ask("payloadto " + player.getUUID() + " " + written(payload));
+            return;
+        }
+        if (player == null) {
+            // Every one of them: the others by the network.
+            for (Player each : net.minecraft.server.HorizonServer.start().getPlayerList().getPlayers()) if (own == null || own.horizonServers() != each) tell(each, payload);
+            if (own == null) return;
+        }
         java.util.function.BiConsumer<CustomPacketPayload, Player> now;
         synchronized (TOLD) {
             now = AT_ONCE.get(payload.type().id().toString());
@@ -84,11 +92,54 @@ public final class HorizonPayloads {
         }
     }
 
-    static void register(CustomPacketPayload.Type<?> type, IPayloadHandler<?> handler) {
+    private static final Map<CustomPacketPayload.Type<?>, net.minecraft.network.codec.StreamCodec<?, ?>> CODECS = new HashMap<>();
+    private static final Map<String, CustomPacketPayload.Type<?>> TYPES = new HashMap<>();
+
+    static void register(CustomPacketPayload.Type<?> type, net.minecraft.network.codec.StreamCodec<?, ?> codec, IPayloadHandler<?> handler) {
         HANDLERS.put(type, handler);
+        CODECS.put(type, codec);
+        TYPES.put(type.id().toString(), type);
     }
 
+    /** One written for another game with this package: its type, then what its codec writes (HorizonWire). */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static String written(CustomPacketPayload payload) {
+        net.minecraft.network.RegistryFriendlyByteBuf buffer = new net.minecraft.network.RegistryFriendlyByteBuf(null, net.minecraft.core.HorizonAccess.INSTANCE);
+        ((net.minecraft.network.codec.StreamCodec) CODECS.get(payload.type())).encode(buffer, payload);
+        return payload.type().id() + "\n" + io.netty.buffer.HorizonWire.write(buffer.horizonValues);
+    }
+
+    /** One another game wrote: of a client that plays on this server, or of the server this client is on; done now, in its receiver's turn. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static void receive(String text, Player player, boolean toServer, java.util.function.Consumer<String> failed) {
+        int line = text.indexOf('\n');
+        String id = text.substring(0, Math.max(line, 0));
+        CustomPacketPayload.Type<?> type = TYPES.get(id);
+        if (type == null) {
+            failed.accept("another game sent the payload " + id + ", which the mod has none of here");
+            return;
+        }
+        try {
+            net.minecraft.network.RegistryFriendlyByteBuf buffer = new net.minecraft.network.RegistryFriendlyByteBuf(null, net.minecraft.core.HorizonAccess.INSTANCE);
+            buffer.horizonValues = io.netty.buffer.HorizonWire.read(text.substring(line + 1));
+            CustomPacketPayload payload = (CustomPacketPayload) ((net.minecraft.network.codec.StreamCodec) CODECS.get(type)).decode(buffer);
+            if (toServer) send(payload, player);
+            else ((IPayloadHandler) HANDLERS.get(type)).handle(payload, new Context(player, PacketFlow.CLIENTBOUND));
+        } catch (RuntimeException e) {
+            failed.accept("the payload " + id + " another game sent stopped: " + net.minecraft.HorizonRefused.why(e));
+        }
+    }
+
+    /** Whether this game's client is on a server of another's: what it sends goes there (HorizonBridge.clientOf). */
+    public static boolean away;
+    /** The level that client shows then, by the type any level has: what a server alone loads needs no class of a client's own to ask it. */
+    public static net.minecraft.world.level.Level there;
+
     public static void send(CustomPacketPayload payload, Player player) {
+        if (away) {
+            net.minecraft.world.level.HorizonAsk.ask("payloadup " + written(payload));
+            return;
+        }
         synchronized (SENT) {
             SENT.add(new Sent(payload, player));
         }
