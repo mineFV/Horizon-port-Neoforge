@@ -1585,6 +1585,12 @@ public final class HorizonBridge {
             case 0 -> stack.getItem().getUseDuration(stack, null);
             case 1 -> stack.getUseAnimation().ordinal();
             case 3 -> THROUGH.stream().anyMatch(lets -> lets.test(stack)) ? 1 : 0;
+            // Whether one who crouches with it uses that block all the same: where it is, and who they are.
+            case 5 -> {
+                String[] w = about.split(" ");
+                java.util.UUID who = new java.util.UUID(Long.parseUnsignedLong(w[3].substring(0, 16), 16), Long.parseUnsignedLong(w[3].substring(16), 16));
+                yield stack.getItem().doesSneakBypassUse(stack, LEVEL, new BlockPos(Integer.parseInt(w[0]), Integer.parseInt(w[1]), Integer.parseInt(w[2])), net.minecraft.server.level.HorizonPlayer.known(who)) ? 1 : 0;
+            }
             // Whether an enchanting table may offer it that enchantment.
             case 4 -> REGISTRIES.lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
                     .get(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ENCHANTMENT, net.minecraft.resources.ResourceLocation.parse(about))).map(one -> stack.isPrimaryItemFor(one) ? 1 : 0).orElse(-1);

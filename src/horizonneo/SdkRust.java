@@ -1071,7 +1071,7 @@ final class SdkRust {
                                 *event.cancellation_result = InteractionResult::Consume;
                                 return Flow::Cancel;
                             }
-                            if bypasses(&*host, event.click.player) {
+                            if bypasses(&*host, event.click.player, event.click.pos) {
                                 *event.use_block = TriState::True;
                             }
                             if events::heard("right_click_block") {
@@ -1086,7 +1086,7 @@ final class SdkRust {
                             }
                         }
                         HostSide::Client(host) => {
-                            if bypasses(&*host, event.click.player) {
+                            if bypasses(&*host, event.click.player, event.click.pos) {
                                 *event.use_block = TriState::True;
                             }
                             if events::heard("right_click_block") {
@@ -2951,7 +2951,7 @@ final class SdkRust {
             static ENCHANTING: std::sync::Mutex<Vec<ItemKey>> = std::sync::Mutex::new(Vec::new());
 
             /// Whether a player who crouches uses the block all the same: each hand holds nothing, or such an item, and one does.
-            fn bypasses(host: &dyn Host, player: u128) -> bool {
+            fn bypasses(host: &dyn Host, player: u128, pos: [i32; 3]) -> bool {
                 let bypassing = BYPASSING.lock().unwrap_or_else(|e| e.into_inner());
                 if bypassing.is_empty() {
                     return false;
@@ -2961,8 +2961,10 @@ final class SdkRust {
                 };
                 let held = player.inventory_slots(host).unwrap_or_default();
                 let selected = player.selected_slot(host).unwrap_or(0) as u32;
-                let hands: Vec<ItemKey> = held.iter().filter(|s| s.0 == selected || s.0 == 40).map(|s| s.1.item()).collect();
-                !hands.is_empty() && hands.iter().all(|i| bypassing.contains(i))
+                let hands: Vec<&ItemStack> = held.iter().filter(|s| s.0 == selected || s.0 == 40).map(|s| &s.1).collect();
+                // Each says so of itself, of that block and who clicks it.
+                let about = format!("{} {} {} {:032x}", pos[0], pos[1], pos[2], player.uuid());
+                !hands.is_empty() && hands.iter().all(|stack| bypassing.contains(&stack.item()) && stack_says(host, stack, 5, &about) == Some(1))
             }
 
             /// The player whose click the mod's Java took last, and the game time then. Their client doesn't run the mod's code, so it doesn't
