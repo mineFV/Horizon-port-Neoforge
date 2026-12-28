@@ -190,6 +190,9 @@ A text in the game's JSON form is written for Horizon to draw (2026-12-16; Horiz
 public format /tellraw takes): "text" or "translate" with "fallback" and "with", the style's colour and formats where
 set, the siblings in "extra"; click and hover events aren't written.
 
+The anvil (HorizonAnvil, AnvilMenu; StationProbe): what it makes of two things and a name is computed apart from its menu, for Horizon's own anvil asks the package of the mod's things
+(HorizonBridge.anvil): they say themselves what mends them and which enchantments they take, from a book or not (observed on Mekanism's: essais' explore Enchants, BookOf).
+
 Texts as data (2026-12-22, a machine's name: Mekanism saves one as JSON, so a machine named on an anvil threw at each
 tick). ComponentSerialization's codecs (HorizonTextCodecs), by a text's structure and as its JSON in a string, and
 Component.Serializer: written from what the game's give, through JsonOps and NbtOps, on texts of every kind modelled and on
@@ -954,7 +957,7 @@ the game's own code would do with it (a slot pressed, the inventory key), is han
 All of it is observed on NeoForge's own client classes, run as a library, without a window nor a game started (`standins
 --client`, ClientProbe: rectangles and directions of the focus, the pose's matrices, what each drawing call puts where in
 which colour, widgets, their focus and their presses, holders, tooltips and where they go, screens, containers' screens,
-a text field's keys, cursor and looks); a canvas on each side (probe/client/real, probe/client/ours) says in the same words
+a text field's keys, cursor and looks; where Tab and the arrows take the focus: HorizonFocus, by essais' explore Focus); a canvas on each side (probe/client/real, probe/client/ours) says in the same words
 what is drawn. Not as in the game: a dead player's screen is closed by Horizon; the player a screen asks is the one who
 opened its menu, whose inventory isn't read; an item drawn by the mod is Horizon's drawing of it; a shader of the mod's own,
 a blending of its own, an entity drawn in a screen refuse, and that screen is then Horizon's plain one, which is said.

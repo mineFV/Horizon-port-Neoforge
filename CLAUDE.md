@@ -169,11 +169,12 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
 | `Fluids`, `ItemContent` | The mod's fluids as Horizon declares them (`data/<ns>/horizon/fluid/`), buckets drawn with their fluid; what a furnace burns and what glides, where an item's template says otherwise than NeoForge |
 | `Advancements`, `game/.../HorizonCriteria.java` | The mod's advancements in 26.3's form, its own triggers fired by its Java |
 | `Arms` | The shape of the mod's transmitters, arms and all, as one more property of the block's state (`horizon_arms`), which the Java never sees |
+| `Boxes`, `Cells` | A block's shape in the sixteen boxes Horizon takes for one, as near to the whole as may be; the blocks that fill the other cells of a larger one (Mekanism's bounding blocks) with its shape there, by one more property of their state (`horizon_cell`), which the Java never sees |
 | `Reflection`, `game/.../HorizonScan.java` | What of the mod's classes its code finds at run time by a name, and what FML's scan of its jar gives: listed as it is translated, only they are found |
 | `AccessOpener` | The game's classes with what NeoForge's access transformer opens, for `standins` to run them as a library |
 | `leveldat.rs` | Whether a world is hardcore, read in its level.dat: Horizon's API doesn't say it |
 | `Worldgen` | `pack --sdk`: the mod's features and NeoForge's biome modifiers, which Horizon reads where their types are the game's; Mekanism's own types (its ores, its salt), the game's with their numbers in its config, written with that config's defaults (`dump` keeps the mods' config files since 2026-12-23, `port` writes `sdk/configs.json`) |
-| `Drops` | What the item of a broken block takes of its block entity, read in the mod's loot tables (`copy_components`, `copy_name`), in 1.21.1's form and in 26.3's, which the carry writes; the tables naming loot functions of the mod's written without them. `SdkRust`'s lib.rs asks the Java for it (`bridge::broken`, `packed`) and puts it on the drop |
+| `Drops` | What the item of a broken block takes of its block entity, read in the mod's loot tables (`copy_components`, `copy_name`), in 1.21.1's form and in 26.3's, which the carry writes; the tables naming loot functions of the mod's written without them, those its Java does to what a block drops (HorizonLoot). `SdkRust`'s lib.rs asks the Java for it (`bridge::broken`, `packed`) and puts it on the drop |
 | `JarData` | What of the mod's data files the bridge gives the stand-ins: how many recipe files, its own registries' tags and those of the game's registries that have none but the mod's (component types), its data maps' files (`HorizonDataMaps` reads them) |
 | `game/.../HorizonCrafting.java`, `SdkRust`'s `Crafting` | The mod's own kinds of crafting recipes (a serializer of its whose type is the game's crafting): kept by Horizon as their files are, what a grid gives asked of the mod's Java (2026-12-23) |
 | `ServerTags` | The tags a NeoForge server gives a mod that no file of its own does: NeoForge's convention tags and those Minecraft 26.3 dropped since 1.21.1. `port --server` writes `sdk/tags.json` from the server's jars, `pack --sdk` puts them in the package, in the order a server's tags have |
@@ -852,20 +853,28 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   runs. Mekanism's items were in its own creative tab and in none of the game's. What a mod listens to is in its bytecode: list the
   events its methods take, and look for each in what the bridge posts.
 
+- **Horizon still reads the block entities of a chunk that goes, and writes them no more** (2026-12-28; lib.rs, `written`): it refuses with Stale. What a machine's Java had become since its last save was
+  taken for written, and lost with the chunk. It is kept, for the next turn or with the world.
+- **A block's menu is closed by another hook than a mod's own** (2026-12-28): `menu_closed` tells of a window a mod opened by itself, `player_container_close` of every other. The mod's menus over its blocks
+  never heard they were closed: a personal chest's lid stayed up, and each menu was kept in step for nobody.
+- **A loot function of the mod's own has to be done by its Java** (2026-12-28; Drops, HorizonLoot): a personal chest keeps what it holds in the world's data, under a number its item has by one. Without it
+  the chest spilled it all.
+- **A shape too fine for Horizon isn't one to give up** (2026-12-28; Boxes): blocks of more than sixteen boxes kept their template's shape, a small cube: the lower middle of a machine alone could be aimed
+  at, the rest walked through. "The template's full cube is kept", said the package, and nobody read it. In sixteen boxes they are within a few hundredths of what they were.
+- **A check that fails may be wrong itself** (2026-12-28): of eighteen that failed in the game on 2026-12-25, most were: a chest that is put down by one who crouches, a floor laid after the fall,
+  a block out of reach; and two of those hid a true one. Read what the mod does (its own classes say) before calling it a defect, and again before saying it to anyone.
+
 ## Not verified yet
 
-Say so rather than assume it works. As of 2026-12-24, with Mekanism 10.7.19 (NeoForge 21.1.266) on
+Say so rather than assume it works. As of 2026-12-25, with Mekanism 10.7.19 (NeoForge 21.1.266) on
 nightly-2026-11-22-2b77287, the only real mod that went all the way (`dump`, `port`, `pack --sdk`, the launcher's
 build, the game):
 
-- played in the game, in the test instance alone: the machines, their menus and screens (98 open), their work beside
-  NeoForge's own (saved data after 0 and 260 ticks: 7 machines of 154 differ at rest, 28 once they work, their owner
-  and the room's warmth left aside); cables, pipes, tubes and transporters, across a restart; the multiblocks formed;
-  the tools, armours, jetpack and Robit; ores in a new world; advancements; `/mek`;
-- tried on the bench alone (essais' harness: the translated classes' Java on the JVM, over a made-up world), not in a
-  game since it was written: several levels, water beside a block as it is placed, a QIO with items in it, the
-  formulaic assemblicator, dispensers, chunk loading, teleporters between two levels, the armour's wings, what the mod
-  adds to the game's creative tabs;
+- played in the game, in the test instance alone, each by what became of the world (essais/tools: ingame_checks.py to ingame_checks5.py, some two hundred checks), or looked at: the machines, their menus and
+  screens (98 open), their work beside NeoForge's own (saved data after 0 and 260 ticks: 7 machines of 154 differ at rest, 28 once they work, their owner and the room's warmth left aside); cables, pipes, tubes
+  and transporters, with the game's chests, hoppers and cauldrons, across a restart; QIO, the formulaic assemblicator, the digital miner, dispensers, chunk loading, the Nether, blocks under water; the
+  multiblocks formed; the tools, armours, jetpack and Robit; the gear over mobs; ores in a new world; advancements; config files; `/mek`;
+- tried on the bench alone (essais' harness: the translated classes' Java on the JVM, over a made-up world), not in a game since it was written: what the mod adds to the game's creative tabs;
 - nobody has looked at a screen or a model beside NeoForge's client: they are drawn by the mod's own code, whose
   answers were compared piece by piece (`standins --client`);
 - a server with several players, and a client whose server is another process: never tried. What the server's Java
