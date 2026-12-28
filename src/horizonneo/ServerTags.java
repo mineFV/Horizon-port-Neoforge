@@ -139,7 +139,7 @@ final class ServerTags {
     }
 
     /** An entry's id, whole ("#" before a tag's) and as the game Horizon follows names it; null for an entry of another form. */
-    private static String id(Object value) {
+    static String id(Object value) {
         String text = value instanceof String s ? s : value instanceof Map<?, ?> ? Json.text(Json.object(value), "id") : null;
         if (text == null) return null;
         String mark = text.startsWith("#") ? "#" : "", id = text.substring(mark.length());
@@ -158,7 +158,7 @@ final class ServerTags {
      * What the package carries of them: files (each its text), how many are the loader's, the tags the game dropped, and
      * the files of the mod's that take members out of a tag; missing: why some aren't there, or null.
      */
-    record Carried(Map<String, String> files, int loader, List<String> dropped, List<String> removing, String missing) {}
+    record Carried(Map<String, String> files, int loader, List<String> dropped, List<String> removing, Map<String, Set<String>> lost, String missing) {}
 
     /**
      * The tags the package adds to the content's: each of NeoForge's, after the entries the mod's own file of it has (the
@@ -173,7 +173,7 @@ final class ServerTags {
         }
         Path file = folder.resolve(FILE);
         if (!Files.isRegularFile(file)) {
-            return new Carried(files, 0, dropped, removing, "the bundle has no " + Machines.SDK_FOLDER + "/" + FILE + " (`port` writes it with --server): NeoForge's convention tags hold what the mod "
+            return new Carried(files, 0, dropped, removing, Map.of(), "the bundle has no " + Machines.SDK_FOLDER + "/" + FILE + " (`port` writes it with --server): NeoForge's convention tags hold what the mod "
                     + "puts in them alone, and a tag the game dropped since the mod's Minecraft holds nothing");
         }
         Map<String, Object> root = parse(file);
@@ -189,6 +189,7 @@ final class ServerTags {
             }
         }
         String missing = null;
+        Map<String, Set<String>> lost = new TreeMap<>();
         if (gameJar == null || !Files.isRegularFile(gameJar)) {
             missing = "the game's own jar isn't beside that SDK" + (gameJar == null ? "" : " (" + gameJar + ")") + ": which tags it dropped since the mod's Minecraft isn't known, and none is carried";
         } else {
@@ -202,8 +203,51 @@ final class ServerTags {
                     dropped.add(tag.getKey() + " (" + registry.getKey() + ")");
                 }
             }
+            removing.retainAll(without(content, files, now, lost));
         }
-        return new Carried(files, loader[0], dropped, removing, missing);
+        return new Carried(files, loader[0], dropped, removing, lost, missing);
+    }
+
+    /** What the mod's files take out of the tags is out of them (TagRemovals), the files changed for it put in `files`. The files whose removals couldn't be done. */
+    private static Set<String> without(Map<String, Path> content, Map<String, String> files, Tags game, Map<String, Set<String>> lost) throws IOException {
+        Map<String, Map<String, Object>> package_ = new TreeMap<>();
+        for (Map.Entry<String, Path> e : content.entrySet()) if (e.getKey().matches("data/[^/]+/tags/.+\\.json")) package_.put(e.getKey(), parse(e.getValue()));
+        try {
+            for (Map.Entry<String, String> e : files.entrySet()) {
+                Map<String, Object> removed = package_.get(e.getKey());
+                Map<String, Object> made = new LinkedHashMap<>(Json.object(Json.parse(e.getValue())));
+                if (removed != null && removed.containsKey("remove")) made.put("remove", removed.get("remove"));
+                package_.put(e.getKey(), made);
+            }
+        } catch (Json.Invalid e) {
+            throw new IOException("a tag written here can't be read: " + e.getMessage());
+        }
+        Set<String> undone = new TreeSet<>();
+        for (String registry : REGISTRIES) {
+            Map<String, TagRemovals.Tag> tags = TagRemovals.none();
+            Map<String, String> paths = new TreeMap<>();
+            game.tags().getOrDefault(registry, Map.of()).forEach((tag, file) -> {
+                TagRemovals.Tag t = tags.computeIfAbsent(tag, k -> new TagRemovals.Tag());
+                for (Object v : Json.array(file.get("values"))) if (id(v) != null) t.games.add(id(v));
+            });
+            package_.forEach((path, file) -> {
+                String namespace = path.split("/")[1], prefix = "data/" + namespace + "/tags/";
+                if (!registry.equals(registry(path, prefix))) return;
+                String tag = namespace + ":" + path.substring(prefix.length() + registry.length() + 1, path.length() - ".json".length());
+                TagRemovals.Tag t = tags.computeIfAbsent(tag, k -> new TagRemovals.Tag());
+                if (Boolean.TRUE.equals(file.get("replace"))) t.games.clear();
+                t.own.addAll(Json.array(file.get("values")));
+                for (Object v : Json.array(file.get("remove"))) if (id(v) != null) t.removed.add(id(v));
+                paths.put(tag, path);
+            });
+            if (tags.values().stream().allMatch(t -> t.removed.isEmpty())) continue;
+            for (String tag : TagRemovals.apply(tags, lost)) undone.add(paths.get(tag));
+            for (Map.Entry<String, TagRemovals.Tag> e : tags.entrySet()) {
+                String path = paths.getOrDefault(e.getKey(), path(registry, e.getKey()));
+                if (e.getValue().changed || !e.getValue().removed.isEmpty() && !undone.contains(path)) files.put(path, Json.write(TagRemovals.file(package_.getOrDefault(path, Map.of()), e.getValue())));
+            }
+        }
+        return undone;
     }
 
     private static String path(String registry, String tag) {

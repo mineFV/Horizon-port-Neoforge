@@ -74,6 +74,7 @@ final class ServerTagsTest {
                     "data/c/tags/item/ingots.json", "{\"values\": [\"#c:ingots/tin\"]}",
                     "data/c/tags/item/ingots/iron.json", "{\"values\": [\"m:sorted\", \"minecraft:iron_ingot\"]}",
                     "data/minecraft/tags/item/tall_flowers.json", "{\"replace\": false, \"values\": [\"m:reed\", \"minecraft:lilac\"]}",
+                    "data/minecraft/tags/item/chest.json", "{\"values\": [\"m:suit\"]}",
                     "data/minecraft/tags/item/armor.json", "{\"values\": [], \"remove\": [\"m:suit\"]}");
             for (Map.Entry<String, String> e : files.entrySet()) {
                 Path file = from.resolve(e.getKey());
@@ -84,7 +85,7 @@ final class ServerTagsTest {
             Path launcher = dir.resolve("launcher"), kept = launcher.resolve("native/sdk/0123");
             Path game = ServerTags.gameJar(kept, "26.3");
             c.same("the game's jar, where the launcher keeps it", launcher.resolve("minecraft/versions/26.3/26.3.jar").toAbsolutePath().normalize(), game);
-            jar(game, "data/minecraft/tags/item/flowers.json", "{\"values\": []}", "data/minecraft/tags/block/climbable.json", "{\"values\": []}");
+            jar(game, "data/minecraft/tags/item/flowers.json", "{\"values\": []}", "data/minecraft/tags/item/armor.json", "{\"values\": [\"#minecraft:chest\"]}", "data/minecraft/tags/block/climbable.json", "{\"values\": []}");
             ServerTags.Carried carried = ServerTags.carried(sdk, content, game);
             c.same("the mod's entries, then NeoForge's", "{\"values\":[\"#c:ingots/tin\",\"#c:ingots/iron\"]}", values(carried, "data/c/tags/item/ingots.json"));
             c.same("NeoForge's own in place of the members listed", "{\"values\":[\"minecraft:iron_ingot\"]}", values(carried, "data/c/tags/item/ingots/iron.json"));
@@ -93,14 +94,16 @@ final class ServerTagsTest {
             c.same("which they are", List.of("minecraft:tall_flowers (item)"), carried.dropped());
             c.same("the tags the game has are left to it", null, values(carried, "data/minecraft/tags/item/flowers.json"));
             c.same("how many of NeoForge's", 4, carried.loader());
-            c.same("the files taking members out", List.of("data/minecraft/tags/item/armor.json"), carried.removing());
+            c.same("what is taken out of a tag is out of the one it came in by", "{\"values\":[]} {\"values\":[]}", values(carried, "data/minecraft/tags/item/armor.json") + " " + values(carried, "data/minecraft/tags/item/chest.json"));
+            c.same("which it is in no more", Map.of("minecraft:chest", java.util.Set.of("m:suit")), carried.lost());
+            c.yes("no removal is left undone", carried.removing().isEmpty());
             c.same("nothing missing", null, carried.missing());
             ServerTags.Carried without = ServerTags.carried(sdk, content, launcher.resolve("nowhere.jar"));
             c.yes("without the game's jar: none of its tags, and why", without.dropped().isEmpty() && without.loader() == 4 && without.missing().contains("nowhere.jar"));
             ServerTags.Carried nothing = ServerTags.carried(dir.resolve("content"), content, game);
             c.yes("without port's file: nothing, and why", nothing.files().isEmpty() && nothing.missing().contains("--server"));
             String readme = SdkPack.readme("m", new SdkPack.Filtered(content, Map.of(), List.of(), Map.of(), Map.of(), List.of()), List.of(), List.of(), new SdkPack.Kept(List.of(), Map.of(), Map.of()), carried);
-            c.yes("said in the package's README", readme.contains("has no more, with what they held: minecraft:tall_flowers (item).") && readme.contains("  - `data/minecraft/tags/item/armor.json`"));
+            c.yes("said in the package's README", readme.contains("has no more, with what they held: minecraft:tall_flowers (item).") && readme.contains("hold less than in NeoForge: minecraft:chest without m:suit."));
         } finally {
             Checks.delete(dir);
         }

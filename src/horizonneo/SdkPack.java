@@ -976,7 +976,7 @@ final class SdkPack {
     }
 
     /** What of a mod's tag files Horizon doesn't do. */
-    private static final String REMOVING = "tags that take members out (`remove`, NeoForge's), which Horizon's tag loader doesn't read: those members stay in";
+    private static final String REMOVING = "tags that take members out (`remove`, NeoForge's), which Horizon's tag loader doesn't read, of members the game itself puts there: they stay in";
 
     /** README.md: what of the mod's content the package leaves out, and why. */
     static String readme(String id, Filtered f, List<Tab> tabs, List<String> models) {
@@ -984,7 +984,7 @@ final class SdkPack {
     }
 
     static String readme(String id, Filtered f, List<Tab> tabs, List<String> models, Kept menus) {
-        return readme(id, f, tabs, models, menus, new ServerTags.Carried(Map.of(), 0, List.of(), List.of(), null));
+        return readme(id, f, tabs, models, menus, new ServerTags.Carried(Map.of(), 0, List.of(), List.of(), Map.of(), null));
     }
 
     static String readme(String id, Filtered f, List<Tab> tabs, List<String> models, Kept menus, ServerTags.Carried tags) {
@@ -997,8 +997,8 @@ final class SdkPack {
             b.append("\n## Menus\n\n");
             b.append("A machine whose use opens a menu in NeoForge keeps its item slots in Horizon, in step with its Java's each tick, and\n");
             b.append("opens that menu: its slots where NeoForge's menu puts them, each taking what the mod's menu slot takes (asked of its\n");
-            b.append("Java on the server). Horizon draws a plain panel and the slots' frames: the mod's own GUI (its textures, tabs, side\n");
-            b.append("configuration, buttons) isn't drawn, but for an energy gauge drawn as the mod draws it. No face reaches the slots yet.\n\n");
+            b.append("Java on the server), under the mod's own screen, which its Java draws (src/screens.rs). What a hopper or another machine puts\n");
+            b.append("in or takes out by a side goes through its Java's own handler of that side.\n\n");
             Map<String, List<String>> byType = new TreeMap<>();
             for (Menus.Menu m : menus.menus()) byType.computeIfAbsent(m.type(), k -> new ArrayList<>()).add(m.block());
             byType.forEach((type, blocks) -> b.append("- `").append(type).append("`: ").append(String.join(", ", blocks)).append('\n'));
@@ -1028,6 +1028,10 @@ final class SdkPack {
             b.append("\nTags of the mod's Minecraft that the game Horizon follows has no more, with what they held: ").append(String.join(", ", tags.dropped())).append(".\n");
         }
         if (tags.missing() != null) b.append("\nNot there: ").append(tags.missing()).append(".\n");
+        if (!tags.lost().isEmpty()) {
+            b.append("\nWhat the mod takes out of a tag (`remove`, NeoForge's, which Horizon's loader doesn't read) isn't in it: it is out of the tags it came in by, and named by itself in\n");
+            b.append("the others that had it by them. So these hold less than in NeoForge: ").append(TagRemovals.told(tags.lost())).append(".\n");
+        }
         if (!tags.removing().isEmpty()) {
             b.append("\n").append(tags.removing().size()).append(tags.removing().size() == 1 ? " file of " : " files of ").append(REMOVING).append(".\n");
             for (String file : tags.removing()) b.append("  - `").append(file).append("`\n");
