@@ -60,16 +60,20 @@ public final class HorizonFacts {
         return flags.indexOf(what) >= 0;
     }
 
-    private String more(int i) {
+    /** The rest of it, once asked; what was last said where nothing is now, null where nothing ever was. */
+    private String[] rest() {
         if (more == null) {
             String line = HorizonAsk.ask("entitymore " + id);
-            if (line == null || line.equals("-")) {
-                if (before != null) return before[i];
-                throw new IllegalStateException("Horizon's world no longer has the entity " + id + " (" + kind + ")");
-            }
+            if (line == null || line.equals("-")) return before;
             more = line.split(" ");
         }
-        return more[i];
+        return more;
+    }
+
+    private String more(int i) {
+        String[] all = rest();
+        if (all == null) throw new IllegalStateException("Horizon's world no longer has the entity " + id + " (" + kind + ")");
+        return all[i];
     }
 
     public Vec3 motion() {
@@ -112,8 +116,10 @@ public final class HorizonFacts {
         return Integer.parseInt(more(10));
     }
 
-    public int ticks() {
-        return Integer.parseInt(more(11));
+    /** How many ticks it has lived; `known` where nobody says (what an event asks is what the last tick was asked: one who strikes for the first time wasn't). */
+    public int ticks(int known) {
+        String[] all = rest();
+        return all == null ? known : Integer.parseInt(all[11]);
     }
 
     public float health() {

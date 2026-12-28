@@ -107,7 +107,7 @@ public abstract class Entity extends net.neoforged.neoforge.attachment.Attachmen
         this.facts = facts;
         this.gone = false;
         // The mod's own count theirs themselves (ServerLevel.tickNonPassenger).
-        if (entityData == null) this.tickCount = facts.ticks();
+        if (entityData == null) this.tickCount = facts.ticks(tickCount);
     }
 
     void horizonGone() {
