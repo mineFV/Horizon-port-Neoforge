@@ -36,23 +36,29 @@ is just below.
 
 ## Using it
 
-You need a JDK 21, Python 3.11, Horizon's launcher, and beside this repository a clone of Horizon and one of
-Horizon-Translator with its jar built; for `dump`, a NeoForge server of the mod's version.
+Once, with a JDK 21, Python 3.11, Rust and Horizon's launcher installed:
 
 ```bash
-bash build.sh
-P="java -jar build/horizon-port-neoforge.jar"
-$P dump Mod.jar --server SERVER --horizon-src ../horizon --out facts.json
-$P port Mod.jar --horizon-src ../horizon --facts facts.json --server SERVER --refuse-when-run --out bundle
-$P pack bundle --sdk ~/.local/share/horizon-launcher/native/sdk/COMMIT
+git clone https://github.com/horizon-rust/horizon && git -C horizon checkout a21f8a3947
+git clone https://github.com/mineFV/Horizon-port-Neoforge horizon-port-neoforge
+(cd horizon && cargo build --release -p horizon-port-pack -p cargo-horizon-mod)
+cd horizon-port-neoforge && bash build.sh
 ```
 
-The package is in `bundle/sdk/`. Building it is yours to start, once you have read the code: native code isn't
-sandboxed.
+Then for a mod. Its jar may be anywhere: give its path. `SERVER` is the folder of a NeoForge server of the mod's version
+(NeoForge's installer makes one), with `eula=true` in its `eula.txt`, which is yours to write.
 
 ```bash
+P="java -Xmx5g -jar build/horizon-port-neoforge.jar"
+$P dump Mod.jar --server SERVER --horizon-src ../horizon --out facts.json
+$P port Mod.jar --server SERVER --horizon-src ../horizon --facts facts.json --refuse-when-run --out bundle
+$P pack bundle --sdk ~/.local/share/horizon-launcher/native/sdk/COMMIT
 horizon-launcher native-build bundle/sdk/MOD_ID --instance NAME --trust-native-code
 ```
+
+`COMMIT` is the build of Horizon you play; that folder is empty until the launcher first builds a native mod for it. The
+last line builds the mod into the game: native code isn't sandboxed, so read it first. Mekanism takes some five minutes
+to port, then half an hour and 11 GB of memory to build.
 
 Tests: `bash test/run-test.sh`. How it works and why: [CLAUDE.md](CLAUDE.md), and [game/README.md](game/README.md) for
 the game's classes.
@@ -62,10 +68,10 @@ the game's classes.
 - None of Mojang's or NeoForge's code is translated, copied or committed: the game's classes are stand-ins written
   here, checked against the real game's answers.
 - Nothing is guessed: what isn't certain is left out, and each report says so.
-- The mod's licence is checked first. `dump` alone runs the original mod, in a server of yours whose EULA is yours to
-  accept.
+- `dump` alone runs the original mod, in a server of yours. What comes out is a changed copy of that mod: its licence is
+  yours to respect if you share it.
 
 ## Licence
 
 MIT (`LICENSE`). `src/horizonneo/fdlibm.rs` is fdlibm 5.3, by Sun Microsystems, its notice kept. `apis/` declares the
-signatures of a few methods of Mekanism's API (MIT). Horizon-Translator has no licence: only its jar is run.
+signatures of a few methods of Mekanism's API (MIT).
