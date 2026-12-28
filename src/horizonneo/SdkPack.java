@@ -627,7 +627,9 @@ final class SdkPack {
             new String[] {"isEnderMask", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/monster/EnderMan;)Z"},
             new String[] {"damageItem", "(Lnet/minecraft/world/item/ItemStack;ILnet/minecraft/world/entity/LivingEntity;Ljava/util/function/Consumer;)I"},
             new String[] {"isCorrectToolForDrops", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/block/state/BlockState;)Z"},
-            new String[] {"canElytraFly", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;)Z"});
+            new String[] {"canElytraFly", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;)Z"},
+            new String[] {"supportsEnchantment", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Holder;)Z"},
+            new String[] {"isPrimaryItemFor", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Holder;)Z"});
 
     /** The one before the last of USES, also for an item whose tool component has a rule for a set of blocks Horizon doesn't read (NeoForge's own). */
     static final int HARVESTS = 1 << 24;

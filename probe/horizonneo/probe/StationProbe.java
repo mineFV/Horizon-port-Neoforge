@@ -544,6 +544,22 @@ final class StationProbe {
                 return b;
             });
         }
+        p("anvil of a thing that takes no book", () -> {
+            StringBuilder b = new StringBuilder();
+            ItemStack book = new ItemStack(RecipeProbe.item("enchanted_book"));
+            book.enchant(GameProbe.registries().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT).getOrThrow(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS), 3);
+            for (boolean creative : new boolean[] {false, true}) for (String name : new String[] {null, "Bob"}) {
+                player.getAbilities().instabuild = creative;
+                inventory.clearContent();
+                AnvilMenu a = new AnvilMenu(5, inventory);
+                if (name != null) a.setItemName(name);
+                a.getSlot(0).set(new ItemStack(ComponentProbe.BOOKLESS.get()));
+                a.getSlot(1).set(book.copy());
+                b.append(a.getCost()).append(' ').append(a.repairItemCountCost).append(' ').append(shown(a.getSlot(2).getItem())).append(" | ");
+            }
+            player.getAbilities().instabuild = false;
+            return b;
+        });
         p("anvil menu", () -> {
             inventory.clearContent();
             AnvilMenu a = new AnvilMenu(5, inventory);

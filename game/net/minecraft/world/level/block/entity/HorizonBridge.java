@@ -1585,8 +1585,22 @@ public final class HorizonBridge {
             case 0 -> stack.getItem().getUseDuration(stack, null);
             case 1 -> stack.getUseAnimation().ordinal();
             case 3 -> THROUGH.stream().anyMatch(lets -> lets.test(stack)) ? 1 : 0;
+            // Whether an enchanting table may offer it that enchantment.
+            case 4 -> REGISTRIES.lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                    .get(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ENCHANTMENT, net.minecraft.resources.ResourceLocation.parse(about))).map(one -> stack.isPrimaryItemFor(one) ? 1 : 0).orElse(-1);
             default -> stack.canPerformAction(net.neoforged.neoforge.common.ItemAbility.get(about)) ? 1 : 0;
         };
+    }
+
+    /** What an anvil makes of a thing of the mod's and another, given that name: "result", none when nothing; the levels it costs, "cost", and how many of the other, "material". */
+    public static CompoundTag anvil(CompoundTag left, CompoundTag right, String name, boolean creative) {
+        net.minecraft.world.inventory.HorizonAnvil.Made made = net.minecraft.world.inventory.HorizonAnvil.of(net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, left),
+                net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, right), name, creative);
+        CompoundTag told = new CompoundTag();
+        if (!made.result().isEmpty()) told.put("result", made.result().save(REGISTRIES));
+        told.putInt("cost", made.cost());
+        told.putInt("material", made.material());
+        return told;
     }
 
     /**

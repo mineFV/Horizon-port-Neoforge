@@ -1,7 +1,6 @@
 package net.minecraft.world.inventory;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -9,9 +8,7 @@ import net.minecraft.util.StringUtil;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -25,7 +22,6 @@ public class AnvilMenu extends ItemCombinerMenu {
     public static final int ADDITIONAL_SLOT = 1;
     public static final int RESULT_SLOT = 2;
     public static final int MAX_NAME_LENGTH = 50;
-    private static final int EXPENSIVE = 40;
 
     public int repairItemCountCost;
     private String itemName;
@@ -101,102 +97,18 @@ public class AnvilMenu extends ItemCombinerMenu {
 
     @Override
     public void createResult() {
-        ItemStack input = inputSlots.getItem(INPUT_SLOT), addition = inputSlots.getItem(ADDITIONAL_SLOT);
+        ItemStack input = inputSlots.getItem(INPUT_SLOT);
         cost.set(1);
         if (input.isEmpty() || !EnchantmentHelper.canStoreEnchantments(input)) {
-            fails();
+            resultSlots.setItem(0, ItemStack.EMPTY);
+            cost.set(0);
             return;
         }
-        ItemStack result = input.copy();
-        ItemEnchantments.Mutable enchantments = new ItemEnchantments.Mutable(EnchantmentHelper.getEnchantmentsForCrafting(result));
-        long tax = (long) input.getOrDefault(DataComponents.REPAIR_COST, 0) + addition.getOrDefault(DataComponents.REPAIR_COST, 0);
-        int price = 0, naming = 0;
-        repairItemCountCost = 0;
-        if (!addition.isEmpty()) {
-            boolean book = addition.has(DataComponents.STORED_ENCHANTMENTS);
-            if (result.isDamageableItem() && result.getItem().isValidRepairItem(input, addition)) {
-                int repair = Math.min(result.getDamageValue(), result.getMaxDamage() / 4);
-                if (repair <= 0) {
-                    fails();
-                    return;
-                }
-                int count = 0;
-                while (repair > 0 && count < addition.getCount()) {
-                    result.setDamageValue(result.getDamageValue() - repair);
-                    price++;
-                    repair = Math.min(result.getDamageValue(), result.getMaxDamage() / 4);
-                    count++;
-                }
-                repairItemCountCost = count;
-            } else {
-                if (!book && (!result.is(addition.getItem()) || !result.isDamageableItem())) {
-                    fails();
-                    return;
-                }
-                if (result.isDamageableItem() && !book) {
-                    int left = input.getMaxDamage() - input.getDamageValue(), more = addition.getMaxDamage() - addition.getDamageValue() + result.getMaxDamage() * 12 / 100;
-                    int damage = Math.max(0, result.getMaxDamage() - (left + more));
-                    if (damage < result.getDamageValue()) {
-                        result.setDamageValue(damage);
-                        price += 2;
-                    }
-                }
-                boolean some = false, none = false;
-                for (it.unimi.dsi.fastutil.objects.Object2IntMap.Entry<Holder<Enchantment>> one : EnchantmentHelper.getEnchantmentsForCrafting(addition).entrySet()) {
-                    Holder<Enchantment> enchantment = one.getKey();
-                    int there = enchantments.getLevel(enchantment), level = there == one.getIntValue() ? one.getIntValue() + 1 : Math.max(one.getIntValue(), there);
-                    boolean fits = input.supportsEnchantment(enchantment);
-                    if (player.getAbilities().instabuild || input.is(net.neoforged.neoforge.registries.HorizonRegistries.item("minecraft:enchanted_book"))) fits = true;
-                    for (Holder<Enchantment> other : enchantments.keySet()) {
-                        if (other.equals(enchantment) || Enchantment.areCompatible(enchantment, other)) continue;
-                        fits = false;
-                        price++;
-                    }
-                    if (!fits) {
-                        none = true;
-                        continue;
-                    }
-                    some = true;
-                    level = Math.min(level, enchantment.value().getMaxLevel());
-                    enchantments.set(enchantment, level);
-                    int fee = enchantment.value().getAnvilCost();
-                    price += (book ? Math.max(1, fee / 2) : fee) * level;
-                    if (input.getCount() > 1) price = EXPENSIVE;
-                }
-                if (none && !some) {
-                    fails();
-                    return;
-                }
-            }
-        }
-        if (itemName != null && !StringUtil.isBlank(itemName)) {
-            if (!itemName.equals(input.getHoverName().getString())) {
-                naming = 1;
-                price += naming;
-                result.set(DataComponents.CUSTOM_NAME, Component.literal(itemName));
-            }
-        } else if (input.has(DataComponents.CUSTOM_NAME)) {
-            naming = 1;
-            price += naming;
-            result.remove(DataComponents.CUSTOM_NAME);
-        }
-        cost.set((int) Math.max(0, Math.min(Integer.MAX_VALUE, tax + price)));
-        if (price <= 0) result = ItemStack.EMPTY;
-        if (naming == price && naming > 0 && cost.get() >= EXPENSIVE) cost.set(EXPENSIVE - 1);
-        if (cost.get() >= EXPENSIVE && !player.getAbilities().instabuild) result = ItemStack.EMPTY;
-        if (!result.isEmpty()) {
-            int before = Math.max(result.getOrDefault(DataComponents.REPAIR_COST, 0), addition.getOrDefault(DataComponents.REPAIR_COST, 0));
-            result.set(DataComponents.REPAIR_COST, naming != price || naming == 0 ? calculateIncreasedRepairCost(before) : before);
-            EnchantmentHelper.setEnchantments(result, enchantments.toImmutable());
-        }
-        resultSlots.setItem(0, result);
+        HorizonAnvil.Made made = HorizonAnvil.of(input, inputSlots.getItem(ADDITIONAL_SLOT), itemName, player.getAbilities().instabuild);
+        repairItemCountCost = made.material();
+        cost.set(made.cost());
+        resultSlots.setItem(0, made.result());
         broadcastChanges();
-    }
-
-    /** It makes nothing of those. */
-    private void fails() {
-        resultSlots.setItem(0, ItemStack.EMPTY);
-        cost.set(0);
     }
 
     public static int calculateIncreasedRepairCost(int oldRepairCost) {

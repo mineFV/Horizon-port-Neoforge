@@ -161,6 +161,7 @@ final class BridgeRust {
             new String[] {"slotNow", "(JJLjava/lang/String;I)Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"attributes", "(Lnet/minecraft/nbt/CompoundTag;Ljava/lang/String;)Ljava/lang/String;"},
             new String[] {"enchantments", "(Lnet/minecraft/nbt/CompoundTag;)Ljava/lang/String;"},
+            new String[] {"anvil", "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/nbt/CompoundTag;Ljava/lang/String;Z)Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"dispensed", "()Ljava/lang/String;"},
             new String[] {"dispense", "(Lnet/minecraft/nbt/CompoundTag;III)Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"breaking", "(JJLjava/lang/String;III)F"},
@@ -456,6 +457,10 @@ final class BridgeRust {
                     Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
                 }
 
+                fn anvil_of(left: j::Ref, right: j::Ref, name: Option<&str>, creative: bool) -> j::JR<j::Ref> {
+                    {anvil}(left, right, name.and_then(text), creative)
+                }
+
                 fn dispense_of(stack: j::Ref, at: [i32; 3]) -> j::JR<j::Ref> {
                     {dispense}(stack, at[0], at[1], at[2])
                 }
@@ -549,6 +554,10 @@ final class BridgeRust {
                 }
 
                 fn dispensed_of() -> j::JR<Option<String>> {
+                    Ok(None)
+                }
+
+                fn anvil_of(_: j::Ref, _: j::Ref, _: Option<&str>, _: bool) -> j::JR<j::Ref> {
                     Ok(None)
                 }
 
@@ -1916,6 +1925,31 @@ final class BridgeRust {
                             None
                         }
                     }
+                }, world)
+                .flatten()
+            }
+
+            /// What an anvil makes of a thing of the mod's and another (HorizonBridge.anvil): what comes of it, the levels it costs and how many of the other. None: Horizon's own stays.
+            pub fn anvil(left: &Compound, right: &Compound, name: Option<&str>, creative: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<(Option<Compound>, i32, i32)> {
+                let (left, right, name) = (left.clone(), right.clone(), name.map(str::to_string));
+                run(move || {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(1);
+                    let about = item_id(&left);
+                    let made = to_java(&Tag::Compound(left)).and_then(|left| anvil_of(left, to_java(&Tag::Compound(right))?, name.as_deref(), creative)).and_then(|made| if made.is_none() { Ok(Tag::End) } else { from_java(&made) });
+                    let mut made = match made {
+                        Ok(Tag::Compound(made)) => made,
+                        Ok(_) => return None,
+                        Err(e) => {
+                            said(format!("{} on an anvil stopped in its Java, Horizon's own goes on: {}", about, j::jdescribe(&e)));
+                            return None;
+                        }
+                    };
+                    let result = if let Some(Tag::Compound(result)) = made.remove(&JavaString::from("result")) { Some(result) } else { None };
+                    let number = |key: &str| if let Some(Tag::Int(n)) = made.get(&JavaString::from(key)) { *n } else { 0 };
+                    Some((result, number("cost"), number("material")))
                 }, world)
                 .flatten()
             }

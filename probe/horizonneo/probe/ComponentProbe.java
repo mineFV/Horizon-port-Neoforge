@@ -62,6 +62,19 @@ final class ComponentProbe {
         }
     });
 
+    /** An item that takes any enchantment but no book: an anvil asks it both. */
+    static final DeferredHolder<Item, Item> BOOKLESS = ITEMS.register("probe_bookless", () -> new Item(new Item.Properties().stacksTo(1)) {
+        @Override
+        public boolean supportsEnchantment(ItemStack stack, net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment) {
+            return true;
+        }
+
+        @Override
+        public boolean isBookEnchantable(ItemStack stack, ItemStack book) {
+            return false;
+        }
+    });
+
     static final class Dispensible extends Item implements net.minecraft.world.item.DispensibleContainerItem {
         Dispensible(Item.Properties properties) {
             super(properties);

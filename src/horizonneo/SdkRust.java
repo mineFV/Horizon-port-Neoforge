@@ -186,7 +186,8 @@ final class SdkRust {
         b.append("/// 32768, its enchantments (getAllEnchantments); 65536, how fast it digs (getDestroySpeed); 131072 and 262144, whether the hand shows it anew and what it digs begins\n");
         b.append("/// again when it changes (shouldCauseReequipAnimation, shouldCauseBlockBreakReset); 1 << 19, that a pick doesn't take its place (isNotReplaceableByPickAction);\n");
         b.append("/// 1 << 20 and 21, what piglins make of it (isPiglinCurrency, makesPiglinsNeutral); 1 << 22, endermen (isEnderMask); 1 << 23, its wear (damageItem); 1 << 24, what it\n");
-        b.append("/// harvests (isCorrectToolForDrops, or a rule of its tool component Horizon doesn't read); 1 << 25, whether one flies with it (canElytraFly).\n");
+        b.append("/// harvests (isCorrectToolForDrops, or a rule of its tool component Horizon doesn't read); 1 << 25, whether one flies with it (canElytraFly);\n");
+        b.append("/// 1 << 26 and 27, which enchantments it takes (supportsEnchantment, isPrimaryItemFor).\n");
         b.append("pub const USED_ITEMS: &[(&str, u32)] = &[\n");
         for (Map.Entry<String, Integer> e : looks.uses().entrySet()) b.append("    (").append(Machines.rust(e.getKey())).append(", ").append(e.getValue()).append("),\n");
         b.append("];\n\n");
@@ -270,7 +271,7 @@ final class SdkRust {
 
             use mod_api::command::{CommandArgumentValue, CommandSource};
             use mod_api::{
-                AffectNeighborsAfterRemovalEvent, AttachmentCodec, AttachmentType, BiomeSearch, BlockDropsEvent, BlockEntityDrawContext, BlockEntityItemError,
+                AffectNeighborsAfterRemovalEvent, AnvilUpdateEvent, AttachmentCodec, AttachmentType, BiomeSearch, BlockDropsEvent, BlockEntityDrawContext, BlockEntityItemError,
                 BlockEntityPart, BlockEntityRef, BlockEntityRenderBoundingBoxEvent, BlockSide, ResourceHandler, Transaction, BlockEntitySubmitEvent, BakeModelLoaderEvent, CameraPoseEvent, Command, EntityInteractSpecificEvent, MenuClickedEvent, ItemModelUpdateEvent, RegisterCommandsEvent, RegisterItemModelsEvent, RegisterModelLoadersEvent, RegisterSpecialModelRendererEvent, RunModCommandEvent, DispenseItemEvent, Dispensed, PlayerBreakSpeedEvent, ServerTickRateChangedEvent, InputKeyEvent, KeyAction, ClientInformationUpdatedEvent, MainHand, AttributeModifier, AttributeOperation, BreakBlockEvent, CanPerformActionEvent, EquipmentSlotGroup, HurtEnemyEvent, InventoryTickEvent, ItemAttributeModifierEvent,
                 ItemInteractMobEvent, LivingEntityUseItemFinishEvent, LivingEntityUseItemStartEvent, OnUseTickEvent, ReleaseUsingEvent, UseAnimation, UseAnimationEvent, UseDurationEvent, ChunkLoadEvent, ChunkUnloadEvent, ComputeFogColorEvent, RenderFogEvent, ClientResourcesReloadedEvent, RegisterEntityRenderersEvent,
                 RegisterRenderPipelinesEvent, RenderLevelStageEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
@@ -291,7 +292,7 @@ final class SdkRust {
                 ScreenMouseScrolledPreEvent, ScreenRenderForegroundEvent, ScreenTooltipEvent, ServerHost, ServerStartedEvent,
                 ServerStoppedEvent, ServerStoppingEvent, ServerTickEvent, ServerTickPhase, SoundSource, StandaloneModelsEvent, StatType, Tag, TagsUpdateCause, TagsUpdatedEvent, TerrainMaterial,
                 TerrainModelOptions, TerrainShade, TooltipEvent, TriState, UseItemEvent, UseItemOnEvent, UseOnEvent, UseWithoutItemEvent, DamageItemEvent, Despawn, EndermanAngerEvent,
-                IsNotReplaceableByPickActionEvent, IsPiglinCurrencyEvent, ItemDecorationsEvent, LeftClickBlockEvent, LivingDamagePostEvent, MakesPiglinsNeutralEvent, MobDespawnEvent, PlayerHarvestCheckEvent, PlayerPickItemEvent, ShouldCauseBlockBreakResetEvent,
+                IsNotReplaceableByPickActionEvent, IsPiglinCurrencyEvent, IsPrimaryItemForEvent, ItemDecorationsEvent, LeftClickBlockEvent, LivingDamagePostEvent, MakesPiglinsNeutralEvent, MobDespawnEvent, PlayerHarvestCheckEvent, PlayerPickItemEvent, ShouldCauseBlockBreakResetEvent,
                 ShouldCauseReequipAnimationEvent, BlockFace, SupportType, AddServerReloadListenersEvent, FileToIdConverter, ReloadApply, ReloadResourceError, ServerReloadContext, ServerReloadListener,
                 Config, ConfigKind, ConfigLoadingEvent, ConfigReloadingEvent, RegisterConfigsEvent,
             };
@@ -676,6 +677,37 @@ final class SdkRust {
                 /// The enchantments the game sees on a stack of the mod's (IItemExtension.getAllEnchantments): a tool's modules give it theirs.
                 fn get_enchantment_level(&self, event: &mut GetEnchantmentLevelEvent<'_>) {
                     enchantments(event);
+                }
+
+                /// An anvil with a thing of the mod's on its left and something on its right: what its Java makes of the two, for its items say themselves what mends them and which
+                /// enchantments they take, and Horizon goes by its data alone. On either side: a client makes it by itself, and shows that.
+                fn anvil_update(&self, side: HostSide<'_>, event: &mut AnvilUpdateEvent<'_>) -> Flow {
+                    let host: &dyn Host = match &side {
+                        HostSide::Server(host) => &**host,
+                        HostSide::Client(host) => &**host,
+                    };
+                    if !event.update.left.item().id(host).starts_with("{MOD}:") {
+                        return Flow::Continue;
+                    }
+                    let (left, right) = (event.update.left.to_nbt(host), event.update.right.as_ref().and_then(|right| right.to_nbt(host)));
+                    let (Some(left), Some(right)) = (left, right) else {
+                        return Flow::Continue;
+                    };
+                    let creative = host.player(event.player).and_then(|p| p.is_creative(host)) == Some(true);
+                    let Some((made, cost, material)) = bridge::anvil(&left, &right, event.update.name.as_deref(), creative, &mut |question: &[u16]| asked(host, question)) else {
+                        return Flow::Continue;
+                    };
+                    if let Some(made) = &made {
+                        event.update.output = ItemStack::from_nbt(host, made);
+                        if event.update.output.is_none() {
+                            bridge::said(format!("what an anvil makes of the mod's isn't a stack Horizon reads: {made:?}"));
+                        }
+                    } else {
+                        event.update.output = None;
+                    }
+                    event.update.xp_cost = cost;
+                    event.update.material_cost = material;
+                    Flow::Continue
                 }
 
                 /// What a stack changes of whoever has it (NeoForge's ItemAttributeModifierEvent).
@@ -2088,6 +2120,15 @@ final class SdkRust {
                         9 => UseAnimation::Brush,
                         _ => UseAnimation::None,
                     };
+                }
+
+                /// Whether an enchanting table may offer it an enchantment (isPrimaryItemFor), when its class says: Horizon goes by the enchantment's own tags.
+                fn is_primary_item_for(&self, host: &dyn Host, event: &mut IsPrimaryItemForEvent<'_>) {
+                    if self.uses & (3 << 26) != 0 {
+                        if let Some(primary) = stack_says(host, event.stack, 4, event.enchantment).filter(|says| *says >= 0) {
+                            event.primary = primary != 0;
+                        }
+                    }
                 }
 
                 /// What a tool can do (canPerformAction), when its class says.
