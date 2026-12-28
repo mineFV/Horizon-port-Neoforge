@@ -17,7 +17,7 @@ final class ToldRust {
             //! What those who play from other games are told that the mod's Java says nothing of: what others wear of the mod's, which Horizon's client keeps for itself, and this server's settings, as
             //! NeoForge sends them to who joins. Written by horizon-port-neoforge.
             use std::collections::{BTreeMap, BTreeSet};
-            use std::sync::atomic::{AtomicU32, Ordering};
+            use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
             use std::sync::{Mutex, MutexGuard};
 
             use mod_api::{Compound, ConfigFile, ConfigKind, EquipmentSlot, Host, IPayloadContext, IPayloadHandler, ItemStack, PayloadBytes, PayloadHandleError, PayloadId, ServerHost, Tag};
@@ -37,6 +37,8 @@ final class ToldRust {
             static SEEN: Mutex<BTreeMap<u32, Seen>> = Mutex::new(BTreeMap::new());
             /// This server's settings by their file, as they were last read.
             static SETTINGS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+            /// In the game of one of them: whether the server's data has come, or some of it again, and nothing was made of it yet.
+            static DATA: AtomicBool = AtomicBool::new(false);
             /// In the game of one of them: what others wear, as their server told it.
             static GEAR: Mutex<BTreeMap<u32, Compound>> = Mutex::new(BTreeMap::new());
 
@@ -150,6 +152,24 @@ final class ToldRust {
                     bytes.extend(text.as_bytes());
                     send(host, player, bytes);
                 }
+                tags(host, player);
+            }
+
+            /// The names of the tags of this server's data (lib.rs, TagNames): a client is told what they hold by Horizon, and not which there are.
+            fn tags(host: &mut dyn ServerHost, player: u128) {
+                let mut bytes = vec![2];
+                bytes.extend(crate::tag_names().join("\\n").as_bytes());
+                send(host, player, bytes);
+            }
+
+            /// This server's data was read again: those who play from other games have its tags and recipes already, and are told to make what they do of them.
+            pub fn reloaded(host: &mut dyn ServerHost) {
+                let all: Vec<u128> = host.players().server_players().iter().map(|p| p.uuid()).collect();
+                for player in all {
+                    if !crate::plays_here(&*host, player) {
+                        tags(host, player);
+                    }
+                }
             }
 
             /// One has left, or this server has stopped (None).
@@ -189,10 +209,24 @@ final class ToldRust {
                                 lock(&GEAR).insert(entity, wears);
                             }
                         }
+                        Some((2, rest)) => {
+                            crate::tags_named(&String::from_utf8_lossy(rest));
+                            DATA.store(true, Ordering::Relaxed);
+                        }
                         _ => {}
                     }
                     Ok(())
                 }
+            }
+
+            /// The server's recipes came (RecipesReceivedEvent), before or after the rest.
+            pub fn recipes_came() {
+                DATA.store(true, Ordering::Relaxed);
+            }
+
+            /// Whether there is anything new of the server's data since it was last asked.
+            pub fn data_came() -> bool {
+                DATA.swap(false, Ordering::Relaxed)
             }
 
             /// What another wears in a slot, as the server said.
@@ -205,6 +239,7 @@ final class ToldRust {
 
             /// The server is left: nobody there wears anything any more.
             pub fn gone() {
+                DATA.store(false, Ordering::Relaxed);
                 lock(&GEAR).clear();
             }
             """;

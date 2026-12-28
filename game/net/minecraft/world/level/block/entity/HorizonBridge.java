@@ -251,6 +251,28 @@ public final class HorizonBridge {
         }
     }
 
+    /**
+     * In the game of one who plays on another's server: that server's data is there. What a client has of it: its recipes, its tags, its data maps (this package's own files here, not those of a data pack of
+     * the server's world), and its mods told of each on the game's bus: Mekanism lets its caches of them go. No listener of a server's own reading runs here.
+     */
+    public static void dataReceived() {
+        newItems();
+        net.minecraft.tags.HorizonTags.reading();
+        net.minecraft.tags.HorizonTags.bound();
+        net.minecraft.world.item.crafting.RecipeManager recipes = net.minecraft.world.item.crafting.RecipeManager.horizonMade();
+        net.minecraft.world.item.crafting.HorizonCrafting.forget();
+        net.minecraft.world.item.crafting.HorizonRecipes.ask();
+        recipes.horizonFilled();
+        HorizonDataMaps.read();
+        net.minecraft.server.HorizonServer.recipes(recipes);
+        for (ResourceKey<?> registry : HorizonDataMaps.registries()) {
+            HorizonDataMaps.fill(registry);
+            posted(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, HorizonDataMaps.synced(registry), "DataMapsUpdatedEvent");
+        }
+        posted(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, new net.neoforged.neoforge.client.event.RecipesUpdatedEvent(recipes), "RecipesUpdatedEvent");
+        posted(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, new net.neoforged.neoforge.event.TagsUpdatedEvent(net.minecraft.core.HorizonAccess.INSTANCE, true, false), "TagsUpdatedEvent");
+    }
+
     /** One of the mod's reload listeners run, its data read. */
     private static void reload(net.minecraft.server.packs.resources.PreparableReloadListener listener) {
         String why;

@@ -203,6 +203,11 @@ public final class HorizonDataMaps {
         return new DataMapsUpdatedEvent(HorizonAccess.INSTANCE, registry != null ? registry : new HorizonRegistry<>(key, null), DataMapsUpdatedEvent.UpdateCause.SERVER_RELOAD);
     }
 
+    /** As that, for a client whose server is another game's. */
+    public static DataMapsUpdatedEvent synced(ResourceKey<?> key) {
+        return new DataMapsUpdatedEvent(HorizonAccess.INSTANCE, updated(key).getRegistry(), DataMapsUpdatedEvent.UpdateCause.CLIENT_SYNC);
+    }
+
     /** What a type gives a registry's keys, the same map until the data is read again; an empty one that can't change for a type it hasn't. */
     public static synchronized Map<ResourceKey<?>, Object> map(ResourceKey<?> registry, DataMapType<?, ?> type) {
         String why = type == null ? null : UNKNOWN.get(type);

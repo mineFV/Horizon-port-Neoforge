@@ -294,7 +294,7 @@ final class SdkRust {
                 TerrainModelOptions, TerrainShade, TooltipEvent, TriState, UseItemEvent, UseItemOnEvent, UseOnEvent, UseWithoutItemEvent, DamageItemEvent, Despawn, EndermanAngerEvent,
                 IsNotReplaceableByPickActionEvent, IsPiglinCurrencyEvent, IsPrimaryItemForEvent, ItemDecorationsEvent, LeftClickBlockEvent, LivingBreatheEvent, LivingDamagePostEvent, MakesPiglinsNeutralEvent, MobDespawnEvent, PlayerHarvestCheckEvent, PlayerPickItemEvent, ShouldCauseBlockBreakResetEvent,
                 ShouldCauseReequipAnimationEvent, BlockFace, SupportType, AddServerReloadListenersEvent, FileToIdConverter, ReloadApply, ReloadResourceError, ServerReloadContext, ServerReloadListener,
-                Config, ConfigKind, ConfigLoadingEvent, ConfigReloadingEvent, RegisterConfigsEvent,
+                Config, ConfigKind, ConfigLoadingEvent, ConfigReloadingEvent, DatapackSyncEvent, RecipesReceivedEvent, RegisterConfigsEvent,
             };
 
             // The translation is private: what the hooks never reach is left out of the build.
@@ -973,6 +973,11 @@ final class SdkRust {
                 }
 
                 fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {
+                    if away() && told::data_came() {
+                        let keys = host.item_keys();
+                        name_items(&*host, keys);
+                        bridge::data_received(&mut draws::client(&*host));
+                    }
                     if let Some(player) = host.local_player() {
                         entities::swims(&*host, player, true);
                     }
@@ -1113,7 +1118,26 @@ final class SdkRust {
                         let mut world = |question: &[u16]| if of_other_registry(question) { None } else { answer(&mut *host, None, None, question, false) };
                         bridge::data_loaded(reload, &mut world);
                         events::reloaded();
+                        if reload {
+                            told::reloaded(host);
+                        }
                     }
+                }
+
+                /// One who plays from another game is to have this server's recipes of the types the mod's Java reads: its own, the furnace's and the crafting table's (HorizonRecipes.types).
+                fn datapack_sync(&self, host: &mut dyn ServerHost, event: &mut DatapackSyncEvent<'_>) {
+                    if plays_here(&*host, event.player.uuid()) {
+                        return;
+                    }
+                    for kind in types::RECIPE_SERIALIZERS.iter().map(|s| s.1).chain(["minecraft:smelting", "minecraft:crafting"]) {
+                        if !event.recipe_types.iter().any(|known| known == kind) {
+                            event.recipe_types.push(kind.to_string());
+                        }
+                    }
+                }
+
+                fn recipes_received(&self, _: &mut dyn ClientHost, _: &mut RecipesReceivedEvent<'_>) {
+                    told::recipes_came();
                 }
 
                 /// The names of the item, block and fluid tags of the data, as a server reads it: Horizon says what a tag holds, not which tags
@@ -1460,6 +1484,19 @@ final class SdkRust {
                     if let Err(e) = host.send_payload_to_server(&mail(), one) {
                         bridge::said(format!("what the mod's client sends its server can't be: {e:?}"));
                     }
+                }
+            }
+
+            /// Those names, each registry's by commas.
+            fn tag_names() -> Vec<String> {
+                TAG_NAMES.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|names| names.as_ref().map(|all| all.join(",")).unwrap_or_default()).collect()
+            }
+
+            /// Those another game's server has (told.rs).
+            fn tags_named(all: &str) {
+                let mut kept = TAG_NAMES.lock().unwrap_or_else(|e| e.into_inner());
+                for (names, line) in kept.iter_mut().zip(all.split('\\n')) {
+                    *names = Some(line.split(',').filter(|name| !name.is_empty()).map(str::to_string).collect());
                 }
             }
 

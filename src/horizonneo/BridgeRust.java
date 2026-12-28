@@ -39,6 +39,7 @@ final class BridgeRust {
             new String[] {"savedData", "()Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"told", "()Z"},
             new String[] {"dataLoaded", "(Z)V"},
+            new String[] {"dataReceived", "()V"},
             new String[] {"side", "(I)I"},
             new String[] {"configCount", "()I"},
             new String[] {"configKind", "(I)Ljava/lang/String;"},
@@ -3181,6 +3182,19 @@ final class BridgeRust {
             /// (HorizonBridge.dataLoaded). The mod is loaded first, as it is before a server reads its data.
             pub fn data_loaded(reload: bool, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
                 run(move || data_loaded_here(reload), world);
+            }
+
+            /// In the game of one who plays on another's server: its data is there (HorizonBridge.dataReceived), its side the client's.
+            pub fn data_received(world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) {
+                run(|| {
+                    if LOADED.is_err() {
+                        return;
+                    }
+                    let _side = Side::enter(2);
+                    if let Err(e) = {dataReceived}() {
+                        said(format!("the server's data stopped in the mod's Java on its client: {}", j::jdescribe(&e)));
+                    }
+                }, world);
             }
 
             fn data_loaded_here(reload: bool) {
