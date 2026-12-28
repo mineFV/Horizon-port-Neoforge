@@ -288,8 +288,11 @@ final class SdkTest {
         // The machines' menus (Menus): laid out as NeoForge's menu lays them out, each slot the handler slot it shows.
         List<Object> player = new java.util.ArrayList<>();
         for (int i = 0; i < 36; i++) player.add(List.of(i, 8 + (i % 9) * 18, i < 9 ? 142 : 84 + (i / 9 - 1) * 18));
-        player.add(List.of(39, 180, 41));
+        // With an armour slot beside it (Mekanism's cubes and tanks).
+        List<Object> beside = new java.util.ArrayList<>(player);
+        beside.add(List.of(39, 180, 41));
         Map<String, Object> mblocks = new TreeMap<>();
+        mblocks.put("m:side", Map.of("items", Map.of("slots", 2), "menu", Map.of("type", "m:side", "slots", List.of(Map.of("x", 17, "y", 35, "handler", 0)), "player", beside)));
         mblocks.put("m:cube", Map.of("items", Map.of("slots", 2), "menu", Map.of("type", "m:cube_menu",
                 "slots", List.of(Map.of("x", 17, "y", 35, "handler", 0), Map.of("x", 143, "y", 35, "handler", 1), Map.of("x", 60, "y", 60)), "player", player)));
         mblocks.put("m:press", Map.of("items", Map.of("slots", 3), "menu", Map.of("type", "m:factory", "slots", List.of(Map.of("x", 10, "y", 10, "handler", 2)), "player", player)));
@@ -310,7 +313,8 @@ final class SdkTest {
         Menus.Menu cube = byBlock.get("m:cube");
         c.same("each slot of the container where the menu shows it", List.of("17,35", "143,35"), cube.places().stream().map(at -> at[0] + "," + at[1]).toList());
         c.same("the inventory where the menu puts it, and vanilla's screen size", "8 84 176 166", cube.inventory()[0] + " " + cube.inventory()[1] + " " + cube.size()[0] + " " + cube.size()[1]);
-        c.same("a menu slot showing none of the handler's, and the armour side bar, said", 2, cube.notes().size());
+        c.same("a menu slot showing none of the handler's, said", 1, cube.notes().size());
+        c.yes("an armour side bar, which Horizon's menus haven't: left to the mod's own", String.valueOf(read.leftOut().get("m:side")).contains("armour and off hand slots (a side bar)"));
         c.same("a type whose blocks have different slot counts: one for each", List.of("m:factory_3", "m:factory_5"), List.of(byBlock.get("m:press").type(), byBlock.get("m:big_press").type()));
         c.same("a slot its menu doesn't show: none", null, byBlock.get("m:press").places().get(0));
         c.same("the gauge the tool knows of Mekanism's energy cube", "55 18", byBlock.get("m:battery").gauge().x() + " " + byBlock.get("m:battery").gauge().y());
@@ -321,7 +325,7 @@ final class SdkTest {
         c.yes("no item handler slots: left out", String.valueOf(read.leftOut().get("m:tank")).contains("no item handler slots"));
         c.yes("a player's inventory Horizon's screens can't lay out: left out", String.valueOf(read.leftOut().get("m:odd")).contains("player's inventory where Horizon's screens can't"));
         c.yes("slots on top of one another, windows of the mod's: left out", String.valueOf(read.leftOut().get("m:windows")).contains("on top of one another"));
-        c.same("the item slots of those without such a menu", Map.of("m:odd", 1, "m:bin", 1, "m:windows", 2), read.bare());
+        c.same("the item slots of those without such a menu", Map.of("m:odd", 1, "m:bin", 1, "m:windows", 2, "m:side", 2), read.bare());
         c.same("kept where the block entity ticks here", Map.of("m:bin", 1), SdkPack.menus(read, List.of(new SdkRust.Type("m:bin_type", List.of("m:bin"), "m:bin"), new SdkRust.Type("m:odd_type", List.of("m:odd"), null)), Set.of("m")).bare());
         String withMenus = SdkRust.types(types, List.of(), List.of(), read.menus());
         c.yes("each container: its block, slot count and menu type", withMenus.contains("    (\"m:cube\", 2, \"m:cube_menu\"),\n"));
@@ -546,7 +550,7 @@ final class SdkTest {
                     {"assets/m/models/item/tank.json", "{\"parent\": \"builtin/entity\"}"},
                     {"assets/m/models/block/pipe.json", "{\"parent\": \"block/block\", \"loader\": \"mekanism:transmitter\", \"model\": \"m:models/block/pipe.obj\", "
                             + "\"flip_v\": true, \"glass\": {\"model\": \"m:models/block/pipe.obj\"}, \"textures\": {\"particle\": \"#center_down\", \"center_up\": \"#center_down\"}}"},
-                    {"assets/m/models/block/pipe/basic.json", "{\"parent\": \"m:block/pipe\", \"textures\": {\"side\": \"m:block/s\", \"center_down\": \"m:block/c\"}}"},
+                    {"assets/m/models/block/pipe/basic.json", "{\"parent\": \"m:block/pipe\", \"textures\": {\"side\": \"m:block/s\", \"center_down\": \"m:block/c\", \"side_opaque\": \"m:block/so\", \"center_opaque\": \"m:block/co\"}}"},
                     {"assets/m/blockstates/basic_pipe.json", "{\"variants\": {\"\": {\"model\": \"m:block/pipe/basic\"}}}"},
                     {"assets/m/blockstates/turned_pipe.json", "{\"variants\": {\"\": {\"model\": \"m:block/pipe/basic\", \"y\": 90}}}"},
                     {"assets/mekanism/blockstates/diversion_transporter.json", "{\"variants\": {\"\": {\"model\": \"m:block/pipe/basic\"}}}"},
@@ -583,7 +587,9 @@ final class SdkTest {
             c.yes("showing the six centre faces alone, every object named",
                     pipe.contains("\"downNORMAL\": false,\n    \"downPUSH\": false,\n    \"downPULL\": false,\n    \"downNONE\": true,") && pipe.contains("\"eastNONE\": true\n"));
             Set<String> pieces = rewritten.files().keySet().stream().filter(n -> n.startsWith("assets/m/models/horizon_port/block/pipe/basic/")).collect(java.util.stream.Collectors.toSet());
-            c.same("24 pieces, six straight run's faces and an empty model", 31, pieces.size());
+            c.same("24 pieces and six straight run's faces, twice (what nothing shows through), and an empty model", 61, pieces.size());
+            String opaque = new String(rewritten.files().get("assets/m/models/horizon_port/block/pipe/basic/opaque/west_none_side.json"));
+            c.yes("the second time with the model's opaque textures", opaque.contains("\"center_west\": \"#side_opaque\"") && opaque.contains("\"center_up\": \"#center_opaque\"") && opaque.contains("\"side\": \"#side_opaque\""));
             c.yes("each a path Horizon takes", pieces.stream().allMatch(n -> SdkPack.pathProblem(n) == null));
             String north = new String(rewritten.files().get("assets/m/models/horizon_port/block/pipe/basic/north_push.json"));
             c.yes("a piece shows its object alone", north.contains("\"parent\": \"m:block/pipe/basic\"") && north.contains("\"northPUSH\": true")

@@ -823,6 +823,16 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   chance, asked of the client's own classes (essais' client explore Focus): each guess was counted against all 16,422 answers, and kept once none differed. Then the stand-ins were asked the same.
 - **A part that can't be drawn mustn't take the rest with it** (2026-12-25; HorizonDrawing.unseen): the picture in a tooltip, a bundle's, refused, and stopped the whole screen it was over.
   It is left out, and the log says so once.
+- **What the package itself says it leaves out is a list of things to try** (2026-12-25): its README.md named, for weeks, tags whose removals weren't done, an armour side bar that wasn't there and a
+  data map "nothing registers". Each was a difference in the game: a suit that took Protection from a book, a cube's empty side bar, sculk deaf to a jetpack. Read it again after each change.
+- **The content a package is made of hasn't all of the jar** (2026-12-25): horizon-port-pack carries the mod's namespaces, not NeoForge's: what a jar says there (`data/neoforge/`: how loud its game events
+  are, where endermen put nothing) was missing, and nothing said it. `port` reads those files itself (Vibrations, Endermen). To compare: every file of the jar's that is neither in the package nor
+  named in its README.md; for Mekanism, other mods' recipes alone are left.
+- **A mod's own game event is told as the game's of its frequency** (Vibrations): Horizon's registry has the game's alone, and one it doesn't know reaches nobody. `minecraft:resonate_1` to 15 are
+  heard by the same beings, at that frequency.
+- **What a mod takes out of a tag is out of those it came in by** (TagRemovals): Horizon's loader reads no `remove`. The member is named by itself in the other tags that had it so.
+- **On an anvil and at an enchanting table a thing of the mod's says what it takes** (`anvil_update`, `is_primary_item_for`; HorizonAnvil): Horizon goes by its data alone, and gave Efficiency to a
+  disassembler that takes no enchantment, and no sheet to a worn elytra. NeoForge's own answers for each of Mekanism's items: essais' explore Enchants and BookOf.
 - **An attribute of NeoForge's that Horizon hasn't is declared as the package's own** (2026-12-25; SdkPack.ATTRIBUTES, entities.rs): the MekaSuit flies by `neoforge:creative_flight`, which
   nobody applied, so nobody flew. Horizon sums the items' modifiers and writes their tooltip lines; `flies` gives those who have it the ability to take off, `swims` and `living_speed`
   make water travel as many times as fast.
