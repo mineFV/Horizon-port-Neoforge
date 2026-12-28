@@ -209,7 +209,8 @@ public abstract class AbstractContainerScreen<T extends AbstractContainerMenu> e
         this.skipNextRelease = false;
         if (button != 0 && button != 1 && !clones) checkHotbarMouseClicked(button);
         else {
-            int id = hasClickedOutside(mouseX, mouseY, leftPos, topPos, button) ? -999 : slot != null ? slot.index : -1;
+            // A slot beside the screen's frame (a side bar's) is a slot (observed: essais' explore Clicks2).
+            int id = slot != null ? slot.index : hasClickedOutside(mouseX, mouseY, leftPos, topPos, button) ? -999 : -1;
             if (id != -1 && !isQuickCrafting) {
                 if (menu.getCarried().isEmpty()) {
                     if (clones) slotClicked(slot, id, button, ClickType.CLONE);
@@ -282,7 +283,7 @@ public abstract class AbstractContainerScreen<T extends AbstractContainerMenu> e
     /** The press ends: twice on a slot, all of what is carried is gathered there, or with shift all that was last moved goes too; a spread is put down; what is carried is, where it is let go. */
     private boolean released(double mouseX, double mouseY, int button) {
         Slot slot = findSlot(mouseX, mouseY);
-        int id = hasClickedOutside(mouseX, mouseY, leftPos, topPos, button) ? -999 : slot != null ? slot.index : -1;
+        int id = slot != null ? slot.index : hasClickedOutside(mouseX, mouseY, leftPos, topPos, button) ? -999 : -1;
         if (doubleclick && slot != null && button == 0 && menu.canTakeItemForPickAll(ItemStack.EMPTY, slot)) {
             if (!hasShiftDown()) slotClicked(slot, id, button, ClickType.PICKUP_ALL);
             else if (!lastQuickMoved.isEmpty()) {
