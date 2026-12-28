@@ -126,7 +126,6 @@ final class Menus {
             List<String> notes = new ArrayList<>();
             long unmapped = Json.array(m.get("slots")).stream().filter(s -> !(Json.object(s).get("handler") instanceof Number)).count();
             if (unmapped > 0) notes.add(unmapped + " of its menu's slots show none of its item handler's slots (Mekanism's virtual slots, a window's): the mod's own screen has them alone");
-            if (playerSlots(m).keySet().stream().anyMatch(i -> i >= 36)) notes.add("its armour and off hand slots (a side bar) aren't there: Horizon's menus hold the player's 36");
             String declared = counts.get(type).size() == 1 ? type : type + "_" + n;
             // The game's screens are 176 wide; one with slots further is as wide as they need, with the game's margin.
             int width = WIDTH;
@@ -174,6 +173,7 @@ final class Menus {
             int x = first[0] + (i % 9) * 18, y = i < 9 ? first[1] + HOTBAR : first[1] + (i / 9 - 1) * 18;
             if (at == null || at[0] != x || at[1] != y) return "its menu puts the player's inventory where Horizon's screens can't (slot " + i + ")";
         }
+        if (player.keySet().stream().anyMatch(i -> i >= 36)) return "its armour and off hand slots (a side bar) are in none of Horizon's menus: the mod's own menu is open over none of Horizon's";
         return null;
     }
 
