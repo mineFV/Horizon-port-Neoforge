@@ -79,13 +79,29 @@ public final class HorizonAfar {
 
     /** Clients are told again of a block (Level.sendBlockUpdated): its block entity's update, to those who have that chunk elsewhere. */
     public static void updated(ServerLevel level, BlockPos pos) {
-        if (guests == 0) return;
+        for (HorizonPlayer player : watching(level, pos)) tile(player, level, pos);
+    }
+
+    /** Its block entity is no more. */
+    static void gone(ServerLevel level, BlockPos pos) {
+        for (HorizonPlayer player : watching(level, pos)) {
+            HorizonValues values = new HorizonValues();
+            values.add(pos);
+            tell(player, "gone", values);
+        }
+    }
+
+    /** Those who have the chunk of a place in another game. */
+    private static java.util.List<HorizonPlayer> watching(ServerLevel level, BlockPos pos) {
+        if (guests == 0) return java.util.List.of();
         String told = net.minecraft.world.level.HorizonWorld.ask(level, "watchers " + (pos.getX() >> 4) + " " + (pos.getZ() >> 4));
-        if (told == null || told.isEmpty()) return;
+        if (told == null || told.isEmpty()) return java.util.List.of();
+        java.util.List<HorizonPlayer> all = new java.util.ArrayList<>();
         for (String uuid : told.split(" ")) {
             HorizonPlayer player = HorizonPlayer.known(java.util.UUID.fromString(uuid));
-            if (player != null) tile(player, level, pos);
+            if (player != null) all.add(player);
         }
+        return all;
     }
 
     private static void tile(Player player, ServerLevel level, BlockPos pos) {
@@ -149,7 +165,14 @@ public final class HorizonAfar {
                 CompoundTag tag = (CompoundTag) values.take();
                 TAGS.put(pos, tag);
                 BlockEntity there = HorizonBridge.keptAt(ClientLevel.HORIZON, pos);
-                if (there != null) there.handleUpdateTag(tag, HorizonAccess.INSTANCE);
+                // Told before its chunk came (again): one is made of it once it is in sight.
+                if (there != null && !ClientLevel.HORIZON.isLoaded(pos)) HorizonBridge.letGo(pos);
+                else if (there != null) there.handleUpdateTag(tag, HorizonAccess.INSTANCE);
+            }
+            case "!gone" -> {
+                BlockPos pos = (BlockPos) values.take();
+                TAGS.remove(pos);
+                if (HorizonBridge.keptAt(ClientLevel.HORIZON, pos) != null) HorizonBridge.letGo(pos);
             }
             case "!menu" -> menu(values);
             case "!loose" -> {

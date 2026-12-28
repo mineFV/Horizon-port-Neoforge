@@ -266,7 +266,8 @@ public final class HorizonBridge {
         HorizonDataMaps.read();
         net.minecraft.server.HorizonServer.recipes(recipes);
         for (ResourceKey<?> registry : HorizonDataMaps.registries()) {
-            HorizonDataMaps.fill(registry);
+            if (!HorizonDataMaps.sent(registry)) continue;
+            HorizonDataMaps.fill(registry, true);
             posted(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, HorizonDataMaps.synced(registry), "DataMapsUpdatedEvent");
         }
         posted(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, new net.neoforged.neoforge.client.event.RecipesUpdatedEvent(recipes), "RecipesUpdatedEvent");
@@ -761,6 +762,7 @@ public final class HorizonBridge {
         } finally {
             removing = null;
             removeBlockEntity(level, pos);
+            HorizonAfar.gone(level, pos);
         }
     }
 

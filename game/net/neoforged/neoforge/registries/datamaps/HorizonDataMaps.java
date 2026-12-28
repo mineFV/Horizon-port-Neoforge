@@ -154,10 +154,15 @@ public final class HorizonDataMaps {
 
     /** A registry's maps filled anew from the files read, once the new tags are bound: a type without a file has none. */
     public static synchronized void fill(ResourceKey<?> key) {
+        fill(key, false);
+    }
+
+    /** Those a client is sent alone (`client`: the types that have a codec for it). */
+    public static synchronized void fill(ResourceKey<?> key, boolean client) {
         Map<DataMapType<?, ?>, Map<ResourceKey<?>, Object>> maps = new IdentityHashMap<>();
         Registry<?> registry = HorizonRegistries.registry(key);
         for (DataMapType<?, ?> type : TYPES.getOrDefault(key, Map.of()).values()) {
-            Read read = READ.get(type);
+            Read read = client && type.networkCodec() == null ? null : READ.get(type);
             if (read == null) continue;
             Map<ResourceKey<?>, Object> values = new IdentityHashMap<>();
             if (registry != null) {
@@ -201,6 +206,12 @@ public final class HorizonDataMaps {
     public static DataMapsUpdatedEvent updated(ResourceKey<?> key) {
         Registry<?> registry = HorizonRegistries.registry(key);
         return new DataMapsUpdatedEvent(HorizonAccess.INSTANCE, registry != null ? registry : new HorizonRegistry<>(key, null), DataMapsUpdatedEvent.UpdateCause.SERVER_RELOAD);
+    }
+
+    /** Whether a client is sent any of a registry's. */
+    public static synchronized boolean sent(ResourceKey<?> key) {
+        for (DataMapType<?, ?> type : TYPES.getOrDefault(key, Map.of()).values()) if (type.networkCodec() != null) return true;
+        return false;
     }
 
     /** As that, for a client whose server is another game's. */

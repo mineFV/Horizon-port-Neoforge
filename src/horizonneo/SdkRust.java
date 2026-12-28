@@ -2018,7 +2018,7 @@ final class SdkRust {
                 ["time"] => level.game_time(host)?.to_string(),
                 ["biome", x, y, z] => {
                     let pos = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
-                    level.biome_at(host, pos).or_else(|| generated_biome(host, level, pos)).unwrap_or_else(|| "-".to_string())
+                    level.biome_at(host, pos).or_else(|| level.client_biome(host, pos)).or_else(|| generated_biome(host, level, pos)).unwrap_or_else(|| "-".to_string())
                 }
                 ["climate", id] => match level.biome_properties(host, id) {
                     Some(climate) => format!(

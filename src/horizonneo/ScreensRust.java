@@ -567,7 +567,8 @@ final class ScreensRust {
 
             /// What the player does over the mod's screen (bridge.rs, input's kinds), the mouse where it is: whether it took it.
             fn input(host: &dyn ClientHost, screen: &ScreenView<'_>, kind: i32, which: i32, delta: [f64; 2], held: u32) -> bool {
-                if !mine(host, screen) || lock(&OWN).is_empty() && !alone(host, screen) && !free(host) {
+                let drawn = if crate::away() { lock(&AFAR).is_some() } else { !lock(&OWN).is_empty() };
+                if !mine(host, screen) || !drawn && !alone(host, screen) && !free(host) {
                     return false;
                 }
                 let shift = lock(&OPEN).shift;

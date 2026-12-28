@@ -348,6 +348,10 @@ final class SaysRust {
             }
 
             pub fn neutral(uses: u32, host: &dyn Host, event: &mut MakesPiglinsNeutralEvent<'_>) {
+                // A client whose server is another game's has no piglin to calm.
+                if crate::away() {
+                    return;
+                }
                 if let Some(saved) = (uses & NEUTRAL != 0).then(|| event.stack.to_nbt(host)).flatten() {
                     let about = of_living(of_stack(saved), event.wearer, host);
                     if let Some(yes) = yes(bridge::event("item_neutral", about, &mut looks(host, host.dimension()))) {
