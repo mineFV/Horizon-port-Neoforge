@@ -92,7 +92,7 @@ final class ItemModels {
                     for (Map.Entry<String, Object> c : cases.entrySet()) {
                         String own = parts[1] + ":horizon_port/item/" + path + "/" + c.getKey();
                         files.put(Models.modelFile(own), bytes(Json.object(c.getValue())));
-                        list.add(new LinkedHashMap<>(Map.of("when", c.getKey(), "model", plain(own))));
+                        list.add(new TreeMap<>(Map.of("when", c.getKey(), "model", plain(own))));
                     }
                     to = new LinkedHashMap<>();
                     to.put("type", "minecraft:select");

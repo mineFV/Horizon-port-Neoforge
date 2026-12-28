@@ -84,7 +84,7 @@ final class Arms {
         }
         Map<String, Object> out = new LinkedHashMap<>(file);
         Map<String, Object> properties = new LinkedHashMap<>(file.get("state_properties") instanceof Map<?, ?> p ? Json.object(p) : Map.of());
-        properties.put(PROPERTY, Map.of("type", "enum", "values", names));
+        properties.put(PROPERTY, new TreeMap<>(Map.of("type", "enum", "values", names)));
         out.put("state_properties", properties);
         Map<String, Object> defaults = new LinkedHashMap<>(file.get("default_state") instanceof Map<?, ?> d ? Json.object(d) : Map.of());
         defaults.put(PROPERTY, "none");

@@ -211,8 +211,8 @@ final class Fluids {
                 while (x < shape.getWidth() && shape.getRGB(x, y) >>> 24 != 0) x++;
                 if (x == from) continue;
                 double left = from * one, right = x * one, top = y * one, bottom = (y + 1) * one;
-                Map<String, Object> front = new LinkedHashMap<>(Map.of("uv", List.of(left, top, right, bottom), "texture", "#fluid", "tintindex", 0));
-                Map<String, Object> back = new LinkedHashMap<>(Map.of("uv", List.of(right, top, left, bottom), "texture", "#fluid", "tintindex", 0));
+                Map<String, Object> front = new TreeMap<>(Map.of("uv", List.of(left, top, right, bottom), "texture", "#fluid", "tintindex", 0));
+                Map<String, Object> back = new TreeMap<>(Map.of("uv", List.of(right, top, left, bottom), "texture", "#fluid", "tintindex", 0));
                 elements.add(new TreeMap<>(Map.of("from", List.of(left, 16 - bottom, 7.498), "to", List.of(right, 16 - top, 8.502), "faces", new TreeMap<>(Map.of("south", front, "north", back)))));
             }
         }

@@ -74,7 +74,7 @@ final class Cells {
             values.put(NONE, List.of());
             shapes.forEach((shape, name) -> values.put(name, shape));
             Map<String, Object> properties = new LinkedHashMap<>(Json.object(file.get("state_properties"))), defaults = new LinkedHashMap<>(Json.object(file.get("default_state")));
-            properties.put(PROPERTY, Map.of("type", "enum", "values", new ArrayList<>(values.keySet())));
+            properties.put(PROPERTY, new TreeMap<>(Map.of("type", "enum", "values", new ArrayList<>(values.keySet()))));
             defaults.put(PROPERTY, NONE);
             file.put("state_properties", properties);
             file.put("default_state", defaults);

@@ -423,7 +423,8 @@ The tool's commands: `metadata`, `license`, `analyze`, `port`, `check`, `pack`, 
   ran out of 2 GB, Guava and fastutil with it out of 8). Each type's supertypes are found once instead (its chain
   of superclasses, all of them, whether one wasn't read): Mekanism translates in 1 GB, the same methods.
 - **The output is the same run after run**: the natives, kept in a Map.ofEntries (whose order is salted per JVM),
-  are written sorted.
+  are written sorted. A `new LinkedHashMap<>(Map.of(...))` keeps that salted order: a bucket's model came out otherwise at
+  each `pack` (2026-12-28). What is written as JSON goes through a TreeMap, or is put in one by one.
 - **A call can be checked where it is made**: String.split is modelled for the JDK's fast path only, and the
   translator (`MethodRust.splitWhy`) lets a call in only when a constant separator that takes it is loaded just
   before, with no jump onto the call; a method reference to split isn't translated.
