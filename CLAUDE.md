@@ -848,6 +848,8 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
 - **A monitor held while the world is asked can stop the game for good** (2026-12-28; JarRust, `jours_let_go`): the digital miner's thread asked what a tag holds inside a synchronized stand-in, the client's turn wanted
   the same class as its world loaded, and the server, which answers such a thread, waited for that turn. A thread that isn't the one whose turn it is lets go of the stand-ins' own monitors while it waits (never the
   mod's), so whatever makes something after asking looks again whether another thread has made it. `essais/tools/held` lists where one is held as the world is asked. A frozen game is told by `gdb -p`.
+- **What another game sends is read on its connection's thread, and handled at the next frame** (2026-12-28; lib.rs, `came`, `from_server`): on the game's own thread, Horizon reads the next message once
+  the last is handled, a frame for each: before a hall of a hundred and fifty machines a guest saw nothing move for ten seconds, and was thrown out once. `ss -tin` shows the messages waiting.
 
 ## Not verified yet
 

@@ -286,7 +286,7 @@ final class SdkRust {
                 LevelHost, LevelRef, LevelSide, LevelTickPostEvent, LevelTickPreEvent, LevelTicksHost, MenuButtonEvent, MenuClosedEvent, MenuContainer,
                 MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef, NeighborChangedEvent,
                 NeighborNotifyEvent, NeighbourUpdate, OnBlockExplodedEvent, OnBlockPlacedByEvent, OnChunkUnloadedEvent,
-                OnDestroyedByPlayerEvent, OnItemUseFirstEvent, PlayLevelSoundAtPositionEvent, PlayerCloneEvent, PlayerContainerCloseEvent, PlayerLoggedInEvent, PlayerStartTrackingEvent, PlayerStopTrackingEvent, PlayerRef, IPayloadContext, IPayloadHandler, PayloadBytes, PayloadDirection, PayloadHandleError, PayloadId, RecipeInput, Registrar, RegistrationContext, RenderFramePreEvent, RightClickBlockEvent, RightClickItemEvent, Screen,
+                OnDestroyedByPlayerEvent, OnItemUseFirstEvent, PlayLevelSoundAtPositionEvent, PlayerCloneEvent, PlayerContainerCloseEvent, PlayerLoggedInEvent, PlayerStartTrackingEvent, PlayerStopTrackingEvent, PlayerRef, HandlerThread, IPayloadContext, IPayloadHandler, PayloadBytes, PayloadDirection, PayloadHandleError, PayloadId, RecipeInput, Registrar, RegistrationContext, RenderFramePreEvent, RightClickBlockEvent, RightClickItemEvent, Screen,
                 ScreenCharTypedPreEvent, ScreenClosingEvent, ScreenDrawEvent, ScreenEvent, ScreenKeyPressedPreEvent,
                 GuiLayerDrawEvent, GuiLayerPreEvent, GetEnchantmentLevelEvent, RegisterEntityLayersEvent, RenderArmEvent, RenderLivingPreEvent, FluidModel, RegisterFluidModelsEvent, RegisterGuiLayersEvent, ScreenRenderPreEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent, ScreenMouseDraggedPreEvent,
                 ScreenMouseScrolledPreEvent, ScreenRenderForegroundEvent, ScreenTooltipEvent, ServerHost, ServerStartedEvent,
@@ -332,8 +332,9 @@ final class SdkRust {
                         other => bridge::said(format!("where the game's files are isn't known, and what the mod's own code changes of its configs isn't kept: {other:?}")),
                     }
                     // The mod's own messages, for those whose game is another than this one.
-                    registrar.payload_handlers().registrar("{VERSION}").optional().play_bidirectional(mail(), std::sync::Arc::new(Mail), Some(std::sync::Arc::new(Mail)));
-                    registrar.payload_handlers().registrar("{VERSION}").optional().play_to_client(told::channel(), Some(std::sync::Arc::new(told::Told)));
+                    registrar.payload_handlers().registrar("{VERSION}").optional().executes_on(HandlerThread::Network)
+                        .play_bidirectional(mail(), std::sync::Arc::new(Mail), Some(std::sync::Arc::new(Mail)))
+                        .play_to_client(told::channel(), Some(std::sync::Arc::new(told::Told)));
                     draws::register(registrar);
                     screens::register_keys(registrar);
                     entities::register_tickets(registrar);
@@ -571,6 +572,8 @@ final class SdkRust {
                     read_burning(&*host);
                     if post {
                         says::healed(host);
+                    } else {
+                        from_players(host);
                     }
                     let dimension = Some(OVERWORLD);
                     let level = host.level(OVERWORLD);
@@ -973,6 +976,7 @@ final class SdkRust {
                 }
 
                 fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {
+                    from_server(&*host);
                     if away() && told::data_came() {
                         let keys = host.item_keys();
                         name_items(&*host, keys);
@@ -1003,6 +1007,7 @@ final class SdkRust {
                     if AWAY.swap(false, std::sync::atomic::Ordering::Relaxed) {
                         screens::afar(None);
                         told::gone();
+                        DOWN.lock().unwrap_or_else(|e| e.into_inner()).clear();
                         bridge::client_of(None, false, &mut draws::client(&*host));
                     }
                 }
@@ -1233,7 +1238,8 @@ final class SdkRust {
                     send_mail(host);
                 }
 
-                fn render_frame_pre(&self, _: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
+                fn render_frame_pre(&self, host: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
+                    from_server(&*host);
                     screens::frame(event.partial_tick);
                 }
 
@@ -1469,29 +1475,64 @@ final class SdkRust {
                 PayloadBytes(units.iter().flat_map(|u| u.to_le_bytes()).collect())
             }
 
+            fn units(bytes: &[u8]) -> Vec<u16> {
+                bytes.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect()
+            }
+
+            /// What came from another game, on this one's server and on its client, in its order: the thread that reads a connection leaves it here and reads on. Handled on the
+            /// game's own thread it would wait for a frame or a tick at each, and all that comes after with it: before a hall of machines a guest saw nothing move for ten seconds.
+            static UP: std::sync::Mutex<Vec<(u128, Vec<u8>)>> = std::sync::Mutex::new(Vec::new());
+            static DOWN: std::sync::Mutex<std::collections::VecDeque<(bool, Vec<u8>)>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+
+            /// For the client: whether it is told.rs' own, and its bytes.
+            fn came(told: bool, bytes: Vec<u8>) {
+                DOWN.lock().unwrap_or_else(|e| e.into_inner()).push_back((told, bytes));
+            }
+
             impl IPayloadHandler for Mail {
                 fn handle(&self, payload: PayloadBytes, context: &mut dyn IPayloadContext) -> Result<(), PayloadHandleError> {
-                    let units: Vec<u16> = payload.0.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
-                    if context.flow() == PayloadDirection::ToServer {
-                        let player = context.player().ok();
-                        let (Some(player), Ok(host)) = (player, context.server_host()) else {
-                            return Ok(());
-                        };
-                        // A click of theirs on a slot Horizon's chest has none of (HorizonScreens.click).
-                        if let Some(number) = String::from_utf16_lossy(&units).strip_prefix("!press\\n") {
-                            if let Some(number) = number.parse().ok().filter(|_| here::is_open(player.uuid())) {
-                                here::press(player.uuid(), number);
-                            }
-                            return Ok(());
-                        }
-                        let who = (player.uuid(), player.name(&*host).unwrap_or_default());
-                        let level = player.level(&*host);
-                        let dimension = level.and_then(|l| l.dimension().id(&*host)).map(|d| d.to_string());
-                        bridge::payload(Some(who), units, &mut |question: &[u16]| answer(&mut *host, level, dimension.as_deref(), question, false));
-                    } else if let Ok(host) = context.client_host() {
-                        bridge::payload(None, units, &mut draws::client(&*host));
+                    if context.flow() != PayloadDirection::ToServer {
+                        came(false, payload.0);
+                    } else if let Ok(player) = context.player() {
+                        UP.lock().unwrap_or_else(|e| e.into_inner()).push((player.uuid(), payload.0));
                     }
                     Ok(())
+                }
+            }
+
+            /// What those who play from other games sent, as a tick of the server's begins.
+            fn from_players(host: &mut dyn ServerHost) {
+                let all = std::mem::take(&mut *UP.lock().unwrap_or_else(|e| e.into_inner()));
+                for (uuid, bytes) in all {
+                    let Some(player) = host.player(uuid) else {
+                        continue;
+                    };
+                    let units = units(&bytes);
+                    // A click of theirs on a slot Horizon's chest has none of (HorizonScreens.click).
+                    if let Some(number) = String::from_utf16_lossy(&units).strip_prefix("!press\\n") {
+                        if let Some(number) = number.parse().ok().filter(|_| here::is_open(uuid)) {
+                            here::press(uuid, number);
+                        }
+                        continue;
+                    }
+                    let who = (uuid, player.name(&*host).unwrap_or_default());
+                    let level = player.level(&*host);
+                    let dimension = level.and_then(|l| l.dimension().id(&*host)).map(|d| d.to_string());
+                    bridge::payload(Some(who), units, &mut |question: &[u16]| answer(&mut *host, level, dimension.as_deref(), question, false));
+                }
+            }
+
+            /// What the server another game runs sent this one, as a frame or a tick of the client's begins: once its player is in that world, and for a hundredth of a second at most,
+            /// the rest at the next.
+            fn from_server(host: &dyn ClientHost) {
+                let began = std::time::Instant::now();
+                while away() && began.elapsed().as_millis() < 10 {
+                    let next = DOWN.lock().unwrap_or_else(|e| e.into_inner()).pop_front();
+                    match next {
+                        Some((true, bytes)) => told::read(&bytes),
+                        Some((false, bytes)) => bridge::payload(None, units(&bytes), &mut draws::client(host)),
+                        None => return,
+                    }
                 }
             }
 

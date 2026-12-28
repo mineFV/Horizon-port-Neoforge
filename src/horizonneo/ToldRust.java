@@ -201,37 +201,42 @@ final class ToldRust {
 
             impl IPayloadHandler for Told {
                 fn handle(&self, payload: PayloadBytes, _: &mut dyn IPayloadContext) -> Result<(), PayloadHandleError> {
-                    let four = |bytes: &[u8]| bytes.first_chunk::<4>().map(|n| u32::from_le_bytes(*n));
-                    match payload.0.split_first() {
-                        Some((0, rest)) => {
-                            let Some((file, text)) = four(rest).and_then(|n| rest.get(4..)?.split_at_checked(n as usize)) else {
-                                return Ok(());
-                            };
-                            // As one that was read again: what the mod keeps of the old values goes.
-                            bridge::config(&String::from_utf8_lossy(file), &String::from_utf8_lossy(text), true);
-                        }
-                        Some((1, rest)) => {
-                            let (Some(entity), Some(Ok((Tag::Compound(wears), _)))) = (four(rest), rest.get(4..).map(|nbt| Tag::from_network_bytes(nbt, None))) else {
-                                return Ok(());
-                            };
-                            if wears.is_empty() {
-                                lock(&GEAR).remove(&entity);
-                            } else {
-                                lock(&GEAR).insert(entity, wears);
-                            }
-                        }
-                        Some((2, rest)) => {
-                            crate::tags_named(&String::from_utf8_lossy(rest));
-                            DATA.store(true, Ordering::Relaxed);
-                        }
-                        Some((3, nbt)) => {
-                            if let Ok((Tag::Compound(carried), _)) = Tag::from_network_bytes(nbt, None) {
-                                *lock(&CURSOR) = Some(carried);
-                            }
-                        }
-                        _ => {}
-                    }
+                    crate::came(true, payload.0);
                     Ok(())
+                }
+            }
+
+            /// One of them, on the game's own thread (lib.rs, from_server).
+            pub fn read(bytes: &[u8]) {
+                let four = |bytes: &[u8]| bytes.first_chunk::<4>().map(|n| u32::from_le_bytes(*n));
+                match bytes.split_first() {
+                    Some((0, rest)) => {
+                        let Some((file, text)) = four(rest).and_then(|n| rest.get(4..)?.split_at_checked(n as usize)) else {
+                            return;
+                        };
+                        // As one that was read again: what the mod keeps of the old values goes.
+                        bridge::config(&String::from_utf8_lossy(file), &String::from_utf8_lossy(text), true);
+                    }
+                    Some((1, rest)) => {
+                        let (Some(entity), Some(Ok((Tag::Compound(wears), _)))) = (four(rest), rest.get(4..).map(|nbt| Tag::from_network_bytes(nbt, None))) else {
+                            return;
+                        };
+                        if wears.is_empty() {
+                            lock(&GEAR).remove(&entity);
+                        } else {
+                            lock(&GEAR).insert(entity, wears);
+                        }
+                    }
+                    Some((2, rest)) => {
+                        crate::tags_named(&String::from_utf8_lossy(rest));
+                        DATA.store(true, Ordering::Relaxed);
+                    }
+                    Some((3, nbt)) => {
+                        if let Ok((Tag::Compound(carried), _)) = Tag::from_network_bytes(nbt, None) {
+                            *lock(&CURSOR) = Some(carried);
+                        }
+                    }
+                    _ => {}
                 }
             }
 
