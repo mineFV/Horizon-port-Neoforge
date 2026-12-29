@@ -207,6 +207,17 @@ final class ClassData {
         this.pool = pool;
     }
 
+    /** The same class, that method with another code (which jumps nowhere and catches nothing: the rest of its body is kept). */
+    ClassData with(String method, byte[] code) {
+        List<Method> changed = new ArrayList<>(methods);
+        changed.replaceAll(m -> !m.name().equals(method) ? m : new Method(m.access(), m.name(), m.descriptor(), m.annotations(), m.code(), new Body(code, m.body().maxStack(), m.body().maxLocals(), m.body().handlers())));
+        ClassData c = new ClassData(name, superName, interfaces, access, annotations, fields, changed, classRefs, pool);
+        c.nested = nested;
+        c.outerName = outerName;
+        c.innerName = innerName;
+        return c;
+    }
+
     Annotation annotation(String type) {
         return find(annotations, type);
     }

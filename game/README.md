@@ -1139,6 +1139,13 @@ A block's colours (RegisterColorHandlersEvent.Block, 2026-12-24): what the mod's
 
 The process (HorizonDist, 2026-12-24): FMLEnvironment.dist is what Horizon says at registration, a client's in a world played alone.
 
+The game's constants, all of them (2026-12-29): its blocks, items, sounds, particles and tags, 5722 names read of a server (essais' explore Constants, tools/constants.py). Each is made from its id by a method named
+`named...`, and `Library.named` leaves out of a translation those nothing in it reads.
+
+What a mod keeps its things in, beside Mekanism's own (2026-12-29, StorageProbe, Iron Furnaces being the first to ask): NeoForge's EnergyStorage, SlotItemHandler and SidedInvWrapper (with no side, the whole container by its
+own slots; it says the container changed before it puts, not after), the game's WorldlyContainer, ContainerData and SimpleContainerData (a menu's numbers, 16 bits of each reaching a client), ContainerHelper and Containers,
+CustomData, a recipe's CachedCheck, DeferredRegister's Items, Blocks and DataComponents with their shorter ways of registering. An experience orb's award is asked of Horizon ("award"), which cuts it as the game does.
+
 What isn't here, and what it costs: BlockPos's getCenter and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),
 TagType, ResourceLocation's codecs and its readers (StringReader), ByIdMap.sparse. A call to one isn't translated; and when a virtual call through a wider type (Object, List...) may reach

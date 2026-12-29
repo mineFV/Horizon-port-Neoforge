@@ -235,7 +235,7 @@ final class JarRust {
     /** order: the jar's classes in the order of its entries (`order`), for FML's @EventBusSubscriber classes. */
     static Result translate(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside, Map<String, List<String>> services,
             Set<String> carried, List<String> order, boolean refuseWhenRun, boolean bridged) {
-        JavaWorld world = new JavaWorld(jar, Library.glue(model, jar), outside);
+        JavaWorld world = new JavaWorld(jar, Library.named(Library.glue(model, jar), jar), outside);
         world.services.putAll(services);
         world.carried.addAll(carried);
         world.order.addAll(order);
