@@ -67,4 +67,19 @@ public abstract class MinecraftServer extends net.minecraft.util.thread.Reentran
     public net.minecraft.server.ServerTickRateManager tickRateManager() {
         return tickRateManager;
     }
+
+    private final ReloadableServerRegistries.Holder loot = new ReloadableServerRegistries.Holder(this);
+
+    public ReloadableServerRegistries.Holder reloadableRegistries() {
+        return loot;
+    }
+
+    public net.minecraft.world.scores.Scoreboard getScoreboard() {
+        return overworld().getScoreboard();
+    }
+
+    /** Whether players may hurt each other here: the settings of a server's own (server.properties), which a world opened from one's client leaves as they are: yes. */
+    public boolean isPvpAllowed() {
+        return true;
+    }
 }

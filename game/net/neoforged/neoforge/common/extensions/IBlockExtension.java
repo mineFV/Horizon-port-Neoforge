@@ -64,6 +64,11 @@ public interface IBlockExtension {
         return state.getLightEmission();
     }
 
+    /** Its block's own, whoever walks on it. */
+    default float getFriction(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.Entity entity) {
+        return state.getBlock().getFriction();
+    }
+
     /** Observed (probe/PlacingProbe): its block's own. */
     default float getExplosionResistance(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.Explosion explosion) {
         return state.getBlock().getExplosionResistance();
@@ -101,5 +106,20 @@ public interface IBlockExtension {
     /** Observed on each state of the game's (HorizonFire); a mod's own burns when it says so. */
     default boolean isFlammable(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction direction) {
         return net.minecraft.world.level.block.HorizonFire.burns(state);
+    }
+
+    /** Whether a soil bears a plant, whatever the plant says: none of the game's own says (compared: probe/PlantProbe). */
+    default net.neoforged.neoforge.common.util.TriState canSustainPlant(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos soilPosition, net.minecraft.core.Direction facing, net.minecraft.world.level.block.state.BlockState plant) {
+        return net.neoforged.neoforge.common.util.TriState.DEFAULT;
+    }
+
+    /** Farmland that is wet. */
+    default boolean isFertile(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+        return state.is(net.minecraft.world.level.block.Blocks.FARMLAND) && state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.MOISTURE) > 0;
+    }
+
+    /** What a map shows of it there, its state's own unless its class says. */
+    default net.minecraft.world.level.material.MapColor getMapColor(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.material.MapColor defaultColor) {
+        return defaultColor;
     }
 }

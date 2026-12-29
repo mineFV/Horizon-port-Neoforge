@@ -131,10 +131,23 @@ public final class HorizonEntities {
      */
     public static net.minecraft.nbt.CompoundTag tick(int number) {
         HorizonFacts now = facts(Integer.toString(number));
-        if (now == null) return null;
+        if (now == null) {
+            Entity was = known(number);
+            if (was != null) was.horizonGone();
+            return null;
+        }
         Entity entity = of(now);
+        // One that has lain dead for its second is gone, though its body is still there.
+        if (entity.horizonMoved() && entity.isRemoved()) return null;
         entity.horizonPut(now.position.x, now.position.y, now.position.z);
+        if (entity.horizonMoved()) {
+            entity.horizonBody(now);
+            // As a server's level does before each one's tick: one that is far from everyone may go, and one near someone isn't idle.
+            entity.checkDespawn();
+            if (entity.isRemoved()) return null;
+        }
         ((net.minecraft.server.level.ServerLevel) entity.level()).tickNonPassenger(entity);
+        entity.horizonFollow();
         return entity.isRemoved() ? null : entity.horizonSavedAnew();
     }
 
@@ -235,7 +248,19 @@ public final class HorizonEntities {
         flush();
         List<Entity> there = all(net.minecraft.world.level.HorizonWorld.ask(level, "entitiesin " + box.minX + " " + box.minY + " " + box.minZ + " " + box.maxX + " " + box.maxY + " " + box.maxZ));
         for (Entity own : ALONE.values()) if (own.level().dimension().equals(level.dimension()) && own.getBoundingBox().intersects(box)) there.add(own);
+        for (Entity away : AWAY) {
+            there.remove(away);
+            if (!away.isRemoved() && away.level().dimension().equals(level.dimension()) && away.getBoundingBox().intersects(box)) there.add(away);
+        }
         return there;
+    }
+
+    /** Those the mod's Java has put elsewhere than their bodies are, until these follow (Entity.horizonFollow). */
+    private static final List<Entity> AWAY = new ArrayList<>();
+
+    static void away(Entity one, boolean is) {
+        if (!is) AWAY.remove(one);
+        else if (!AWAY.contains(one)) AWAY.add(one);
     }
 
     /** The players in the level. */
@@ -272,6 +297,22 @@ public final class HorizonEntities {
     public static Entity known(int number) {
         Entity made = MADE.get(number);
         return made != null ? made : KNOWN.get(number);
+    }
+
+    /** How one of the mod's that live looks, as its clients are told; null for any other. */
+    public static net.minecraft.nbt.CompoundTag look(Entity entity) {
+        return entity.horizonMoved() ? entity.horizonLook() : null;
+    }
+
+    /** What clients are told of one of the mod's that live (HorizonCopies). */
+    public static void happens(Entity entity, int what) {
+        if (entity.horizonThere() && !entity.horizonCopy()) HorizonCopies.happens(entity, what);
+    }
+
+    /** What Horizon's world did to the body of one its Java moves, taken over at once: nothing for any other. */
+    public static void takes(int number) {
+        Entity entity = known(number);
+        if (entity != null) entity.horizonTakes();
     }
 
     /** As byNumber, on a client: one of the mod's that its server's Java hasn't met yet, which makes it, isn't there. */
@@ -380,6 +421,7 @@ public final class HorizonEntities {
 
     /** Their world is gone. */
     public static void forgetAll() {
+        HorizonCopies.forget();
         KNOWN.clear();
         MADE.clear();
         ALONE.clear();

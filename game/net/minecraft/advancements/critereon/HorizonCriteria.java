@@ -42,6 +42,8 @@ public final class HorizonCriteria {
 
     /** Grants the criteria that name a trigger and whose conditions (without `player`, Horizon's to test) pass. */
     static void fire(ServerPlayer player, String trigger, Predicate<JsonObject> test) {
+        // One of a mod's own making (a fake player) has no advancements here.
+        if (!player.horizonThere()) return;
         String open = HorizonAsk.ask("criteria " + player.horizonKey() + " " + trigger);
         if (open == null || open.isEmpty()) return;
         StringBuilder passing = new StringBuilder();
@@ -56,13 +58,23 @@ public final class HorizonCriteria {
 
     /** One of the game's about an item, its criteria asking for it as `item`. */
     static void item(ServerPlayer player, String trigger, ItemStack stack) {
-        if (stack.isEmpty()) return;
+        if (stack.isEmpty() || !player.horizonThere()) return;
         HorizonAsk.ask("grantitem " + player.horizonKey() + " " + GAMES + trigger + " item " + stack.save(HorizonAccess.INSTANCE));
     }
 
     /** One of the game's about an entity, its criteria asking for it as `entity`: conditions of a loot table's, each to be met. */
     static void entity(ServerPlayer player, String trigger, Entity entity) {
         fire(player, GAMES + trigger, conditions -> !conditions.has("entity") || is(conditions.get("entity"), entity));
+    }
+
+    /** Whether one meets what the criterion says of it under that name, if it does. */
+    static boolean meets(JsonObject conditions, String key, Entity entity) {
+        return !conditions.has(key) || entity != null && is(conditions.get(key), entity);
+    }
+
+    /** Whether two meet what is said of a parent and of its partner, whichever is which. */
+    static boolean either(JsonObject conditions, Entity one, Entity other) {
+        return meets(conditions, "parent", one) && meets(conditions, "partner", other) || meets(conditions, "partner", one) && meets(conditions, "parent", other);
     }
 
     /** What each player held as they were last looked at. */

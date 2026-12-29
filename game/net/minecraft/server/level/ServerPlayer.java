@@ -91,6 +91,11 @@ public abstract class ServerPlayer extends net.minecraft.world.entity.player.Pla
         return OptionalInt.of(containerCounter);
     }
 
+    /** What is left to do once its client has closed it: what was on the cursor goes back, the menu is told. */
+    public void doCloseContainer() {
+        closeContainer();
+    }
+
     @Override
     public void closeContainer() {
         AbstractContainerMenu open = horizonMenu();
@@ -111,6 +116,11 @@ public abstract class ServerPlayer extends net.minecraft.world.entity.player.Pla
     @Override
     public void sendSystemMessage(net.minecraft.network.chat.Component component) {
         displayClientMessage(component, false);
+    }
+
+    /** Over their hotbar, or in the chat. */
+    public void sendSystemMessage(net.minecraft.network.chat.Component component, boolean bypassHiddenChat) {
+        displayClientMessage(component, bypassHiddenChat);
     }
 
     /** Horizon's player's own (HorizonPlayer). */
@@ -259,5 +269,58 @@ public abstract class ServerPlayer extends net.minecraft.world.entity.player.Pla
     @Override
     public void playNotifySound(net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource source, float volume, float pitch) {
         super.playNotifySound(sound, source, volume, pitch);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected void onInsideBlock(net.minecraft.world.level.block.state.BlockState a0) {
+        super.onInsideBlock(a0);
+    }
+
+    @Override
+    protected void checkFallDamage(double a0, boolean a1, net.minecraft.world.level.block.state.BlockState a2, net.minecraft.core.BlockPos a3) {
+        super.checkFallDamage(a0, a1, a2, a3);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void onEquippedItemBroken(net.minecraft.world.item.Item a0, net.minecraft.world.entity.EquipmentSlot a1) {
+        super.onEquippedItemBroken(a0, a1);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void onEnterCombat() {
+        super.onEnterCombat();
+    }
+
+    @Override
+    public void onLeaveCombat() {
+        super.onLeaveCombat();
+    }
+
+    @Override
+    public void die(net.minecraft.world.damagesource.DamageSource a0) {
+        super.die(a0);
+    }
+
+    @Override
+    public void travel(net.minecraft.world.phys.Vec3 a0) {
+        super.travel(a0);
+    }
+
+    @Override
+    public boolean mayInteract(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+        return level.mayInteract(this, pos);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void onItemPickup(net.minecraft.world.entity.item.ItemEntity a0) {
+        super.onItemPickup(a0);
     }
 }

@@ -26,6 +26,21 @@ public final class HorizonRegistries {
 
     private HorizonRegistries() {}
 
+    /** All a registry of the mod's holds once a world's data are read (HorizonDataRegistries): in place of what an earlier world's had. */
+    static synchronized void horizonData(ResourceKey<?> registry, Map<net.minecraft.resources.ResourceLocation, Object> values) {
+        List<ResourceKey<?>> before = NAMED.remove(registry.location());
+        if (before != null) for (ResourceKey<?> key : before) {
+            SUPPLIERS.remove(key);
+            KEYS.remove(VALUES.remove(key));
+        }
+        values.forEach((id, value) -> {
+            ResourceKey<?> key = ResourceKey.create((ResourceKey<? extends net.minecraft.core.Registry<Object>>) (ResourceKey<?>) registry, id);
+            put(key, () -> value);
+            VALUES.put(key, value);
+            KEYS.put(value, key);
+        });
+    }
+
     private static final Map<String, net.minecraft.world.level.block.Block> OTHERS = new HashMap<>();
 
     /**
@@ -528,6 +543,7 @@ public final class HorizonRegistries {
         if (value instanceof net.minecraft.world.item.alchemy.Potion potion && net.minecraft.world.item.alchemy.HorizonPotions.id(potion) != null) return net.minecraft.world.item.alchemy.HorizonPotions.id(potion);
         if (value instanceof net.minecraft.world.item.crafting.RecipeType<?>) return net.minecraft.world.item.crafting.HorizonRecipeTypes.idOf(value);
         if (value instanceof net.minecraft.world.level.block.entity.BlockEntityType<?> type) return type.horizonId();
+        if (value instanceof net.minecraft.sounds.SoundEvent sound) return sound.getLocation();
         if (value instanceof net.minecraft.world.item.crafting.RecipeSerializer<?>) return net.minecraft.world.item.crafting.HorizonRecipeTypes.serializerId(value);
         return null;
     }
@@ -627,6 +643,8 @@ public final class HorizonRegistries {
     public static synchronized net.minecraft.core.Registry<?> registry(ResourceKey<?> key) {
         for (net.minecraft.core.Registry<?> registry : modelled()) if (registry.key() == key) return registry;
         for (net.minecraft.core.Registry<?> registry : NEW) if (registry.key() == key) return registry;
+        net.minecraft.core.Registry<?> ofData = HorizonDataRegistries.registry(key);
+        if (ofData != null) return ofData;
         if (key == (Object) net.minecraft.core.registries.Registries.ENCHANTMENT) return net.minecraft.world.item.enchantment.HorizonEnchantments.REGISTRY;
         return key == (Object) net.minecraft.core.registries.Registries.DAMAGE_TYPE ? net.minecraft.world.damagesource.HorizonDamageTypes.REGISTRY : null;
     }

@@ -21,6 +21,26 @@ public interface LevelAccessor extends net.minecraft.world.level.CommonLevelAcce
 
     net.minecraft.util.RandomSource getRandom();
 
+    /** The blocks that are to tick later (HorizonBlockTicks). */
+    net.minecraft.world.ticks.LevelTickAccess<net.minecraft.world.level.block.Block> getBlockTicks();
+
+    net.minecraft.world.level.storage.LevelData getLevelData();
+
+    /** One more for each that is asked for: of those of one moment, the first asked comes first. */
+    long nextSubTickCount();
+
+    default void scheduleTick(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block, int delay, net.minecraft.world.ticks.TickPriority priority) {
+        getBlockTicks().schedule(new net.minecraft.world.ticks.ScheduledTick<>(block, pos, getLevelData().getGameTime() + delay, priority, nextSubTickCount()));
+    }
+
+    default void scheduleTick(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block, int delay) {
+        scheduleTick(pos, block, delay, net.minecraft.world.ticks.TickPriority.NORMAL);
+    }
+
+    default void scheduleTick(net.minecraft.core.BlockPos pos, net.minecraft.world.level.material.Fluid fluid, int delay, net.minecraft.world.ticks.TickPriority priority) {
+        scheduleTick(pos, fluid, delay);
+    }
+
     /** The flow of a fluid there, after so many ticks (ServerLevel). */
     void scheduleTick(net.minecraft.core.BlockPos pos, net.minecraft.world.level.material.Fluid fluid, int delay);
 

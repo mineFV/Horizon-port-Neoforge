@@ -58,7 +58,16 @@ public class DamageSource {
     }
 
     public net.minecraft.network.chat.Component getLocalizedDeathMessage(LivingEntity livingEntity) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.damagesource.DamageSource.getLocalizedDeathMessage");
+        String key = "death.attack." + type().msgId();
+        net.minecraft.network.chat.Component dead = livingEntity.getDisplayName();
+        Entity by = causingEntity != null ? causingEntity : directEntity;
+        if (by == null) {
+            LivingEntity last = livingEntity.getKillCredit();
+            return last == null ? net.minecraft.network.chat.Component.translatable(key, dead) : net.minecraft.network.chat.Component.translatable(key + ".player", dead, last.getDisplayName());
+        }
+        net.minecraft.world.item.ItemStack held = causingEntity instanceof LivingEntity living ? living.getMainHandItem() : net.minecraft.world.item.ItemStack.EMPTY;
+        return !held.isEmpty() && held.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME) ? net.minecraft.network.chat.Component.translatable(key + ".item", dead, by.getDisplayName(), held.getDisplayName())
+                : net.minecraft.network.chat.Component.translatable(key, dead, by.getDisplayName());
     }
 
     public String getMsgId() {

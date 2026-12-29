@@ -24,6 +24,43 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
         registerDefaultState(stateDefinition.any());
     }
 
+    // ---- what is on it, falls on it or goes over it: nothing, unless its class says; what one of the game's does is Horizon's own, of the entities it knows
+
+    public void stepOn(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, BlockState state, net.minecraft.world.entity.Entity entity) {}
+
+    /** Hurt by its fall, as far as its kind is (Entity.causeFallDamage). */
+    public void fallOn(net.minecraft.world.level.Level level, BlockState state, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.Entity entity, float fallDistance) {
+        entity.causeFallDamage(fallDistance, 1.0F, entity.damageSources().fall());
+    }
+
+    /** What stands where a block grows goes up with it (Horizon's game/piston_push.rs, MIT; compared: probe/BeingMoreProbe). */
+    public static BlockState pushEntitiesUp(BlockState oldState, BlockState newState, net.minecraft.world.level.LevelAccessor level, net.minecraft.core.BlockPos pos) {
+        net.minecraft.world.phys.shapes.VoxelShape more = net.minecraft.world.phys.shapes.Shapes.joinUnoptimized(oldState.getCollisionShape(level, pos), newState.getCollisionShape(level, pos),
+                net.minecraft.world.phys.shapes.BooleanOp.ONLY_SECOND).move(pos.getX(), pos.getY(), pos.getZ());
+        if (more.isEmpty()) return newState;
+        for (net.minecraft.world.entity.Entity entity : level.getEntities(null, more.bounds())) {
+            double up = net.minecraft.world.phys.shapes.Shapes.collide(net.minecraft.core.Direction.Axis.Y, entity.getBoundingBox().move(0.0, 1.0, 0.0), java.util.List.of(more), -1.0);
+            entity.teleportRelative(0.0, 1.0 + up, 0.0);
+        }
+        return newState;
+    }
+
+    public void updateEntityAfterFallOn(net.minecraft.world.level.BlockGetter level, net.minecraft.world.entity.Entity entity) {
+        entity.setDeltaMovement(entity.getDeltaMovement().multiply(1.0, 0.0, 1.0));
+    }
+
+    public float getFriction() {
+        return horizonOther ? HorizonGameBlocks.walked(this)[0] : properties.horizonFriction();
+    }
+
+    public float getSpeedFactor() {
+        return horizonOther ? HorizonGameBlocks.walked(this)[1] : properties.horizonSpeedFactor();
+    }
+
+    public float getJumpFactor() {
+        return horizonOther ? HorizonGameBlocks.walked(this)[2] : properties.horizonJumpFactor();
+    }
+
     @Override
     protected com.mojang.serialization.MapCodec<? extends Block> codec() {
         return simpleCodec(Block::new);
@@ -80,6 +117,11 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
     }
 
     private String descriptionId;
+
+    /** Whether a shape fills that side of its place. */
+    public static boolean isFaceFull(net.minecraft.world.phys.shapes.VoxelShape shape, net.minecraft.core.Direction face) {
+        return isShapeFullBlock(shape.getFaceShape(face));
+    }
 
     /** Whether a shape is a whole block's (observed: VirtualsProbe). */
     public static boolean isShapeFullBlock(net.minecraft.world.phys.shapes.VoxelShape shape) {

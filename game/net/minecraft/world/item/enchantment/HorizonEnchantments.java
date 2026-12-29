@@ -163,6 +163,10 @@ public final class HorizonEnchantments {
         static final Map<DataComponentType<?>, String> NAMED = new HashMap<>();
         private final JsonObject said;
 
+        JsonObject horizonSaid() {
+            return said;
+        }
+
         Effects(JsonObject said) {
             this.said = said;
         }

@@ -277,4 +277,13 @@ public final class Shapes {
         }
         return a;
     }
+
+    /** How far a box may go along an axis before it meets one of those. */
+    public static double collide(net.minecraft.core.Direction.Axis movementAxis, net.minecraft.world.phys.AABB collisionBox, Iterable<VoxelShape> possibleHits, double desiredOffset) {
+        for (VoxelShape one : possibleHits) {
+            if (Math.abs(desiredOffset) < 1.0E-7) return 0.0;
+            desiredOffset = one.collide(movementAxis, collisionBox, desiredOffset);
+        }
+        return desiredOffset;
+    }
 }

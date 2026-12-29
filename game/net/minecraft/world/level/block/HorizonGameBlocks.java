@@ -54,6 +54,17 @@ public final class HorizonGameBlocks {
         }
     }
 
+    /** What a map shows of one of the game's ("mapcolor": its number). */
+    public static net.minecraft.world.level.material.MapColor mapColor(BlockState state) {
+        String said = net.minecraft.world.level.HorizonAsk.ask("mapcolor " + text(state));
+        if (said == null) throw new IllegalStateException("no world says how a map shows " + state);
+        return net.minecraft.world.level.material.MapColor.byId(Integer.parseInt(said));
+    }
+
+    public static boolean theirs(Block block) {
+        return block instanceof Theirs;
+    }
+
     private HorizonGameBlocks() {}
 
     /** Those that hold water whatever their state, that give a bucket and that take a fluid, beside the waterlogged ones. */
@@ -309,6 +320,20 @@ public final class HorizonGameBlocks {
             if (!p.getName((Comparable) e.getValue()).equals(given.get(p.getName()))) return false;
         }
         return true;
+    }
+
+    private static final float[] PLAIN = {0.6F, 1.0F, 1.0F}, ICE = {0.98F, 1.0F, 1.0F}, BLUE_ICE = {0.989F, 1.0F, 1.0F}, SLIME = {0.8F, 1.0F, 1.0F}, SOUL_SAND = {0.6F, 0.4F, 1.0F}, HONEY = {0.6F, 0.4F, 0.5F};
+
+    /** How one slides on one of the game's, how fast one walks there and how high one jumps (observed of all 1060: essais' explore BlockNumbers). */
+    static float[] walked(Block block) {
+        return switch (String.valueOf(block.horizonId())) {
+            case "minecraft:ice", "minecraft:packed_ice", "minecraft:frosted_ice" -> ICE;
+            case "minecraft:blue_ice" -> BLUE_ICE;
+            case "minecraft:slime_block" -> SLIME;
+            case "minecraft:soul_sand" -> SOUL_SAND;
+            case "minecraft:honey_block" -> HONEY;
+            default -> PLAIN;
+        };
     }
 
     /** A state's text, as Horizon reads one. */

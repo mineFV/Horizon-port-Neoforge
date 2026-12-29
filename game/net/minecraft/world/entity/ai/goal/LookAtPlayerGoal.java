@@ -6,7 +6,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 
-/** The stand-in for the game's LookAtPlayerGoal: now and then a mob looks at the nearest of that kind it sees (after Horizon's LookAtPlayer; observed: probe/OwnMobProbe). */
+/** The stand-in for the game's LookAtPlayerGoal: now and then a mob looks at the nearest of that kind it sees (after Horizon's LookAtPlayer; observed: probe/OwnEntityProbe). */
 public class LookAtPlayerGoal extends Goal {
     public static final float DEFAULT_PROBABILITY = 0.02F;
     protected final Mob mob;

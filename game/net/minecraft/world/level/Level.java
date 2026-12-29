@@ -193,7 +193,7 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     /** What a ray meets first: Horizon's own (HorizonWorld.clip). */
     @Override
     public net.minecraft.world.phys.BlockHitResult clip(ClipContext context) {
-        return HorizonWorld.clip(this, context);
+        return context.getClass() == ClipContext.class ? HorizonWorld.clip(this, context) : LevelAccessor.super.clip(context);
     }
 
     /** The server's level's own (ServerLevel), the only one there is. */
@@ -299,6 +299,30 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
         return HorizonWorld.dimensionType(this);
     }
 
+    @Override
+    public int getSeaLevel() {
+        return 63;
+    }
+
+    /** Observed (essais' explore Lights): by how much the sky is darkened; neither, where the time is fixed. */
+    public boolean isDay() {
+        return !dimensionType().hasFixedTime() && getSkyDarken() < 4;
+    }
+
+    public boolean isNight() {
+        return !dimensionType().hasFixedTime() && !isDay();
+    }
+
+    /** Whether a dead one goes on dying there. */
+    public boolean shouldTickDeath(net.minecraft.world.entity.Entity entity) {
+        return true;
+    }
+
+    /** A block's cracks as one breaks it, by who does (HorizonWorld: "cracks"): none for a number that is none of theirs. */
+    public void destroyBlockProgress(int breakerId, net.minecraft.core.BlockPos pos, int progress) {
+        net.minecraft.world.entity.HorizonEntities.did(HorizonWorld.in(this) + "cracks " + breakerId + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " " + progress);
+    }
+
     /** How much the sky light is lowered, as Horizon's world has it (HorizonWorld: "skydarken"). */
     @Override
     public int getSkyDarken() {
@@ -389,5 +413,89 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
 
     public void playSound(net.minecraft.world.entity.player.Player player, double x, double y, double z, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource category, float volume, float pitch) {
         HorizonWorld.sound(this, sound, category, x, y, z, volume, pitch);
+    }
+
+    public void playSound(net.minecraft.world.entity.player.Player player, double x, double y, double z, net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> sound, net.minecraft.sounds.SoundSource category, float volume, float pitch) {
+        playSound(player, x, y, z, sound.value(), category, volume, pitch);
+    }
+
+    public void playSound(net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.Entity entity, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource category, float volume, float pitch) {
+        playSound(player, entity.getX(), entity.getY(), entity.getZ(), sound, category, volume, pitch);
+    }
+
+    /** Not heard by the one who makes it, a player whose client does by itself: Horizon has its own way with that, everyone hears it. */
+    public void playSound(net.minecraft.world.entity.Entity entity, net.minecraft.core.BlockPos pos, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource category, float volume, float pitch) {
+        playSound(entity instanceof net.minecraft.world.entity.player.Player player ? player : null, pos, sound, category, volume, pitch);
+    }
+
+    /** With which of its variants: Horizon draws its own. */
+    public void playSeededSound(net.minecraft.world.entity.player.Player player, double x, double y, double z, net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> sound, net.minecraft.sounds.SoundSource category, float volume, float pitch, long seed) {
+        playSound(player, x, y, z, sound.value(), category, volume, pitch);
+    }
+
+    public void playSeededSound(net.minecraft.world.entity.player.Player player, double x, double y, double z, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource category, float volume, float pitch, long seed) {
+        playSound(player, x, y, z, sound, category, volume, pitch);
+    }
+
+    public void playSeededSound(net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.Entity entity, net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> sound, net.minecraft.sounds.SoundSource category, float volume, float pitch, long seed) {
+        playSound(player, entity, sound.value(), category, volume, pitch);
+    }
+
+    /** Its neighbours are told that it isn't what it was. */
+    public void blockUpdated(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block) {
+        updateNeighborsAt(pos, block);
+    }
+
+    /** A client's own: its teams, as its server told them. */
+    private final net.minecraft.world.scores.Scoreboard scoreboard = new net.minecraft.world.scores.Scoreboard();
+
+    public net.minecraft.world.scores.Scoreboard getScoreboard() {
+        return scoreboard;
+    }
+
+    private net.minecraft.world.damagesource.DamageSources damageSources;
+
+    public net.minecraft.world.damagesource.DamageSources damageSources() {
+        if (damageSources == null) damageSources = new net.minecraft.world.damagesource.DamageSources(registryAccess());
+        return damageSources;
+    }
+
+    /** The world's, as Horizon says it ("difficulty"). */
+    public net.minecraft.world.Difficulty getDifficulty() {
+        String said = HorizonWorld.ask(this, "difficulty");
+        if (said == null) throw new UnsupportedOperationException("no world says how hard it is (horizon-port-neoforge)");
+        return net.minecraft.world.Difficulty.byName(said);
+    }
+
+    public net.minecraft.world.DifficultyInstance getCurrentDifficultyAt(net.minecraft.core.BlockPos pos) {
+        String said = HorizonWorld.ask(this, "localdifficulty " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        if (said == null) throw new UnsupportedOperationException("no world says how hard it is at " + pos + " (horizon-port-neoforge)");
+        return net.minecraft.world.DifficultyInstance.horizonOf(said);
+    }
+
+    /** What a server tells its clients of an entity by a number: Horizon's own ("entityevent"). */
+    public void broadcastEntityEvent(net.minecraft.world.entity.Entity entity, byte state) {
+        if (!isClientSide && entity.horizonMoved()) net.minecraft.world.entity.HorizonEntities.happens(entity, state & 0xFF);
+        else if (!isClientSide && entity.horizonThere() && !entity.horizonAlone()) HorizonWorld.ask(this, "entityevent " + entity.horizonKey() + " " + (state & 255));
+    }
+
+    private long subTicks;
+
+    @Override
+    public long nextSubTickCount() {
+        return subTicks++;
+    }
+
+    /** None but a server's (ServerLevel). */
+    @Override
+    public net.minecraft.world.ticks.LevelTickAccess<net.minecraft.world.level.block.Block> getBlockTicks() {
+        return net.minecraft.world.ticks.HorizonNoTicks.NONE;
+    }
+
+    private final net.minecraft.world.level.storage.WritableLevelData levelData = new net.minecraft.world.level.storage.HorizonLevelData(this);
+
+    @Override
+    public net.minecraft.world.level.storage.LevelData getLevelData() {
+        return levelData;
     }
 }

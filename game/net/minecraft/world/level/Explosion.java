@@ -48,6 +48,12 @@ public class Explosion {
         return source;
     }
 
+    /** Who is behind it: itself where it lives, else whose it is. */
+    public net.minecraft.world.entity.LivingEntity getIndirectSourceEntity() {
+        if (source instanceof net.minecraft.world.entity.LivingEntity living) return living;
+        return source instanceof net.minecraft.world.entity.TraceableEntity its && its.getOwner() instanceof net.minecraft.world.entity.LivingEntity living ? living : null;
+    }
+
     public BlockInteraction getBlockInteraction() {
         return blockInteraction;
     }

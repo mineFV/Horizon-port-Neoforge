@@ -352,4 +352,184 @@ public abstract class Player extends net.minecraft.world.entity.LivingEntity imp
     public net.neoforged.neoforge.fluids.FluidType getMaxHeightFluidType() {
         return net.neoforged.neoforge.common.NeoForgeMod.EMPTY_TYPE.value();
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public net.minecraft.world.item.ItemStack getWeaponItem() {
+        return super.getWeaponItem();
+    }
+
+    @Override
+    protected net.minecraft.world.phys.Vec3 maybeBackOffFromEdge(net.minecraft.world.phys.Vec3 a0, net.minecraft.world.entity.MoverType a1) {
+        return super.maybeBackOffFromEdge(a0, a1);
+    }
+
+    @Override
+    public boolean causeFallDamage(float a0, float a1, net.minecraft.world.damagesource.DamageSource a2) {
+        return super.causeFallDamage(a0, a1, a2);
+    }
+
+    @Override
+    protected net.minecraft.world.entity.Entity.MovementEmission getMovementEmission() {
+        return super.getMovementEmission();
+    }
+
+    @Override
+    public net.minecraft.world.entity.SlotAccess getSlot(int a0) {
+        return super.getSlot(a0);
+    }
+
+    @Override
+    protected float getBlockSpeedFactor() {
+        return super.getBlockSpeedFactor();
+    }
+
+    /** What they shoot with it: in a hand, what it takes there; else the first they carry of what it takes; else, in creative mode, an arrow (Horizon's crossbow.rs, `projectile_slot`; compared: probe/UsedProbe). */
+    @Override
+    public ItemStack getProjectile(ItemStack shootable) {
+        if (!(shootable.getItem() instanceof net.minecraft.world.item.ProjectileWeaponItem weapon)) return ItemStack.EMPTY;
+        ItemStack held = net.minecraft.world.item.ProjectileWeaponItem.getHeldProjectile(this, weapon.getSupportedHeldProjectiles(shootable));
+        if (!held.isEmpty()) return net.neoforged.neoforge.common.CommonHooks.getProjectile(this, shootable, held);
+        java.util.function.Predicate<ItemStack> takes = weapon.getAllSupportedProjectiles(shootable);
+        for (int i = 0; i < getInventory().getContainerSize(); i++) {
+            ItemStack one = getInventory().getItem(i);
+            if (takes.test(one)) return net.neoforged.neoforge.common.CommonHooks.getProjectile(this, shootable, one);
+        }
+        return net.neoforged.neoforge.common.CommonHooks.getProjectile(this, shootable, hasInfiniteMaterials() ? weapon.getDefaultCreativeAmmo(this, shootable) : ItemStack.EMPTY);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void handleEntityEvent(byte a0) {
+        super.handleEntityEvent(a0);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected float getMaxHeadRotationRelativeToBody() {
+        return super.getMaxHeadRotationRelativeToBody();
+    }
+
+    @Override
+    public void die(net.minecraft.world.damagesource.DamageSource a0) {
+        throw net.minecraft.HorizonRefused.of("a player's death by the mod's own code");
+    }
+
+    @Override
+    protected void dropEquipment() {
+        super.dropEquipment();
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getHurtSound(net.minecraft.world.damagesource.DamageSource a0) {
+        return a0.type().effects().sound();
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getDeathSound() {
+        return net.minecraft.sounds.SoundEvents.PLAYER_DEATH;
+    }
+
+    @Override
+    public boolean canBeSeenAsEnemy() {
+        return super.canBeSeenAsEnemy();
+    }
+
+    @Override
+    protected void actuallyHurt(net.minecraft.world.damagesource.DamageSource a0, float a1) {
+        super.actuallyHurt(a0, a1);
+    }
+
+    @Override
+    protected boolean isImmobile() {
+        return super.isImmobile();
+    }
+
+    @Override
+    protected boolean isAffectedByFluids() {
+        return super.isAffectedByFluids();
+    }
+
+    @Override
+    public void jumpFromGround() {
+        super.jumpFromGround();
+    }
+
+    @Override
+    public void travel(net.minecraft.world.phys.Vec3 a0) {
+        super.travel(a0);
+    }
+
+    @Override
+    public float getSpeed() {
+        return super.getSpeed();
+    }
+
+    @Override
+    protected int getBaseExperienceReward() {
+        return super.getBaseExperienceReward();
+    }
+
+    @Override
+    protected boolean isAlwaysExperienceDropper() {
+        return true;
+    }
+
+    @Override
+    protected float getFlyingSpeed() {
+        return super.getFlyingSpeed();
+    }
+
+    // ---- observed (essais' explore Says)
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getSwimSound() {
+        return net.minecraft.sounds.SoundEvents.PLAYER_SWIM;
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getSwimSplashSound() {
+        return net.minecraft.sounds.SoundEvents.PLAYER_SPLASH;
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getSwimHighSpeedSplashSound() {
+        return net.minecraft.sounds.SoundEvents.PLAYER_SPLASH_HIGH_SPEED;
+    }
+
+    @Override
+    public net.minecraft.world.entity.LivingEntity.Fallsounds getFallSounds() {
+        return new net.minecraft.world.entity.LivingEntity.Fallsounds(net.minecraft.sounds.SoundEvents.PLAYER_SMALL_FALL, net.minecraft.sounds.SoundEvents.PLAYER_BIG_FALL);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected void doWaterSplashEffect() {
+        super.doWaterSplashEffect();
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected net.minecraft.world.entity.EntityDimensions getDefaultDimensions(net.minecraft.world.entity.Pose a0) {
+        return super.getDefaultDimensions(a0);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void makeStuckInBlock(net.minecraft.world.level.block.state.BlockState a0, net.minecraft.world.phys.Vec3 a1) {
+        super.makeStuckInBlock(a0, a1);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public boolean shouldShowName() {
+        return super.shouldShowName();
+    }
 }

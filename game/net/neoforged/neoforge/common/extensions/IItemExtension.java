@@ -183,4 +183,87 @@ public interface IItemExtension {
     default int getEnchantmentValue(ItemStack stack) {
         return ((net.minecraft.world.item.Item) this).getEnchantmentValue();
     }
+
+    /** One drops it by hand: whether it falls. */
+    default boolean onDroppedByPlayer(ItemStack item, net.minecraft.world.entity.player.Player player) {
+        return true;
+    }
+
+    default net.minecraft.network.chat.Component getHighlightTip(ItemStack item, net.minecraft.network.chat.Component displayName) {
+        return displayName;
+    }
+
+    /** What an experience orb mends of it: twice what it is worth. */
+    default float getXpRepairRatio(ItemStack stack) {
+        return 1.0F;
+    }
+
+    /** Its use is over, however it ends. */
+    default void onStopUsing(ItemStack stack, net.minecraft.world.entity.LivingEntity entity, int count) {}
+
+    /** One strikes an entity with it: whether that is all that happens. */
+    default boolean onLeftClickEntity(ItemStack stack, net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.Entity entity) {
+        return false;
+    }
+
+    /** How many ticks one on the ground stays: five minutes. */
+    default int getEntityLifespan(ItemStack itemStack, net.minecraft.world.level.Level level) {
+        return 6000;
+    }
+
+    default boolean hasCustomEntity(ItemStack stack) {
+        return false;
+    }
+
+    default net.minecraft.world.entity.Entity createEntity(net.minecraft.world.level.Level level, net.minecraft.world.entity.Entity location, ItemStack stack) {
+        return null;
+    }
+
+    default boolean onEntityItemUpdate(ItemStack stack, net.minecraft.world.entity.item.ItemEntity entity) {
+        return false;
+    }
+
+    /** One swings it: whether that is all that happens. */
+    default boolean onEntitySwing(ItemStack stack, net.minecraft.world.entity.LivingEntity entity) {
+        return false;
+    }
+
+    default boolean onEntitySwing(ItemStack stack, net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.InteractionHand hand) {
+        return onEntitySwing(stack, entity);
+    }
+
+    /** Whether its use goes on once the stack held is another. */
+    default boolean canContinueUsing(ItemStack oldStack, ItemStack newStack) {
+        return oldStack == newStack ? true : !oldStack.isEmpty() && !newStack.isEmpty() && ItemStack.isSameItem(newStack, oldStack);
+    }
+
+    default boolean canDisableShield(ItemStack stack, ItemStack shield, net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.entity.LivingEntity attacker) {
+        return this instanceof net.minecraft.world.item.AxeItem;
+    }
+
+    default void onDestroyed(net.minecraft.world.entity.item.ItemEntity itemEntity, net.minecraft.world.damagesource.DamageSource damageSource) {
+        ((net.minecraft.world.item.Item) this).onDestroyed(itemEntity);
+    }
+
+    default boolean isDamageable(ItemStack stack) {
+        return stack.has(net.minecraft.core.component.DataComponents.MAX_DAMAGE);
+    }
+
+    /** What a sword's sweep reaches: a block around the one struck, a quarter up and down. */
+    default net.minecraft.world.phys.AABB getSweepHitBox(ItemStack stack, net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.Entity target) {
+        return target.getBoundingBox().inflate(1.0, 0.25, 1.0);
+    }
+
+    default boolean canGrindstoneRepair(ItemStack stack) {
+        return false;
+    }
+
+    /** Whether that harms one on the ground: not fire, what doesn't burn. */
+    default boolean canBeHurtBy(ItemStack stack, net.minecraft.world.damagesource.DamageSource source) {
+        return !stack.has(net.minecraft.core.component.DataComponents.FIRE_RESISTANT) || !source.is(net.minecraft.tags.DamageTypeTags.IS_FIRE);
+    }
+
+    default boolean canFitInsideContainerItems(ItemStack stack) {
+        return ((net.minecraft.world.item.Item) this).canFitInsideContainerItems();
+    }
 }

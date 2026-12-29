@@ -68,6 +68,17 @@ public abstract class StateHolder<O, S> {
         throw new IllegalArgumentException("Cannot set property " + property + " to " + value + " on " + owner + ", it is not an allowed value");
     }
 
+    /** The value after its own, the first after the last. */
+    public <T extends Comparable<T>> S cycle(Property<T> property) {
+        return setValue(property, findNextInCollection(property.getPossibleValues(), getValue(property)));
+    }
+
+    protected static <T> T findNextInCollection(Collection<T> collection, T value) {
+        java.util.Iterator<T> all = collection.iterator();
+        while (all.hasNext()) if (all.next().equals(value)) return all.hasNext() ? all.next() : collection.iterator().next();
+        return all.next();
+    }
+
     public <T extends Comparable<T>, V extends T> S trySetValue(Property<T> property, V value) {
         return values.containsKey(property) ? setValue(property, value) : (S) cast();
     }

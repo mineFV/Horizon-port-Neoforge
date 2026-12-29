@@ -143,11 +143,36 @@ public final class HorizonAfar {
         java.util.Set<HorizonPlayer> by = SHOWN.computeIfAbsent(number, n -> new java.util.HashSet<>());
         if (shown) by.add(player);
         else by.remove(player);
-        if (by.isEmpty()) SHOWN.remove(number);
+        if (by.isEmpty()) {
+            SHOWN.remove(number);
+            LOOKS.remove(number);
+        }
         net.minecraft.world.entity.Entity entity = shown ? net.minecraft.world.entity.HorizonEntities.seen(number) : null;
         if (entity == null || entity.getEntityData() == null) return;
         java.util.List<net.minecraft.network.syncher.SynchedEntityData.DataValue<?>> values = entity.getEntityData().getNonDefaultValues();
         if (values != null) shows(player, number, values);
+        CompoundTag look = net.minecraft.world.entity.HorizonEntities.look(entity);
+        if (look != null) looks(player, number, look);
+    }
+
+    /** How each of them looked when it was last told. */
+    private static final Map<Integer, CompoundTag> LOOKS = new HashMap<>();
+
+    private static void looks(HorizonPlayer player, int number, CompoundTag look) {
+        HorizonValues values = new HorizonValues();
+        values.add(number);
+        values.add(look);
+        tell(player, "look", values);
+    }
+
+    /** Something befalls one of them that its clients show (HorizonCopies.happens). */
+    public static void happens(int number, int what) {
+        for (HorizonPlayer player : SHOWN.getOrDefault(number, java.util.Set.of())) {
+            HorizonValues values = new HorizonValues();
+            values.add(number);
+            values.add(what);
+            tell(player, "happens", values);
+        }
     }
 
     private static void shows(HorizonPlayer player, int number, java.util.List<net.minecraft.network.syncher.SynchedEntityData.DataValue<?>> values) {
@@ -171,6 +196,8 @@ public final class HorizonAfar {
             net.minecraft.world.entity.Entity entity = net.minecraft.world.entity.HorizonEntities.known(e.getKey());
             java.util.List<net.minecraft.network.syncher.SynchedEntityData.DataValue<?>> values = entity == null || entity.getEntityData() == null ? null : entity.getEntityData().packDirty();
             if (values != null) for (HorizonPlayer player : e.getValue()) shows(player, e.getKey(), values);
+            CompoundTag look = entity == null ? null : net.minecraft.world.entity.HorizonEntities.look(entity);
+            if (look != null && !look.equals(LOOKS.put(e.getKey(), look))) for (HorizonPlayer player : e.getValue()) looks(player, e.getKey(), look);
         }
     }
 
@@ -204,12 +231,12 @@ public final class HorizonAfar {
             }
             case "!entity" -> {
                 int number = (Integer) values.take();
-                net.minecraft.world.entity.Entity entity = net.minecraft.world.entity.HorizonEntities.seen(number);
-                if (entity == null) return;
                 RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(null, HorizonAccess.INSTANCE);
                 buffer.horizonValues = values;
-                entity.getEntityData().horizonRead(buffer);
+                net.minecraft.world.entity.HorizonCopies.data(number, buffer);
             }
+            case "!look" -> net.minecraft.world.entity.HorizonCopies.look((Integer) values.take(), (CompoundTag) values.take());
+            case "!happens" -> net.minecraft.world.entity.HorizonCopies.happened((Integer) values.take(), (Integer) values.take());
             case "!alone" -> {
                 LocalPlayer client = Minecraft.getInstance().player;
                 if (client != null) client.horizonServers().horizonAlone = client.horizonServers().containerMenu;

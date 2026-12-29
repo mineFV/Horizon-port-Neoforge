@@ -31,6 +31,15 @@ public class ClipContext {
         return from;
     }
 
+    /** What of a block stops it, and of a fluid. */
+    public net.minecraft.world.phys.shapes.VoxelShape getBlockShape(net.minecraft.world.level.block.state.BlockState blockState, BlockGetter level, net.minecraft.core.BlockPos pos) {
+        return block.get(blockState, level, pos, collisionContext);
+    }
+
+    public net.minecraft.world.phys.shapes.VoxelShape getFluidShape(net.minecraft.world.level.material.FluidState state, BlockGetter level, net.minecraft.core.BlockPos pos) {
+        return fluid.canPick(state) ? state.getShape(level, pos) : net.minecraft.world.phys.shapes.Shapes.empty();
+    }
+
     /** Not the game's: which of a block's shapes stop it. */
     public Block horizonBlock() {
         return block;
@@ -51,7 +60,17 @@ public class ClipContext {
         COLLIDER,
         OUTLINE,
         VISUAL,
-        FALLDAMAGE_RESETTING
+        FALLDAMAGE_RESETTING;
+
+        @Override
+        public net.minecraft.world.phys.shapes.VoxelShape get(net.minecraft.world.level.block.state.BlockState state, BlockGetter block, net.minecraft.core.BlockPos pos, CollisionContext collisionContext) {
+            return switch (this) {
+                case COLLIDER -> state.getCollisionShape(block, pos, collisionContext);
+                case OUTLINE -> state.getShape(block, pos, collisionContext);
+                case VISUAL -> state.getVisualShape(block, pos, collisionContext);
+                case FALLDAMAGE_RESETTING -> state.is(net.minecraft.tags.BlockTags.FALL_DAMAGE_RESETTING) ? net.minecraft.world.phys.shapes.Shapes.block() : net.minecraft.world.phys.shapes.Shapes.empty();
+            };
+        }
     }
 
     /** Which fluids stop a ray (observed, EntityProbe): none, sources, any, water. */
@@ -71,6 +90,8 @@ public class ClipContext {
         }
     }
 
-    /** The stand-in for ClipContext.ShapeGetter: the type alone. */
-    public interface ShapeGetter {}
+    /** The stand-in for ClipContext.ShapeGetter. */
+    public interface ShapeGetter {
+        net.minecraft.world.phys.shapes.VoxelShape get(net.minecraft.world.level.block.state.BlockState state, BlockGetter block, net.minecraft.core.BlockPos pos, CollisionContext collisionContext);
+    }
 }

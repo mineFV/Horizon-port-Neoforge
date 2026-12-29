@@ -61,4 +61,11 @@ public class LightningBolt extends Entity {
     protected void addAdditionalSaveData(net.minecraft.nbt.CompoundTag a0) {
         super.addAdditionalSaveData(a0);
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public boolean shouldRenderAtSqrDistance(double a0) {
+        return super.shouldRenderAtSqrDistance(a0);
+    }
 }

@@ -22,6 +22,15 @@ public class ClientLevel extends net.minecraft.world.level.Level {
         throw net.minecraft.HorizonRefused.of("net.minecraft.client.multiplayer.ClientLevel.getChunkSource");
     }
 
+    /** One of the client's own (HorizonCopies) lives a tick more. */
+    public void tickNonPassenger(net.minecraft.world.entity.Entity entity) {
+        entity.setOldPosAndRot();
+        entity.tickCount++;
+        if (net.neoforged.neoforge.event.EventHooks.fireEntityTickPre(entity).isCanceled()) return;
+        entity.tick();
+        net.neoforged.neoforge.event.EventHooks.fireEntityTickPost(entity);
+    }
+
     /** Its server's, in single player. */
     @Override
     public net.minecraft.world.TickRateManager tickRateManager() {
@@ -84,9 +93,22 @@ public class ClientLevel extends net.minecraft.world.level.Level {
         return getDayTime();
     }
 
-    /** For this player alone. TODO: silent for now (SimpleSoundInstance with a place isn't modelled). */
+    /** A sound that is told of here is one its server tells the others of: only the one whose client it is makes it, when it is theirs. */
     @Override
-    public void playLocalSound(double x, double y, double z, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource category, float volume, float pitch, boolean distanceDelay) {}
+    public void playSound(net.minecraft.world.entity.player.Player player, double x, double y, double z, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource category, float volume, float pitch) {
+        if (player != null && player == net.minecraft.client.Minecraft.getInstance().player) playLocalSound(x, y, z, sound, category, volume, pitch, false);
+    }
+
+    /** For this player alone; `distanceDelay`: one from afar comes later, as thunder does (Horizon's audio.rs, MIT). */
+    @Override
+    public void playLocalSound(double x, double y, double z, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource category, float volume, float pitch, boolean distanceDelay) {
+        double far = net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher.HORIZON.camera.getPosition().distanceToSqr(x, y, z);
+        net.minecraft.client.resources.sounds.SimpleSoundInstance made = new net.minecraft.client.resources.sounds.SimpleSoundInstance(sound, category, volume, pitch,
+                net.minecraft.util.RandomSource.create(random.nextLong()), x, y, z);
+        net.minecraft.client.sounds.SoundManager sounds = net.minecraft.client.Minecraft.getInstance().getSoundManager();
+        if (distanceDelay && far > 100.0) sounds.playDelayed(made, (int) (Math.sqrt(far) / 40.0 * 20.0));
+        else sounds.play(made);
+    }
 
     /** Heard by the server's level alone. */
     @SuppressWarnings("rawtypes")
@@ -107,5 +129,40 @@ public class ClientLevel extends net.minecraft.world.level.Level {
     @Override
     public int getHeight(net.minecraft.world.level.levelgen.Heightmap.Types heightmapType, int x, int z) {
         return net.minecraft.world.level.HorizonWorld.surface(this, heightmapType, x, z);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public boolean shouldTickDeath(net.minecraft.world.entity.Entity a0) {
+        return super.shouldTickDeath(a0);
+    }
+
+    @Override
+    public void destroyBlockProgress(int a0, net.minecraft.core.BlockPos a1, int a2) {
+        super.destroyBlockProgress(a0, a1, a2);
+    }
+
+    /** A client's level ticks nothing later. */
+    @Override
+    public net.minecraft.world.ticks.LevelTickAccess<net.minecraft.world.level.block.Block> getBlockTicks() {
+        return net.minecraft.world.ticks.HorizonNoTicks.NONE;
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void playSeededSound(net.minecraft.world.entity.player.Player a0, double a1, double a2, double a3, net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> a4, net.minecraft.sounds.SoundSource a5, float a6, float a7, long a8) {
+        super.playSeededSound(a0, a1, a2, a3, a4, a5, a6, a7, a8);
+    }
+
+    @Override
+    public void playSeededSound(net.minecraft.world.entity.player.Player a0, net.minecraft.world.entity.Entity a1, net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> a2, net.minecraft.sounds.SoundSource a3, float a4, float a5, long a6) {
+        super.playSeededSound(a0, a1, a2, a3, a4, a5, a6);
+    }
+
+    @Override
+    public net.minecraft.world.scores.Scoreboard getScoreboard() {
+        return super.getScoreboard();
     }
 }

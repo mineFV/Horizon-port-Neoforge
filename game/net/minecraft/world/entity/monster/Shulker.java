@@ -89,4 +89,60 @@ public class Shulker extends net.minecraft.world.entity.animal.AbstractGolem imp
     public int getMaxHeadYRot() {
         return 180;
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected net.minecraft.world.entity.Entity.MovementEmission getMovementEmission() {
+        return MovementEmission.NONE;
+    }
+
+    @Override
+    public void move(net.minecraft.world.entity.MoverType a0, net.minecraft.world.phys.Vec3 a1) {
+        super.move(a0, a1);
+    }
+
+    @Override
+    public void lerpTo(double a0, double a1, double a2, float a3, float a4, int a5) {
+        super.lerpTo(a0, a1, a2, a3, a4, a5);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getAmbientSound() {
+        return net.minecraft.sounds.SoundEvents.SHULKER_AMBIENT;
+    }
+
+    @Override
+    public void playAmbientSound() {
+        super.playAmbientSound();
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getDeathSound() {
+        return net.minecraft.sounds.SoundEvents.SHULKER_DEATH;
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getHurtSound(net.minecraft.world.damagesource.DamageSource a0) {
+        return super.getHurtSound(a0);
+    }
+
+    @Override
+    protected net.minecraft.world.entity.ai.control.BodyRotationControl createBodyControl() {
+        return super.createBodyControl();
+    }
+
+    @Override
+    public net.minecraft.world.entity.SpawnGroupData finalizeSpawn(net.minecraft.world.level.ServerLevelAccessor a0, net.minecraft.world.DifficultyInstance a1, net.minecraft.world.entity.MobSpawnType a2, net.minecraft.world.entity.SpawnGroupData a3) {
+        return super.finalizeSpawn(a0, a1, a2, a3);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected float sanitizeScale(float a0) {
+        return super.sanitizeScale(a0);
+    }
 }

@@ -450,4 +450,202 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
     public UseAnim getUseAnimation() {
         return getItem().getUseAnimation(this);
     }
+
+    // ---- what is done with it: its item's to say (compared: probe/UsedProbe)
+
+    public net.minecraft.world.InteractionResult useOn(net.minecraft.world.item.context.UseOnContext context) {
+        return getItem().useOn(context);
+    }
+
+    public net.minecraft.world.InteractionResultHolder<ItemStack> use(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand usedHand) {
+        return getItem().use(level, player, usedHand);
+    }
+
+    public ItemStack finishUsingItem(net.minecraft.world.level.Level level, net.minecraft.world.entity.LivingEntity livingEntity) {
+        return getItem().finishUsingItem(this, level, livingEntity);
+    }
+
+    public void onUseTick(net.minecraft.world.level.Level level, net.minecraft.world.entity.LivingEntity livingEntity, int remainingUseDuration) {
+        getItem().onUseTick(level, livingEntity, this, remainingUseDuration);
+    }
+
+    public void releaseUsing(net.minecraft.world.level.Level level, net.minecraft.world.entity.LivingEntity livingEntity, int timeLeft) {
+        getItem().releaseUsing(this, level, livingEntity, timeLeft);
+    }
+
+    public boolean useOnRelease() {
+        return getItem().useOnRelease(this);
+    }
+
+    public void inventoryTick(net.minecraft.world.level.Level level, net.minecraft.world.entity.Entity entity, int inventorySlot, boolean isCurrentItem) {
+        if (popTime > 0) popTime--;
+        getItem().inventoryTick(this, level, entity, inventorySlot, isCurrentItem);
+    }
+
+    public void onCraftedBySystem(net.minecraft.world.level.Level level) {
+        getItem().onCraftedPostProcess(this, level);
+    }
+
+    public boolean hurtEnemy(net.minecraft.world.entity.LivingEntity enemy, net.minecraft.world.entity.player.Player attacker) {
+        if (!getItem().hurtEnemy(this, enemy, attacker)) return false;
+        attacker.awardStat(net.minecraft.stats.Stats.ITEM_USED.get(getItem()));
+        return true;
+    }
+
+    public void postHurtEnemy(net.minecraft.world.entity.LivingEntity enemy, net.minecraft.world.entity.player.Player attacker) {
+        getItem().postHurtEnemy(this, enemy, attacker);
+    }
+
+    public void mineBlock(net.minecraft.world.level.Level level, net.minecraft.world.level.block.state.BlockState state, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player) {
+        Item item = getItem();
+        if (item.mineBlock(this, level, state, pos, player)) player.awardStat(net.minecraft.stats.Stats.ITEM_USED.get(item));
+    }
+
+    public net.minecraft.world.InteractionResult interactLivingEntity(net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.InteractionHand usedHand) {
+        return getItem().interactLivingEntity(this, player, entity, usedHand);
+    }
+
+    public boolean overrideStackedOnOther(net.minecraft.world.inventory.Slot slot, net.minecraft.world.inventory.ClickAction action, net.minecraft.world.entity.player.Player player) {
+        return getItem().overrideStackedOnOther(this, slot, action, player);
+    }
+
+    public boolean overrideOtherStackedOnMe(ItemStack stack, net.minecraft.world.inventory.Slot slot, net.minecraft.world.inventory.ClickAction action, net.minecraft.world.entity.player.Player player,
+            net.minecraft.world.entity.SlotAccess access) {
+        return getItem().overrideOtherStackedOnMe(this, stack, slot, action, player, access);
+    }
+
+    public boolean isBarVisible() {
+        return getItem().isBarVisible(this);
+    }
+
+    public int getBarWidth() {
+        return getItem().getBarWidth(this);
+    }
+
+    public int getBarColor() {
+        return getItem().getBarColor(this);
+    }
+
+    public String getDescriptionId() {
+        return getItem().getDescriptionId(this);
+    }
+
+    public net.minecraft.sounds.SoundEvent getDrinkingSound() {
+        return getItem().getDrinkingSound();
+    }
+
+    public net.minecraft.sounds.SoundEvent getEatingSound() {
+        return getItem().getEatingSound();
+    }
+
+    public net.minecraft.sounds.SoundEvent getBreakingSound() {
+        return getItem().getBreakingSound();
+    }
+
+    public boolean canBeHurtBy(net.minecraft.world.damagesource.DamageSource damageSource) {
+        return getItem().canBeHurtBy(this, damageSource);
+    }
+
+    public void onDestroyed(net.minecraft.world.entity.item.ItemEntity itemEntity) {
+        getItem().onDestroyed(itemEntity);
+    }
+
+    public boolean isItemEnabled(net.minecraft.world.flag.FeatureFlagSet enabledFlags) {
+        return true;
+    }
+
+    // ---- worn, and used up
+
+    /** It wears: less for what makes it last; once worn out one goes, and whoever asked is told. Nothing that one in creative mode has. */
+    public void hurtAndBreak(int damage, net.minecraft.server.level.ServerLevel level, net.minecraft.world.entity.LivingEntity entity, java.util.function.Consumer<Item> onBreak) {
+        if (!isDamageableItem()) return;
+        damage = getItem().damageItem(this, damage, entity, onBreak);
+        if (entity != null && entity.hasInfiniteMaterials()) return;
+        if (damage > 0) {
+            damage = net.minecraft.world.item.enchantment.EnchantmentHelper.processDurabilityChange(level, this, damage);
+            if (damage <= 0) return;
+        }
+        int worn = getDamageValue() + damage;
+        setDamageValue(worn);
+        if (worn < getMaxDamage()) return;
+        Item item = getItem();
+        shrink(1);
+        onBreak.accept(item);
+    }
+
+    public void hurtAndBreak(int damage, net.minecraft.server.level.ServerLevel level, net.minecraft.server.level.ServerPlayer player, java.util.function.Consumer<Item> onBreak) {
+        hurtAndBreak(damage, level, (net.minecraft.world.entity.LivingEntity) player, onBreak);
+    }
+
+    public void hurtAndBreak(int amount, net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.entity.EquipmentSlot slot) {
+        if (entity.level() instanceof net.minecraft.server.level.ServerLevel level) hurtAndBreak(amount, level, entity, item -> entity.onEquippedItemBroken(item, slot));
+    }
+
+    public ItemStack hurtAndConvertOnBreak(int amount, net.minecraft.world.level.ItemLike item, net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.entity.EquipmentSlot slot) {
+        hurtAndBreak(amount, entity, slot);
+        if (!isEmpty()) return this;
+        ItemStack left = transmuteCopyIgnoreEmpty(item, 1);
+        if (left.isDamageableItem()) left.setDamageValue(0);
+        return left;
+    }
+
+    /** One that is another item, with the same data. */
+    public ItemStack transmuteCopy(net.minecraft.world.level.ItemLike item) {
+        return transmuteCopy(item, getCount());
+    }
+
+    public ItemStack transmuteCopy(net.minecraft.world.level.ItemLike item, int count) {
+        return isEmpty() ? EMPTY : transmuteCopyIgnoreEmpty(item, count);
+    }
+
+    private ItemStack transmuteCopyIgnoreEmpty(net.minecraft.world.level.ItemLike item, int count) {
+        return new ItemStack(item.asItem().builtInRegistryHolder(), count, getComponentsPatch());
+    }
+
+    /** So many used up, but by one who has as many as they want. */
+    public void consume(int amount, net.minecraft.world.entity.LivingEntity entity) {
+        if (entity == null || !entity.hasInfiniteMaterials()) shrink(amount);
+    }
+
+    public ItemStack consumeAndReturn(int amount, net.minecraft.world.entity.LivingEntity entity) {
+        ItemStack used = copyWithCount(amount);
+        consume(amount, entity);
+        return used;
+    }
+
+    /** One of its data changed from what it is, or from what it would be; what it was. */
+    public <T, U> T update(net.minecraft.core.component.DataComponentType<T> component, T defaultValue, U updateValue, java.util.function.BiFunction<T, U, T> updater) {
+        return set(component, updater.apply(getOrDefault(component, defaultValue), updateValue));
+    }
+
+    public <T> T update(net.minecraft.core.component.DataComponentType<T> component, T defaultValue, java.util.function.UnaryOperator<T> updater) {
+        return set(component, updater.apply(getOrDefault(component, defaultValue)));
+    }
+
+    public boolean is(java.util.function.Predicate<net.minecraft.core.Holder<Item>> item) {
+        return item.test(getItemHolder());
+    }
+
+    public boolean is(net.minecraft.core.HolderSet<Item> items) {
+        return items.contains(getItemHolder());
+    }
+
+    private int popTime;
+    private net.minecraft.world.entity.Entity entityRepresentation;
+
+    public int getPopTime() {
+        return popTime;
+    }
+
+    public void setPopTime(int popTime) {
+        this.popTime = popTime;
+    }
+
+    public void setEntityRepresentation(net.minecraft.world.entity.Entity entity) {
+        if (!isEmpty()) entityRepresentation = entity;
+    }
+
+    public net.minecraft.world.entity.Entity getEntityRepresentation() {
+        return isEmpty() ? null : entityRepresentation;
+    }
 }

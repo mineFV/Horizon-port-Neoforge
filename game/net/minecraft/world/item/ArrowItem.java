@@ -1,17 +1,33 @@
 package net.minecraft.world.item;
 
-/** The stand-in for the game's ArrowItem, from its signatures and what a server answered of it (essais' explore Kinds, tools/kinds.py): what it does besides refuses. */
-public class ArrowItem extends net.minecraft.world.item.Item implements net.minecraft.world.item.ProjectileItem {
+import net.minecraft.core.Direction;
+import net.minecraft.core.Position;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.level.Level;
 
-    public ArrowItem(net.minecraft.world.item.Item.Properties p0) {
-        super(p0);
+/** The stand-in for the game's ArrowItem: what is shot of it is an arrow of the game's, Horizon's once it is shot, unless its class says (compared: probe/ShotProbe). */
+public class ArrowItem extends Item implements ProjectileItem {
+    public ArrowItem(Item.Properties properties) {
+        super(properties);
     }
 
-    public boolean isInfinite(net.minecraft.world.item.ItemStack p0, net.minecraft.world.item.ItemStack p1, net.minecraft.world.entity.LivingEntity p2) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.ArrowItem.isInfinite");
+    public AbstractArrow createArrow(Level level, ItemStack ammo, LivingEntity shooter, ItemStack weapon) {
+        return new Arrow(level, shooter, ammo.copyWithCount(1), weapon);
     }
 
-    public net.minecraft.world.entity.projectile.Projectile asProjectile(net.minecraft.world.level.Level p0, net.minecraft.core.Position p1, net.minecraft.world.item.ItemStack p2, net.minecraft.core.Direction p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.ArrowItem.asProjectile");
+    /** Out of a dispenser: anyone's to pick up. */
+    @Override
+    public Projectile asProjectile(Level level, Position pos, ItemStack stack, Direction direction) {
+        Arrow arrow = new Arrow(level, pos.x(), pos.y(), pos.z(), stack.copyWithCount(1), null);
+        arrow.pickup = AbstractArrow.Pickup.ALLOWED;
+        return arrow;
+    }
+
+    /** Whether that bow shoots it for nothing: a plain one's Infinity does, by its own data. */
+    public boolean isInfinite(ItemStack ammo, ItemStack bow, LivingEntity livingEntity) {
+        return false;
     }
 }

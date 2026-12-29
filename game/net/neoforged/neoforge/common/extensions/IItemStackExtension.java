@@ -106,4 +106,64 @@ public interface IItemStackExtension {
     default boolean isBookEnchantable(net.minecraft.world.item.ItemStack book) {
         return horizonStack().getItem().isBookEnchantable(horizonStack(), book);
     }
+
+    private net.minecraft.world.item.ItemStack stack() {
+        return (net.minecraft.world.item.ItemStack) this;
+    }
+
+    default boolean canDisableShield(net.minecraft.world.item.ItemStack shield, net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.entity.LivingEntity attacker) {
+        return stack().getItem().canDisableShield(stack(), shield, entity, attacker);
+    }
+
+    default boolean onEntitySwing(net.minecraft.world.entity.LivingEntity entity) {
+        return stack().getItem().onEntitySwing(stack(), entity);
+    }
+
+    default boolean onEntitySwing(net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.InteractionHand hand) {
+        return stack().getItem().onEntitySwing(stack(), entity, hand);
+    }
+
+    default void onStopUsing(net.minecraft.world.entity.LivingEntity entity, int count) {
+        stack().getItem().onStopUsing(stack(), entity, count);
+    }
+
+    default int getEntityLifespan(net.minecraft.world.level.Level level) {
+        return stack().getItem().getEntityLifespan(stack(), level);
+    }
+
+    default float getXpRepairRatio() {
+        return stack().getItem().getXpRepairRatio(stack());
+    }
+
+    default boolean onDroppedByPlayer(net.minecraft.world.entity.player.Player player) {
+        return stack().getItem().onDroppedByPlayer(stack(), player);
+    }
+
+    default net.minecraft.network.chat.Component getHighlightTip(net.minecraft.network.chat.Component displayName) {
+        return stack().getItem().getHighlightTip(stack(), displayName);
+    }
+
+    default boolean isRepairable() {
+        return stack().getItem().isRepairable(stack());
+    }
+
+    default net.minecraft.world.phys.AABB getSweepHitBox(net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.Entity target) {
+        return stack().getItem().getSweepHitBox(stack(), player, target);
+    }
+
+    default void onDestroyed(net.minecraft.world.entity.item.ItemEntity itemEntity, net.minecraft.world.damagesource.DamageSource damageSource) {
+        stack().getItem().onDestroyed(itemEntity, damageSource);
+    }
+
+    default boolean canGrindstoneRepair() {
+        return stack().getItem().canGrindstoneRepair(stack());
+    }
+
+    default boolean canFitInsideContainerItems() {
+        return stack().getItem().canFitInsideContainerItems(stack());
+    }
+
+    default boolean canWalkOnPowderedSnow(net.minecraft.world.entity.LivingEntity wearer) {
+        return ((net.minecraft.world.item.ItemStack) (Object) this).getItem().canWalkOnPowderedSnow((net.minecraft.world.item.ItemStack) (Object) this, wearer);
+    }
 }

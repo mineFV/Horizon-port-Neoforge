@@ -5,6 +5,8 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.AABB;
@@ -61,6 +63,58 @@ public interface EntityGetter {
             if (net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(shape, net.minecraft.world.phys.shapes.Shapes.create(e.getBoundingBox()), net.minecraft.world.phys.shapes.BooleanOp.AND)) return false;
         }
         return true;
+    }
+
+    default boolean hasNearbyAlivePlayer(double x, double y, double z, double distance) {
+        for (Player player : players()) {
+            if (!EntitySelector.NO_SPECTATORS.test(player) || !EntitySelector.LIVING_ENTITY_STILL_ALIVE.test(player)) continue;
+            if (distance < 0.0 || player.distanceToSqr(x, y, z) < distance * distance) return true;
+        }
+        return false;
+    }
+
+    // ---- those one looks for, by what it asks of them (compared: probe/MindProbe)
+
+    default Player getNearestPlayer(TargetingConditions predicate, LivingEntity target) {
+        return getNearestEntity(players(), predicate, target, target.getX(), target.getY(), target.getZ());
+    }
+
+    default Player getNearestPlayer(TargetingConditions predicate, LivingEntity target, double x, double y, double z) {
+        return getNearestEntity(players(), predicate, target, x, y, z);
+    }
+
+    default Player getNearestPlayer(TargetingConditions predicate, double x, double y, double z) {
+        return getNearestEntity(players(), predicate, null, x, y, z);
+    }
+
+    default <T extends LivingEntity> T getNearestEntity(Class<? extends T> entityClazz, TargetingConditions conditions, LivingEntity target, double x, double y, double z, AABB boundingBox) {
+        return getNearestEntity(getEntitiesOfClass(entityClazz, boundingBox, any -> true), conditions, target, x, y, z);
+    }
+
+    /** The nearest to a point of those that pass; the first of two as near. */
+    default <T extends LivingEntity> T getNearestEntity(List<? extends T> entities, TargetingConditions predicate, LivingEntity target, double x, double y, double z) {
+        double least = -1.0;
+        T nearest = null;
+        for (T one : entities) {
+            if (!predicate.test(target, one)) continue;
+            double far = one.distanceToSqr(x, y, z);
+            if (least != -1.0 && far >= least) continue;
+            least = far;
+            nearest = one;
+        }
+        return nearest;
+    }
+
+    default List<Player> getNearbyPlayers(TargetingConditions predicate, LivingEntity target, AABB area) {
+        List<Player> near = new java.util.ArrayList<>();
+        for (Player player : players()) if (area.contains(player.getX(), player.getY(), player.getZ()) && predicate.test(target, player)) near.add(player);
+        return near;
+    }
+
+    default <T extends LivingEntity> List<T> getNearbyEntities(Class<T> entityClazz, TargetingConditions entityPredicate, LivingEntity livingEntity, AABB area) {
+        List<T> near = new java.util.ArrayList<>();
+        for (T one : getEntitiesOfClass(entityClazz, area, any -> true)) if (entityPredicate.test(livingEntity, one)) near.add(one);
+        return near;
     }
 
     default Player getPlayerByUUID(UUID uniqueId) {

@@ -139,4 +139,84 @@ public class ArmorStand extends net.minecraft.world.entity.LivingEntity {
     public net.minecraft.world.item.ItemStack getPickResult() {
         throw new UnsupportedOperationException("what one picks of an armour stand isn't modelled (horizon-port-neoforge)");
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public boolean shouldRenderAtSqrDistance(double a0) {
+        return super.shouldRenderAtSqrDistance(a0);
+    }
+
+    @Override
+    public void setInvisible(boolean a0) {
+        super.setInvisible(a0);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void handleEntityEvent(byte a0) {
+        super.handleEntityEvent(a0);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void refreshDimensions() {
+        super.refreshDimensions();
+    }
+
+    @Override
+    public boolean isEffectiveAi() {
+        return super.isEffectiveAi();
+    }
+
+    @Override
+    protected float tickHeadTurn(float a0, float a1) {
+        return super.tickHeadTurn(a0, a1);
+    }
+
+    @Override
+    public void travel(net.minecraft.world.phys.Vec3 a0) {
+        super.travel(a0);
+    }
+
+    @Override
+    public void setYBodyRot(float a0) {
+        super.setYBodyRot(a0);
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getHurtSound(net.minecraft.world.damagesource.DamageSource a0) {
+        return net.minecraft.sounds.SoundEvents.ARMOR_STAND_HIT;
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getDeathSound() {
+        return net.minecraft.sounds.SoundEvents.ARMOR_STAND_BREAK;
+    }
+
+    @Override
+    public boolean canBeSeenByAnyone() {
+        return super.canBeSeenByAnyone();
+    }
+
+    @Override
+    public net.minecraft.world.entity.LivingEntity.Fallsounds getFallSounds() {
+        return new net.minecraft.world.entity.LivingEntity.Fallsounds(net.minecraft.sounds.SoundEvents.ARMOR_STAND_FALL, net.minecraft.sounds.SoundEvents.ARMOR_STAND_FALL);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected net.minecraft.world.entity.EntityDimensions getDefaultDimensions(net.minecraft.world.entity.Pose a0) {
+        return super.getDefaultDimensions(a0);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public net.minecraft.world.phys.Vec3 getLightProbePosition(float a0) {
+        return super.getLightProbePosition(a0);
+    }
 }

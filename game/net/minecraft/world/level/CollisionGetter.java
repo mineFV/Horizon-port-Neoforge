@@ -15,6 +15,22 @@ public interface CollisionGetter extends net.minecraft.world.level.BlockGetter {
         return shape.isEmpty() || isUnobstructed(null, shape.move(pos.getX(), pos.getY(), pos.getZ()));
     }
 
+    default boolean isUnobstructed(net.minecraft.world.entity.Entity entity) {
+        return isUnobstructed(entity, net.minecraft.world.phys.shapes.Shapes.create(entity.getBoundingBox()));
+    }
+
+    /** In that shape, the place nearest to `pos` where one so large, its middle there, meets no block (Horizon's mobs/living.rs, `free_position`). */
+    default java.util.Optional<net.minecraft.world.phys.Vec3> findFreePosition(net.minecraft.world.entity.Entity entity, net.minecraft.world.phys.shapes.VoxelShape shape, net.minecraft.world.phys.Vec3 pos, double x, double y, double z) {
+        if (shape.isEmpty()) return java.util.Optional.empty();
+        net.minecraft.world.phys.shapes.VoxelShape met = net.minecraft.world.phys.shapes.Shapes.empty();
+        java.util.List<net.minecraft.world.phys.shapes.VoxelShape> there = HorizonWorld.boxes(this, shape.bounds().inflate(x, y, z), entity);
+        if (there == null) throw new UnsupportedOperationException("no world says what one would meet there (horizon-port-neoforge): " + shape);
+        for (net.minecraft.world.phys.shapes.VoxelShape block : there) for (net.minecraft.world.phys.AABB box : block.toAabbs()) {
+            met = net.minecraft.world.phys.shapes.Shapes.or(met, net.minecraft.world.phys.shapes.Shapes.create(box.inflate(x / 2.0, y / 2.0, z / 2.0)));
+        }
+        return net.minecraft.world.phys.shapes.Shapes.join(shape, met, net.minecraft.world.phys.shapes.BooleanOp.ONLY_FIRST).closestPointTo(pos);
+    }
+
     default boolean noCollision(net.minecraft.world.phys.AABB collisionBox) {
         return noCollision(null, collisionBox);
     }

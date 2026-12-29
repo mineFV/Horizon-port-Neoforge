@@ -27,7 +27,7 @@ final class HorizonKinds {
     static Entity make(HorizonFacts facts) {
         if (facts.is('I')) return new net.minecraft.world.entity.item.ItemEntity(facts);
         if (facts.is('D')) return new HorizonPart(facts);
-        if (facts.is('J')) return new HorizonProjectile(facts);
+        if (facts.is('J')) return shot(facts);
         return switch (facts.kind) {
             case "minecraft:cow" -> new net.minecraft.world.entity.animal.Cow(facts);
             case "minecraft:mooshroom" -> new HorizonMooshroom(facts);
@@ -60,6 +60,27 @@ final class HorizonKinds {
             case "minecraft:ender_dragon", "minecraft:ghast", "minecraft:magma_cube", "minecraft:phantom", "minecraft:slime" -> new HorizonEnemy(facts);
             default -> facts.is('M') ? new HorizonMob(facts) : facts.is('L') ? new HorizonLiving(facts) : new HorizonThing(facts);
         };
+    }
+
+    /** What flies: an arrow of either kind is of its own class, a trident an arrow, what is thrown and what accelerates of theirs. */
+    private static Entity shot(HorizonFacts facts) {
+        return switch (facts.kind) {
+            case "minecraft:arrow" -> new net.minecraft.world.entity.projectile.Arrow(facts);
+            case "minecraft:spectral_arrow" -> new net.minecraft.world.entity.projectile.SpectralArrow(facts);
+            case "minecraft:trident" -> new HorizonTrident(facts);
+            default -> new HorizonProjectile(facts);
+        };
+    }
+
+    private static final class HorizonTrident extends net.minecraft.world.entity.projectile.AbstractArrow {
+        HorizonTrident(HorizonFacts facts) {
+            super(facts);
+        }
+
+        @Override
+        protected net.minecraft.world.item.ItemStack getDefaultPickupItem() {
+            return new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.TRIDENT);
+        }
     }
 
     private static final class HorizonLiving extends LivingEntity {
@@ -125,6 +146,11 @@ final class HorizonKinds {
         HorizonAgeable(HorizonFacts facts) {
             super(facts);
         }
+
+        @Override
+        public AgeableMob getBreedOffspring(net.minecraft.server.level.ServerLevel level, AgeableMob otherParent) {
+            throw net.minecraft.HorizonRefused.of("the young of the game's own beings");
+        }
     }
 
     private static final class HorizonVillager extends HorizonAgeable implements VariantHolder<Object> {
@@ -154,6 +180,16 @@ final class HorizonKinds {
     private static class HorizonAnimal extends net.minecraft.world.entity.animal.Animal {
         HorizonAnimal(HorizonFacts facts) {
             super(facts);
+        }
+
+        @Override
+        public boolean isFood(net.minecraft.world.item.ItemStack stack) {
+            return horizonEats(stack);
+        }
+
+        @Override
+        public AgeableMob getBreedOffspring(net.minecraft.server.level.ServerLevel level, AgeableMob otherParent) {
+            throw net.minecraft.HorizonRefused.of("the young of the game's own animals");
         }
     }
 

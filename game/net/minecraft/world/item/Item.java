@@ -311,20 +311,18 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
         return net.minecraft.world.InteractionResult.PASS;
     }
 
-    /**
-     * Whether the item draws a bar under it, and its width and colour: the game's own (a damaged tool's) is Horizon's,
-     * which draws it, so asking it refuses; an item of a mod's that draws one says so itself (HorizonBridge.itemBar).
-     */
+    /** Whether the item draws a bar under it, and its width and colour: how worn it is (observed: probe/UsedProbe), unless its class says; Horizon draws that one itself (HorizonBridge.itemBar). */
     public boolean isBarVisible(ItemStack stack) {
-        throw new UnsupportedOperationException("an item's own bar is Horizon's: isBarVisible (horizon-port-neoforge)");
+        return stack.isDamaged();
     }
 
     public int getBarWidth(ItemStack stack) {
-        throw new UnsupportedOperationException("an item's own bar is Horizon's: getBarWidth (horizon-port-neoforge)");
+        return net.minecraft.util.Mth.clamp(Math.round(MAX_BAR_WIDTH - (float) stack.getDamageValue() * MAX_BAR_WIDTH / stack.getMaxDamage()), 0, MAX_BAR_WIDTH);
     }
 
     public int getBarColor(ItemStack stack) {
-        throw new UnsupportedOperationException("an item's own bar is Horizon's: getBarColor (horizon-port-neoforge)");
+        int most = stack.getMaxDamage();
+        return net.minecraft.util.Mth.hsvToRgb(Math.max(0.0F, ((float) most - stack.getDamageValue()) / most) / 3.0F, 1.0F, 1.0F);
     }
 
     /** Its own lines in its tooltip: a plain one adds none (observed: VirtualsProbe); one of the game's that does is Horizon's, so asking it refuses. */
@@ -403,4 +401,62 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
             net.minecraft.world.entity.LivingEntity miningEntity) {
         return stack.has(net.minecraft.core.component.DataComponents.TOOL);
     }
+
+    // ---- more of what it is and does by itself (observed: probe/UsedProbe)
+
+    public static final int DEFAULT_MAX_STACK_SIZE = 64;
+    public static final int ABSOLUTE_MAX_STACK_SIZE = 99;
+    public static final int MAX_BAR_WIDTH = 13;
+
+    /** Held till one lets go of it, as a crossbow is: not one that says nothing. */
+    public boolean useOnRelease(ItemStack stack) {
+        return false;
+    }
+
+    /** Whether one in creative mode may break a block with it: not with a sword, by its class. */
+    public boolean canAttackBlock(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player) {
+        return true;
+    }
+
+    public boolean overrideStackedOnOther(ItemStack stack, net.minecraft.world.inventory.Slot slot, net.minecraft.world.inventory.ClickAction action, net.minecraft.world.entity.player.Player player) {
+        return false;
+    }
+
+    public boolean overrideOtherStackedOnMe(ItemStack stack, ItemStack other, net.minecraft.world.inventory.Slot slot, net.minecraft.world.inventory.ClickAction action,
+            net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.SlotAccess access) {
+        return false;
+    }
+
+    public float getAttackDamageBonus(net.minecraft.world.entity.Entity target, float damage, net.minecraft.world.damagesource.DamageSource damageSource) {
+        return 0.0F;
+    }
+
+    public boolean isComplex() {
+        return false;
+    }
+
+    public net.minecraft.sounds.SoundEvent getDrinkingSound() {
+        return net.minecraft.sounds.SoundEvents.GENERIC_DRINK;
+    }
+
+    public net.minecraft.sounds.SoundEvent getEatingSound() {
+        return net.minecraft.sounds.SoundEvents.GENERIC_EAT;
+    }
+
+    public net.minecraft.sounds.SoundEvent getBreakingSound() {
+        return net.minecraft.sounds.SoundEvents.ITEM_BREAK;
+    }
+
+    /** Whether it goes into a bundle or a shulker box. */
+    public boolean canFitInsideContainerItems() {
+        return true;
+    }
+
+    public void onDestroyed(net.minecraft.world.entity.item.ItemEntity itemEntity) {}
+
+    public void verifyComponentsAfterLoad(ItemStack stack) {}
+
+    /** Given its data before any stack of it is made: NeoForge's event, which the package's content was made with. */
+    @Deprecated
+    public void initializeClient(java.util.function.Consumer<net.neoforged.neoforge.client.extensions.common.IClientItemExtensions> consumer) {}
 }

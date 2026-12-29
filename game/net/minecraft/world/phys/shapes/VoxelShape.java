@@ -8,7 +8,7 @@ import net.minecraft.world.phys.AABB;
  * game's (CubeVoxelShape over a cube's grid, ArrayVoxelShape else). After Horizon's horizon_core::geometry::shape
  * (MIT, tested against vanilla there): its grid, discrete bounds, joins (Shapes), optimize and the greedy boxes
  * forAllBoxes and toAabbs give, a line through it, a face of it. Observed in a server (`standins`, probe/ShapeProbe.java). Not here
- * (it refuses), the edges, collide, closestPointTo, singleEncompassing, getCoords.
+ * (it refuses), the edges, collide, singleEncompassing, getCoords.
  */
 public abstract class VoxelShape {
     /** The boundaries along each axis: a grid of (length - 1) cells. */
@@ -231,6 +231,17 @@ public abstract class VoxelShape {
         return list;
     }
 
+    /** The nearest place in it (Horizon's geometry/shape.rs, `closest_point`). */
+    public java.util.Optional<net.minecraft.world.phys.Vec3> closestPointTo(net.minecraft.world.phys.Vec3 point) {
+        net.minecraft.world.phys.Vec3 nearest = null;
+        for (AABB box : toAabbs()) {
+            net.minecraft.world.phys.Vec3 there = new net.minecraft.world.phys.Vec3(net.minecraft.util.Mth.clamp(point.x(), box.minX, box.maxX), net.minecraft.util.Mth.clamp(point.y(), box.minY, box.maxY),
+                    net.minecraft.util.Mth.clamp(point.z(), box.minZ, box.maxZ));
+            if (nearest == null || point.distanceToSqr(there) < point.distanceToSqr(nearest)) nearest = there;
+        }
+        return java.util.Optional.ofNullable(nearest);
+    }
+
     /**
      * Of the face that way: the cells a hair within the block there, as deep as the block (Horizon's shape/face.rs, MIT; observed:
      * VirtualsProbe). One that doesn't reach there is empty, though the game reads its bits before the first or past the row all the
@@ -297,9 +308,56 @@ public abstract class VoxelShape {
         return AABB.clip(toAabbs(), from, to, pos);
     }
 
+    /** How far that box may go along an axis before it meets it, no further than asked: after Horizon's horizon_core::geometry::shape (MIT; compared: probe/MoveProbe). */
+    public double collide(Direction.Axis movementAxis, AABB collisionBox, double desiredOffset) {
+        if (isEmpty()) return desiredOffset;
+        if (Math.abs(desiredOffset) < 1.0E-7) return 0.0;
+        Direction.Axis[] all = Direction.Axis.values();
+        int along = movementAxis.ordinal(), p = (along + 1) % 3, q = (along + 2) % 3;
+        int pStart = Math.max(0, findIndex(all[p], collisionBox.min(all[p]) + 1.0E-7)), pEnd = Math.min(sizes[p], findIndex(all[p], collisionBox.max(all[p]) - 1.0E-7) + 1);
+        int qStart = Math.max(0, findIndex(all[q], collisionBox.min(all[q]) + 1.0E-7)), qEnd = Math.min(sizes[q], findIndex(all[q], collisionBox.max(all[q]) - 1.0E-7) + 1);
+        if (desiredOffset > 0.0) {
+            double edge = collisionBox.max(movementAxis);
+            for (int layer = findIndex(movementAxis, edge - 1.0E-7) + 1; layer < sizes[along]; layer++) {
+                if (!layered(along, layer, p, pStart, pEnd, q, qStart, qEnd)) continue;
+                double far = coords[along][layer] - edge;
+                return far >= -1.0E-7 ? Math.min(desiredOffset, far) : desiredOffset;
+            }
+        } else {
+            double edge = collisionBox.min(movementAxis);
+            for (int layer = findIndex(movementAxis, edge + 1.0E-7) - 1; layer >= 0; layer--) {
+                if (!layered(along, layer, p, pStart, pEnd, q, qStart, qEnd)) continue;
+                double far = coords[along][layer + 1] - edge;
+                return far <= 1.0E-7 ? Math.max(desiredOffset, far) : desiredOffset;
+            }
+        }
+        return desiredOffset;
+    }
+
+    private boolean layered(int along, int layer, int p, int pStart, int pEnd, int q, int qStart, int qEnd) {
+        if (layer >= sizes[along]) return false;
+        int[] at = new int[3];
+        at[along] = layer;
+        for (at[p] = pStart; at[p] < pEnd; at[p]++) for (at[q] = qStart; at[q] < qEnd; at[q]++) if (full(cells, (at[0] * sizes[1] + at[1]) * sizes[2] + at[2])) return true;
+        return false;
+    }
+
     /** Observed: "EMPTY", or its bounds. */
     @Override
     public String toString() {
         return isEmpty() ? "EMPTY" : "VoxelShape[" + bounds() + "]";
+    }
+
+    /** Where its cells begin and end along an axis. */
+    protected it.unimi.dsi.fastutil.doubles.DoubleList getCoords(Direction.Axis axis) {
+        double[] all = coords[axis.ordinal()];
+        it.unimi.dsi.fastutil.doubles.DoubleArrayList list = new it.unimi.dsi.fastutil.doubles.DoubleArrayList(all.length);
+        for (double one : all) list.add(one);
+        return list;
+    }
+
+    /** Not the game's: the heights its cells begin and end at. */
+    public double[] horizonHeights() {
+        return coords[1];
     }
 }

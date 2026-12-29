@@ -222,4 +222,29 @@ public class Vec3 implements Position {
     public Vec3(org.joml.Vector3f vector) {
         this(vector.x(), vector.y(), vector.z());
     }
+
+    /** Where one looks who is turned so. */
+    public static Vec3 directionFromRotation(Vec2 vec) {
+        return directionFromRotation(vec.x, vec.y);
+    }
+
+    public static Vec3 directionFromRotation(float pitch, float yaw) {
+        float ahead = Mth.cos(-yaw * (float) (Math.PI / 180.0) - (float) Math.PI), aside = Mth.sin(-yaw * (float) (Math.PI / 180.0) - (float) Math.PI);
+        float flat = -Mth.cos(-pitch * (float) (Math.PI / 180.0)), up = Mth.sin(-pitch * (float) (Math.PI / 180.0));
+        return new Vec3(aside * flat, up, ahead * flat);
+    }
+
+    /** A colour's red, green and blue, each from 0 to 1. */
+    public static Vec3 fromRGB24(int packed) {
+        return new Vec3((packed >> 16 & 255) / 255.0, (packed >> 8 & 255) / 255.0, (packed & 255) / 255.0);
+    }
+
+    public Vec3 offsetRandom(net.minecraft.util.RandomSource random, float factor) {
+        return add((random.nextFloat() - 0.5F) * factor, (random.nextFloat() - 0.5F) * factor, (random.nextFloat() - 0.5F) * factor);
+    }
+
+    public Vec3 align(java.util.EnumSet<net.minecraft.core.Direction.Axis> axes) {
+        return new Vec3(axes.contains(net.minecraft.core.Direction.Axis.X) ? Mth.floor(x) : x, axes.contains(net.minecraft.core.Direction.Axis.Y) ? Mth.floor(y) : y,
+                axes.contains(net.minecraft.core.Direction.Axis.Z) ? Mth.floor(z) : z);
+    }
 }

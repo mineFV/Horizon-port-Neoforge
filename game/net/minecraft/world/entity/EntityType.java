@@ -19,7 +19,7 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
     public static final EntityType<?> ALLAY = named("allay CREATURE true true false true 0.35 0.6 0.36 false 8 2 true");
     public static final EntityType<?> AREA_EFFECT_CLOUD = named("area_effect_cloud MISC true true true true 6.0 0.5 0.425 false 10 2147483647 true");
     public static final EntityType<?> ARMADILLO = named("armadillo CREATURE true true false true 0.7 0.65 0.26 false 10 3 true");
-    public static final EntityType<?> ARROW = named("arrow MISC true true false true 0.5 0.5 0.13 false 4 20 true");
+    public static final EntityType<net.minecraft.world.entity.projectile.Arrow> ARROW = named("arrow MISC true true false true 0.5 0.5 0.13 false 4 20 true", net.minecraft.world.entity.projectile.Arrow::new);
     public static final EntityType<?> AXOLOTL = named("axolotl AXOLOTLS true true false false 0.75 0.42 0.2751 false 10 3 true");
     public static final EntityType<?> BAT = named("bat AMBIENT true true false false 0.5 0.9 0.45 false 5 3 false");
     public static final EntityType<?> BEE = named("bee CREATURE true true false true 0.7 0.6 0.3 false 8 3 true");
@@ -53,7 +53,7 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
     public static final EntityType<?> EVOKER = named("evoker MONSTER true true false false 0.6 1.95 1.6575 false 8 3 true");
     public static final EntityType<?> EVOKER_FANGS = named("evoker_fangs MISC true true false true 0.5 0.8 0.68 false 6 2 false");
     public static final EntityType<?> EXPERIENCE_BOTTLE = named("experience_bottle MISC true true false true 0.25 0.25 0.2125 false 4 10 true");
-    public static final EntityType<?> EXPERIENCE_ORB = named("experience_orb MISC true true false true 0.5 0.5 0.425 false 6 20 true");
+    public static final EntityType<ExperienceOrb> EXPERIENCE_ORB = named("experience_orb MISC true true false true 0.5 0.5 0.425 false 6 20 true", ExperienceOrb::new);
     public static final EntityType<?> EYE_OF_ENDER = named("eye_of_ender MISC true true false true 0.25 0.25 0.2125 false 4 4 true");
     public static final EntityType<?> FALLING_BLOCK = named("falling_block MISC true true false true 0.98 0.98 0.83300006 false 10 20 true");
     public static final EntityType<?> FIREWORK_ROCKET = named("firework_rocket MISC true true false true 0.25 0.25 0.2125 false 4 10 true");
@@ -112,7 +112,7 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
     public static final EntityType<?> SNOW_GOLEM = named("snow_golem MISC true true false true 0.7 1.9 1.7 false 8 3 true");
     public static final EntityType<?> SNOWBALL = named("snowball MISC true true false true 0.25 0.25 0.2125 false 4 10 true");
     public static final EntityType<?> SPAWNER_MINECART = named("spawner_minecart MISC true true false true 0.98 0.7 0.595 false 8 3 true");
-    public static final EntityType<?> SPECTRAL_ARROW = named("spectral_arrow MISC true true false true 0.5 0.5 0.13 false 4 20 true");
+    public static final EntityType<net.minecraft.world.entity.projectile.SpectralArrow> SPECTRAL_ARROW = named("spectral_arrow MISC true true false true 0.5 0.5 0.13 false 4 20 true", net.minecraft.world.entity.projectile.SpectralArrow::new);
     public static final EntityType<?> SPIDER = named("spider MONSTER true true false false 1.4 0.9 0.65 false 8 3 true");
     public static final EntityType<?> SQUID = named("squid WATER_CREATURE true true false false 0.8 0.8 0.4 false 8 3 true");
     public static final EntityType<?> STRAY = named("stray MONSTER true true false false 0.6 1.99 1.74 false 8 3 true");
@@ -169,6 +169,26 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
         this.clientTrackingRange = b.clientTrackingRange;
         this.updateInterval = b.updateInterval;
         this.eyeHeight = b.eyeHeight < 0 ? b.height * 0.85F : b.eyeHeight;
+        this.attachments = b.attachments;
+        this.spawnDimensionsScale = b.spawnDimensionsScale;
+        this.immuneTo = b.immuneTo;
+    }
+
+    private final EntityAttachments.Builder attachments;
+    private final float spawnDimensionsScale;
+    private final java.util.Set<net.minecraft.world.level.block.Block> immuneTo;
+    private EntityDimensions dimensions;
+
+    /** How large its entities are. */
+    public EntityDimensions getDimensions() {
+        if (dimensions == null) dimensions = EntityDimensions.scalable(width, height).withEyeHeight(eyeHeight).withAttachments(attachments);
+        return dimensions;
+    }
+
+    /** The place one would take there as it comes. */
+    public net.minecraft.world.phys.AABB getSpawnAABB(double x, double y, double z) {
+        float half = spawnDimensionsScale * width / 2.0F, high = spawnDimensionsScale * height;
+        return new net.minecraft.world.phys.AABB(x - half, y, z - half, x + half, y + high, z + half);
     }
 
     /** Not the game's: its entities' eyes (Entity.getEyeHeight). */
@@ -380,6 +400,73 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
         }
 
         private float eyeHeight = -1;
+        private final EntityAttachments.Builder attachments = EntityAttachments.builder();
+        private float spawnDimensionsScale = 1.0F;
+        private java.util.Set<net.minecraft.world.level.block.Block> immuneTo = java.util.Set.of();
+
+        public Builder<T> spawnDimensionsScale(float spawnDimensionsScale) {
+            this.spawnDimensionsScale = spawnDimensionsScale;
+            return this;
+        }
+
+        public Builder<T> attach(EntityAttachment attachment, float x, float y, float z) {
+            attachments.attach(attachment, x, y, z);
+            return this;
+        }
+
+        public Builder<T> attach(EntityAttachment attachment, net.minecraft.world.phys.Vec3 pos) {
+            attachments.attach(attachment, pos);
+            return this;
+        }
+
+        public Builder<T> passengerAttachments(float... heights) {
+            for (float height : heights) attachments.attach(EntityAttachment.PASSENGER, 0.0F, height, 0.0F);
+            return this;
+        }
+
+        public Builder<T> passengerAttachments(net.minecraft.world.phys.Vec3... points) {
+            for (net.minecraft.world.phys.Vec3 at : points) attachments.attach(EntityAttachment.PASSENGER, at);
+            return this;
+        }
+
+        public Builder<T> vehicleAttachment(net.minecraft.world.phys.Vec3 pos) {
+            return attach(EntityAttachment.VEHICLE, pos);
+        }
+
+        public Builder<T> ridingOffset(float offset) {
+            return attach(EntityAttachment.VEHICLE, 0.0F, -offset, 0.0F);
+        }
+
+        public Builder<T> nameTagOffset(float height) {
+            return attach(EntityAttachment.NAME_TAG, 0.0F, height, 0.0F);
+        }
+
+        public Builder<T> immuneTo(net.minecraft.world.level.block.Block... blocks) {
+            immuneTo = new java.util.HashSet<>(java.util.Arrays.asList(blocks));
+            return this;
+        }
+
+        public Builder<T> requiredFeatures(net.minecraft.world.flag.FeatureFlag... features) {
+            return this;
+        }
+
+        /** NeoForge's: the same as the game's. */
+        public Builder<T> setUpdateInterval(int interval) {
+            return updateInterval(interval);
+        }
+
+        public Builder<T> setTrackingRange(int range) {
+            return clientTrackingRange(range);
+        }
+
+        /** Whether its clients are told how fast it goes, which Horizon tells of all. */
+        public Builder<T> setShouldReceiveVelocityUpdates(boolean value) {
+            return this;
+        }
+
+        public static <T extends Entity> Builder<T> createNothing(MobCategory category) {
+            return new Builder<>((type, level) -> null, category);
+        }
 
         public Builder<T> eyeHeight(float eyeHeight) {
             this.eyeHeight = eyeHeight;
@@ -423,14 +510,20 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
 
     /** One of the game's: its id, category, whether it is saved, summoned, fire immune, spawns far from a player, its width, height, eyes, whether these don't change, its ranges, whether its speed is told. Making one is Horizon's. */
     private static EntityType<?> named(String said) {
+        return named(said, null);
+    }
+
+    /** With how the mod's Java makes one (create): of those the stand-ins have a class for. */
+    @SuppressWarnings("unchecked")
+    private static <T extends Entity> EntityType<T> named(String said, EntityFactory<T> factory) {
         String[] f = said.split(" ");
         MobCategory category = null;
         for (MobCategory c : MobCategory.values()) if (c.name().equals(f[1])) category = c;
-        Builder<Entity> b = Builder.<Entity>of(null, category).sized(Float.parseFloat(f[6]), Float.parseFloat(f[7])).eyeHeight(Float.parseFloat(f[8])).clientTrackingRange(Integer.parseInt(f[10])).updateInterval(Integer.parseInt(f[11]));
+        Builder<T> b = Builder.<T>of(factory, category).sized(Float.parseFloat(f[6]), Float.parseFloat(f[7])).eyeHeight(Float.parseFloat(f[8])).clientTrackingRange(Integer.parseInt(f[10])).updateInterval(Integer.parseInt(f[11]));
         if (f[2].equals("false")) b.noSave();
         if (f[3].equals("false")) b.noSummon();
         if (f[4].equals("true")) b.fireImmune();
         if (f[5].equals("true")) b.canSpawnFarFromPlayer();
-        return game(f[0], b);
+        return (EntityType<T>) game(f[0], b);
     }
 }

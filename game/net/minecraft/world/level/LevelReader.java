@@ -65,4 +65,40 @@ public interface LevelReader extends net.minecraft.world.level.BlockAndTintGette
     default net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> getBiome(net.minecraft.core.BlockPos pos) {
         return net.minecraft.world.level.biome.HorizonBiomes.at(this, pos);
     }
+
+    /** Observed (essais' explore Lights): the same in each of the game's dimensions. */
+    int getSeaLevel();
+
+    /** Whether a block with a fluid is among those a box touches. */
+    default boolean containsAnyLiquid(net.minecraft.world.phys.AABB bb) {
+        for (net.minecraft.core.BlockPos pos : net.minecraft.core.BlockPos.betweenClosed(net.minecraft.util.Mth.floor(bb.minX), net.minecraft.util.Mth.floor(bb.minY), net.minecraft.util.Mth.floor(bb.minZ),
+                net.minecraft.util.Mth.ceil(bb.maxX) - 1, net.minecraft.util.Mth.ceil(bb.maxY) - 1, net.minecraft.util.Mth.ceil(bb.maxZ) - 1)) {
+            if (!getBlockState(pos).getFluidState().isEmpty()) return true;
+        }
+        return false;
+    }
+
+    default boolean isWaterAt(net.minecraft.core.BlockPos pos) {
+        return getFluidState(pos).is(net.minecraft.tags.FluidTags.WATER);
+    }
+
+    default int getMaxLocalRawBrightness(net.minecraft.core.BlockPos pos) {
+        return getMaxLocalRawBrightness(pos, getSkyDarken());
+    }
+
+    /** Whole past the world's edge (observed). */
+    default int getMaxLocalRawBrightness(net.minecraft.core.BlockPos pos, int amount) {
+        boolean within = pos.getX() >= -30000000 && pos.getZ() >= -30000000 && pos.getX() < 30000000 && pos.getZ() < 30000000;
+        return within ? getRawBrightness(pos, amount) : 15;
+    }
+
+    /** How bright it looks, from the dimension's own light to one (after Horizon's mobs/world.rs, `brightness`). */
+    default float getLightLevelDependentMagicValue(net.minecraft.core.BlockPos pos) {
+        float part = getMaxLocalRawBrightness(pos) / 15.0F, seen = part / (4.0F - 3.0F * part);
+        return net.minecraft.util.Mth.lerp(dimensionType().ambientLight(), seen, 1.0F);
+    }
+
+    default float getPathfindingCostFromLightLevels(net.minecraft.core.BlockPos pos) {
+        return getLightLevelDependentMagicValue(pos) - 0.5F;
+    }
 }

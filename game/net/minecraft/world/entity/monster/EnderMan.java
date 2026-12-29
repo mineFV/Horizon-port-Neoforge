@@ -47,4 +47,36 @@ public class EnderMan extends Monster implements net.minecraft.world.entity.Neut
     public boolean hurt(net.minecraft.world.damagesource.DamageSource a0, float a1) {
         return super.hurt(a0, a1);
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void setTarget(net.minecraft.world.entity.LivingEntity a0) {
+        super.setTarget(a0);
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getAmbientSound() {
+        return net.minecraft.sounds.SoundEvents.ENDERMAN_AMBIENT;
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getHurtSound(net.minecraft.world.damagesource.DamageSource a0) {
+        return net.minecraft.sounds.SoundEvents.ENDERMAN_HURT;
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getDeathSound() {
+        return net.minecraft.sounds.SoundEvents.ENDERMAN_DEATH;
+    }
+
+    @Override
+    protected void dropCustomDeathLoot(net.minecraft.server.level.ServerLevel a0, net.minecraft.world.damagesource.DamageSource a1, boolean a2) {
+        super.dropCustomDeathLoot(a0, a1, a2);
+    }
+
+    @Override
+    public boolean requiresCustomPersistence() {
+        return super.requiresCustomPersistence();
+    }
 }

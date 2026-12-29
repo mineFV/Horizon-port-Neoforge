@@ -82,4 +82,33 @@ public class Boat extends net.minecraft.world.entity.vehicle.VehicleEntity imple
             return name;
         }
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected net.minecraft.world.entity.Entity.MovementEmission getMovementEmission() {
+        return MovementEmission.EVENTS;
+    }
+
+    @Override
+    public void lerpTo(double a0, double a1, double a2, float a3, float a4, int a5) {
+        super.lerpTo(a0, a1, a2, a3, a4, a5);
+    }
+
+    @Override
+    protected double getDefaultGravity() {
+        return 0.04;
+    }
+
+    @Override
+    protected void checkFallDamage(double a0, boolean a1, net.minecraft.world.level.block.state.BlockState a2, net.minecraft.core.BlockPos a3) {
+        super.checkFallDamage(a0, a1, a2, a3);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void onAboveBubbleCol(boolean a0) {
+        super.onAboveBubbleCol(a0);
+    }
 }

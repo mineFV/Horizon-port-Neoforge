@@ -223,4 +223,39 @@ public class ItemEntity extends Entity implements net.minecraft.world.entity.Tra
     public net.minecraft.world.entity.Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {
         return super.changeDimension(transition);
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected net.minecraft.world.entity.Entity.MovementEmission getMovementEmission() {
+        return MovementEmission.NONE;
+    }
+
+    @Override
+    protected double getDefaultGravity() {
+        return 0.04;
+    }
+
+    @Override
+    public void playerTouch(net.minecraft.world.entity.player.Player a0) {
+        super.playerTouch(a0);
+    }
+
+    @Override
+    public net.minecraft.world.entity.SlotAccess getSlot(int a0) {
+        return super.getSlot(a0);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public net.minecraft.core.BlockPos getBlockPosBelowThatAffectsMyMovement() {
+        return super.getBlockPosBelowThatAffectsMyMovement();
+    }
+
+    /** As it turns on the ground. */
+    @Override
+    public float getVisualRotationYInDegrees() {
+        return super.getVisualRotationYInDegrees();
+    }
 }

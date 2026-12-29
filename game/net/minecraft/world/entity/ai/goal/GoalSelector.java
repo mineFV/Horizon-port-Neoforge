@@ -10,7 +10,7 @@ import java.util.function.Supplier;
 
 /**
  * The stand-in for the game's GoalSelector: which of a mob's goals run, after Horizon's own (its mobs/goals.rs; observed:
- * probe/OwnMobProbe). A mob of the mod's has the mod's goals run here, in its Java, and what they want of its body told to Horizon.
+ * probe/OwnEntityProbe). A mob of the mod's has the mod's goals run here, in its Java, and what they want of its body told to Horizon.
  */
 public class GoalSelector {
     /** Who holds each flag. */

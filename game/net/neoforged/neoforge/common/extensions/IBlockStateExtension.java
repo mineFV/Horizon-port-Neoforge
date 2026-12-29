@@ -92,4 +92,12 @@ public interface IBlockStateExtension {
     default void onCaughtFire(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction face, net.minecraft.world.entity.LivingEntity igniter) {
         horizonSelf().getBlock().onCaughtFire(horizonSelf(), level, pos, face, igniter);
     }
+
+    default net.neoforged.neoforge.common.util.TriState canSustainPlant(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos soilPosition, net.minecraft.core.Direction facing, net.minecraft.world.level.block.state.BlockState plant) {
+        return horizonSelf().getBlock().canSustainPlant(horizonSelf(), level, soilPosition, facing, plant);
+    }
+
+    default boolean isFertile(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+        return horizonSelf().getBlock().isFertile(horizonSelf(), level, pos);
+    }
 }

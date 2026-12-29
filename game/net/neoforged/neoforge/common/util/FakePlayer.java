@@ -75,4 +75,11 @@ public class FakePlayer extends net.minecraft.server.level.ServerPlayer {
     /** Observed: nothing: it isn't there. */
     @Override
     public void tick() {}
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void die(net.minecraft.world.damagesource.DamageSource a0) {
+        super.die(a0);
+    }
 }

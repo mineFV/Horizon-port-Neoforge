@@ -130,6 +130,7 @@ public class ServerLevel extends Level implements WorldGenLevel {
 
     /** Not the game's: the level's turn comes: the flows whose time has come. */
     public void horizonFlows() {
+        net.minecraft.world.ticks.HorizonBlockTicks.turns(this);
         if (flows.isEmpty()) return;
         long now = getGameTime();
         for (java.util.Iterator<java.util.Map.Entry<net.minecraft.core.BlockPos, Long>> i = flows.entrySet().iterator(); i.hasNext();) {
@@ -164,6 +165,11 @@ public class ServerLevel extends Level implements WorldGenLevel {
         return net.minecraft.world.entity.HorizonEntities.byUuid(uniqueId);
     }
 
+    @Override
+    public ServerLevel getLevel() {
+        return this;
+    }
+
     /**
      * An entity the mod made put in the world, unless a listener keeps it out (EntityJoinLevelEvent): an item on the ground, a bolt of
      * lightning, which Horizon's makes. Observed: not one that is gone, nor one that is there already; an item of nothing goes at once.
@@ -175,7 +181,7 @@ public class ServerLevel extends Level implements WorldGenLevel {
         if (entity instanceof net.minecraft.world.entity.item.ItemEntity item) return item.getItem().isEmpty() || item.horizonAdd();
         if (entity instanceof net.minecraft.world.entity.LightningBolt bolt) return bolt.horizonAdd();
         if (!net.minecraft.world.entity.EntityType.getKey(entity.getType()).getNamespace().equals("minecraft")) return entity.horizonAddOwn();
-        throw new UnsupportedOperationException("an entity of the type " + entity.getType() + " made by the mod isn't Horizon's yet (horizon-port-neoforge)");
+        return entity.horizonSummon();
     }
 
     /** A tick of one of the mod's own, as the level ticks one that rides nothing (observed): where it was is kept, its count goes up, its tick is between NeoForge's two events. */
@@ -370,5 +376,48 @@ public class ServerLevel extends Level implements WorldGenLevel {
     @Override
     public net.minecraft.world.entity.Entity getEntity(int id) {
         return super.getEntity(id);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void broadcastEntityEvent(net.minecraft.world.entity.Entity a0, byte a1) {
+        super.broadcastEntityEvent(a0, a1);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void destroyBlockProgress(int a0, net.minecraft.core.BlockPos a1, int a2) {
+        super.destroyBlockProgress(a0, a1, a2);
+    }
+
+    private net.minecraft.world.entity.ai.village.poi.PoiManager points;
+
+    public net.minecraft.world.entity.ai.village.poi.PoiManager getPoiManager() {
+        if (points == null) points = new net.minecraft.world.entity.ai.village.poi.PoiManager(this);
+        return points;
+    }
+
+    @Override
+    public net.minecraft.world.ticks.LevelTickAccess<net.minecraft.world.level.block.Block> getBlockTicks() {
+        return net.minecraft.world.ticks.HorizonBlockTicks.of(this);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void playSeededSound(net.minecraft.world.entity.player.Player a0, double a1, double a2, double a3, net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> a4, net.minecraft.sounds.SoundSource a5, float a6, float a7, long a8) {
+        super.playSeededSound(a0, a1, a2, a3, a4, a5, a6, a7, a8);
+    }
+
+    @Override
+    public void playSeededSound(net.minecraft.world.entity.player.Player a0, net.minecraft.world.entity.Entity a1, net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> a2, net.minecraft.sounds.SoundSource a3, float a4, float a5, long a6) {
+        super.playSeededSound(a0, a1, a2, a3, a4, a5, a6);
+    }
+
+    @Override
+    public void blockUpdated(net.minecraft.core.BlockPos a0, net.minecraft.world.level.block.Block a1) {
+        super.blockUpdated(a0, a1);
     }
 }

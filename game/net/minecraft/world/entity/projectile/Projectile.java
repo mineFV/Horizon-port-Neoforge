@@ -22,6 +22,7 @@ public abstract class Projectile extends net.minecraft.world.entity.Entity imple
     /** Observed: no one leaves it as it was. */
     public void setOwner(net.minecraft.world.entity.Entity owner) {
         if (owner == null) return;
+        if (horizonThere() && !horizonAlone()) net.minecraft.world.entity.HorizonEntities.did("setowner " + horizonKey() + " " + (owner.horizonThere() && !owner.horizonAlone() ? owner.horizonKey() : "-"));
         ownerUUID = owner.getUUID();
         cachedOwner = owner;
     }
@@ -113,6 +114,37 @@ public abstract class Projectile extends net.minecraft.world.entity.Entity imple
         setDeltaMovement(getDeltaMovement().add(own.x, shooter.onGround() ? 0.0 : own.y, own.z));
     }
 
+    /** What it meets turns it, once each, or takes it. */
+    protected ProjectileDeflection hitTargetOrDeflectSelf(net.minecraft.world.phys.HitResult hitResult) {
+        if (hitResult instanceof net.minecraft.world.phys.EntityHitResult hit && hitResult.getType() == net.minecraft.world.phys.HitResult.Type.ENTITY) {
+            net.minecraft.world.entity.Entity met = hit.getEntity();
+            ProjectileDeflection turned = met.deflection(this);
+            if (turned != ProjectileDeflection.NONE) {
+                if (met != lastDeflectedBy && deflect(turned, met, getOwner(), false)) lastDeflectedBy = met;
+                return turned;
+            }
+        }
+        onHit(hitResult);
+        return ProjectileDeflection.NONE;
+    }
+
+    private net.minecraft.world.entity.Entity lastDeflectedBy;
+
+    public boolean deflect(ProjectileDeflection deflection, net.minecraft.world.entity.Entity entity, net.minecraft.world.entity.Entity owner, boolean deflectedByPlayer) {
+        if (!level().isClientSide()) {
+            deflection.deflect(this, entity, random);
+            setOwner(owner);
+            onDeflection(entity, deflectedByPlayer);
+        }
+        return true;
+    }
+
+    protected void onDeflection(net.minecraft.world.entity.Entity entity, boolean deflectedByPlayer) {}
+
+    public float getPickRadius() {
+        return isPickable() ? 1.0F : 0.0F;
+    }
+
     /** What it meets. Not modelled: what it hits of the game's that turns back (a ghast's fireball). */
     protected void onHit(net.minecraft.world.phys.HitResult result) {
         if (result instanceof net.minecraft.world.phys.EntityHitResult entity && result.getType() == net.minecraft.world.phys.HitResult.Type.ENTITY) {
@@ -160,6 +192,20 @@ public abstract class Projectile extends net.minecraft.world.entity.Entity imple
 
     @Override
     public void lerpMotion(double x, double y, double z) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.entity.projectile.Projectile.lerpMotion");
+        setDeltaMovement(x, y, z);
+        if (xRotO != 0.0F || yRotO != 0.0F) return;
+        double flat = Math.sqrt(x * x + z * z);
+        setXRot(degrees(y, flat));
+        setYRot(degrees(x, z));
+        xRotO = getXRot();
+        yRotO = getYRot();
+        moveTo(getX(), getY(), getZ(), getYRot(), getXRot());
+    }
+
+    /** As who threw it may: any player where they may, no one's always, a mob's where mobs may change the world (Horizon's projectiles). */
+    @Override
+    public boolean mayInteract(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+        net.minecraft.world.entity.Entity owner = getOwner();
+        return owner instanceof net.minecraft.world.entity.player.Player ? owner.mayInteract(level, pos) : owner == null || net.neoforged.neoforge.event.EventHooks.canEntityGrief(level, owner);
     }
 }

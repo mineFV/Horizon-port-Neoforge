@@ -11,4 +11,11 @@ public final class CubeVoxelShape extends VoxelShape {
         int size = sizes[axis.ordinal()];
         return net.minecraft.util.Mth.floor(net.minecraft.util.Mth.clamp(position * size, -1.0, size));
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected it.unimi.dsi.fastutil.doubles.DoubleList getCoords(net.minecraft.core.Direction.Axis a0) {
+        return super.getCoords(a0);
+    }
 }

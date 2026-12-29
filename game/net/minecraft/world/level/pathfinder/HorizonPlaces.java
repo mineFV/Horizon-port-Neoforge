@@ -32,6 +32,12 @@ final class HorizonPlaces {
         return state.getFluidState().is(net.minecraft.tags.FluidTags.WATER) ? PathType.WATER : PathType.OPEN;
     }
 
+    /** Whether it is fire to one that walks. */
+    static boolean burns(BlockState state) {
+        net.minecraft.resources.ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        return !state.isAir() && id.getNamespace().equals("minecraft") && ofTheGame(state, id.getPath()) == PathType.DAMAGE_FIRE;
+    }
+
     private static boolean says(BlockState state, String property, String... values) {
         for (net.minecraft.world.level.block.state.properties.Property<?> p : state.getProperties()) if (p.getName().equals(property)) return Set.of(values).contains(String.valueOf(state.getValue(p)));
         return false;

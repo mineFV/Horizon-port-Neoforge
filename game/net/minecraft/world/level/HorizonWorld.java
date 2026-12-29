@@ -78,6 +78,11 @@ public final class HorizonWorld {
         return answer == null || !answer.startsWith("=") ? null : answer.substring(1);
     }
 
+    /** The files of the world's data in a folder of any namespace that end so, by their names, commas between ("datafiles"); null where no world answers. */
+    public static String files(String folder, String suffix) {
+        return ask("datafiles " + folder + " " + suffix);
+    }
+
     /** Whether an entry of a registry of the game's is in a tag of it ("intag registry id tag"); null when no world answers or it isn't an entry. */
     public static String inTag(String registry, String id, String tag) {
         return ask("intag " + registry + " " + id + " " + tag);
@@ -251,13 +256,74 @@ public final class HorizonWorld {
         return ask(level, "section " + (x << 4) + " " + (y << 4) + " " + (z << 4));
     }
 
+    /** Eight blocks each way, one after the other along x, then z, then y ("cube": as a section's); none, where no world answers so. */
+    static BlockState[] cube(BlockGetter level, int x, int y, int z) {
+        String said = ask(level, "cube " + (x << 3) + " " + (y << 3) + " " + (z << 3));
+        if (said == null) return new BlockState[0];
+        BlockState[] all = new BlockState[512];
+        if (said.equals("-")) {
+            java.util.Arrays.fill(all, net.minecraft.world.level.block.Blocks.VOID_AIR.defaultBlockState());
+            return all;
+        }
+        int bar = said.indexOf('|'), at = 0;
+        String[] names = said.substring(0, bar).split(";");
+        BlockState[] states = new BlockState[names.length];
+        for (int i = 0; i < names.length; i++) states[i] = net.minecraft.world.level.block.HorizonGameBlocks.state(names[i]);
+        for (String row : said.substring(bar + 1).split(",")) {
+            int colon = row.indexOf(':'), many = Integer.parseInt(row.substring(0, colon));
+            BlockState state = states[Integer.parseInt(row.substring(colon + 1))];
+            for (int i = 0; i < many; i++) all[at++] = state;
+        }
+        return all;
+    }
+
+    private static String box(net.minecraft.world.phys.AABB box) {
+        return box.minX + " " + box.minY + " " + box.minZ + " " + box.maxX + " " + box.maxY + " " + box.maxZ;
+    }
+
+    /** How high each fluid stands in a box, from its bottom ("fluidsin": its name and how high, by ";"); null where no world says. */
+    public static String fluidsIn(BlockGetter level, net.minecraft.world.phys.AABB box) {
+        return ask(level, "fluidsin " + box(box));
+    }
+
+    /** Whether a block stops what would be there ("collides"); null where no world says. */
+    static Boolean collides(BlockGetter level, net.minecraft.world.phys.AABB box) {
+        String said = ask(level, "collides " + box(box));
+        return said == null ? null : said.equals("true");
+    }
+
+    /** What of the blocks stops what would be there, a box each ("boxes", then "|" and where there is powder snow, which stops some alone); null where no world says. */
+    public static java.util.List<net.minecraft.world.phys.shapes.VoxelShape> boxes(BlockGetter level, net.minecraft.world.phys.AABB box, net.minecraft.world.entity.Entity who) {
+        String said = ask(level, "boxes " + box(box));
+        if (said == null) return null;
+        java.util.List<net.minecraft.world.phys.shapes.VoxelShape> all = new java.util.ArrayList<>();
+        int snow = said.indexOf('|');
+        if (snow >= 0) {
+            String[] at = said.substring(snow + 1).split(" ");
+            net.minecraft.world.phys.shapes.CollisionContext context = who == null ? net.minecraft.world.phys.shapes.CollisionContext.empty() : net.minecraft.world.phys.shapes.CollisionContext.of(who);
+            for (int i = 0; i + 2 < at.length; i += 3) {
+                BlockPos pos = new BlockPos(Integer.parseInt(at[i]), Integer.parseInt(at[i + 1]), Integer.parseInt(at[i + 2]));
+                net.minecraft.world.phys.shapes.VoxelShape shape = net.minecraft.world.level.block.Blocks.POWDER_SNOW.defaultBlockState().getCollisionShape(level, pos, context);
+                if (!shape.isEmpty() && shape.bounds().move(pos).intersects(box)) all.add(shape.move(pos.getX(), pos.getY(), pos.getZ()));
+            }
+            said = said.substring(0, snow);
+        }
+        if (said.isEmpty()) return all;
+        String[] w = said.split(" ");
+        for (int i = 0; i + 5 < w.length; i += 6) {
+            all.add(net.minecraft.world.phys.shapes.Shapes.create(new net.minecraft.world.phys.AABB(Double.parseDouble(w[i]), Double.parseDouble(w[i + 1]), Double.parseDouble(w[i + 2]), Double.parseDouble(w[i + 3]),
+                    Double.parseDouble(w[i + 4]), Double.parseDouble(w[i + 5]))));
+        }
+        return all;
+    }
+
     public static boolean sectionEmpty(BlockGetter level, int x, int y, int z) {
         return did(level, "sectionempty " + (x << 4) + " " + (y << 4) + " " + (z << 4));
     }
 
     /** What a state of the game's looks like there, or is met as ("shape": its boxes, a block's own measures); null when Horizon can't tell. */
-    public static net.minecraft.world.phys.shapes.VoxelShape shape(BlockGetter level, BlockState state, BlockPos pos, boolean collision) {
-        String said = ask(level, "shape " + at(pos) + " " + (collision ? "collision" : "outline") + " " + net.minecraft.world.level.block.HorizonGameBlocks.text(state));
+    public static net.minecraft.world.phys.shapes.VoxelShape shape(BlockGetter level, BlockState state, BlockPos pos, String which) {
+        String said = ask(level, "shape " + at(pos) + " " + which + " " + net.minecraft.world.level.block.HorizonGameBlocks.text(state));
         if (said == null) return null;
         net.minecraft.world.phys.shapes.VoxelShape all = net.minecraft.world.phys.shapes.Shapes.empty();
         for (String box : said.split(";")) {
@@ -572,6 +638,17 @@ public final class HorizonWorld {
         throw new UnsupportedOperationException("the sky light below the world isn't known (horizon-port-neoforge): at " + pos);
     }
 
+    /**
+     * The sky's or the blocks' light at a position ("lights x y z": Horizon's LevelRef::brightness of both), or, where Horizon has none to read, what the game gives (observed: essais' explore Lights):
+     * none in a dimension without sky light and below the world, the sky's whole above it and in a chunk that isn't loaded.
+     */
+    public static int light(BlockGetter level, BlockPos pos, boolean sky) {
+        String answer = ask(level, "lights " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        if (answer == null) throw new IllegalStateException("no world answers for the light at " + pos);
+        if (!answer.equals("-")) return Integer.parseInt(answer.substring(sky ? 0 : answer.indexOf(' ') + 1, sky ? answer.indexOf(' ') : answer.length()));
+        return sky && dimensionType(level).hasSkyLight() && pos.getY() >= heights(level)[0] ? 15 : 0;
+    }
+
     /** The game time of Horizon's world ("time": its ticks, as Horizon counts the game's). */
     public static long gameTime() {
         String answer = ask("time");
@@ -669,5 +746,38 @@ public final class HorizonWorld {
         }
         if (changed && (flags & 2) != 0 && level instanceof net.minecraft.server.level.ServerLevel own) net.minecraft.world.level.block.entity.HorizonAfar.updated(own, pos);
         return changed;
+    }
+
+    /** Where some blocks are (their ids, commas between) in the chunks from one to another, unloaded ones left out: chunk after chunk along x, then z; in each from the lowest, along x, then z. */
+    public static java.util.List<BlockPos> blocksOf(BlockGetter level, ChunkPos from, ChunkPos to, String blocks) {
+        String said = ask(level, "blocksof " + from.x + " " + from.z + " " + to.x + " " + to.z + " " + blocks);
+        if (said == null) throw new IllegalStateException("no world says where the blocks " + blocks + " are");
+        java.util.List<BlockPos> all = new java.util.ArrayList<>();
+        if (said.isEmpty()) return all;
+        String[] numbers = said.split(" ");
+        for (int i = 0; i + 2 < numbers.length; i += 3) all.add(new BlockPos(Integer.parseInt(numbers[i]), Integer.parseInt(numbers[i + 1]), Integer.parseInt(numbers[i + 2])));
+        return all;
+    }
+
+    /** A block of the game's ticks there now, as if its time had come. */
+    public static void ticks(BlockGetter level, BlockPos pos) {
+        ask(level, "blocktick " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+    }
+
+    /** Whether the world's data have a loot table of that name. */
+    public static boolean hasLoot(BlockGetter level, net.minecraft.resources.ResourceLocation id) {
+        String said = ask(level, "resource " + id.getNamespace() + ":loot_table/" + id.getPath() + ".json");
+        return said != null && !said.equals("-");
+    }
+
+    /** One roll of a loot table there, with that tool, for that one (null: none). */
+    public static java.util.List<net.minecraft.world.item.ItemStack> loot(BlockGetter level, net.minecraft.resources.ResourceLocation id, net.minecraft.world.phys.Vec3 at, net.minecraft.world.item.ItemStack tool,
+            net.minecraft.world.entity.Entity whom) {
+        net.minecraft.nbt.Tag answer = HorizonAsk.tag(in(level) + "loot " + id + " " + at.x + " " + at.y + " " + at.z + " " + (whom == null || !whom.horizonThere() ? "-" : whom.horizonKey()) + " "
+                + (tool == null || tool.isEmpty() ? "-" : tool.save(net.minecraft.core.HorizonAccess.INSTANCE).toString()));
+        if (!(answer instanceof net.minecraft.nbt.ListTag all)) throw new IllegalStateException("no world rolls the loot table " + id);
+        java.util.List<net.minecraft.world.item.ItemStack> stacks = new java.util.ArrayList<>();
+        for (net.minecraft.nbt.Tag one : all) stacks.add(net.minecraft.world.item.ItemStack.parseOptional(net.minecraft.core.HorizonAccess.INSTANCE, (net.minecraft.nbt.CompoundTag) one));
+        return stacks;
     }
 }

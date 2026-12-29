@@ -58,6 +58,10 @@ public abstract class Fluid implements IFluidExtension {
 
     public abstract float getOwnHeight(FluidState state);
 
+    public boolean is(net.minecraft.tags.TagKey<Fluid> tag) {
+        return builtInRegistryHolder().is(tag);
+    }
+
     public boolean isSame(Fluid fluid) {
         return fluid == this;
     }

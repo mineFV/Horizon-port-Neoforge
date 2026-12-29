@@ -1,23 +1,32 @@
 package net.neoforged.neoforge.registries;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-public abstract class DataPackRegistryEvent extends net.neoforged.bus.api.Event implements net.neoforged.fml.event.IModBusEvent {
-    public DataPackRegistryEvent() {
-        super();
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.registries.DataPackRegistryEvent.<init>");
-    }
+import com.mojang.serialization.Codec;
+import java.util.function.Consumer;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceKey;
+import net.neoforged.bus.api.Event;
+import net.neoforged.fml.event.IModBusEvent;
 
-    /** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
-    public static final class NewRegistry extends net.neoforged.neoforge.registries.DataPackRegistryEvent {
-        public NewRegistry() {
-            super();
-            throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.registries.DataPackRegistryEvent$NewRegistry.<init>");
+/** The stand-in for NeoForge's DataPackRegistryEvent: registries of the mod's own that a world's data packs fill (HorizonDataRegistries). */
+public abstract class DataPackRegistryEvent extends Event implements IModBusEvent {
+    public DataPackRegistryEvent() {}
+
+    /** The stand-in for DataPackRegistryEvent.NewRegistry. */
+    public static final class NewRegistry extends DataPackRegistryEvent {
+        public NewRegistry() {}
+
+        /** One its clients aren't told of. */
+        public <T> void dataPackRegistry(ResourceKey<Registry<T>> registryKey, Codec<T> codec) {
+            dataPackRegistry(registryKey, codec, null);
         }
-        public void dataPackRegistry(net.minecraft.resources.ResourceKey p0, com.mojang.serialization.Codec p1, com.mojang.serialization.Codec p2) {
-            throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.registries.DataPackRegistryEvent$NewRegistry.dataPackRegistry");
+
+        public <T> void dataPackRegistry(ResourceKey<Registry<T>> registryKey, Codec<T> codec, Codec<T> networkCodec) {
+            dataPackRegistry(registryKey, codec, networkCodec, builder -> {});
         }
-        public void dataPackRegistry(net.minecraft.resources.ResourceKey p0, com.mojang.serialization.Codec p1, com.mojang.serialization.Codec p2, java.util.function.Consumer p3) {
-            throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.registries.DataPackRegistryEvent$NewRegistry.dataPackRegistry");
+
+        /** What the builder is told (a default, what is done as it fills) isn't modelled. */
+        public <T> void dataPackRegistry(ResourceKey<Registry<T>> registryKey, Codec<T> codec, Codec<T> networkCodec, Consumer<RegistryBuilder<T>> consumer) {
+            HorizonDataRegistries.declare(registryKey, codec);
         }
     }
 }

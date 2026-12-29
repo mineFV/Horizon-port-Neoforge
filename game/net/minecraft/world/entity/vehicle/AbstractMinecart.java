@@ -35,4 +35,26 @@ public abstract class AbstractMinecart extends net.minecraft.world.entity.vehicl
     public enum Type {
         RIDEABLE, CHEST, FURNACE, TNT, SPAWNER, HOPPER, COMMAND_BLOCK;
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected net.minecraft.world.entity.Entity.MovementEmission getMovementEmission() {
+        return MovementEmission.EVENTS;
+    }
+
+    @Override
+    protected float getBlockSpeedFactor() {
+        return super.getBlockSpeedFactor();
+    }
+
+    @Override
+    protected double getDefaultGravity() {
+        return isInWater() ? 0.005 : 0.04;
+    }
+
+    @Override
+    public void lerpTo(double a0, double a1, double a2, float a3, float a4, int a5) {
+        super.lerpTo(a0, a1, a2, a3, a4, a5);
+    }
 }

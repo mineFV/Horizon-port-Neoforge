@@ -51,4 +51,9 @@ public final class FluidState extends net.minecraft.world.level.block.state.Stat
     public float getExplosionResistance() {
         return getType().horizonResistance();
     }
+
+    /** From its block's floor to how high it stands there. */
+    public net.minecraft.world.phys.shapes.VoxelShape getShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+        return isEmpty() ? net.minecraft.world.phys.shapes.Shapes.empty() : net.minecraft.world.phys.shapes.Shapes.box(0.0, 0.0, 0.0, 1.0, getHeight(level, pos), 1.0);
+    }
 }

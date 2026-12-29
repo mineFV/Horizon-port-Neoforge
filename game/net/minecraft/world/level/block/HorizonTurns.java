@@ -48,6 +48,19 @@ public final class HorizonTurns {
 
     /** The shape of a block of one of the game's kinds that says nothing more of it: Horizon's, which has the block on that kind's own template. */
     public static VoxelShape shape(BlockState state, BlockGetter level, BlockPos pos, boolean collision) {
-        return net.minecraft.world.level.HorizonWorld.shape(level, state, pos, collision);
+        return net.minecraft.world.level.HorizonWorld.shape(level, state, pos, collision ? "collision" : "outline");
+    }
+
+    /** What one works in, of those of the game's that have such a place (every state of every block observed in a server: essais' explore Inter): cauldrons, hoppers, composters, scaffolding; nothing of others. */
+    public static net.minecraft.world.phys.shapes.VoxelShape inside(net.minecraft.world.level.block.state.BlockState state) {
+        String name = String.valueOf(state.getBlock().horizonId());
+        if (name.equals("minecraft:composter") || name.equals("minecraft:scaffolding")) return net.minecraft.world.phys.shapes.Shapes.block();
+        if (name.endsWith("cauldron") && name.startsWith("minecraft:")) return Block.box(2.0, 4.0, 2.0, 14.0, 16.0, 14.0);
+        if (!name.equals("minecraft:hopper")) return net.minecraft.world.phys.shapes.Shapes.empty();
+        net.minecraft.world.phys.shapes.VoxelShape bowl = Block.box(2.0, 11.0, 2.0, 14.0, 16.0, 14.0);
+        net.minecraft.core.Direction gives = state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING_HOPPER);
+        if (gives == net.minecraft.core.Direction.DOWN) return bowl;
+        double x = 6.0 + 6.0 * gives.getStepX(), z = 6.0 + 6.0 * gives.getStepZ();
+        return net.minecraft.world.phys.shapes.Shapes.or(bowl, Block.box(x, 8.0, z, x + 4.0, 10.0, z + 4.0));
     }
 }

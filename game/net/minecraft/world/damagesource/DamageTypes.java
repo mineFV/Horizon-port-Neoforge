@@ -17,7 +17,7 @@ public interface DamageTypes {
     ResourceKey<DamageType> CACTUS = HorizonDamageTypes.key("cactus");
     ResourceKey<DamageType> FALL = HorizonDamageTypes.key("fall");
     ResourceKey<DamageType> FLY_INTO_WALL = HorizonDamageTypes.key("fly_into_wall");
-    ResourceKey<DamageType> FELL_OUT_OF_WORLD = HorizonDamageTypes.key("fell_out_of_world");
+    ResourceKey<DamageType> FELL_OUT_OF_WORLD = HorizonDamageTypes.key("out_of_world");
     ResourceKey<DamageType> GENERIC = HorizonDamageTypes.key("generic");
     ResourceKey<DamageType> MAGIC = HorizonDamageTypes.key("magic");
     ResourceKey<DamageType> WITHER = HorizonDamageTypes.key("wither");

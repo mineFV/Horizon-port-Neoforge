@@ -54,7 +54,8 @@ public final class HorizonFacts {
     /**
      * P a player, L living, M a mob, I an item, J a projectile, X an experience orb, D a dragon's part; A alive, S a spectator,
      * F it doesn't burn, C crouching, K holding shift, R sprinting, W in water, V in lava, G on the ground, N without gravity,
-     * U invulnerable, Q silent, B a baby, Z asleep, H gliding, T riding, O ridden, Y invisible, E it holds up a shield, w swimming, f a fake player.
+     * U invulnerable, Q silent, B a baby, Z asleep, H gliding, T riding, O ridden, Y invisible, E it holds up a shield, w swimming, f a fake player,
+     * g marked as glowing.
      */
     public boolean is(char what) {
         return flags.indexOf(what) >= 0;

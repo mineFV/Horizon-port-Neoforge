@@ -20,8 +20,26 @@ public abstract class BlockBehaviour implements FeatureElement {
         return getSoundType(state);
     }
 
+    /** Of what its properties say, for its own class to read: those of a block that copies one of the game's are that one's, asked of Horizon where they are looked at. */
+    protected final boolean hasCollision;
+    protected final float explosionResistance;
+    protected final boolean isRandomlyTicking;
+    protected final net.minecraft.world.level.block.SoundType soundType;
+    protected final float friction;
+    protected final float speedFactor;
+    protected final float jumpFactor;
+    protected final boolean dynamicShape;
+
     protected BlockBehaviour(Properties properties) {
         this.properties = properties;
+        this.hasCollision = !properties.noCollission;
+        this.explosionResistance = properties.explosionResistance;
+        this.isRandomlyTicking = properties.randomTicks;
+        this.soundType = properties.soundType;
+        this.friction = properties.friction;
+        this.speedFactor = properties.speedFactor;
+        this.jumpFactor = properties.jumpFactor;
+        this.dynamicShape = properties.dynamicShape;
     }
 
     /**
@@ -56,6 +74,8 @@ public abstract class BlockBehaviour implements FeatureElement {
      * state without a block entity (observed in a server with a recording block, probe/RemovalProbe.java). A block's own
      * override runs in its place, and calls this.
      */
+    protected void onPlace(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, BlockState oldState, boolean movedByPiston) {}
+
     protected void onRemove(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (state.hasBlockEntity() && !state.is(newState.getBlock())) level.removeBlockEntity(pos);
     }
@@ -123,10 +143,25 @@ public abstract class BlockBehaviour implements FeatureElement {
     /** A tick it asked for: nothing. */
     protected void tick(BlockState state, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, net.minecraft.util.RandomSource random) {}
 
+    /** Now and then, where its state ticks so (isRandomlyTicking): as Horizon's level says (says.rs). */
+    protected void randomTick(BlockState state, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, net.minecraft.util.RandomSource random) {}
+
+    protected boolean isRandomlyTicking(BlockState state) {
+        return isRandomlyTicking;
+    }
+
+    /** Whether the sky's light goes down through it undimmed: not through a whole block, nor a fluid. */
+    protected boolean propagatesSkylightDown(BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+        return !net.minecraft.world.level.block.Block.isShapeFullBlock(state.getShape(level, pos)) && state.getFluidState().isEmpty();
+    }
+
     /** Once broken, besides its drops: nothing; the game's own blocks', Horizon's (BlockStateBase). */
     protected void spawnAfterBreak(BlockState state, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, net.minecraft.world.item.ItemStack stack, boolean dropExperience) {}
 
     protected abstract com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.Block> codec();
+
+    /** Something is in it, each tick: nothing, unless its class says. */
+    protected void entityInside(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.Entity entity) {}
 
     /** What it opens: nothing, unless its class says. */
     protected net.minecraft.world.MenuProvider getMenuProvider(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
@@ -417,6 +452,19 @@ public abstract class BlockBehaviour implements FeatureElement {
             return strength(0.0F);
         }
 
+        /** Not the game's: what these say of one who walks on it. */
+        public float horizonFriction() {
+            return friction;
+        }
+
+        public float horizonSpeedFactor() {
+            return speedFactor;
+        }
+
+        public float horizonJumpFactor() {
+            return jumpFactor;
+        }
+
         public Properties friction(float friction) {
             this.friction = friction;
             return this;
@@ -518,6 +566,18 @@ public abstract class BlockBehaviour implements FeatureElement {
             return owner;
         }
 
+        public net.minecraft.world.level.block.SoundType getSoundType() {
+            return owner.getSoundType((BlockState) this);
+        }
+
+        /** What a map shows of it: as its own block says of what its properties do, the game's as Horizon has it. */
+        public net.minecraft.world.level.material.MapColor getMapColor(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+            net.minecraft.world.level.material.MapColor plain;
+            if (net.minecraft.world.level.block.HorizonGameBlocks.theirs(owner)) plain = net.minecraft.world.level.block.HorizonGameBlocks.mapColor((BlockState) this);
+            else plain = owner.properties == null || owner.properties.mapColor == null ? net.minecraft.world.level.material.MapColor.NONE : owner.properties.mapColor.apply((BlockState) this);
+            return owner.getMapColor((BlockState) this, level, pos, plain);
+        }
+
         public boolean is(net.minecraft.tags.TagKey<Block> tag) {
             return getBlock().builtInRegistryHolder().is(tag);
         }
@@ -542,6 +602,10 @@ public abstract class BlockBehaviour implements FeatureElement {
         }
 
         /** Observed (probe/RemovalProbe.java): its block's onRemove, given this state and the rest as they come. */
+        public void onPlace(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, BlockState oldState, boolean movedByPiston) {
+            owner.onPlace((BlockState) this, level, pos, oldState, movedByPiston);
+        }
+
         public void onRemove(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, BlockState newState, boolean movedByPiston) {
             getBlock().onRemove((BlockState) this, level, pos, newState, movedByPiston);
         }
@@ -593,6 +657,11 @@ public abstract class BlockBehaviour implements FeatureElement {
         /** Whether it is of a block of the game's or of another mod's (but air), which Horizon answers for (HorizonGameBlocks). */
         private boolean others() {
             return owner.horizonOther() && !AIR.contains(String.valueOf(owner.horizonId()));
+        }
+
+        /** One of the game's airs, with nothing in its place. Its own class isn't in every translation (Library.kinds): a plain block's shape would fill it, and what stands there would jump to get out. */
+        private boolean nothing() {
+            return owner.horizonOther() && !others();
         }
 
         /** Whether Horizon is asked how hard it is, its light and whether it is replaced: others(), and a block of the mod's whose properties copy a block's of the game's. */
@@ -726,6 +795,16 @@ public abstract class BlockBehaviour implements FeatureElement {
             return p.lightEmission.applyAsInt((BlockState) this);
         }
 
+        /** NeoForge's: by where it is, for a block whose class says so. */
+        public int getLightEmission(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+            return others() ? getLightEmission() : getBlock().getLightEmission((BlockState) this, level, pos);
+        }
+
+        /** NeoForge's: by who walks on it, for a block whose class says so. */
+        public float getFriction(net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.Entity entity) {
+            return getBlock().getFriction((BlockState) this, level, pos, entity);
+        }
+
         /** What depends on the world around it is Horizon's: asking the stand-in says so. */
         private static UnsupportedOperationException world(String what) {
             return new UnsupportedOperationException(what + " in the world isn't modelled (horizon-port-neoforge)");
@@ -733,6 +812,43 @@ public abstract class BlockBehaviour implements FeatureElement {
 
         public boolean isSolidRender(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
             return net.minecraft.world.level.HorizonWorld.solidRender(net.minecraft.world.level.block.HorizonGameBlocks.text((BlockState) this));
+        }
+
+        private Boolean solid;
+
+        /** Whether it is met as something solid, by its shape or as its block says (HorizonSolids; observed: essais' explore Solids). */
+        public boolean isSolid() {
+            if (solid != null) return solid;
+            Boolean said = others() ? net.minecraft.world.level.block.HorizonSolids.of((BlockState) this) : null;
+            if (said == null && !others()) {
+                Properties p = own("whether it is solid");
+                if (p.forceSolidOn) said = true;
+                else if (p.forceSolidOff) said = false;
+            }
+            if (said == null) {
+                net.minecraft.world.phys.shapes.VoxelShape shape = isAir() ? net.minecraft.world.phys.shapes.Shapes.empty() : getCollisionShape(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO);
+                said = !shape.isEmpty() && (shape.bounds().getSize() >= 0.7291666666666666 || shape.bounds().getYsize() >= 1.0);
+            }
+            return solid = said;
+        }
+
+        public boolean blocksMotion() {
+            return isSolid() && getBlock() != net.minecraft.world.level.block.Blocks.COBWEB && getBlock() != net.minecraft.world.level.block.Blocks.BAMBOO_SAPLING;
+        }
+
+        /** Whether what is met of it fills the top of its place. */
+        public boolean entityCanStandOn(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.Entity entity) {
+            return entityCanStandOnFace(level, pos, entity, net.minecraft.core.Direction.UP);
+        }
+
+        public boolean entityCanStandOnFace(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.Entity entity, net.minecraft.core.Direction face) {
+            return net.minecraft.world.level.block.Block.isFaceFull(getCollisionShape(level, pos, net.minecraft.world.phys.shapes.CollisionContext.of(entity)), face);
+        }
+
+        /** Whether one of that type may come there: as Horizon says of its own; a mod's own by its top and its light. */
+        public boolean isValidSpawn(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.EntityType<?> entityType) {
+            if (others()) return "true".equals(net.minecraft.world.level.HorizonAsk.ask("validspawn " + net.minecraft.world.level.block.HorizonGameBlocks.text((BlockState) this) + " " + net.minecraft.world.entity.EntityType.getKey(entityType)));
+            return isFaceSturdy(level, pos, net.minecraft.core.Direction.UP) && getLightEmission(level, pos) < 14;
         }
 
         public boolean isRedstoneConductor(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
@@ -785,6 +901,20 @@ public abstract class BlockBehaviour implements FeatureElement {
         }
 
         /** Its block's tick. */
+        public void randomTick(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, net.minecraft.util.RandomSource random) {
+            if (others()) throw world("the random tick of a block of the game's");
+            owner.randomTick((BlockState) this, level, pos, random);
+        }
+
+        public boolean isRandomlyTicking() {
+            if (others()) throw world("whether a block of the game's ticks at random");
+            return owner.isRandomlyTicking((BlockState) this);
+        }
+
+        public boolean propagatesSkylightDown(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+            return owner.propagatesSkylightDown((BlockState) this, level, pos);
+        }
+
         public void tick(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, net.minecraft.util.RandomSource random) {
             if (others()) throw world("the tick of a block of the game's");
             owner.tick((BlockState) this, level, pos, random);
@@ -825,6 +955,11 @@ public abstract class BlockBehaviour implements FeatureElement {
             return owner.isPathfindable((BlockState) this, type);
         }
 
+        /** Its block's entityInside. */
+        public void entityInside(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.entity.Entity entity) {
+            owner.entityInside((BlockState) this, level, pos, entity);
+        }
+
         /** Its block's onProjectileHit. */
         public void onProjectileHit(net.minecraft.world.level.Level level, BlockState state, net.minecraft.world.phys.BlockHitResult hit, net.minecraft.world.entity.projectile.Projectile projectile) {
             owner.onProjectileHit(level, state, hit, projectile);
@@ -840,6 +975,7 @@ public abstract class BlockBehaviour implements FeatureElement {
          * tell (a client's side, a mod's block's shape asked by another), it says so.
          */
         public net.minecraft.world.phys.shapes.VoxelShape getShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
+            if (nothing()) return net.minecraft.world.phys.shapes.Shapes.empty();
             return others() ? there(level, pos, false) : owner.getShape((BlockState) this, level, pos, context);
         }
 
@@ -853,7 +989,9 @@ public abstract class BlockBehaviour implements FeatureElement {
         }
 
         public net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
-            return others() ? there(level, pos, true) : owner.getCollisionShape((BlockState) this, level, pos, context);
+            if (nothing()) return net.minecraft.world.phys.shapes.Shapes.empty();
+            // Powder snow's is by who meets it.
+            return others() && !(owner instanceof net.minecraft.world.level.block.PowderSnowBlock) ? there(level, pos, true) : owner.getCollisionShape((BlockState) this, level, pos, context);
         }
 
         public net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
@@ -861,28 +999,36 @@ public abstract class BlockBehaviour implements FeatureElement {
         }
 
         public net.minecraft.world.phys.shapes.VoxelShape getOcclusionShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+            if (nothing()) return net.minecraft.world.phys.shapes.Shapes.empty();
             if (others()) throw shapes();
             return owner.getOcclusionShape((BlockState) this, level, pos);
         }
 
         /** Of a block of the game's, as far as Horizon says what each of its faces there holds up (HorizonWorld.support). */
         public net.minecraft.world.phys.shapes.VoxelShape getBlockSupportShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
+            if (nothing()) return net.minecraft.world.phys.shapes.Shapes.empty();
             if (others()) return level.getBlockState(pos) == (Object) this ? net.minecraft.world.level.HorizonWorld.support(level, pos) : refusedShape();
             return owner.getBlockSupportShape((BlockState) this, level, pos);
         }
 
         public net.minecraft.world.phys.shapes.VoxelShape getInteractionShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
-            if (others()) throw shapes();
+            if (nothing()) return net.minecraft.world.phys.shapes.Shapes.empty();
+            if (others()) return net.minecraft.world.level.block.HorizonTurns.inside((BlockState) this);
             return owner.getInteractionShape((BlockState) this, level, pos);
         }
 
         public net.minecraft.world.phys.shapes.VoxelShape getVisualShape(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
-            if (others()) throw shapes();
+            if (nothing()) return net.minecraft.world.phys.shapes.Shapes.empty();
+            if (others()) return there(level, pos, "visual");
             return owner.getVisualShape((BlockState) this, level, pos, context);
         }
 
         private net.minecraft.world.phys.shapes.VoxelShape there(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, boolean collision) {
-            net.minecraft.world.phys.shapes.VoxelShape said = net.minecraft.world.level.HorizonWorld.shape(level, (BlockState) this, pos, collision);
+            return there(level, pos, collision ? "collision" : "outline");
+        }
+
+        private net.minecraft.world.phys.shapes.VoxelShape there(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, String which) {
+            net.minecraft.world.phys.shapes.VoxelShape said = net.minecraft.world.level.HorizonWorld.shape(level, (BlockState) this, pos, which);
             if (said == null) throw shapes();
             return said;
         }

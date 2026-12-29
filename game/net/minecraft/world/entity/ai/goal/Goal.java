@@ -2,7 +2,7 @@ package net.minecraft.world.entity.ai.goal;
 
 import java.util.EnumSet;
 
-/** The stand-in for the game's Goal: something a mob of the mod's sets itself to do (GoalSelector; observed: probe/OwnMobProbe). */
+/** The stand-in for the game's Goal: something a mob of the mod's sets itself to do (GoalSelector; observed: probe/OwnEntityProbe). */
 public abstract class Goal {
     private final EnumSet<Flag> flags = EnumSet.noneOf(Flag.class);
 

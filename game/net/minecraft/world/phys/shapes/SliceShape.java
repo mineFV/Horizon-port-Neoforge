@@ -15,4 +15,11 @@ public class SliceShape extends VoxelShape {
         if (before < 0) throw new IndexOutOfBoundsException("bitIndex < 0: " + before);
         return super.boxes();
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected it.unimi.dsi.fastutil.doubles.DoubleList getCoords(net.minecraft.core.Direction.Axis a0) {
+        return super.getCoords(a0);
+    }
 }

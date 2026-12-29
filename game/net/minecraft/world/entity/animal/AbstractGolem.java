@@ -17,4 +17,26 @@ public abstract class AbstractGolem extends net.minecraft.world.entity.Pathfinde
     public boolean removeWhenFarAway(double a0) {
         return false;
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getAmbientSound() {
+        return null;
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getHurtSound(net.minecraft.world.damagesource.DamageSource a0) {
+        return null;
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getDeathSound() {
+        return null;
+    }
+
+    @Override
+    public int getAmbientSoundInterval() {
+        return 120;
+    }
 }
