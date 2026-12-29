@@ -567,6 +567,11 @@ public final class MachinesExporter {
             IItemHandler h = level.getCapability(Capabilities.ItemHandler.BLOCK, AT, d);
             if (h != null && h.getSlots() > 0) sides.put(d, h);
         }
+        // One of the game's containers whose mod gives no handler of it: the game's own hoppers reach it all the same, by its sides where it tells them apart.
+        if (all == null && sides.isEmpty() && level.getBlockEntity(AT) instanceof net.minecraft.world.Container container && container.getContainerSize() > 0) {
+            all = new net.neoforged.neoforge.items.wrapper.InvWrapper(container);
+            for (Direction d : FACES) sides.put(d, container instanceof net.minecraft.world.WorldlyContainer sided ? new net.neoforged.neoforge.items.wrapper.SidedInvWrapper(sided, d) : all);
+        }
         if ((all == null || all.getSlots() == 0) && sides.isEmpty()) return NONE;
         JsonObject o = new JsonObject();
         if (all != null) {
@@ -767,10 +772,11 @@ public final class MachinesExporter {
             o.addProperty("type_unread", "the menu has no type");
         }
         o.addProperty("class", menu.getClass().getName());
-        // The block entity's own slots where it is an item handler itself (Mekanism's are: what the bridge asks), some of which no
-        // side shows (its digital miner's); else those of the handler with no side.
-        IItemHandler all = be instanceof IItemHandler own ? own : level.getCapability(Capabilities.ItemHandler.BLOCK, AT, (Direction) null);
-        if (be instanceof IItemHandler own) o.addProperty("own_slots", own.getSlots());
+        // The block entity's own slots, as the bridge asks them (HorizonBridge.own): where it is an item handler itself (Mekanism's are), some of which no side shows (its digital miner's); those of the
+        // game's container it is; else those of the handler with no side.
+        IItemHandler own = be instanceof IItemHandler handler ? handler : be instanceof net.minecraft.world.Container container ? new net.neoforged.neoforge.items.wrapper.InvWrapper(container) : null;
+        IItemHandler all = own != null ? own : level.getCapability(Capabilities.ItemHandler.BLOCK, AT, (Direction) null);
+        if (own != null) o.addProperty("own_slots", own.getSlots());
         JsonArray slots = new JsonArray(), players = new JsonArray();
         JsonArray inventory = null;
         for (Slot s : menu.slots) {

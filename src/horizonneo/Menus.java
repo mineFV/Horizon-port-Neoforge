@@ -198,7 +198,7 @@ final class Menus {
         return slots(Json.object(Json.object(machines.get("blocks")).get(block)));
     }
 
-    /** Its own where it is an item handler itself (what the bridge asks, its menu read since 2026-12-23), else its item handler's with no side. */
+    /** Its own where it is an item handler itself or one of the game's containers (what the bridge asks, its menu read since 2026-12-23), else its item handler's with no side. */
     private static int slots(Map<String, Object> block) {
         if (block.get("menu") instanceof Map<?, ?> menu && menu.get("own_slots") instanceof Number own) return own.intValue();
         return block.get("items") instanceof Map<?, ?> items && items.get("slots") instanceof Number n ? n.intValue() : 0;
