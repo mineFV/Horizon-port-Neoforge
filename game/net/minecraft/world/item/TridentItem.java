@@ -68,6 +68,7 @@ public class TridentItem extends net.minecraft.world.item.Item implements net.mi
     }
 
     public boolean canAttackBlock(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.player.Player p3) {
+        if (horizonGames()) return super.canAttackBlock(p0, p1, p2, p3);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.TridentItem.canAttackBlock");
     }
 }

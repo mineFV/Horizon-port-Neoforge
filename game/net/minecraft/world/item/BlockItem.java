@@ -96,4 +96,16 @@ public class BlockItem extends Item {
         if (trying) return true;
         return context.getLevel().setBlock(context.getClickedPos(), state, 11);
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public boolean canFitInsideContainerItems() {
+        return super.canFitInsideContainerItems();
+    }
+
+    @Override
+    public void onDestroyed(net.minecraft.world.entity.item.ItemEntity a0) {
+        super.onDestroyed(a0);
+    }
 }

@@ -13,6 +13,10 @@ public class PlayerHeadItem extends net.minecraft.world.item.StandingAndWallBloc
     }
 
     public void verifyComponentsAfterLoad(net.minecraft.world.item.ItemStack p0) {
+        if (horizonGames()) {
+            super.verifyComponentsAfterLoad(p0);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.PlayerHeadItem.verifyComponentsAfterLoad");
     }
 }

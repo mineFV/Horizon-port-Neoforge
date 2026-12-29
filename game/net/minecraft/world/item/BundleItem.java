@@ -13,6 +13,10 @@ public class BundleItem extends net.minecraft.world.item.Item {
     }
 
     public void onDestroyed(net.minecraft.world.entity.item.ItemEntity p0) {
+        if (horizonGames()) {
+            super.onDestroyed(p0);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BundleItem.onDestroyed");
     }
 
@@ -25,7 +29,13 @@ public class BundleItem extends net.minecraft.world.item.Item {
     }
 
     public boolean overrideStackedOnOther(net.minecraft.world.item.ItemStack p0, net.minecraft.world.inventory.Slot p1, net.minecraft.world.inventory.ClickAction p2, net.minecraft.world.entity.player.Player p3) {
+        if (horizonGames()) return super.overrideStackedOnOther(p0, p1, p2, p3);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BundleItem.overrideStackedOnOther");
+    }
+
+    public boolean overrideOtherStackedOnMe(net.minecraft.world.item.ItemStack p0, net.minecraft.world.item.ItemStack p1, net.minecraft.world.inventory.Slot p2, net.minecraft.world.inventory.ClickAction p3, net.minecraft.world.entity.player.Player p4, net.minecraft.world.entity.SlotAccess p5) {
+        if (horizonGames()) return super.overrideOtherStackedOnMe(p0, p1, p2, p3, p4, p5);
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BundleItem.overrideOtherStackedOnMe");
     }
 
     public java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> getTooltipImage(net.minecraft.world.item.ItemStack p0) {

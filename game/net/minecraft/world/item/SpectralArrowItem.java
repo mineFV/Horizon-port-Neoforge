@@ -1,13 +1,28 @@
 package net.minecraft.world.item;
 
-/** The stand-in for the game's SpectralArrowItem, from its signatures and what a server answered of it (essais' explore Kinds, tools/kinds.py): what it does besides refuses. */
-public class SpectralArrowItem extends net.minecraft.world.item.ArrowItem {
+import net.minecraft.core.Direction;
+import net.minecraft.core.Position;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.SpectralArrow;
+import net.minecraft.world.level.Level;
 
-    public SpectralArrowItem(net.minecraft.world.item.Item.Properties p0) {
-        super(p0);
+/** The stand-in for the game's SpectralArrowItem (compared: probe/ShotProbe). */
+public class SpectralArrowItem extends ArrowItem {
+    public SpectralArrowItem(Item.Properties properties) {
+        super(properties);
     }
 
-    public net.minecraft.world.entity.projectile.Projectile asProjectile(net.minecraft.world.level.Level p0, net.minecraft.core.Position p1, net.minecraft.world.item.ItemStack p2, net.minecraft.core.Direction p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.SpectralArrowItem.asProjectile");
+    @Override
+    public AbstractArrow createArrow(Level level, ItemStack ammo, LivingEntity shooter, ItemStack weapon) {
+        return new SpectralArrow(level, shooter, ammo.copyWithCount(1), weapon);
+    }
+
+    @Override
+    public Projectile asProjectile(Level level, Position pos, ItemStack stack, Direction direction) {
+        SpectralArrow arrow = new SpectralArrow(level, pos.x(), pos.y(), pos.z(), stack.copyWithCount(1), null);
+        arrow.pickup = AbstractArrow.Pickup.ALLOWED;
+        return arrow;
     }
 }

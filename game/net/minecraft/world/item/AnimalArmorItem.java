@@ -11,6 +11,7 @@ public class AnimalArmorItem extends net.minecraft.world.item.ArmorItem {
     }
 
     public net.minecraft.sounds.SoundEvent getBreakingSound() {
+        if (horizonGames()) return super.getBreakingSound();
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.AnimalArmorItem.getBreakingSound");
     }
 
