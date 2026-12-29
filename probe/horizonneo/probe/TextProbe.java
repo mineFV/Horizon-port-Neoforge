@@ -36,6 +36,7 @@ final class TextProbe {
             + "\nparsing.expected=Expected '%s'"
             + "\nparsing.float.expected=Expected float"
             + "\nparsing.float.invalid=Invalid float '%s'"
+            + "\nargument.id.invalid=Invalid ID"
             + "\nparsing.int.expected=Expected integer"
             + "\nparsing.int.invalid=Invalid integer '%s'"
             + "\nparsing.long.expected=Expected long"

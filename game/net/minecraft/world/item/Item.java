@@ -38,12 +38,20 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
 
     private final boolean canRepair;
     private Item craftingRemainingItem;
+    private final net.minecraft.world.flag.FeatureFlagSet requiredFeatures;
     private boolean horizonRemainderUnknown;
 
     public Item(Properties properties) {
         this.components = properties.buildAndValidateComponents();
         this.canRepair = properties.canRepair;
         this.craftingRemainingItem = properties.craftingRemainingItem;
+        this.requiredFeatures = properties.requiredFeatures;
+    }
+
+    /** Those its properties say; none of the game's needs any but every world's (observed: LoadProbe). */
+    @Override
+    public net.minecraft.world.flag.FeatureFlagSet requiredFeatures() {
+        return requiredFeatures;
     }
 
     /** Whether an anvil mends it with that: none of a mod's own by default; one of the game's as Horizon has it ("repairs"). */
@@ -232,6 +240,7 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
 
         boolean canRepair = true;
         Item craftingRemainingItem;
+        net.minecraft.world.flag.FeatureFlagSet requiredFeatures = net.minecraft.world.flag.FeatureFlags.VANILLA_SET;
 
         public Properties() {}
 
@@ -252,8 +261,8 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
             return component(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS, attributes);
         }
 
-        /** Every feature a mod's item asks for is there: Horizon has the game's whole. */
         public Properties requiredFeatures(net.minecraft.world.flag.FeatureFlag... requiredFeatures) {
+            this.requiredFeatures = net.minecraft.world.flag.FeatureFlags.REGISTRY.subset(requiredFeatures);
             return this;
         }
 

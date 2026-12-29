@@ -7,6 +7,17 @@ import net.minecraft.world.effect.MobEffectInstance;
 public class Potion implements net.minecraft.world.flag.FeatureElement {
     private final String name;
     private final List<MobEffectInstance> effects;
+    private net.minecraft.world.flag.FeatureFlagSet requiredFeatures = net.minecraft.world.flag.FeatureFlags.VANILLA_SET;
+
+    public Potion requiredFeatures(net.minecraft.world.flag.FeatureFlag... flags) {
+        requiredFeatures = net.minecraft.world.flag.FeatureFlags.REGISTRY.subset(flags);
+        return this;
+    }
+
+    @Override
+    public net.minecraft.world.flag.FeatureFlagSet requiredFeatures() {
+        return requiredFeatures;
+    }
 
     public Potion(MobEffectInstance... effects) {
         this(null, effects);

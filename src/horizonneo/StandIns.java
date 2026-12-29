@@ -45,7 +45,7 @@ final class StandIns {
             "probe/horizonneo/probe/ExtraCodecProbe.java", "probe/horizonneo/probe/RegistryCodecProbe.java", "probe/horizonneo/probe/IngredientProbe.java",
             "probe/horizonneo/probe/RecipeProbe.java",
             "probe/horizonneo/probe/GameBlocksProbe.java", "probe/horizonneo/probe/MenuProbe.java", "probe/horizonneo/probe/ClickProbe.java",
-            "probe/horizonneo/probe/StationProbe.java", "probe/horizonneo/probe/PlantProbe.java", "probe/horizonneo/probe/SmallProbe.java", "probe/horizonneo/probe/LettersProbe.java", "probe/horizonneo/probe/TankProbe.java");
+            "probe/horizonneo/probe/StationProbe.java", "probe/horizonneo/probe/PlantProbe.java", "probe/horizonneo/probe/SmallProbe.java", "probe/horizonneo/probe/LoadProbe.java", "probe/horizonneo/probe/LettersProbe.java", "probe/horizonneo/probe/TankProbe.java");
 
     /**
      * Classes of the probe deleted once it is compiled (AbsentProbe): what naming a class that isn't there does, and

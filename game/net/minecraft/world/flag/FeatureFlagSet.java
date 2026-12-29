@@ -9,6 +9,10 @@ public final class FeatureFlagSet {
         this.mask = mask;
     }
 
+    FeatureFlagSet horizonWith(FeatureFlag flag) {
+        return new FeatureFlagSet(mask | flag.mask);
+    }
+
     public static FeatureFlagSet of() {
         return EMPTY;
     }

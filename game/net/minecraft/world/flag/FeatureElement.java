@@ -1,5 +1,10 @@
 package net.minecraft.world.flag;
 
-/** The stand-in for the game's FeatureElement: its supertypes alone (game/README.md, "What isn't here"). */
+/** The stand-in for the game's FeatureElement: what is there only where the features it needs are on. */
 public interface FeatureElement {
+    FeatureFlagSet requiredFeatures();
+
+    default boolean isEnabled(FeatureFlagSet enabledFeatures) {
+        return requiredFeatures().isSubsetOf(enabledFeatures);
+    }
 }

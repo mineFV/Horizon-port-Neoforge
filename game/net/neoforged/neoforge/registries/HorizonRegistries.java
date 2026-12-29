@@ -692,6 +692,12 @@ public final class HorizonRegistries {
         return events;
     }
 
+    /** A value a mod registers itself in a registry, by that registry's key (Registry.register): as RegisterEvent's. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static void registered(ResourceKey<?> registry, net.minecraft.resources.ResourceLocation name, Object value) {
+        registerNow(ResourceKey.create((ResourceKey) registry, name), value);
+    }
+
     /**
      * RegisterEvent's: a value a listener registers itself, made by then, registered at once as the mod's entries are
      * when they are first asked (its id, holder and the rest: get). Registering an id twice is refused, as NeoForge's

@@ -10,6 +10,11 @@ import net.minecraft.world.level.block.Block;
 public abstract class BlockBehaviour implements FeatureElement {
     protected final Properties properties;
 
+    @Override
+    public net.minecraft.world.flag.FeatureFlagSet requiredFeatures() {
+        return properties.requiredFeatures;
+    }
+
     /** How it sounds: as a mod's own properties say, else as Horizon has it (the game's own; a mod's that says nothing: stone's). */
     protected net.minecraft.world.level.block.SoundType getSoundType(BlockState state) {
         return properties != null && properties.soundType != null ? properties.soundType : net.minecraft.world.level.block.HorizonGameBlocks.sound(state);
@@ -271,6 +276,7 @@ public abstract class BlockBehaviour implements FeatureElement {
         java.util.function.ToIntFunction<BlockState> lightEmission = state -> 0;
         net.minecraft.world.level.block.state.properties.NoteBlockInstrument instrument;
         net.minecraft.world.level.material.PushReaction pushReaction;
+        net.minecraft.world.flag.FeatureFlagSet requiredFeatures = net.minecraft.world.flag.FeatureFlags.VANILLA_SET;
         boolean noCollission, noOcclusion, noLootTable, liquid, replaceable, dynamicShape, requiresCorrectToolForDrops, isAir;
         net.minecraft.world.level.block.SoundType soundType;
         /**
@@ -315,6 +321,7 @@ public abstract class BlockBehaviour implements FeatureElement {
             copy.dynamicShape = from.dynamicShape;
             copy.requiresCorrectToolForDrops = from.requiresCorrectToolForDrops;
             copy.isAir = from.isAir;
+            copy.requiredFeatures = from.requiredFeatures;
             copy.soundType = from.soundType;
             copy.horizonFrom = from.horizonFrom;
             copy.horizonPushed = from.horizonPushed;
@@ -424,6 +431,11 @@ public abstract class BlockBehaviour implements FeatureElement {
         float friction = 0.6F, speedFactor = 1.0F, jumpFactor = 1.0F;
         OffsetType offsetType = OffsetType.NONE;
         StatePredicate isRedstoneConductor, hasPostProcess, emissiveRendering;
+
+        public Properties requiredFeatures(net.minecraft.world.flag.FeatureFlag... requiredFeatures) {
+            this.requiredFeatures = net.minecraft.world.flag.FeatureFlags.REGISTRY.subset(requiredFeatures);
+            return this;
+        }
 
         /** Observed (essais' explore Particles2): as ofLegacyCopy, and what that one leaves out. */
         public static Properties ofFullCopy(BlockBehaviour block) {

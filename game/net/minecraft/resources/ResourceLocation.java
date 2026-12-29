@@ -70,6 +70,25 @@ public final class ResourceLocation implements Comparable<ResourceLocation> {
     }
 
     /** Observed: a new id each time, the path checked. */
+    public ResourceLocation withPath(java.util.function.UnaryOperator<String> change) {
+        return withPath(change.apply(path));
+    }
+
+    /** As much of what is typed as an id takes, then read (observed: LoadProbe). */
+    public static ResourceLocation read(com.mojang.brigadier.StringReader reader) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        int from = reader.getCursor();
+        while (reader.canRead() && isAllowedInResourceLocation(reader.peek())) reader.skip();
+        String typed = reader.getString().substring(from, reader.getCursor());
+        try {
+            return parse(typed);
+        } catch (net.minecraft.ResourceLocationException e) {
+            reader.setCursor(from);
+            throw INVALID.createWithContext(reader);
+        }
+    }
+
+    private static final com.mojang.brigadier.exceptions.SimpleCommandExceptionType INVALID = new com.mojang.brigadier.exceptions.SimpleCommandExceptionType(net.minecraft.network.chat.Component.translatable("argument.id.invalid"));
+
     public ResourceLocation withPath(String path) {
         return new ResourceLocation(namespace, validPath(namespace, path));
     }

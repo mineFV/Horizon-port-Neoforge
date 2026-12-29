@@ -27,6 +27,29 @@ public interface Registry<T> extends com.mojang.serialization.Keyable, IdMap<T>,
         return HorizonRegistryCodecs.holderByName(this);
     }
 
+    /** The mod's own value put in one of the game's registries, or of the mod's, as its RegisterEvent has it done; the value. */
+    static <T> T register(Registry<? super T> registry, String name, T value) {
+        return register(registry, ResourceLocation.parse(name), value);
+    }
+
+    static <V, T extends V> T register(Registry<V> registry, ResourceLocation name, T value) {
+        net.neoforged.neoforge.registries.HorizonRegistries.registered(registry.key(), name, value);
+        return value;
+    }
+
+    static <V, T extends V> T register(Registry<V> registry, ResourceKey<V> key, T value) {
+        return register(registry, key.location(), value);
+    }
+
+    static <T> Holder.Reference<T> registerForHolder(Registry<T> registry, ResourceKey<T> key, T value) {
+        return registerForHolder(registry, key.location(), value);
+    }
+
+    static <T> Holder.Reference<T> registerForHolder(Registry<T> registry, ResourceLocation name, T value) {
+        register(registry, name, value);
+        return registry.getHolder(name).orElseThrow();
+    }
+
     ResourceLocation getKey(T value);
 
     Optional<ResourceKey<T>> getResourceKey(T value);
@@ -84,6 +107,33 @@ public interface Registry<T> extends com.mojang.serialization.Keyable, IdMap<T>,
     Optional<Holder.Reference<T>> getHolder(ResourceLocation id);
 
     Optional<Holder.Reference<T>> getHolder(ResourceKey<T> key);
+
+    /** Observed: by its number, none past the last. */
+    default Optional<Holder.Reference<T>> getHolder(int id) {
+        return id < 0 ? Optional.empty() : holders().skip(id).findFirst();
+    }
+
+    /** Observed: the first. */
+    default Optional<Holder.Reference<T>> getAny() {
+        return holders().findFirst();
+    }
+
+    /** Observed: by the generator's next number below how many there are. */
+    default Optional<Holder.Reference<T>> getRandom(net.minecraft.util.RandomSource random) {
+        return net.minecraft.Util.getRandomSafe(holders().toList(), random);
+    }
+
+    /** Observed: none of an empty tag, nor of one that isn't there. */
+    default Optional<Holder<T>> getRandomElementOf(net.minecraft.tags.TagKey<T> key, net.minecraft.util.RandomSource random) {
+        java.util.List<Holder<T>> all = new java.util.ArrayList<>();
+        for (Holder<T> one : getTagOrEmpty(key)) all.add(one);
+        return net.minecraft.Util.getRandomSafe(all, random);
+    }
+
+    /** Its values' holders by the same numbers. */
+    default IdMap<Holder<T>> asHolderIdMap() {
+        return new HorizonHolderIds<>(this);
+    }
 
     Holder<T> wrapAsHolder(T value);
 

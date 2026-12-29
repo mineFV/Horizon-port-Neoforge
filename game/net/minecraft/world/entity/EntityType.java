@@ -371,7 +371,15 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
     }
 
     /** The stand-in for EntityType.Builder: its defaults observed. */
+    private net.minecraft.world.flag.FeatureFlagSet requiredFeatures = net.minecraft.world.flag.FeatureFlags.VANILLA_SET;
+
+    @Override
+    public net.minecraft.world.flag.FeatureFlagSet requiredFeatures() {
+        return requiredFeatures;
+    }
+
     public static class Builder<T extends Entity> {
+        private net.minecraft.world.flag.FeatureFlagSet requiredFeatures = net.minecraft.world.flag.FeatureFlags.VANILLA_SET;
         private final EntityFactory<T> factory;
         private final MobCategory category;
         private boolean serialize = true;
@@ -447,6 +455,7 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
         }
 
         public Builder<T> requiredFeatures(net.minecraft.world.flag.FeatureFlag... features) {
+            requiredFeatures = net.minecraft.world.flag.FeatureFlags.REGISTRY.subset(features);
             return this;
         }
 
@@ -504,7 +513,9 @@ public class EntityType<T extends Entity> implements net.minecraft.world.flag.Fe
         }
 
         public EntityType<T> build(String id) {
-            return new EntityType<>(this);
+            EntityType<T> made = new EntityType<>(this);
+            made.requiredFeatures = requiredFeatures;
+            return made;
         }
     }
 

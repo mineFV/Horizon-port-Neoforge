@@ -428,6 +428,7 @@ final class BeingProbe {
         BeingMoreProbe.run(level);
         PlantProbe.run(level);
         SmallProbe.run(level);
+        LoadProbe.things();
         TankProbe.run(level);
     }
 

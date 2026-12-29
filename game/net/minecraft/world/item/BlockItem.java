@@ -108,4 +108,10 @@ public class BlockItem extends Item {
     public void onDestroyed(net.minecraft.world.entity.item.ItemEntity a0) {
         super.onDestroyed(a0);
     }
+
+    /** Its block's (observed: LoadProbe). */
+    @Override
+    public net.minecraft.world.flag.FeatureFlagSet requiredFeatures() {
+        return getBlock().requiredFeatures();
+    }
 }

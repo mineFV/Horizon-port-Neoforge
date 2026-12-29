@@ -1,9 +1,11 @@
 package net.neoforged.neoforge.common;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
+import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
@@ -127,12 +129,6 @@ public class ModConfigSpec implements net.neoforged.fml.config.IConfigSpec {
             return this;
         }
 
-        private List<String> at(String name) {
-            List<String> full = new ArrayList<>(path);
-            for (String part : name.split("\\.")) full.add(part);
-            return List.copyOf(full);
-        }
-
         /** Observed: a default its validator refuses isn't refused here (a config file holding it would be corrected). */
         private <T, V extends ConfigValue<T>> V add(V value) {
             value.comment = comment;
@@ -141,44 +137,269 @@ public class ModConfigSpec implements net.neoforged.fml.config.IConfigSpec {
             return value;
         }
 
+        private List<String> at(List<String> names) {
+            List<String> full = new ArrayList<>(path);
+            full.addAll(names);
+            return List.copyOf(full);
+        }
+
+        private static List<String> split(String path) {
+            return List.of(path.split("\\."));
+        }
+
+        /** A config made from its values by its own class, and its spec (observed: LoadProbe). */
+        public <T> org.apache.commons.lang3.tuple.Pair<T, ModConfigSpec> configure(Function<Builder, T> consumer) {
+            T made = consumer.apply(this);
+            return org.apache.commons.lang3.tuple.Pair.of(made, build());
+        }
+
         public <T> ConfigValue<T> define(String path, T defaultValue) {
+            return define(split(path), defaultValue);
+        }
+
+        public <T> ConfigValue<T> define(List<String> path, T defaultValue) {
             return define(path, defaultValue, o -> o != null && defaultValue.getClass().isInstance(o));
         }
 
         public <T> ConfigValue<T> define(String path, T defaultValue, Predicate<Object> validator) {
-            return add(new ConfigValue<>(this, at(path), () -> defaultValue, validator));
+            return define(split(path), defaultValue, validator);
+        }
+
+        public <T> ConfigValue<T> define(List<String> path, T defaultValue, Predicate<Object> validator) {
+            return define(path, () -> defaultValue, validator);
+        }
+
+        public <T> ConfigValue<T> define(String path, Supplier<T> defaultSupplier, Predicate<Object> validator) {
+            return define(split(path), defaultSupplier, validator);
+        }
+
+        public <T> ConfigValue<T> define(List<String> path, Supplier<T> defaultSupplier, Predicate<Object> validator) {
+            return add(new ConfigValue<>(this, at(path), defaultSupplier, validator));
+        }
+
+        public <T> ConfigValue<T> define(List<String> path, Supplier<T> defaultSupplier, Predicate<Object> validator, Class<?> clazz) {
+            return define(path, defaultSupplier, validator);
         }
 
         public BooleanValue define(String path, boolean defaultValue) {
-            return add(new BooleanValue(this, at(path), () -> defaultValue));
+            return define(split(path), defaultValue);
+        }
+
+        public BooleanValue define(List<String> path, boolean defaultValue) {
+            return define(path, () -> defaultValue);
+        }
+
+        public BooleanValue define(String path, Supplier<Boolean> defaultSupplier) {
+            return define(split(path), defaultSupplier);
+        }
+
+        public BooleanValue define(List<String> path, Supplier<Boolean> defaultSupplier) {
+            return add(new BooleanValue(this, at(path), defaultSupplier));
+        }
+
+        private <T, V extends ConfigValue<T>> V ranged(V value, T min, T max) {
+            value.range = new Object[] {min, max};
+            return add(value);
+        }
+
+        public <V extends Comparable<? super V>> ConfigValue<V> defineInRange(String path, V defaultValue, V min, V max, Class<V> clazz) {
+            return defineInRange(split(path), defaultValue, min, max, clazz);
+        }
+
+        public <V extends Comparable<? super V>> ConfigValue<V> defineInRange(List<String> path, V defaultValue, V min, V max, Class<V> clazz) {
+            Supplier<V> given = () -> defaultValue;
+            return defineInRange(path, given, min, max, clazz);
+        }
+
+        public <V extends Comparable<? super V>> ConfigValue<V> defineInRange(String path, Supplier<V> defaultSupplier, V min, V max, Class<V> clazz) {
+            return defineInRange(split(path), defaultSupplier, min, max, clazz);
+        }
+
+        /** Observed (LoadProbe): ends the wrong way round are refused. */
+        public <V extends Comparable<? super V>> ConfigValue<V> defineInRange(List<String> path, Supplier<V> defaultSupplier, V min, V max, Class<V> clazz) {
+            if (min.compareTo(max) > 0) throw new IllegalArgumentException("Range min must be less then max.");
+            return ranged(new ConfigValue<>(this, at(path), defaultSupplier, o -> clazz.isInstance(o) && clazz.cast(o).compareTo(min) >= 0 && clazz.cast(o).compareTo(max) <= 0), min, max);
         }
 
         public IntValue defineInRange(String path, int defaultValue, int min, int max) {
-            IntValue v = add(new IntValue(this, at(path), () -> defaultValue, o -> o instanceof Integer i && i >= min && i <= max));
-            v.range = new Object[] {min, max};
-            return v;
+            return defineInRange(split(path), defaultValue, min, max);
+        }
+
+        public IntValue defineInRange(List<String> path, int defaultValue, int min, int max) {
+            return defineInRange(path, () -> defaultValue, min, max);
+        }
+
+        public IntValue defineInRange(String path, Supplier<Integer> defaultSupplier, int min, int max) {
+            return defineInRange(split(path), defaultSupplier, min, max);
+        }
+
+        public IntValue defineInRange(List<String> path, Supplier<Integer> defaultSupplier, int min, int max) {
+            if (min > max) throw new IllegalArgumentException("Range min must be less then max.");
+            return ranged(new IntValue(this, at(path), defaultSupplier, o -> o instanceof Integer i && i >= min && i <= max), min, max);
         }
 
         public LongValue defineInRange(String path, long defaultValue, long min, long max) {
-            LongValue v = add(new LongValue(this, at(path), () -> defaultValue, o -> o instanceof Long l && l >= min && l <= max));
-            v.range = new Object[] {min, max};
-            return v;
+            return defineInRange(split(path), defaultValue, min, max);
+        }
+
+        public LongValue defineInRange(List<String> path, long defaultValue, long min, long max) {
+            return defineInRange(path, () -> defaultValue, min, max);
+        }
+
+        public LongValue defineInRange(String path, Supplier<Long> defaultSupplier, long min, long max) {
+            return defineInRange(split(path), defaultSupplier, min, max);
+        }
+
+        public LongValue defineInRange(List<String> path, Supplier<Long> defaultSupplier, long min, long max) {
+            if (min > max) throw new IllegalArgumentException("Range min must be less then max.");
+            return ranged(new LongValue(this, at(path), defaultSupplier, o -> o instanceof Long l && l >= min && l <= max), min, max);
         }
 
         public DoubleValue defineInRange(String path, double defaultValue, double min, double max) {
-            DoubleValue v = add(new DoubleValue(this, at(path), () -> defaultValue, o -> o instanceof Double d && d >= min && d <= max));
-            v.range = new Object[] {min, max};
-            return v;
+            return defineInRange(split(path), defaultValue, min, max);
         }
 
-        @SuppressWarnings("unchecked")
+        public DoubleValue defineInRange(List<String> path, double defaultValue, double min, double max) {
+            return defineInRange(path, () -> defaultValue, min, max);
+        }
+
+        public DoubleValue defineInRange(String path, Supplier<Double> defaultSupplier, double min, double max) {
+            return defineInRange(split(path), defaultSupplier, min, max);
+        }
+
+        public DoubleValue defineInRange(List<String> path, Supplier<Double> defaultSupplier, double min, double max) {
+            if (Double.compare(min, max) > 0) throw new IllegalArgumentException("Range min must be less then max.");
+            return ranged(new DoubleValue(this, at(path), defaultSupplier, o -> o instanceof Double d && d >= min && d <= max), min, max);
+        }
+
+        public <T> ConfigValue<T> defineInList(String path, T defaultValue, Collection<? extends T> acceptableValues) {
+            return defineInList(split(path), defaultValue, acceptableValues);
+        }
+
+        public <T> ConfigValue<T> defineInList(String path, Supplier<T> defaultSupplier, Collection<? extends T> acceptableValues) {
+            return defineInList(split(path), defaultSupplier, acceptableValues);
+        }
+
+        public <T> ConfigValue<T> defineInList(List<String> path, T defaultValue, Collection<? extends T> acceptableValues) {
+            return defineInList(path, () -> defaultValue, acceptableValues);
+        }
+
+        public <T> ConfigValue<T> defineInList(List<String> path, Supplier<T> defaultSupplier, Collection<? extends T> acceptableValues) {
+            return define(path, defaultSupplier, acceptableValues::contains);
+        }
+
         public <V extends Enum<V>> EnumValue<V> defineEnum(String path, V defaultValue) {
-            return add(new EnumValue<>(this, at(path), () -> defaultValue, o -> o != null && defaultValue.getDeclaringClass().isInstance(o)));
+            return defineEnum(split(path), defaultValue);
         }
 
-        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(String path, Supplier<List<? extends T>> defaultValue, Supplier<T> newElement, Predicate<Object> elementValidator) {
-            ConfigValue<List<? extends T>> v = add(new ConfigValue<>(this, at(path), defaultValue, o -> {
-                if (!(o instanceof List<?> list)) return false;
+        public <V extends Enum<V>> EnumValue<V> defineEnum(List<String> path, V defaultValue) {
+            return defineEnum(path, defaultValue, o -> o != null && defaultValue.getDeclaringClass().isInstance(o));
+        }
+
+        @SafeVarargs
+        @SuppressWarnings("varargs")
+        public final <V extends Enum<V>> EnumValue<V> defineEnum(String path, V defaultValue, V... acceptableValues) {
+            return defineEnum(split(path), defaultValue, List.of(acceptableValues));
+        }
+
+        @SafeVarargs
+        @SuppressWarnings("varargs")
+        public final <V extends Enum<V>> EnumValue<V> defineEnum(List<String> path, V defaultValue, V... acceptableValues) {
+            return defineEnum(path, defaultValue, List.of(acceptableValues));
+        }
+
+        public <V extends Enum<V>> EnumValue<V> defineEnum(String path, V defaultValue, Collection<V> acceptableValues) {
+            return defineEnum(split(path), defaultValue, acceptableValues);
+        }
+
+        public <V extends Enum<V>> EnumValue<V> defineEnum(List<String> path, V defaultValue, Collection<V> acceptableValues) {
+            return defineEnum(path, defaultValue, o -> o != null && acceptableValues.contains(o));
+        }
+
+        public <V extends Enum<V>> EnumValue<V> defineEnum(String path, V defaultValue, Predicate<Object> validator) {
+            return defineEnum(split(path), defaultValue, validator);
+        }
+
+        public <V extends Enum<V>> EnumValue<V> defineEnum(List<String> path, V defaultValue, Predicate<Object> validator) {
+            return defineEnum(path, () -> defaultValue, validator, defaultValue.getDeclaringClass());
+        }
+
+        public <V extends Enum<V>> EnumValue<V> defineEnum(String path, Supplier<V> defaultSupplier, Predicate<Object> validator, Class<V> clazz) {
+            return defineEnum(split(path), defaultSupplier, validator, clazz);
+        }
+
+        public <V extends Enum<V>> EnumValue<V> defineEnum(List<String> path, Supplier<V> defaultSupplier, Predicate<Object> validator, Class<V> clazz) {
+            return add(new EnumValue<>(this, at(path), defaultSupplier, validator));
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineList(String path, List<? extends T> defaultValue, Predicate<Object> elementValidator) {
+            return list(split(path), () -> defaultValue, elementValidator, false);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineList(String path, List<? extends T> defaultValue, Supplier<T> newElementSupplier, Predicate<Object> elementValidator) {
+            return list(split(path), () -> defaultValue, elementValidator, false);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineList(String path, Supplier<List<? extends T>> defaultSupplier, Predicate<Object> elementValidator) {
+            return list(split(path), defaultSupplier, elementValidator, false);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineList(String path, Supplier<List<? extends T>> defaultSupplier, Supplier<T> newElementSupplier, Predicate<Object> elementValidator) {
+            return list(split(path), defaultSupplier, elementValidator, false);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineList(List<String> path, List<? extends T> defaultValue, Predicate<Object> elementValidator) {
+            return list(path, () -> defaultValue, elementValidator, false);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineList(List<String> path, List<? extends T> defaultValue, Supplier<T> newElementSupplier, Predicate<Object> elementValidator) {
+            return list(path, () -> defaultValue, elementValidator, false);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineList(List<String> path, Supplier<List<? extends T>> defaultSupplier, Predicate<Object> elementValidator) {
+            return list(path, defaultSupplier, elementValidator, false);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineList(List<String> path, Supplier<List<? extends T>> defaultSupplier, Supplier<T> newElementSupplier, Predicate<Object> elementValidator) {
+            return list(path, defaultSupplier, elementValidator, false);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(String path, List<? extends T> defaultValue, Predicate<Object> elementValidator) {
+            return list(split(path), () -> defaultValue, elementValidator, true);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(String path, List<? extends T> defaultValue, Supplier<T> newElementSupplier, Predicate<Object> elementValidator) {
+            return list(split(path), () -> defaultValue, elementValidator, true);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(String path, Supplier<List<? extends T>> defaultSupplier, Predicate<Object> elementValidator) {
+            return list(split(path), defaultSupplier, elementValidator, true);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(String path, Supplier<List<? extends T>> defaultSupplier, Supplier<T> newElementSupplier, Predicate<Object> elementValidator) {
+            return list(split(path), defaultSupplier, elementValidator, true);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(List<String> path, List<? extends T> defaultValue, Predicate<Object> elementValidator) {
+            return list(path, () -> defaultValue, elementValidator, true);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(List<String> path, List<? extends T> defaultValue, Supplier<T> newElementSupplier, Predicate<Object> elementValidator) {
+            return list(path, () -> defaultValue, elementValidator, true);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(List<String> path, Supplier<List<? extends T>> defaultSupplier, Predicate<Object> elementValidator) {
+            return list(path, defaultSupplier, elementValidator, true);
+        }
+
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(List<String> path, Supplier<List<? extends T>> defaultSupplier, Supplier<T> newElementSupplier, Predicate<Object> elementValidator) {
+            return list(path, defaultSupplier, elementValidator, true);
+        }
+
+        /** A list whose elements are each one its validator takes; with one at least, unless it may be empty (observed: LoadProbe). */
+        private <T> ConfigValue<List<? extends T>> list(List<String> path, Supplier<List<? extends T>> defaultSupplier, Predicate<Object> elementValidator, boolean empty) {
+            ConfigValue<List<? extends T>> v = add(new ConfigValue<>(this, at(path), defaultSupplier, o -> {
+                if (!(o instanceof List<?> list) || !empty && list.isEmpty()) return false;
                 for (Object e : list) if (!elementValidator.test(e)) return false;
                 return true;
             }));

@@ -137,6 +137,7 @@ public final class GameProbe {
             BuiltInProbe.run();
             RegisterProbe.run();
             ConfigProbe.run();
+            LoadProbe.run();
             ColorProbe.run();
             FluidTypeProbe.run();
             WireProbe.run();

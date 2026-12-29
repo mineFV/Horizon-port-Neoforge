@@ -52,4 +52,10 @@ public class SpawnEggItem extends Item {
     public net.minecraft.world.InteractionResultHolder<ItemStack> use(net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand) {
         throw new UnsupportedOperationException("using a spawn egg is the game's own, Horizon's to do (horizon-port-neoforge)");
     }
+
+    /** Its being's (observed: LoadProbe). */
+    @Override
+    public net.minecraft.world.flag.FeatureFlagSet requiredFeatures() {
+        return getDefaultType().requiredFeatures();
+    }
 }
