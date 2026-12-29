@@ -100,7 +100,8 @@ final class Library {
 
     /**
      * The model with, of the classes the game's own items and blocks are of (HorizonItemKinds, HorizonBlockKinds), those alone that something tells from a plain item or block: that a class of the mod's, or of the model's own beside
-     * those kinds, tests, casts to or names as a Class, itself or one of what it is. The others' `kind...` method gives none: a plain one is made, which nothing here can tell from it, and none of its class is written.
+     * those kinds, tests, casts to or names as a Class, itself or one of what it is; and that answer for themselves what the mod asks of any (`asked`). The others' `kind...` method gives none: a plain one is made, which nothing
+     * here can tell from it, and none of its class is written.
      */
     static Map<String, ClassData> kinds(Map<String, ClassData> model, Map<String, ClassData> jar) {
         java.util.Set<String> plain = new java.util.HashSet<>();
@@ -144,14 +145,69 @@ final class Library {
                 }
             }
         }
+        java.util.Set<String> asked = asked(model, jar, plain, kinds);
         Map<String, ClassData> out = new TreeMap<>(model);
         told.forEach((method, is) -> {
             if (is.stream().anyMatch(tested::contains)) return;
+            // One whose class answers for itself what the mod asks of any.
+            for (String name : is) {
+                if (!asked.isEmpty() && model.get(name).methods.stream().anyMatch(m -> !m.isStatic() && !m.name().startsWith("<") && asked.contains(m.name() + m.descriptor()))) return;
+            }
             int at = method.lastIndexOf('.');
             // aconst_null, areturn
             out.compute(method.substring(0, at), (name, c) -> c.with(method.substring(at + 1), new byte[] {0x01, (byte) 0xb0}));
         });
         return out;
+    }
+
+    /** What a block is asked through, and an item: its state, its stack. */
+    private static final java.util.Set<String> HOLDERS = java.util.Set.of("net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase", "net/minecraft/world/level/block/state/BlockState",
+            "net/neoforged/neoforge/common/extensions/IBlockStateExtension", "net/minecraft/world/item/ItemStack", "net/neoforged/neoforge/common/extensions/IItemStackExtension");
+    private static final String MOB = "net/minecraft/world/entity/Mob";
+
+    /**
+     * What the mod asks of a block or an item that may be any of the game's, as each method's name and descriptor: of the thing itself, or of what its state or its stack asks of it (BlockState.isPathfindable, its
+     * block's). A mod with a living being of its own has the game's paths found for it, which ask each block on the way whether one walks through it.
+     */
+    private static java.util.Set<String> asked(Map<String, ClassData> model, Map<String, ClassData> jar, java.util.Set<String> plain, java.util.Set<String> kinds) {
+        java.util.Set<String> out = new java.util.HashSet<>(), seen = new java.util.HashSet<>();
+        for (ClassData c : jar.values()) {
+            for (ClassData.Method m : c.methods) asked(c, m, model, plain, kinds, out, seen);
+            String up = c.superName;
+            for (int k = 0; k < 64 && up != null && !up.equals(MOB); k++) up = jar.containsKey(up) ? jar.get(up).superName : model.get(up) instanceof ClassData u ? u.superName : null;
+            if (MOB.equals(up)) through("net/minecraft/world/level/block/state/BlockState", "isPathfindable", "(Lnet/minecraft/world/level/pathfinder/PathComputationType;)Z", model, plain, kinds, out, seen);
+        }
+        return out;
+    }
+
+    private static void asked(ClassData c, ClassData.Method m, Map<String, ClassData> model, java.util.Set<String> plain, java.util.Set<String> kinds, java.util.Set<String> into, java.util.Set<String> seen) {
+        if (m.body() == null) return;
+        List<Bytecode.Insn> code;
+        try {
+            code = Bytecode.decode(m.body().code());
+        } catch (Bytecode.Invalid | ClassData.Malformed e) {
+            return;
+        }
+        for (Bytecode.Insn i : code) {
+            // Not invokespecial: a class of the mod's calling the one above it asks its own block.
+            if (!i.name().equals("invokevirtual") && !i.name().equals("invokeinterface")) continue;
+            String[] called = c.pool.member(i.index());
+            if (HOLDERS.contains(called[0])) through(called[0], called[1], called[2], model, plain, kinds, into, seen);
+            else if ((plain.contains(called[0]) || kinds.contains(called[0])) && !called[0].startsWith("java/")) into.add(called[1] + called[2]);
+        }
+    }
+
+    /** What a method of a state or a stack asks of its block or its item. */
+    private static void through(String holder, String name, String descriptor, Map<String, ClassData> model, java.util.Set<String> plain, java.util.Set<String> kinds, java.util.Set<String> into, java.util.Set<String> seen) {
+        if (!seen.add(holder + "." + name + descriptor)) return;
+        java.util.Set<String> all = new java.util.LinkedHashSet<>();
+        supers(holder, model, all);
+        for (String at : all) {
+            if (!(model.get(at) instanceof ClassData c) || at.startsWith("java/")) continue;
+            for (ClassData.Method m : c.methods) {
+                if (m.name().equals(name) && m.descriptor().equals(descriptor)) asked(c, m, model, plain, kinds, into, seen);
+            }
+        }
     }
 
     /** All that a class of the model is: itself, its superclasses, their interfaces. */

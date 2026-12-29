@@ -47,6 +47,13 @@ final class LibraryTest {
         // A stand-in that casts to one, given as the mod's: what falls (FallingBlock) is told from the rest, and with it all that is one.
         ClassData falling = model.get("net/minecraft/world/level/block/AnvilBlock");
         c.yes("a class made on one doesn't tell it", !makes(Library.kinds(model, Map.of(anvil, falling)).get(blocks), "kindAnvilBlock"));
+        // What walks asks each block whether one walks through it: an anvil says no by itself, a glazed block nothing of its own.
+        String walks = "net/minecraft/world/level/pathfinder/WalkNodeEvaluator", cow = "net/minecraft/world/entity/animal/Cow";
+        c.yes("nothing asks an anvil anything", !makes(bare.get(blocks), "kindAnvilBlock"));
+        c.yes("one that answers for itself what the mod asks", makes(Library.kinds(model, Map.of(walks, model.get(walks))).get(blocks), "kindAnvilBlock"));
+        ClassData walked = Library.kinds(model, Map.of("made/Up", model.get(cow))).get(blocks);
+        c.yes("and what a living being of the mod's has asked for it", makes(walked, "kindAnvilBlock") && !makes(walked, "kindGlazedTerracottaBlock"));
+        c.yes("of blocks alone", !makes(Library.kinds(model, Map.of("made/Up", model.get(cow))).get(items), "kindPickaxeItem"));
         System.exit(c.done());
     }
 
