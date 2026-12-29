@@ -65,6 +65,10 @@ public class CommandSourceStack implements net.minecraft.commands.ExecutionComma
         return level.getServer();
     }
 
+    public net.minecraft.core.RegistryAccess registryAccess() {
+        return level.registryAccess();
+    }
+
     public boolean hasPermission(int level) {
         return permissionLevel >= level;
     }

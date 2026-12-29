@@ -1,6 +1,8 @@
 package com.mojang.brigadier.builder;
 
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.RedirectModifier;
+import com.mojang.brigadier.SingleRedirectModifier;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.RootCommandNode;
 import java.util.Collection;
@@ -11,17 +13,22 @@ public abstract class ArgumentBuilder<S, T extends ArgumentBuilder<S, T>> {
     private final RootCommandNode<S> arguments = new RootCommandNode<>();
     private Command<S> command;
     private Predicate<S> requirement = s -> true;
+    private CommandNode<S> target;
+    private RedirectModifier<S> modifier;
+    private boolean forks;
 
     public ArgumentBuilder() {}
 
     protected abstract T getThis();
 
     public T then(ArgumentBuilder<S, ?> argument) {
+        if (target != null) throw new IllegalStateException("Cannot add children to a redirected node");
         arguments.addChild(argument.build());
         return getThis();
     }
 
     public T then(CommandNode<S> argument) {
+        if (target != null) throw new IllegalStateException("Cannot add children to a redirected node");
         arguments.addChild(argument);
         return getThis();
     }
@@ -46,6 +53,39 @@ public abstract class ArgumentBuilder<S, T extends ArgumentBuilder<S, T>> {
 
     public Predicate<S> getRequirement() {
         return requirement;
+    }
+
+    /** It goes on as another command does. */
+    public T redirect(CommandNode<S> target) {
+        return forward(target, null, false);
+    }
+
+    public T redirect(CommandNode<S> target, SingleRedirectModifier<S> modifier) {
+        return forward(target, modifier == null ? null : context -> java.util.Collections.singleton(modifier.apply(context)), false);
+    }
+
+    public T fork(CommandNode<S> target, RedirectModifier<S> modifier) {
+        return forward(target, modifier, true);
+    }
+
+    public T forward(CommandNode<S> target, RedirectModifier<S> modifier, boolean fork) {
+        if (!arguments.getChildren().isEmpty()) throw new IllegalStateException("Cannot forward a node with children");
+        this.target = target;
+        this.modifier = modifier;
+        this.forks = fork;
+        return getThis();
+    }
+
+    public CommandNode<S> getRedirect() {
+        return target;
+    }
+
+    public RedirectModifier<S> getRedirectModifier() {
+        return modifier;
+    }
+
+    public boolean isFork() {
+        return forks;
     }
 
     public abstract CommandNode<S> build();

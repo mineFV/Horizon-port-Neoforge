@@ -1,5 +1,5 @@
 package com.mojang.brigadier.exceptions;
 
-/** Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run. */
+/** The stand-in for Brigadier's CommandExceptionType: a kind of reason for a command to fail. */
 public interface CommandExceptionType {
 }

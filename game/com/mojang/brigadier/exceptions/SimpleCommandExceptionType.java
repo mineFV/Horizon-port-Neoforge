@@ -1,5 +1,6 @@
 package com.mojang.brigadier.exceptions;
 
+import com.mojang.brigadier.ImmutableStringReader;
 import com.mojang.brigadier.Message;
 
 /** The stand-in for Brigadier's SimpleCommandExceptionType: one reason for a command to fail. */
@@ -12,6 +13,10 @@ public class SimpleCommandExceptionType implements CommandExceptionType {
 
     public CommandSyntaxException create() {
         return new CommandSyntaxException(this, message);
+    }
+
+    public CommandSyntaxException createWithContext(ImmutableStringReader reader) {
+        return new CommandSyntaxException(this, message, reader.getString(), reader.getCursor());
     }
 
     @Override

@@ -26,7 +26,7 @@ public class LiteralArgumentBuilder<S> extends ArgumentBuilder<S, LiteralArgumen
 
     @Override
     public LiteralCommandNode<S> build() {
-        LiteralCommandNode<S> result = new LiteralCommandNode<>(literal, getCommand(), getRequirement());
+        LiteralCommandNode<S> result = new LiteralCommandNode<>(literal, getCommand(), getRequirement(), getRedirect(), getRedirectModifier(), isFork());
         for (CommandNode<S> argument : getArguments()) result.addChild(argument);
         return result;
     }

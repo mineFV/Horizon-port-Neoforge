@@ -1,16 +1,42 @@
 package com.mojang.brigadier.tree;
 
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.RedirectModifier;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 
 /** The stand-in for Brigadier's LiteralCommandNode: a word of a command. */
 public class LiteralCommandNode<S> extends CommandNode<S> {
     private final String literal;
 
-    /** Not Brigadier's: its own takes where the command goes on elsewhere, which isn't modelled. */
-    public LiteralCommandNode(String literal, Command<S> command, Predicate<S> requirement) {
-        super(command, requirement);
+    public LiteralCommandNode(String literal, Command<S> command, Predicate<S> requirement, CommandNode<S> redirect, RedirectModifier<S> modifier, boolean forks) {
+        super(command, requirement, redirect, modifier, forks);
         this.literal = literal;
+    }
+
+    @Override
+    public CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
+        return literal.toLowerCase(java.util.Locale.ROOT).startsWith(builder.getRemainingLowerCase()) ? builder.suggest(literal).buildFuture() : Suggestions.empty();
+    }
+
+    @Override
+    public Collection<String> getExamples() {
+        return Collections.singleton(literal);
+    }
+
+    @Override
+    public LiteralArgumentBuilder<S> createBuilder() {
+        LiteralArgumentBuilder<S> builder = LiteralArgumentBuilder.literal(literal);
+        builder.requires(getRequirement());
+        builder.forward(getRedirect(), getRedirectModifier(), isFork());
+        if (getCommand() != null) builder.executes(getCommand());
+        return builder;
     }
 
     public String getLiteral() {

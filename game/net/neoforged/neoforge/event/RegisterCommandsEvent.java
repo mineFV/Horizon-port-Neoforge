@@ -19,6 +19,11 @@ public class RegisterCommandsEvent extends net.neoforged.bus.api.Event {
         return dispatcher;
     }
 
+    /** What a command reads the names of items and blocks with. */
+    public net.minecraft.commands.CommandBuildContext getBuildContext() {
+        return net.minecraft.commands.CommandBuildContext.simple(net.minecraft.core.HorizonAccess.INSTANCE, net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS);
+    }
+
     public Commands.CommandSelection getCommandSelection() {
         return environment;
     }
