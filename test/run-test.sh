@@ -719,7 +719,7 @@ says "$TR/out/translated.rs" '/// `java.lang.String.concat(Ljava/lang/String;)Lj
 says "$TR/out/translated.rs" 'fn jnative_double_text(d: f64) -> JR<Ref> {'
 lacks "$TR/out/translated.rs" '/// `java.lang.String.repeat'"'"'(Ljava'
 # Collections: the model's HashMap (the JDK's order), and Object's methods first on a lambda of Comparator.
-says "$TR/out/translated.rs" '/// `java.util.HashMap.putVal(ILjava/lang/Object;Ljava/lang/Object;ZZ)Ljava/lang/Object;`, translated from its bytecode.'
+says "$TR/out/translated.rs" '/// `java.util.HashMap.insertAtTail(Ljava/lang/Object;Ljava/lang/Object;ZZ)Ljava/lang/Object;`, translated from its bytecode.'
 says "$TR/out/translated.rs" 'fn jnative_array_like(a: Ref, length: i32) -> JR<Ref> {'
 # The flow as Rust's own loops and labelled blocks (Ramsey's structuring), not a match on the block in a loop.
 says "$TR/out/translated.rs" ": loop {"

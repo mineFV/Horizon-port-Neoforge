@@ -2,6 +2,7 @@ package com.example.numbers;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -79,14 +80,16 @@ public final class Rings {
         array = null;
     }
 
-    /** What makes rings without looking it: a linked map's entries, a tree map's, a whole and its parts, an exception. */
+    /** What makes rings without looking it: a linked list's nodes, a whole and its parts, an exception; plus array-backed maps. */
     public static String mixed(int n) {
         Map<String, Integer> linked = new LinkedHashMap<>();
         TreeMap<Integer, String> tree = new TreeMap<>();
+        LinkedList<String> list = new LinkedList<>();
         Whole whole = new Whole();
         for (int i = 0; i < n; i++) {
             linked.put("k" + i, i);
             tree.put(i * 7 % n, "v" + i);
+            list.add("l" + i);
             whole.parts.add(new Part(whole, "p" + i));
         }
         String thrown;
@@ -95,6 +98,6 @@ public final class Rings {
         } catch (IndexOutOfBoundsException e) {
             thrown = e.getMessage();
         }
-        return linked + " " + tree + " " + whole.size.getAsInt() + " " + whole.parts.get(n - 1).name() + " " + thrown;
+        return linked + " " + tree + " " + list.size() + " " + whole.size.getAsInt() + " " + whole.parts.get(n - 1).name() + " " + thrown;
     }
 }

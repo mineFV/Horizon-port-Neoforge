@@ -1,4 +1,7 @@
 package java.util;
 
-/** The model of java.util.SequencedSet (Java 21). reversed() isn't modelled. */
-public interface SequencedSet<E> extends SequencedCollection<E>, Set<E> {}
+/** The model of java.util.SequencedSet (Java 21). */
+public interface SequencedSet<E> extends SequencedCollection<E>, Set<E> {
+    @Override
+    SequencedSet<E> reversed();
+}

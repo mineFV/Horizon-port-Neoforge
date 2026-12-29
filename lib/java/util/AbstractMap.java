@@ -202,14 +202,15 @@ public abstract class AbstractMap<K, V> implements Map<K, V> {
     public String toString() {
         Iterator<Map.Entry<K, V>> i = entrySet().iterator();
         if (!i.hasNext()) return "{}";
-        String s = "{";
+        StringBuilder sb = new StringBuilder();
+        sb.append('{');
         for (;;) {
             Map.Entry<K, V> e = i.next();
             K key = e.getKey();
             V value = e.getValue();
-            s = s.concat(key == this ? "(this Map)" : String.valueOf(key)).concat("=").concat(value == this ? "(this Map)" : String.valueOf(value));
-            if (!i.hasNext()) return s.concat("}");
-            s = s.concat(", ");
+            sb.append(key == this ? "(this Map)" : key).append('=').append(value == this ? "(this Map)" : value);
+            if (!i.hasNext()) return sb.append('}').toString();
+            sb.append(", ");
         }
     }
 

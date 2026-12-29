@@ -1,6 +1,6 @@
 package java.util;
 
-/** The model of java.util.NavigableMap: its views (descendingMap, the sub-maps) aren't modelled. */
+/** The model of java.util.NavigableMap. */
 public interface NavigableMap<K, V> extends SortedMap<K, V> {
     Map.Entry<K, V> lowerEntry(K key);
 
@@ -18,11 +18,41 @@ public interface NavigableMap<K, V> extends SortedMap<K, V> {
 
     K higherKey(K key);
 
+    @Override
     Map.Entry<K, V> firstEntry();
 
+    @Override
     Map.Entry<K, V> lastEntry();
 
+    @Override
     Map.Entry<K, V> pollFirstEntry();
 
+    @Override
     Map.Entry<K, V> pollLastEntry();
+
+    NavigableMap<K, V> descendingMap();
+
+    NavigableSet<K> navigableKeySet();
+
+    NavigableSet<K> descendingKeySet();
+
+    NavigableMap<K, V> subMap(K fromKey, boolean fromInclusive, K toKey, boolean toInclusive);
+
+    NavigableMap<K, V> headMap(K toKey, boolean inclusive);
+
+    NavigableMap<K, V> tailMap(K fromKey, boolean inclusive);
+
+    @Override
+    SortedMap<K, V> subMap(K fromKey, K toKey);
+
+    @Override
+    SortedMap<K, V> headMap(K toKey);
+
+    @Override
+    SortedMap<K, V> tailMap(K fromKey);
+
+    @Override
+    default NavigableMap<K, V> reversed() {
+        return this.descendingMap();
+    }
 }

@@ -118,12 +118,13 @@ public abstract class AbstractCollection<E> implements Collection<E> {
     public String toString() {
         Iterator<E> it = iterator();
         if (!it.hasNext()) return "[]";
-        String s = "[";
+        StringBuilder sb = new StringBuilder();
+        sb.append('[');
         for (;;) {
             E e = it.next();
-            s = s.concat(e == this ? "(this Collection)" : String.valueOf(e));
-            if (!it.hasNext()) return s.concat("]");
-            s = s.concat(", ");
+            sb.append(e == this ? "(this Collection)" : e);
+            if (!it.hasNext()) return sb.append(']').toString();
+            sb.append(", ");
         }
     }
 }

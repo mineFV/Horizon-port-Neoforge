@@ -9,10 +9,13 @@ Messages of the exceptions the model throws follow the JDK the tests run on (`te
 them with the real thing. Two are known to differ, and say so in the module: a NullPointerException has no
 message (the JDK builds one from the bytecode), nor has a ClassCastException (the JDK's names class loaders).
 
-Collections are written from how the JDK's behave, where a program can see it: a HashMap (and HashSet,
-LinkedHashMap's table) iterates in the JDK's order, from the same table sizes, hash spreading, bins, growth and
-splits, and computeIfAbsent, compute and merge put a new key at the start of its bin as the JDK's do. What differs,
-and why:
+Collections are written from how the JDK's behave, where a program can see it: a HashMap (backed by an
+index-addressed Cell array, parallel next-slot indices, and power-of-two bucket heads, avoiding object cycles while
+serving live Map.Entry instances directly; shared by HashSet and extended by LinkedHashMap with parallel prev/next
+index arrays) iterates in the JDK's order, from the same table sizes, hash spreading, bins, growth and splits, pre-64
+bin-length resizing, and computeIfAbsent, compute and merge putting a new key at the start of its bin as the JDK's
+do. EnumMap uses ordinal-indexed value and presence arrays; EnumSet uses a single unified class (OrdinalSet) over a
+long[] of words for any number of enum constants, both with weakly consistent iterators. What differs, and why:
 
 - a bin of nine keys or more in a table of 64 or more is a red-black tree in the JDK, which iterates its root
   first; the model keeps it a list. The JDK's tree orders keys of no common Comparable class by their class names
@@ -101,10 +104,11 @@ where it isn't or can't be told, as another system than a Unix one is. Files: is
 refused where the system refuses (the JDK's exceptions aren't made). Not modelled: the rest of Files, the file system,
 subpath, startsWith, endsWith, relativize, URIs, File.
 
-A TreeMap (and TreeSet) is CLR's red-black tree, as the JDK's: the same keys put and removed in the same order make
-the same tree, and the comparator is asked about the same pairs (the test counts them). A TreeMap made from a
-sorted map is built one put at a time here, where the JDK builds it balanced at once: the same map, other pairs
-compared.
+A TreeMap (and TreeSet, backed by a NavigableMap) is an index-addressed AVL tree (no reference cycles between nodes;
+deleting a two-child node swaps slot links with its in-order successor). Its observable results, order, views
+(subMap, headMap, tailMap, descendingMap, reversed, navigableKeySet, descendingKeySet — all views served by one
+range-and-direction class), exceptions and spliterators match the JDK's; the comparator may be asked about other
+pairs than the JDK's red-black tree asks. A TreeMap made from a sorted map is built one put at a time here.
 
 A started Thread is a thread of the system's, which runs run() as its current thread; Object.wait and notify go
 by the monitors' table (notify wakes every waiter: for all but one, a wake-up of their own, which Java allows). A
@@ -121,12 +125,15 @@ to run once and cancel what runs again and again; shut down at once, they hand b
 order it was due: the JDK's order isn't checked past two). Not modelled: their policies, interrupts (cancelling a task
 that runs, asking to interrupt it, refuses).
 
-A SequencedMap's first entry and a LinkedHashMap's last, taken or removed, are copies that can't be set
-(jdk.internal.util.NullableKeyValueHolder, "not supported"), as the JDK's defaults give them on Java 21 and 25 alike.
-Its values, keys and entries as sequenced views (2026-12-22, for Mekanism's module containers) are those defaults' own,
-SequencedMapView, which call the map's views and refuse adding, observed on both; a LinkedHashMap's too, where the JDK
-gives its values(), keySet() and entrySet() themselves (addAll of nothing is refused here, and `==` tells them apart).
-Not modelled: reversed, and getLast, whose default goes through it.
+A SequencedMap's first and last entries, taken or removed, are copies that can't be set
+(jdk.internal.util.NullableKeyValueHolder, "not supported"), as the JDK's defaults give them on Java 21 and 25 alike
+(TreeMap's own navigable entry methods return AbstractMap.SimpleImmutableEntry, whose setValue throws with no
+message, as the JDK's do). LinkedHashMap implements putFirst, putLast, reversed(), access order, removeEldestEntry,
+and returns its own sequenced keySet(), values() and entrySet() views (`==` holds); LinkedHashSet implements
+addFirst, addLast, getFirst, getLast, removeFirst, removeLast and reversed(). Other SequencedMap implementations use
+SequencedMapView for their default sequenced views. List.reversed(), Deque.reversed(), LinkedList.reversed(), and
+the default SortedMap.reversed()/SortedSet.reversed() (for non-navigable sorted collections) aren't modelled and
+throw UnsupportedOperationException.
 
 java.time (2026-11-26 and 2026-12-22, for Mekanism's holidays): Month's twelve constants and their numbers; LocalDate, a
 date of the ISO calendar from its year, month and day or from the days since 1970, what it says of itself, its order,
@@ -186,9 +193,9 @@ digit is one too), and has a Pattern split at any other; `matches`, `replaceFirs
 `splitWithDelimiters` are Pattern's.
 
 Not modelled: toArray's runtime types beyond copying an array's own class, Class.getComponentType, Stream.gather
-and Gatherers, Collectors.groupingByConcurrent, Collectors.toConcurrentMap, list iterators, reversed views, the
-views of sorted maps and sets (headMap, subSet, descendingMap...), the other concurrent collections, interrupts,
-cached thread pools, CompletableFuture's Async stages, timeouts and either stages.
+and Gatherers, Collectors.groupingByConcurrent, Collectors.toConcurrentMap, list iterators, reversed views of lists
+and deques, the other concurrent collections, interrupts, cached thread pools, CompletableFuture's Async stages,
+timeouts and either stages.
 
 
 A class's loader (Class.getClassLoader) is one object, the mod's, for the mod's own classes and the threads' context

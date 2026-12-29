@@ -1,77 +1,100 @@
 package java.util;
 
-/** The model of java.util.HashSet: the keys of a HashMap, so it iterates in the JDK's order too. clone isn't modelled. */
+/**
+ * Clean-room model of java.util.HashSet backed by a HashMap (or LinkedHashMap for LinkedHashSet).
+ */
 public class HashSet<E> extends AbstractSet<E> implements Set<E>, Cloneable, java.io.Serializable {
-    transient HashMap<E, Object> map;
+    static final Object MARKER = new Object();
 
-    static final Object PRESENT = new Object();
+    transient HashMap<E, Object> store;
 
     public HashSet() {
-        map = new HashMap<>();
+        store = new HashMap<>();
     }
 
     public HashSet(Collection<? extends E> c) {
-        map = HashMap.newHashMap(Math.max(c.size(), 12));
+        store = new HashMap<>(Math.max(HashMap.capacityFor(c.size()), HashMap.INITIAL_BUCKETS));
         addAll(c);
     }
 
     public HashSet(int initialCapacity, float loadFactor) {
-        map = new HashMap<>(initialCapacity, loadFactor);
+        store = new HashMap<>(initialCapacity, loadFactor);
     }
 
     public HashSet(int initialCapacity) {
-        map = new HashMap<>(initialCapacity);
+        store = new HashMap<>(initialCapacity);
     }
 
-    /** LinkedHashSet's. */
-    HashSet(int initialCapacity, float loadFactor, boolean dummy) {
-        map = new LinkedHashMap<>(initialCapacity, loadFactor);
+    HashSet(int initialCapacity, float loadFactor, boolean linked) {
+        store = new LinkedHashMap<>(initialCapacity, loadFactor);
     }
 
     public static <T> HashSet<T> newHashSet(int numElements) {
-        if (numElements < 0) throw new IllegalArgumentException("Negative number of elements: ".concat(Integer.toString(numElements)));
-        return new HashSet<>(HashMap.calculateHashMapCapacity(numElements));
+        if (numElements < 0) {
+            throw new IllegalArgumentException("Negative number of elements: ".concat(Integer.toString(numElements)));
+        }
+        return new HashSet<>(HashMap.capacityFor(numElements));
     }
 
+    @Override
     public Iterator<E> iterator() {
-        return map.keySet().iterator();
+        return store.keySet().iterator();
     }
 
+    @Override
     public int size() {
-        return map.size();
+        return store.size();
     }
 
+    @Override
     public boolean isEmpty() {
-        return map.isEmpty();
+        return store.isEmpty();
     }
 
+    @Override
     public boolean contains(Object o) {
-        return map.containsKey(o);
+        return store.containsKey(o);
     }
 
+    @Override
     public boolean add(E e) {
-        return map.put(e, PRESENT) == null;
+        return store.put(e, MARKER) == null;
     }
 
+    @Override
     public boolean remove(Object o) {
-        return map.remove(o) == PRESENT;
+        return store.remove(o) == MARKER;
     }
 
+    @Override
     public void clear() {
-        map.clear();
+        store.clear();
     }
 
-    public Object[] toArray() {
-        return map.keySet().toArray();
+    @Override
+    @SuppressWarnings("unchecked")
+    public Object clone() {
+        try {
+            HashSet<E> copy = (HashSet<E>) super.clone();
+            copy.store = (HashMap<E, Object>) store.clone();
+            return copy;
+        } catch (CloneNotSupportedException e) {
+            throw new InternalError(e);
+        }
     }
 
-    public <T> T[] toArray(T[] a) {
-        return map.keySet().toArray(a);
-    }
-
-    /** The map's keys' spliterator: over the table for a HashSet, by the iterator for a LinkedHashSet. */
     @Override
     public Spliterator<E> spliterator() {
-        return map.keySet().spliterator();
+        return store.keySet().spliterator();
+    }
+
+    @Override
+    public Object[] toArray() {
+        return store.keySet().toArray();
+    }
+
+    @Override
+    public <T> T[] toArray(T[] a) {
+        return store.keySet().toArray(a);
     }
 }

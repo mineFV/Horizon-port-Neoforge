@@ -2,6 +2,7 @@ package java.util;
 
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
@@ -11,9 +12,16 @@ import java.util.stream.Stream;
  */
 class SequencedMapView<E> implements SequencedCollection<E> {
     final Collection<E> view;
+    final Supplier<? extends SequencedCollection<E>> reverseView;
 
-    SequencedMapView(Collection<E> view) {
+    SequencedMapView(Collection<E> view, Supplier<? extends SequencedCollection<E>> reverseView) {
         this.view = view;
+        this.reverseView = reverseView;
+    }
+
+    @Override
+    public SequencedCollection<E> reversed() {
+        return reverseView.get();
     }
 
     @Override
@@ -108,8 +116,16 @@ class SequencedMapView<E> implements SequencedCollection<E> {
 
     /** A map's keys or its entries: a set, equal to another of the same elements. */
     static final class OfSet<E> extends SequencedMapView<E> implements SequencedSet<E> {
-        OfSet(Set<E> view) {
-            super(view);
+        private final Supplier<? extends SequencedSet<E>> reverseSet;
+
+        OfSet(Set<E> view, Supplier<? extends SequencedSet<E>> reverseSet) {
+            super(view, reverseSet);
+            this.reverseSet = reverseSet;
+        }
+
+        @Override
+        public SequencedSet<E> reversed() {
+            return reverseSet.get();
         }
 
         @Override
