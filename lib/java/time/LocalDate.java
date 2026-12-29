@@ -33,6 +33,11 @@ public final class LocalDate implements Temporal, ChronoLocalDate, java.io.Seria
      */
     static native int jOffset(long epochSecond);
 
+    /** Not the JDK's: a moment's milliseconds, on the clocks of where the system is. */
+    public static long jLocal(long millis) {
+        return millis + jOffset(Math.floorDiv(millis, 1000L)) * 1000L;
+    }
+
     public static LocalDate now() {
         long now = Math.floorDiv(System.currentTimeMillis(), 1000L);
         return ofEpochDay(Math.floorDiv(now + jOffset(now), 86400L));

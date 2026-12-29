@@ -153,6 +153,13 @@ microseconds) in the system's time zone: the one the JDK takes on Linux (observe
 (2026f against the JDK's). The JDK makes a fixed offset of some other TZ and GMT of the rest: refused, as Windows is. Not
 modelled: the rest of java.time (durations, zones, instants, formats, adding to a date or a time).
 
+java.util.Calendar and GregorianCalendar (2026-12-29, for who asks what day it is): one of now, in the system's zone, whose
+fields are read. Not modelled: setting or adding to them, the weeks, other calendars and zones, java.util.Date.
+
+System's properties (2026-12-29): its separators, its folders (`user.dir`, `user.home`, `java.io.tmpdir`), its user's name and
+its own (`os.name`, `os.arch`), then what the program sets; those of the JVM itself (`java.*`, `sun.*`, `jdk.*`) refuse,
+no JVM being there to say them; any other is unset. Not modelled: the whole of them at once, the environment.
+
 Unicode's tables (case, categories, digits, what is cased) are the JDK's that builds the tool: build.sh runs
 `tools/UnicodeTables.java`, which writes them as Rust statics (data of its Unicode version, no code), and the
 tests compare with that same JDK. String's case conversions are the root locale's, the only rules the model's

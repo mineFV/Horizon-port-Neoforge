@@ -10,7 +10,7 @@ public class Throwable implements java.io.Serializable {
     private StackTraceElement[] trace;
     private Throwable cause = this;
     /** The exceptions suppressed for this one (try-with-resources), none yet when null. */
-    private java.util.ArrayList<Throwable> suppressedExceptions;
+    private Throwable[] suppressedExceptions;
     /** Its fields' defaults are what the runtime's own exceptions (made without a constructor) need: suppression on. */
     private boolean suppressionOff;
 
@@ -41,13 +41,18 @@ public class Throwable implements java.io.Serializable {
         if (exception == this) throw new IllegalArgumentException("Self-suppression not permitted", exception);
         java.util.Objects.requireNonNull(exception, "Cannot suppress a null exception.");
         if (suppressionOff) return;
-        if (suppressedExceptions == null) suppressedExceptions = new java.util.ArrayList<>(1);
-        suppressedExceptions.add(exception);
+        // An array by hand, not a list's: a cast to Throwable[] would ask it of every array there is, which can't be told of one whose class is another program's.
+        int there = suppressedExceptions == null ? 0 : suppressedExceptions.length;
+        Throwable[] all = new Throwable[there + 1];
+        for (int i = 0; i < there; i++) all[i] = suppressedExceptions[i];
+        all[there] = exception;
+        suppressedExceptions = all;
     }
 
     public final Throwable[] getSuppressed() {
-        if (suppressedExceptions == null || suppressedExceptions.isEmpty()) return new Throwable[0];
-        return suppressedExceptions.toArray(new Throwable[0]);
+        Throwable[] all = new Throwable[suppressedExceptions == null ? 0 : suppressedExceptions.length];
+        for (int i = 0; i < all.length; i++) all[i] = suppressedExceptions[i];
+        return all;
     }
 
     public String getMessage() {

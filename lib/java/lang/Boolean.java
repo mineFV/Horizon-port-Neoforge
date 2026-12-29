@@ -22,6 +22,11 @@ public final class Boolean implements java.io.Serializable, Comparable<Boolean> 
     }
 
     /** "true" in any case, nothing else, null included. */
+    /** Whether a system property is set to "true"; not for one no property may be named (none, an empty one). */
+    public static boolean getBoolean(String name) {
+        return name != null && !name.isEmpty() && parseBoolean(System.getProperty(name));
+    }
+
     public static boolean parseBoolean(String s) {
         return "true".equalsIgnoreCase(s);
     }

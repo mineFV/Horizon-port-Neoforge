@@ -1051,6 +1051,29 @@ final class Library {
                         Ok(t)
                     }
                     """)),
+            Map.entry("java/lang/System.jProperty(Ljava/lang/String;)Ljava/lang/String;", new Native("jnative_system_property", """
+                    /// The system's own properties, as a JVM names them there.
+                    #[allow(dead_code)]
+                    fn jnative_system_property(key: &Ref) -> JR<Ref> {
+                        let windows = cfg!(windows);
+                        let env = |name: &str| std::env::var(name).ok();
+                        let value = match String::from_utf16_lossy(&jstring_units(key)?).as_str() {
+                            "file.separator" => Some(std::path::MAIN_SEPARATOR.to_string()),
+                            "path.separator" => Some(if windows { ";" } else { ":" }.to_string()),
+                            "line.separator" => Some(if windows { "\\r\\n" } else { "\\n" }.to_string()),
+                            "user.dir" => std::env::current_dir().ok().map(|p| p.display().to_string()),
+                            "user.home" => env(if windows { "USERPROFILE" } else { "HOME" }),
+                            "user.name" => env(if windows { "USERNAME" } else { "USER" }),
+                            "java.io.tmpdir" => Some(if windows { std::env::temp_dir().display().to_string() } else { "/tmp".to_string() }),
+                            "os.name" if cfg!(target_os = "linux") => Some("Linux".to_string()),
+                            "os.name" if cfg!(target_os = "macos") => Some("Mac OS X".to_string()),
+                            "os.name" if windows => Some("Windows".to_string()),
+                            "os.arch" => Some(match std::env::consts::ARCH { "x86_64" => "amd64", other => other }.to_string()),
+                            _ => None,
+                        };
+                        Ok(value.map_or(None, |v| jstring(&v)))
+                    }
+                    """)),
             Map.entry("java/lang/Thread.jSystemName()Ljava/lang/String;", new Native("jnative_thread_system_name", """
                     /// The system's name for the current thread ("main" for the first), for a thread the translation didn't start.
                     #[allow(dead_code)]
