@@ -50,6 +50,48 @@ final class Library {
         return out;
     }
 
+    /**
+     * The model with, of the stand-ins that hold the game's constants by the thousand (its blocks, its items, its sounds, its tags), those alone that a class of the mod's or another of the model's reads. Each of them is made
+     * from its id by a method of a stand-in's named `named...`: for one nobody reads, those three instructions are taken out of the class's initializer, and its field is left null.
+     */
+    static Map<String, ClassData> named(Map<String, ClassData> model, Map<String, ClassData> jar) {
+        Map<String, List<Bytecode.Insn>> holders = new TreeMap<>();
+        for (ClassData c : model.values()) {
+            if (!standIn(c.name) || c.methods.stream().noneMatch(m -> m.isStatic() && m.name().startsWith("named"))) continue;
+            for (ClassData.Method m : c.methods) if (m.name().equals("<clinit>") && m.body().handlers().isEmpty()) holders.put(c.name, Bytecode.decode(m.body().code()));
+        }
+        java.util.Set<String> read = new java.util.HashSet<>();
+        for (Map<String, ClassData> classes : List.of(model, jar)) {
+            for (ClassData c : classes.values()) {
+                if (c.classRefs.stream().noneMatch(holders::containsKey)) continue;
+                for (ClassData.Method m : c.methods) {
+                    if (m.body() == null) continue;
+                    try {
+                        for (Bytecode.Insn i : Bytecode.decode(m.body().code())) if (i.name().equals("getstatic")) read.add(String.join(".", c.pool.member(i.index())[0], c.pool.member(i.index())[1]));
+                    } catch (Bytecode.Invalid | ClassData.Malformed e) {
+                        // One that doesn't decode isn't translated: it reads none.
+                    }
+                }
+            }
+        }
+        Map<String, ClassData> out = new TreeMap<>(model);
+        holders.forEach((name, code) -> {
+            ClassData c = model.get(name);
+            java.io.ByteArrayOutputStream kept = new java.io.ByteArrayOutputStream();
+            byte[] whole = c.methods.stream().filter(m -> m.name().equals("<clinit>")).findFirst().orElseThrow().body().code();
+            for (int k = 0; k < code.size(); k++) {
+                // One that jumps isn't a list of constants: a jump's length would be wrong once instructions are gone.
+                if (code.get(k).targets().length > 0) return;
+                int n = k + 2 < code.size() && code.get(k).name().startsWith("ldc") && code.get(k + 1).name().equals("invokestatic") && c.pool.member(code.get(k + 1).index())[1].startsWith("named")
+                        && code.get(k + 2).name().equals("putstatic") && !read.contains(name + "." + c.pool.member(code.get(k + 2).index())[1]) ? 3 : 0;
+                k += Math.max(0, n - 1);
+                if (n == 0) kept.write(whole, code.get(k).pc(), (k + 1 < code.size() ? code.get(k + 1).pc() : whole.length) - code.get(k).pc());
+            }
+            out.put(name, c.with("<clinit>", kept.toByteArray()));
+        });
+        return out;
+    }
+
     /** Whether a class of the model stands in for the game's (game/), not for Java's library (lib/). */
     static boolean standIn(String name) {
         return !library(name) && !bridge(name);

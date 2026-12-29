@@ -361,7 +361,7 @@ public final class Main {
             horizon-port-neoforge: NeoForge mods to native mods for Horizon
 
             To port a mod: `dump` (what NeoForge knows of it), `port` (its Java and its content), then
-            `pack` (the package Horizon's launcher builds). README.md shows the three in order.
+            `pack` (the package Horizon's launcher builds). scripts/port.sh runs the three, and gets what they need.
 
               metadata <mod.jar> [--json]
                   What the jar's META-INF/neoforge.mods.toml says: the mod, its licence and

@@ -26,8 +26,6 @@ public final class HorizonParticles {
         if (options instanceof net.minecraft.core.particles.DustParticleOptions dust) {
             return "minecraft:dust " + dust.getColor().x() + " " + dust.getColor().y() + " " + dust.getColor().z() + " " + dust.getScale();
         }
-        if (id == null && options == net.minecraft.core.particles.ParticleTypes.SMOKE) return "minecraft:smoke";
-        if (id == null && options == net.minecraft.core.particles.ParticleTypes.PORTAL) return "minecraft:portal";
         if (id == null) throw new UnsupportedOperationException("the particles " + options + " aren't known (horizon-port-neoforge)");
         return id.toString();
     }

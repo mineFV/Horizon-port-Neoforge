@@ -36,29 +36,16 @@ is just below.
 
 ## Using it
 
-Once, with a JDK 21, Python 3.11, Rust and Horizon's launcher installed:
+With a JDK 21, Python 3.11, Rust and Horizon's launcher installed:
 
 ```bash
-git clone https://github.com/horizon-rust/horizon && git -C horizon checkout a21f8a3947
-git clone https://github.com/mineFV/Horizon-port-Neoforge horizon-port-neoforge
-(cd horizon && cargo build --release -p horizon-port-pack -p cargo-horizon-mod)
-cd horizon-port-neoforge && bash build.sh
+git clone https://github.com/mineFV/Horizon-port-Neoforge && cd Horizon-port-Neoforge
+scripts/port.sh path/to/Mod.jar
 ```
 
-Then for a mod. Its jar may be anywhere: give its path. `SERVER` is the folder of a NeoForge server of the mod's version
-(NeoForge's installer makes one), with `eula=true` in its `eula.txt`, which is yours to write.
-
-```bash
-P="java -Xmx5g -jar build/horizon-port-neoforge.jar"
-$P dump Mod.jar --server SERVER --horizon-src ../horizon --out facts.json
-$P port Mod.jar --server SERVER --horizon-src ../horizon --facts facts.json --refuse-when-run --out bundle
-$P pack bundle --sdk ~/.local/share/horizon-launcher/native/sdk/COMMIT
-horizon-launcher native-build bundle/sdk/MOD_ID --instance NAME --trust-native-code
-```
-
-`COMMIT` is the build of Horizon you play; that folder is empty until the launcher first builds a native mod for it. The
-last line builds the mod into the game: native code isn't sandboxed, so read it first. Mekanism takes some five minutes
-to port, then half an hour and 11 GB of memory to build.
+It fetches what it needs (Horizon's source, a NeoForge server) into `work/`, converts the mod and says where its package
+is. It asks two things: whether you accept Minecraft's EULA, and whether to build the mod into the game, which is native
+code and isn't sandboxed. Mekanism takes some five minutes to convert, then half an hour and 11 GB of memory to build.
 
 Tests: `bash test/run-test.sh`. How it works and why: [CLAUDE.md](CLAUDE.md), and [game/README.md](game/README.md) for
 the game's classes.

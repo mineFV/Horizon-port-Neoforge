@@ -11,6 +11,31 @@ public class Mth {
 
     public Mth() {}
 
+    /** Observed (StorageProbe): what a number has past its floor. */
+    public static float frac(float number) {
+        return number - floor(number);
+    }
+
+    public static double frac(double number) {
+        return number - Math.floor(number);
+    }
+
+    /** Observed (StorageProbe): a colour by its hue, its saturation and its brightness, each from 0 to 1, whole. */
+    public static int hsvToRgb(float hue, float saturation, float value) {
+        int sixth = (int) (hue * 6.0F) % 6;
+        float within = hue * 6.0F - (float) sixth, low = value * (1.0F - saturation), down = value * (1.0F - within * saturation), up = value * (1.0F - (1.0F - within) * saturation);
+        float[] rgb = switch (sixth) {
+            case 0 -> new float[] {value, up, low};
+            case 1 -> new float[] {down, value, low};
+            case 2 -> new float[] {low, value, up};
+            case 3 -> new float[] {low, down, value};
+            case 4 -> new float[] {up, low, value};
+            case 5 -> new float[] {value, low, down};
+            default -> throw new RuntimeException("Something went wrong when converting from HSV to RGB. Input was " + hue + ", " + saturation + ", " + value);
+        };
+        return clamp((int) (rgb[0] * 255.0F), 0, 255) << 16 | clamp((int) (rgb[1] * 255.0F), 0, 255) << 8 | clamp((int) (rgb[2] * 255.0F), 0, 255);
+    }
+
     /**
      * The game's table at the angle's index: the angle times 10430.378 (65536 / 2π) in floats, cut to an int, its low 16
      * bits. Observed (`standins`): every entry, the angles on either side of every entry's edge, past the ints' range, NaN

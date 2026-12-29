@@ -822,7 +822,7 @@ public final class HorizonBridge {
             if (kept == null) return null;
         }
         if (state.getBlock() != kept.getBlockState().getBlock()) return null;
-        kept.setBlockState(state);
+        if (state != kept.getBlockState()) kept.setBlockState(state);
         return kept;
     }
 
@@ -1231,8 +1231,10 @@ public final class HorizonBridge {
         // The state in the world now (its properties may have changed since the last tick); the block entity's
         // follows it when it is still its block's, as the level keeps them together.
         BlockState state = LEVEL.getBlockState(entity.getBlockPos());
-        if (state.getBlock() == entity.getBlockState().getBlock()) entity.setBlockState(state);
-        else state = entity.getBlockState();
+        BlockState own = entity.getBlockState();
+        // Told when it is another alone, as a chunk tells it: what the mod does then isn't little (Mekanism's looks at all its sides).
+        if (state.getBlock() != own.getBlock()) state = own;
+        else if (state != own) entity.setBlockState(state);
         ticker.tick(LEVEL, entity.getBlockPos(), state, entity);
     }
 

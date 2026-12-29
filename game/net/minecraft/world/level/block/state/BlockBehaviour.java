@@ -240,9 +240,6 @@ public abstract class BlockBehaviour implements FeatureElement {
             copy.destroyTime = from.destroyTime;
             copy.explosionResistance = from.explosionResistance;
             copy.mapColor = from.mapColor;
-            copy.isValidSpawn = from.isValidSpawn;
-            copy.isSuffocating = from.isSuffocating;
-            copy.isViewBlocking = from.isViewBlocking;
             copy.lightEmission = from.lightEmission;
             copy.instrument = from.instrument;
             copy.pushReaction = from.pushReaction;
@@ -256,6 +253,14 @@ public abstract class BlockBehaviour implements FeatureElement {
             copy.isAir = from.isAir;
             copy.soundType = from.soundType;
             copy.horizonUnknown = from.horizonUnknown;
+            copy.randomTicks = from.randomTicks;
+            copy.friction = from.friction;
+            copy.speedFactor = from.speedFactor;
+            copy.ignitedByLava = from.ignitedByLava;
+            copy.forceSolidOff = from.forceSolidOff;
+            copy.forceSolidOn = from.forceSolidOn;
+            copy.offsetType = from.offsetType;
+            copy.noTerrainParticles = from.noTerrainParticles;
             return copy;
         }
 
@@ -348,6 +353,116 @@ public abstract class BlockBehaviour implements FeatureElement {
         public Properties strength(float strength) {
             return strength(strength, strength);
         }
+
+        boolean randomTicks, ignitedByLava, forceSolidOff, forceSolidOn, noTerrainParticles;
+        float friction = 0.6F, speedFactor = 1.0F, jumpFactor = 1.0F;
+        OffsetType offsetType = OffsetType.NONE;
+        StatePredicate isRedstoneConductor, hasPostProcess, emissiveRendering;
+
+        /** Observed (essais' explore Particles2): as ofLegacyCopy, and what that one leaves out. */
+        public static Properties ofFullCopy(BlockBehaviour block) {
+            Properties copy = ofLegacyCopy(block), from = block.properties;
+            copy.jumpFactor = from.jumpFactor;
+            copy.isValidSpawn = from.isValidSpawn;
+            copy.isSuffocating = from.isSuffocating;
+            copy.isViewBlocking = from.isViewBlocking;
+            copy.isRedstoneConductor = from.isRedstoneConductor;
+            copy.hasPostProcess = from.hasPostProcess;
+            copy.emissiveRendering = from.emissiveRendering;
+            return copy;
+        }
+
+        public Properties destroyTime(float destroyTime) {
+            this.destroyTime = destroyTime;
+            return this;
+        }
+
+        public Properties explosionResistance(float explosionResistance) {
+            this.explosionResistance = Math.max(0.0F, explosionResistance);
+            return this;
+        }
+
+        public Properties instabreak() {
+            return strength(0.0F);
+        }
+
+        public Properties friction(float friction) {
+            this.friction = friction;
+            return this;
+        }
+
+        public Properties speedFactor(float speedFactor) {
+            this.speedFactor = speedFactor;
+            return this;
+        }
+
+        public Properties jumpFactor(float jumpFactor) {
+            this.jumpFactor = jumpFactor;
+            return this;
+        }
+
+        public Properties randomTicks() {
+            randomTicks = true;
+            return this;
+        }
+
+        public Properties ignitedByLava() {
+            ignitedByLava = true;
+            return this;
+        }
+
+        @Deprecated
+        public Properties forceSolidOff() {
+            forceSolidOff = true;
+            return this;
+        }
+
+        public Properties forceSolidOn() {
+            forceSolidOn = true;
+            return this;
+        }
+
+        public Properties noTerrainParticles() {
+            noTerrainParticles = true;
+            return this;
+        }
+
+        public Properties offsetType(OffsetType offsetType) {
+            this.offsetType = offsetType;
+            return this;
+        }
+
+        public Properties isRedstoneConductor(StatePredicate isRedstoneConductor) {
+            this.isRedstoneConductor = isRedstoneConductor;
+            return this;
+        }
+
+        public Properties hasPostProcess(StatePredicate hasPostProcess) {
+            this.hasPostProcess = hasPostProcess;
+            return this;
+        }
+
+        public Properties emissiveRendering(StatePredicate emissiveRendering) {
+            this.emissiveRendering = emissiveRendering;
+            return this;
+        }
+
+        /** Its drops are the content's, from `dump`'s facts. */
+        @Deprecated
+        public Properties dropsLike(net.minecraft.world.level.block.Block block) {
+            return this;
+        }
+
+        public Properties lootFrom(java.util.function.Supplier<? extends net.minecraft.world.level.block.Block> block) {
+            return this;
+        }
+    }
+
+    /** The stand-in for BlockBehaviour.OffsetType: whether each of a block's is drawn a little aside. */
+    public enum OffsetType {
+        NONE,
+        XZ,
+        XYZ
     }
 
     /** The stand-in for BlockBehaviour.StatePredicate: a test of a state where it is. */

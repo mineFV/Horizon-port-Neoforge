@@ -81,6 +81,19 @@ public abstract class PlayerEvent extends LivingEvent {
         }
     }
 
+    public static class ItemSmeltedEvent extends PlayerEvent {
+        private final ItemStack smelting;
+
+        public ItemSmeltedEvent(Player player, ItemStack crafting) {
+            super(player);
+            this.smelting = crafting;
+        }
+
+        public ItemStack getSmelting() {
+            return smelting;
+        }
+    }
+
     public static class PlayerLoggedInEvent extends PlayerEvent {
         public PlayerLoggedInEvent(Player player) {
             super(player);

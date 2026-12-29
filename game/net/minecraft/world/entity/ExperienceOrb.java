@@ -11,6 +11,11 @@ public class ExperienceOrb extends Entity {
         super(facts);
     }
 
+    /** So much experience at a point, in orbs of the game's sizes: Horizon's own do it (LevelRef::award_experience). */
+    public static void award(net.minecraft.server.level.ServerLevel level, net.minecraft.world.phys.Vec3 pos, int amount) {
+        if (amount > 0) net.minecraft.world.level.HorizonWorld.ask(level, "award " + pos.x + " " + pos.y + " " + pos.z + " " + amount);
+    }
+
     @Override
     public boolean isAttackable() {
         return false;

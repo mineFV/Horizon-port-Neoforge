@@ -1,0 +1,63 @@
+package horizonneo;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/** What of the model goes with a mod's translation: of the game's constants, those alone that something reads. */
+final class LibraryTest {
+    private LibraryTest() {}
+
+    private static final String BLOCKS = "net/minecraft/world/level/block/Blocks", READER = "net/minecraft/world/inventory/CraftingMenu";
+
+    public static void main(String[] args) throws Exception {
+        Checks c = new Checks("the model's constants");
+        Map<String, ClassData> model = Library.classes();
+        ClassData whole = model.get(BLOCKS);
+        List<String> all = made(whole);
+        c.yes("the game's blocks are all there", all.size() > 1000 && all.contains("STONE") && all.contains("DIAMOND_BLOCK"));
+
+        // The crafting table's menu, which alone reads its block: in the model, then out of it, then the mod's.
+        Map<String, ClassData> without = new TreeMap<>(model);
+        ClassData reader = without.remove(READER);
+        List<String> with = made(Library.named(model, Map.of()).get(BLOCKS)), less = made(Library.named(without, Map.of()).get(BLOCKS));
+        c.yes("a few are left, of the thousand", !with.isEmpty() && with.size() < 200);
+        c.yes("those a stand-in reads", with.contains("CRAFTING_TABLE"));
+        c.yes("none that nothing reads", !with.contains("CHISELED_TUFF_BRICKS") && !less.contains("CRAFTING_TABLE"));
+        c.same("those a class of the mod's reads", with, made(Library.named(without, Map.of(READER, reader)).get(BLOCKS)));
+        c.yes("in the order they were", all.stream().filter(with::contains).toList().equals(with));
+
+        // The class is the same otherwise, and the one it was made from isn't touched.
+        ClassData fewer = Library.named(model, Map.of()).get(BLOCKS);
+        c.same("its fields are all declared still", whole.fields.size(), fewer.fields.size());
+        c.same("its other methods as they were", methods(whole), methods(fewer));
+        c.same("the model itself isn't changed", all, made(model.get(BLOCKS)));
+        c.yes("the initializer ends as it did", last(whole).equals("return") && last(fewer).equals("return"));
+        c.yes("a class that holds no such constants is the same one", Library.named(model, Map.of()).get("java/lang/Integer") == model.get("java/lang/Integer"));
+        System.exit(c.done());
+    }
+
+    /** The constants a class's initializer makes from their names, in order. */
+    private static List<String> made(ClassData c) {
+        List<String> out = new ArrayList<>();
+        List<Bytecode.Insn> code = Bytecode.decode(initializer(c).body().code());
+        for (int k = 1; k < code.size(); k++) {
+            if (code.get(k).name().equals("putstatic") && code.get(k - 1).name().equals("invokestatic") && c.pool.member(code.get(k - 1).index())[1].startsWith("named")) out.add(c.pool.member(code.get(k).index())[1]);
+        }
+        return out;
+    }
+
+    private static ClassData.Method initializer(ClassData c) {
+        return c.methods.stream().filter(m -> m.name().equals("<clinit>")).findFirst().orElseThrow();
+    }
+
+    private static String last(ClassData c) {
+        List<Bytecode.Insn> code = Bytecode.decode(initializer(c).body().code());
+        return code.get(code.size() - 1).name();
+    }
+
+    private static List<String> methods(ClassData c) {
+        return c.methods.stream().filter(m -> !m.name().equals("<clinit>")).map(m -> m.name() + m.descriptor() + (m.body() == null ? "" : java.util.Arrays.hashCode(m.body().code()))).toList();
+    }
+}

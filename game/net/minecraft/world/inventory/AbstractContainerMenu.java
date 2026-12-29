@@ -59,10 +59,25 @@ public abstract class AbstractContainerMenu {
         return slot == -1 || slot == SLOT_CLICKED_OUTSIDE || slot < slots.size();
     }
 
+    /** Observed (StorageProbe). */
+    protected static void checkContainerSize(net.minecraft.world.Container container, int minSize) {
+        int size = container.getContainerSize();
+        if (size < minSize) throw new IllegalArgumentException("Container size " + size + " is smaller than expected " + minSize);
+    }
+
+    protected static void checkContainerDataCount(ContainerData intArray, int minSize) {
+        int count = intArray.getCount();
+        if (count < minSize) throw new IllegalArgumentException("Container data count " + count + " is smaller than expected " + minSize);
+    }
+
     protected Slot addSlot(Slot slot) {
         slot.index = slots.size();
         slots.add(slot);
         return slot;
+    }
+
+    protected void addDataSlots(ContainerData array) {
+        for (int i = 0; i < array.getCount(); i++) addDataSlot(DataSlot.forContainer(array, i));
     }
 
     protected DataSlot addDataSlot(DataSlot dataSlot) {

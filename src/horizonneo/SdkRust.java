@@ -1153,6 +1153,11 @@ final class SdkRust {
                     told::recipes_came();
                 }
 
+                /// The advancements that a trigger of the mod's own has a part in: Horizon passes over a content file that names one, and takes them here.
+                fn data_pack_files(&self, _: &mut dyn ServerHost, event: &mut mod_api::DataPackFilesEvent<'_>) {
+                    event.files.extend(types::ADVANCEMENTS.iter().map(|&(file, text)| (file.to_owned(), text.as_bytes().to_vec())));
+                }
+
                 /// The names of the item, block and fluid tags of the data, as a server reads it: Horizon says what a tag holds, not which tags
                 /// there are, and the mod's Java looks for all those one of the game's items is in (HorizonTags.tags).
                 fn add_server_reload_listeners(&self, _: &dyn Host, event: &mut AddServerReloadListenersEvent<'_>) {
@@ -2005,6 +2010,8 @@ final class SdkRust {
                                 let state = level.block_state(&*host, pos)?;
                                 level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()
                             }
+                            // So much experience at a point, in orbs of the game's sizes (ExperienceOrb.award).
+                            ["award", x, y, z, amount] => level.award_experience(&mut *host, x.parse().ok()?, y.parse().ok()?, z.parse().ok()?, amount.parse().ok()?).to_string(),
                             ["checklight", x, y, z] => level.check_light(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
                             ["dimension"] => dimension?.to_string(),
                             _ => there(&*host, level, &words)?,

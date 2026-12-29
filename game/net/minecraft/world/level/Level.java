@@ -354,6 +354,26 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
     @Override
     public native void close();
 
+    /** A chunk by one of its blocks. */
+    public net.minecraft.world.level.chunk.LevelChunk getChunkAt(net.minecraft.core.BlockPos pos) {
+        return (net.minecraft.world.level.chunk.LevelChunk) getChunk(net.minecraft.core.SectionPos.blockToSectionCoord(pos.getX()), net.minecraft.core.SectionPos.blockToSectionCoord(pos.getZ()), net.minecraft.world.level.chunk.status.ChunkStatus.FULL, true);
+    }
+
+    /**
+     * NeoForge's own: what a level does once a chunk has a block's new state, told apart for who sets one without it. Here a state is set by Horizon, which has done it all by then: its clients are told again, and its neighbours when
+     * the flags say so.
+     */
+    public void markAndNotifyBlock(net.minecraft.core.BlockPos pos, net.minecraft.world.level.chunk.LevelChunk chunk, net.minecraft.world.level.block.state.BlockState before, net.minecraft.world.level.block.state.BlockState now,
+            int flags, int recursion) {
+        if ((flags & 2) != 0) sendBlockUpdated(pos, before, now, flags);
+        if ((flags & 1) == 0) return;
+        updateNeighborsAt(pos, before.getBlock());
+        if (!isClientSide && now.hasAnalogOutputSignal()) updateNeighbourForOutputSignal(pos, now.getBlock());
+    }
+
+    /** A sound for the player of this very client alone: a server's plays none. */
+    public void playLocalSound(double x, double y, double z, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource category, float volume, float pitch, boolean distanceDelay) {}
+
     /** An event of a block's: a server's level runs it (ServerLevel). */
     public void blockEvent(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block, int eventID, int eventParam) {}
 

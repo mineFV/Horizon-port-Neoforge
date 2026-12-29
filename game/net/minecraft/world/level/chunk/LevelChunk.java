@@ -17,6 +17,9 @@ public class LevelChunk extends net.minecraft.world.level.chunk.ChunkAccess impl
     public net.minecraft.world.level.Level getLevel() {
         return level;
     }
+
+    /** Whether its level has it: Horizon's to say. */
+    public void setLoaded(boolean loaded) {}
     /**
      * The block entity at a position of this chunk: the level's own object there (Level.getBlockEntity: the bridge's,
      * from its first tick in Horizon), whatever the position's class (a MutableBlockPos, as Mekanism's OrphanPathFinder

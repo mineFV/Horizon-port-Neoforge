@@ -134,7 +134,7 @@ final class Content {
             oracle = oracle(report, from.getFileName().toString());
         }
         Path carried = from.resolve("carry");
-        if (facts != null && Files.isDirectory(carried)) oracle = declareLeftOut(facts, carried, from.resolve("outside"), report, oracle);
+        if (facts != null && Files.isDirectory(carried)) oracle = declareLeftOut(facts, carried, from.resolve("outside"), report, oracle, JarRust.classes(jar));
         List<Path> files = Files.isDirectory(carried) ? files(carried) : List.of();
         int count = (int) files.stream().filter(f -> !f.equals(carried.resolve("horizon-mod.toml"))).count();
         Map<String, String> leftOut = leftOut(from.resolve("outside"), report, bundle);
@@ -228,7 +228,7 @@ final class Content {
      * kept out only because their result wasn't declared, and returns what is still left out and what each
      * declaration doesn't reproduce.
      */
-    private static Oracle declareLeftOut(Path facts, Path carried, Path outside, Map<String, Object> report, Oracle oracle) throws IOException {
+    private static Oracle declareLeftOut(Path facts, Path carried, Path outside, Map<String, Object> report, Oracle oracle, Map<String, ClassData> classes) throws IOException {
         Map<String, Object> f;
         try {
             f = Json.object(Json.parse(Files.readString(facts, StandardCharsets.UTF_8)));
@@ -237,7 +237,7 @@ final class Content {
         }
         List<String> blocks = new ArrayList<>();
         for (String what : oracle.unknown().keySet()) if (what.startsWith("block ")) blocks.add(what.substring("block ".length()));
-        Declarations.Made made = Declarations.declare(f, carried, blocks);
+        Declarations.Made made = Declarations.declare(f, carried, blocks, classes);
 
         Map<String, String> unknown = new TreeMap<>(oracle.unknown());
         for (String id : made.declared()) {
