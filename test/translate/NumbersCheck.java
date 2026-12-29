@@ -304,6 +304,12 @@ public final class NumbersCheck {
             p("ring", n, () -> com.example.numbers.Rings.ring(n));
             p("mixed", n, () -> com.example.numbers.Rings.mixed(n));
         }
+        for (int n : new int[] {0, 1, 4}) {
+            p("loopHandler", n, () -> com.example.numbers.Moves.loopHandler(n));
+            p("reassigned", n, () -> com.example.numbers.Moves.reassigned(n));
+        }
+        p("twoThreads", 200, () -> com.example.numbers.Moves.twoThreads(200));
+        p("allArrays", "", com.example.numbers.Moves::allArrays);
     }
 
     /**

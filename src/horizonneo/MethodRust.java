@@ -1085,6 +1085,28 @@ final class MethodRust {
      * transcendental functions give StrictMath's results (fdlibm's), as StrictMath's do.
      */
     static String library(Call c) {
+        if (c.owner().equals("java/lang/Integer")) {
+            return switch (c.name() + c.descriptor()) {
+                case "numberOfLeadingZeros(I)I" -> "($0 as u32).leading_zeros() as i32";
+                case "numberOfTrailingZeros(I)I" -> "($0 as u32).trailing_zeros() as i32";
+                case "bitCount(I)I" -> "($0 as u32).count_ones() as i32";
+                case "rotateLeft(II)I" -> "$0.rotate_left($1 as u32)";
+                case "rotateRight(II)I" -> "$0.rotate_right($1 as u32)";
+                case "reverseBytes(I)I" -> "$0.swap_bytes()";
+                default -> null;
+            };
+        }
+        if (c.owner().equals("java/lang/Long")) {
+            return switch (c.name() + c.descriptor()) {
+                case "numberOfLeadingZeros(J)I" -> "($0 as u64).leading_zeros() as i32";
+                case "numberOfTrailingZeros(J)I" -> "($0 as u64).trailing_zeros() as i32";
+                case "bitCount(J)I" -> "($0 as u64).count_ones() as i32";
+                case "rotateLeft(JI)J" -> "$0.rotate_left($1 as u32)";
+                case "rotateRight(JI)J" -> "$0.rotate_right($1 as u32)";
+                case "reverseBytes(J)J" -> "$0.swap_bytes()";
+                default -> null;
+            };
+        }
         if (!c.owner().equals("java/lang/Math") && !c.owner().equals("java/lang/StrictMath")) return null;
         return switch (c.name() + c.descriptor()) {
             case "abs(I)I", "abs(J)J" -> "$0.wrapping_abs()";
@@ -1248,7 +1270,7 @@ final class MethodRust {
         out.append("/// `").append(owner.replace('/', '.')).append('.').append(m.name()).append(m.descriptor()).append("`, which isn't translated: it refuses when run.\n");
         out.append("#[allow(non_snake_case, unused_variables)]\n");
         out.append("pub fn ").append(function).append('(');
-        for (int k = 0; k < params.size(); k++) out.append(k == 0 ? "" : ", ").append('p').append(k).append(": ").append(rust(params.get(k)));
+        for (int k = 0; k < params.size(); k++) out.append(k == 0 ? "" : ", ").append('p').append(k).append(": ").append(rustParam(params.get(k)));
         String r = ClassData.returns(m.descriptor());
         out.append(") -> JR<").append(r.equals("V") ? "()" : rust(r)).append("> {\n");
         if (initsOnEntry(owner, m, world)) out.append("    ").append(names.init(owner)).append("()?;\n");
@@ -1268,7 +1290,7 @@ final class MethodRust {
         out.append("/// `").append(owner.replace('/', '.')).append('.').append(m.name()).append(m.descriptor()).append("`, of a class that can't be loaded: ").append(missing.replace('/', '.')).append(" isn't there.\n");
         out.append("#[allow(non_snake_case, unused_variables)]\n");
         out.append("pub fn ").append(function).append('(');
-        for (int k = 0; k < params.size(); k++) out.append(k == 0 ? "" : ", ").append('p').append(k).append(": ").append(rust(params.get(k)));
+        for (int k = 0; k < params.size(); k++) out.append(k == 0 ? "" : ", ").append('p').append(k).append(": ").append(rustParam(params.get(k)));
         String r = ClassData.returns(m.descriptor());
         out.append(") -> JR<").append(r.equals("V") ? "()" : rust(r)).append("> {\n");
         out.append("    Err(jno_class(").append(rustText(missing)).append(", ").append(rustText(missing.replace('/', '.'))).append("))\n}\n");
@@ -1289,6 +1311,8 @@ final class MethodRust {
         final Map<Integer, Map<Character, String>> locals = new TreeMap<>();
         /** The stack variables used between blocks: name to kind. */
         final Map<String, Character> stackVars = new TreeMap<>();
+        /** Reference parameters kept borrowed (`&Ref`), because the method never writes their slot. */
+        final Set<String> refParams = new java.util.HashSet<>();
         /** The jumps whose way the server's side decides (MethodRust.sides). */
         final Map<Integer, Boolean> sides;
         int temps;
@@ -1325,15 +1349,22 @@ final class MethodRust {
                 paramSlots.add(slot);
                 slot += t == 'J' || t == 'D' ? 2 : 1;
             }
+            Set<Integer> writtenRefParams = new java.util.HashSet<>();
             for (Insn i : code) {
                 int op = i.op();
                 if (op >= ILOAD && op <= ALOAD) type(i.index(), "IJFDA".charAt(op - ILOAD));
-                else if (op >= ISTORE && op <= ASTORE) type(i.index(), "IJFDA".charAt(op - ISTORE));
-                else if (op == IINC) type(i.index(), 'I');
+                else if (op >= ISTORE && op <= ASTORE) {
+                    type(i.index(), "IJFDA".charAt(op - ISTORE));
+                    if (op == ASTORE) writtenRefParams.add(i.index());
+                } else if (op == IINC) type(i.index(), 'I');
             }
             for (Map<Character, String> types : locals.values()) {
                 if (types.size() == 1) continue;
                 for (Map.Entry<Character, String> e : types.entrySet()) e.setValue(e.getValue() + "_" + Character.toLowerCase(e.getKey()));
+            }
+            for (int k = 0; k < params.size(); k++) {
+                int s = paramSlots.get(k);
+                if (JavaWorld.kind(params.get(k)) == 'A' && !writtenRefParams.contains(s)) refParams.add(locals.get(s).get('A'));
             }
 
             // Basic blocks: where each starts.
@@ -1367,8 +1398,8 @@ final class MethodRust {
             Map<Integer, List<Character>> entry = new HashMap<>();
             entry.put(0, List.of());
             Map<Integer, List<String>> bodies = new TreeMap<>();
-            // Each block's successors: where it branches, then its handlers' blocks.
-            Map<Integer, List<Integer>> succs = new TreeMap<>();
+            // Each block's normal successors, its handlers' blocks, and both joined for structuring.
+            Map<Integer, List<Integer>> normalSuccs = new TreeMap<>(), handlerSuccs = new TreeMap<>(), succs = new TreeMap<>();
             Set<Integer> guardedBlocks = new TreeSet<>();
             boolean flows = false;
             Deque<Integer> work = new ArrayDeque<>(List.of(0));
@@ -1381,6 +1412,7 @@ final class MethodRust {
                 flows |= !block.next.isEmpty() || covering.containsKey(b);
                 List<Integer> out = new ArrayList<>();
                 for (int next : block.next) if (!out.contains(next)) out.add(next);
+                normalSuccs.put(b, new ArrayList<>(out));
                 succs.put(b, out);
                 for (int next : block.next) {
                     List<Character> had = entry.putIfAbsent(next, block.exit);
@@ -1388,42 +1420,58 @@ final class MethodRust {
                     work.add(next);
                 }
                 if (covering.containsKey(b)) {
-                    // The block runs in a closure: what it throws goes to the first handler whose type matches, with
-                    // the exception alone on the stack, or out of the method.
-                    List<String> guarded = new ArrayList<>();
-                    guarded.add("let r: JR<JFlow<" + result + ">> = (|| -> JR<JFlow<" + result + ">> {");
-                    for (String line : lines) guarded.add("    " + line);
-                    guarded.add("    Ok(JFlow::Next)");
-                    guarded.add("})();");
-                    guarded.add("match r {");
-                    guarded.add("    Ok(JFlow::Next) => {}");
-                    guarded.add("    Ok(JFlow::Return(v)) => return Ok(v),");
-                    guarded.add("    Err(e) => {");
-                    boolean all = false;
-                    String sep = "        ";
+                    List<Integer> hTargets = new ArrayList<>();
                     guardedBlocks.add(b);
                     for (ClassData.Handler h : covering.get(b)) {
                         if (h.type() != null && world.absent(h.type())) continue;
                         int target = blockOf.get(at.get(h.handler()));
                         if (!succs.get(b).contains(target)) succs.get(b).add(target);
+                        if (!hTargets.contains(target)) hTargets.add(target);
                         List<Character> had = entry.putIfAbsent(target, List.of('A'));
                         if (had != null && !had.equals(List.of('A'))) throw new Bytecode.Invalid("a handler is also reached with another stack, at block " + target);
                         work.add(target);
-                        String take = "{ " + stackVar(0, 'A') + " = e; block = " + target + "; }";
-                        if (h.type() == null) {
-                            guarded.add(sep + (sep.endsWith("else ") ? "" : "") + take);
-                            all = true;
-                            break;
-                        }
-                        guarded.add(sep + "if jinstanceof(&e, " + names.typeTest(h.type()) + ") == 1 " + take);
-                        sep = "        else ";
+                        stackVar(0, 'A');
+                        if (h.type() == null) break;
                     }
-                    if (!all) guarded.add(sep.endsWith("else ") ? "        else { return Err(e); }" : "        return Err(e);");
-                    guarded.add("    }");
-                    guarded.add("}");
-                    lines = guarded;
+                    handlerSuccs.put(b, hTargets);
                 }
                 bodies.put(b, lines);
+            }
+
+            // Replace clones of Ref temporaries and dead Ref locals/stack vars with moves and `.take()`.
+            moveRefs(bodies, normalSuccs, handlerSuccs);
+
+            for (int b : guardedBlocks) {
+                // The block runs in a closure: what it throws goes to the first handler whose type matches, with
+                // the exception alone on the stack, or out of the method.
+                List<String> lines = bodies.get(b);
+                List<String> guarded = new ArrayList<>();
+                guarded.add("let r: JR<JFlow<" + result + ">> = (|| -> JR<JFlow<" + result + ">> {");
+                for (String line : lines) guarded.add("    " + line);
+                guarded.add("    Ok(JFlow::Next)");
+                guarded.add("})();");
+                guarded.add("match r {");
+                guarded.add("    Ok(JFlow::Next) => {}");
+                guarded.add("    Ok(JFlow::Return(v)) => return Ok(v),");
+                guarded.add("    Err(e) => {");
+                boolean all = false;
+                String sep = "        ";
+                for (ClassData.Handler h : covering.get(b)) {
+                    if (h.type() != null && world.absent(h.type())) continue;
+                    int target = blockOf.get(at.get(h.handler()));
+                    String take = "{ " + stackVar(0, 'A') + " = e; block = " + target + "; }";
+                    if (h.type() == null) {
+                        guarded.add(sep + take);
+                        all = true;
+                        break;
+                    }
+                    guarded.add(sep + "if jinstanceof(&e, " + names.typeTest(h.type()) + ") == 1 " + take);
+                    sep = "        else ";
+                }
+                if (!all) guarded.add(sep.endsWith("else ") ? "        else { return Err(e); }" : "        return Err(e);");
+                guarded.add("    }");
+                guarded.add("}");
+                bodies.put(b, guarded);
             }
 
             StringBuilder out = new StringBuilder();
@@ -1441,6 +1489,13 @@ final class MethodRust {
                 if ("ZBCS".indexOf(p.charAt(0)) >= 0) {
                     out.append("p").append(s).append(": ").append(rust(p));
                     converted.add("    let mut " + name + ": i32 = p" + s + " as i32;");
+                } else if (JavaWorld.kind(p) == 'A') {
+                    if (writtenRefParams.contains(s)) {
+                        out.append("p").append(s).append(": &Ref");
+                        converted.add("    let mut " + name + ": Ref = (*p" + s + ").clone();");
+                    } else {
+                        out.append(name).append(": &Ref");
+                    }
                 } else {
                     out.append("mut ").append(name).append(": ").append(rust(p));
                 }
@@ -1458,9 +1513,10 @@ final class MethodRust {
             // A synchronized method holds its object's (its class object's) monitor while it runs: its body in a
             // closure, the monitor let go however it ends.
             boolean synced = (m.access() & SYNCHRONIZED) != 0;
+            String mon = m.isStatic() ? "&jmonitor" : writtenRefParams.contains(0) ? "p0" : locals.get(0).get('A');
             if (synced) {
-                String monitor = m.isStatic() ? "jclass_object(" + names.id(owner) + ")" : locals.get(0).get('A') + ".clone()";
-                out.append("    let jmonitor: Ref = ").append(monitor).append(";\n    jmonitor_enter").append(ours()).append("(&jmonitor)?;\n");
+                if (m.isStatic()) out.append("    let jmonitor: Ref = jclass_object(").append(names.id(owner)).append(");\n");
+                out.append("    jmonitor_enter").append(ours()).append("(").append(mon).append(")?;\n");
                 String type = "JR<" + (r.equals("V") ? "()" : rust(r)) + ">";
                 out.append("    let jresult: ").append(type).append(" = (|| -> ").append(type).append(" {\n");
             }
@@ -1478,7 +1534,7 @@ final class MethodRust {
                 });
                 out.append("            _ => unreachable!(),\n        }\n    }\n");
             }
-            if (synced) out.append("    })();\n    jmonitor_exit").append(ours()).append("(&jmonitor)?;\n    jresult\n");
+            if (synced) out.append("    })();\n    jmonitor_exit").append(ours()).append("(").append(mon).append(")?;\n    jresult\n");
             out.append("}\n");
             return new Done(out.toString(), helpers);
         }
@@ -1489,6 +1545,169 @@ final class MethodRust {
 
         String local(int slot, char t) {
             return locals.get(slot).get(t);
+        }
+
+        /** One occurrence of a `Ref` variable in a generated statement. */
+        private record RefUse(String var, int start, int end, boolean borrowed, boolean cloned) {}
+
+        /**
+         * Replaces `.clone()` on `Ref` temporaries and dead `Ref` locals/stack vars with moves (`tN`) and `.take()`,
+         * from backward liveness over the blocks and their exception handlers; dead `Ref` temporaries drop at once.
+         */
+        private void moveRefs(Map<Integer, List<String>> bodies, Map<Integer, List<Integer>> normalSuccs, Map<Integer, List<Integer>> handlerSuccs) {
+            Set<String> refLocals = new java.util.HashSet<>(), refTemps = new java.util.HashSet<>();
+            for (Map<Character, String> types : locals.values()) {
+                String a = types.get('A');
+                if (a != null && !refParams.contains(a)) refLocals.add(a);
+            }
+            for (Map.Entry<String, Character> e : stackVars.entrySet()) if (e.getValue() == 'A') refLocals.add(e.getKey());
+            for (List<String> lines : bodies.values()) {
+                for (String line : lines) {
+                    String t = declaredRefTemp(line);
+                    if (t != null) refTemps.add(t);
+                }
+            }
+            if (refLocals.isEmpty() && refTemps.isEmpty()) return;
+            Set<String> refVars = new java.util.HashSet<>(refLocals);
+            refVars.addAll(refTemps);
+
+            // Backward liveness for Ref locals and stack variables across blocks (including exception handler edges).
+            Map<Integer, Set<String>> liveIn = new HashMap<>();
+            for (int b : bodies.keySet()) liveIn.put(b, new java.util.HashSet<>());
+            for (boolean changed = true; changed; ) {
+                changed = false;
+                for (Map.Entry<Integer, List<String>> entry : bodies.entrySet()) {
+                    int b = entry.getKey();
+                    Set<String> hLive = handlerLive(b, handlerSuccs, liveIn);
+                    Set<String> live = exitLive(entry.getValue(), normalSuccs.getOrDefault(b, List.of()), hLive, liveIn);
+                    boolean guarded = !hLive.isEmpty();
+                    List<String> lines = entry.getValue();
+                    for (int k = lines.size() - 1; k >= 0; k--) {
+                        String line = lines.get(k);
+                        String lhs = assignedRef(line, refLocals);
+                        int rhsStart = lhs != null ? lhs.length() + 3 : 0;
+                        if (lhs != null) live.remove(lhs);
+                        if (guarded && canThrow(line)) live.addAll(hLive);
+                        for (RefUse u : scanRefUses(line, rhsStart, refLocals)) live.add(u.var());
+                    }
+                    if (!live.equals(liveIn.get(b))) {
+                        liveIn.put(b, live);
+                        changed = true;
+                    }
+                }
+            }
+
+            // Rewrite each block backward: the last use of a temp moves it; a dead local/stack var is taken.
+            for (Map.Entry<Integer, List<String>> entry : bodies.entrySet()) {
+                int b = entry.getKey();
+                Set<String> hLive = handlerLive(b, handlerSuccs, liveIn);
+                Set<String> live = exitLive(entry.getValue(), normalSuccs.getOrDefault(b, List.of()), hLive, liveIn);
+                boolean guarded = !hLive.isEmpty();
+                List<String> lines = entry.getValue();
+                for (int k = lines.size() - 1; k >= 0; k--) {
+                    String line = lines.get(k);
+                    String lhs = assignedRef(line, refLocals);
+                    String tempDef = lhs == null ? declaredRefTemp(line) : null;
+                    int rhsStart = lhs != null ? lhs.length() + 3 : tempDef != null ? tempDef.length() + 12 : 0;
+                    boolean deadTemp = tempDef != null && !live.contains(tempDef);
+                    if (lhs != null) live.remove(lhs);
+                    if (tempDef != null) live.remove(tempDef);
+                    if (guarded && canThrow(line)) live.addAll(hLive);
+                    List<RefUse> uses = scanRefUses(line, rhsStart, refVars);
+                    if (uses.isEmpty() && !deadTemp) continue;
+                    Set<String> borrowed = new java.util.HashSet<>();
+                    for (RefUse u : uses) if (u.borrowed()) borrowed.add(u.var());
+                    StringBuilder edited = new StringBuilder(line);
+                    boolean branches = line.contains("if ");
+                    for (int u = uses.size() - 1; u >= 0; u--) {
+                        RefUse use = uses.get(u);
+                        if (!branches && use.cloned() && !live.contains(use.var()) && !borrowed.contains(use.var())) {
+                            String repl = refTemps.contains(use.var()) ? use.var() : use.var() + ".take()";
+                            edited.replace(use.start(), use.end() + 8, repl);
+                        }
+                        live.add(use.var());
+                    }
+                    if (deadTemp) edited.replace(4, 4 + tempDef.length(), "_");
+                    lines.set(k, edited.toString());
+                }
+            }
+        }
+
+        private static Set<String> handlerLive(int b, Map<Integer, List<Integer>> handlerSuccs, Map<Integer, Set<String>> liveIn) {
+            List<Integer> hs = handlerSuccs.get(b);
+            if (hs == null || hs.isEmpty()) return Set.of();
+            Set<String> out = new java.util.HashSet<>();
+            for (int h : hs) out.addAll(liveIn.getOrDefault(h, Set.of()));
+            // Entering a handler sets s0_a to the caught exception before the handler runs.
+            out.remove("s0_a");
+            return out;
+        }
+
+        private static Set<String> exitLive(List<String> lines, List<Integer> succs, Set<String> hLive, Map<Integer, Set<String>> liveIn) {
+            Set<String> live = new java.util.HashSet<>();
+            String last = lines.isEmpty() ? "" : lines.get(lines.size() - 1);
+            if (last.startsWith("return Ok(")) return live;
+            if (last.startsWith("return Err(")) {
+                live.addAll(hLive);
+                return live;
+            }
+            for (int s : succs) live.addAll(liveIn.getOrDefault(s, Set.of()));
+            return live;
+        }
+
+        private static boolean canThrow(String line) {
+            return line.contains("?") || line.contains("return Err(");
+        }
+
+        private static String declaredRefTemp(String line) {
+            if (!line.startsWith("let t")) return null;
+            int colon = line.indexOf(": Ref = ", 5);
+            if (colon < 0) return null;
+            for (int i = 5; i < colon; i++) if (!Character.isDigit(line.charAt(i))) return null;
+            return line.substring(4, colon);
+        }
+
+        private static String assignedRef(String line, Set<String> refLocals) {
+            int eq = line.indexOf(" = ");
+            if (eq <= 0) return null;
+            String lhs = line.substring(0, eq);
+            return refLocals.contains(lhs) ? lhs : null;
+        }
+
+        private static List<RefUse> scanRefUses(String line, int from, Set<String> refVars) {
+            List<RefUse> out = new ArrayList<>();
+            int n = line.length();
+            for (int i = from; i < n; ) {
+                char c = line.charAt(i);
+                if (c == '"') {
+                    i++;
+                    while (i < n && line.charAt(i) != '"') i += line.charAt(i) == '\\' ? 2 : 1;
+                    i++;
+                    continue;
+                }
+                if (c == '\'') {
+                    // Char literal (`b'A'`) or label: skip char literal.
+                    if (i + 2 < n && line.charAt(i + 2) == '\'') {
+                        i += 3;
+                        continue;
+                    }
+                    i++;
+                    continue;
+                }
+                if (Character.isLetter(c) || c == '_') {
+                    int start = i;
+                    while (i < n && (Character.isLetterOrDigit(line.charAt(i)) || line.charAt(i) == '_')) i++;
+                    String word = line.substring(start, i);
+                    if (!refVars.contains(word)) continue;
+                    char before = start > 0 ? line.charAt(start - 1) : ' ';
+                    char after = i < n ? line.charAt(i) : ' ';
+                    if (before == '.' || before == '\'' || before == ':' || after == '(' || after == ':') continue;
+                    out.add(new RefUse(word, start, i, before == '&', line.startsWith(".clone()", i)));
+                } else {
+                    i++;
+                }
+            }
+            return out;
         }
 
         /** One basic block, from the stack it starts with. */
@@ -1558,27 +1777,35 @@ final class MethodRust {
                 } else if (op >= ISTORE && op <= ASTORE) {
                     char t = "IJFDA".charAt(op - ISTORE);
                     V v = stack.removeLast();
+                    String target = local(i.index(), t);
                     String value = val(v);
-                    settle();
-                    lines.add(local(i.index(), t) + " = " + value + ";");
+                    settle(target);
+                    lines.add(target + " = " + value + ";");
+                    // Right after `target = tK`, any copy of `tK` still on the stack (from `dup; astore`) holds the
+                    // same value as `target`, letting `tK` move into `target` instead of cloning.
+                    if (t == 'A' && v.simple() && v.e().startsWith("t")) {
+                        List<V> all = new ArrayList<>(stack);
+                        stack.clear();
+                        for (V u : all) stack.addLast(u.t() == 'A' && u.e().equals(v.e()) ? new V('A', target, true) : u);
+                    }
                 } else if (op == IINC) {
-                    settle();
                     String l = local(i.index(), 'I');
+                    settle(l);
                     lines.add(l + " = " + l + ".wrapping_add(" + literal(i.value()) + ");");
                 } else if (op >= IALOAD && op <= SALOAD) {
                     V index = stack.removeLast(), array = stack.removeLast();
                     char t = "IJFDAIII".charAt(op - IALOAD);
-                    pushTemp(t, read("jaget", t) + "(" + ref(array) + ", " + index.e() + ")?");
+                    char ak = "ijfdabcs".charAt(op - IALOAD);
+                    pushTemp(t, "jaget_" + ak + "(" + ref(array) + ", " + index.e() + ")?");
                 } else if (op >= IASTORE && op <= SASTORE) {
                     V value = stack.removeLast(), index = stack.removeLast(), array = stack.removeLast();
-                    String a = val(array), x = index.e(), v = val(value);
-                    settle();
+                    String a = ref(array), x = index.e(), v = val(value);
                     lines.add(switch (op) {
-                        case 84 -> "jbastore(&" + a + ", " + x + ", " + v + ")?;";
-                        case 85 -> "japut(&" + a + ", " + x + ", Value::I((" + paren(value) + " as u16) as i32))?;";
-                        case 86 -> "japut(&" + a + ", " + x + ", Value::I((" + paren(value) + " as i16) as i32))?;";
-                        case 83 -> "jaastore(&" + a + ", " + x + ", " + v + ")?;";
-                        default -> "japut(&" + a + ", " + x + ", " + wrap("IJFD".charAt(op - IASTORE), v) + ")?;";
+                        case 84 -> "jbastore(" + a + ", " + x + ", " + v + ")?;";
+                        case 85 -> "japut_c(" + a + ", " + x + ", " + v + ")?;";
+                        case 86 -> "japut_s(" + a + ", " + x + ", " + v + ")?;";
+                        case 83 -> "jaastore(" + a + ", " + x + ", " + v + ")?;";
+                        default -> "japut_" + "ijfd".charAt(op - IASTORE) + "(" + a + ", " + x + ", " + v + ")?;";
                     });
                 } else if (op >= POP && op <= SWAP) {
                     shuffle(op);
@@ -1662,43 +1889,42 @@ final class MethodRust {
                     JavaWorld.FieldAt f = world.field(t[0], t[1], t[2], true);
                     String init = needsInit(owner, f.declaring(), world) ? names.init(f.declaring()) + "()?; " : "";
                     if (op == GETSTATIC) {
-                        if (!init.isEmpty()) {
-                            settle();
-                            lines.add(init.strip());
-                        }
-                        pushTemp(f.kind(), read("jsget", f.kind()) + "(&" + names.statics(f.declaring()) + ", " + f.slot() + ")");
+                        if (!init.isEmpty()) lines.add(init.strip());
+                        String fn = f.once() ? "jsget_af" : read("jsget", f.kind());
+                        pushTemp(f.kind(), fn + "(&" + names.statics(f.declaring()) + ", " + f.slot() + ")");
                     } else {
                         V v = stack.removeLast();
                         String value = val(v);
-                        settle();
-                        lines.add(init + "jsput(&" + names.statics(f.declaring()) + ", " + f.slot() + ", " + wrap(f.kind(), narrow(f.descriptor(), value, v)) + ");");
+                        String fn = f.once() ? "jsput_af" : read("jsput", f.kind());
+                        lines.add(init + fn + "(&" + names.statics(f.declaring()) + ", " + f.slot() + ", " + narrow(f.descriptor(), value, v) + ");");
                     }
                 } else if (op == GETFIELD) {
                     String[] t = pool.member(i.index());
                     JavaWorld.FieldAt f = world.field(t[0], t[1], t[2], false);
                     String[] reads = world.standsFor(t[0], t[1], t[2], true);
                     if (reads != null) {
-                        String of = val(stack.removeLast());
-                        settle();
+                        String of = ref(stack.removeLast());
                         pushTemp(JavaWorld.kind(t[2]), from(t[2], names.dispatcher(t[0], reads[0], reads[1]) + "(" + of + ")?"));
                         return false;
                     }
                     V o = stack.removeLast();
-                    pushTemp(f.kind(), read("jget", f.kind()) + "(" + ref(o) + ", " + f.slot() + ")?");
+                    String fn = f.once() ? "jget_af" : read("jget", f.kind());
+                    pushTemp(f.kind(), fn + "(" + ref(o) + ", " + f.slot() + ")?");
                 } else if (op == PUTFIELD) {
                     String[] t = pool.member(i.index());
                     JavaWorld.FieldAt f = world.field(t[0], t[1], t[2], false);
                     String[] told = world.standsFor(t[0], t[1], t[2], false);
                     if (told != null) {
-                        String given = to(t[2], val(stack.removeLast())), to = val(stack.removeLast());
-                        settle();
+                        V gv = stack.removeLast();
+                        String given = JavaWorld.kind(t[2]) == 'A' ? ref(gv) : to(t[2], gv.e());
+                        String to = ref(stack.removeLast());
                         lines.add(names.dispatcher(t[0], told[0], told[1]) + "(" + to + ", " + given + ")?;");
                         return false;
                     }
                     V v = stack.removeLast(), o = stack.removeLast();
                     String value = val(v), object = ref(o);
-                    settle();
-                    lines.add("jput(" + object + ", " + f.slot() + ", " + wrap(f.kind(), narrow(f.descriptor(), value, v)) + ")?;");
+                    String fn = f.once() ? "jput_af" : read("jput", f.kind());
+                    lines.add(fn + "(" + object + ", " + f.slot() + ", " + narrow(f.descriptor(), value, v) + ")?;");
                 } else if (op >= INVOKEVIRTUAL && op <= INVOKEINTERFACE) {
                     call(i);
                 } else if (op == INVOKEDYNAMIC && pool.lambdaSite(i.index()) == null
@@ -1706,28 +1932,30 @@ final class MethodRust {
                     String key = OBJECT_METHODS + owner + "#" + i.index();
                     List<String> params = ClassData.parameters(pool.dynamic(i.index())[1]);
                     String[] args = new String[params.size()];
-                    for (int k = params.size() - 1; k >= 0; k--) args[k] = val(stack.removeLast());
-                    settle();
+                    for (int k = params.size() - 1; k >= 0; k--) {
+                        V a = stack.removeLast();
+                        args[k] = JavaWorld.kind(params.get(k)) == 'A' ? ref(a) : a.e();
+                    }
                     String r = ClassData.returns(pool.dynamic(i.index())[1]);
                     pushTemp(JavaWorld.kind(r), from(r, names.objectMethods(key) + "(" + String.join(", ", args) + ")?"));
                 } else if (op == INVOKEDYNAMIC && pool.lambdaSite(i.index()) == null && pool.bootstrap(i.index()).owner().equals(SWITCH_BOOTSTRAPS)) {
                     V restart = stack.removeLast(), target = settled(stack.removeLast());
-                    settle();
                     String r = temp("i32", restart.e());
-                    StringBuilder e = new StringBuilder("if " + target.e() + ".is_none() { -1 }");
+                    String tref = ref(target);
+                    StringBuilder e = new StringBuilder("if (" + tref + ").is_none() { -1 }");
                     List<Object> labels = pool.bootstrap(i.index()).arguments();
                     boolean named = pool.bootstrap(i.index()).name().equals("enumSwitch");
-                    if (named) e.append(" else { let name = jstring_text(&").append(names.function(ENUM_NAME)).append("(").append(target.e()).append(".clone())?);");
+                    if (named) e.append(" else { let name = jstring_text(&").append(names.function(ENUM_NAME)).append("(").append(tref).append(")?);");
                     for (int k = 0; k < labels.size(); k++) {
                         if (named) {
                             e.append(" if ").append(r).append(" <= ").append(k).append(" && name == ").append(rustText((String) labels.get(k))).append(" { ").append(k).append(" } else");
                             continue;
                         }
-                        e.append(" else if ").append(r).append(" <= ").append(k).append(" && jinstanceof(&").append(target.e()).append(", ").append(names.typeTest(switchedOn(labels.get(k))))
+                        e.append(" else if ").append(r).append(" <= ").append(k).append(" && jinstanceof(").append(tref).append(", ").append(names.typeTest(switchedOn(labels.get(k))))
                                 .append(") == 1");
-                        if (labels.get(k) instanceof String text) e.append(" && jstring_text(&").append(target.e()).append(") == ").append(rustText(text));
+                        if (labels.get(k) instanceof String text) e.append(" && jstring_text(").append(tref).append(") == ").append(rustText(text));
                         if (labels.get(k) instanceof ClassData.EnumLabel one) {
-                            e.append(" && jstring_text(&").append(names.function(ENUM_NAME)).append("(").append(target.e()).append(".clone())?) == ").append(rustText(one.name()));
+                            e.append(" && jstring_text(&").append(names.function(ENUM_NAME)).append("(").append(tref).append(")?) == ").append(rustText(one.name()));
                         }
                         e.append(" { ").append(k).append(" }");
                     }
@@ -1737,7 +1965,6 @@ final class MethodRust {
                     concat(i);
                 } else if (op == MONITORENTER || op == MONITOREXIT) {
                     V v = stack.removeLast();
-                    settle();
                     lines.add((op == MONITORENTER ? "jmonitor_enter" : "jmonitor_exit") + ours() + "(" + ref(v) + ")?;");
                 } else if (op == ATHROW) {
                     V v = stack.removeLast();
@@ -1751,20 +1978,16 @@ final class MethodRust {
                     for (int k = captured.size() - 1; k >= 0; k--) args[k] = val(stack.removeLast());
                     List<String> converted = new ArrayList<>();
                     for (int k = 0; k < args.length; k++) converted.add(to(captured.get(k), args[k]));
-                    settle();
                     pushTemp('A', names.lambdaNew(key) + "(" + String.join(", ", converted) + ")");
                 } else if (op == NEW) {
                     String c = pool.className(i.index());
-                    if (!c.equals(owner)) {
-                        settle();
-                        lines.add(names.init(c) + "()?;");
-                    }
-                    pushTemp('A', "jnew(" + names.id(c) + ", b\"" + world.layout(c) + "\")");
+                    if (!c.equals(owner)) lines.add(names.init(c) + "()?;");
+                    JavaWorld.Counts n = world.counts(c);
+                    pushTemp('A', "jnew(" + names.id(c) + ", " + n.i() + ", " + n.j() + ", " + n.f() + ", " + n.a() + ")");
                 } else if (op == NEWARRAY || op == ANEWARRAY) {
                     V n = stack.removeLast();
                     String type = op == NEWARRAY ? JavaWorld.PRIMITIVE_ARRAYS.get(arrayKind(i.value())) : "[" + arrayComponent(pool.className(i.index()));
-                    char k = JavaWorld.kind(type.substring(1));
-                    settle();
+                    char k = op == NEWARRAY ? type.charAt(1) : 'A';
                     pushTemp('A', "jnewarray(" + names.id(type) + ", b'" + k + "', " + n.e() + ")?");
                 } else if (op == MULTIANEWARRAY) {
                     // The counts, the outermost dimension's first (pushed first); each dimension made is an array of
@@ -1774,25 +1997,22 @@ final class MethodRust {
                     for (int d = i.value() - 1; d >= 0; d--) counts[d] = stack.removeLast().e();
                     List<String> ids = new ArrayList<>();
                     for (int d = 0; d < i.value(); d++) ids.add(String.valueOf(names.id(type.substring(d))));
-                    char k = JavaWorld.kind(type.substring(i.value()));
-                    settle();
+                    String sub = type.substring(i.value());
+                    char k = sub.length() == 1 ? sub.charAt(0) : 'A';
                     pushTemp('A', "jmultinewarray(&[" + String.join(", ", ids) + "], b'" + k + "', &[" + String.join(", ", counts) + "])?");
                 } else if (op == ARRAYLENGTH) {
                     V a = stack.removeLast();
                     pushTemp('I', "jalen(" + ref(a) + ")?");
                 } else if (op == CHECKCAST) {
-                    V v = stack.removeLast();
-                    String value = val(v);
-                    settle();
+                    V v = stack.peekLast();
                     // Of a class that isn't there: a null passes, as the JVM resolves nothing for it; anything else throws.
-                    if (absent != null) pushTemp('A', "{ let v: Ref = " + value + "; if v.is_some() { return " + absentError(i, pool, absent, world) + "; } v }");
-                    else pushTemp('A', "jcheckcast(" + value + ", " + names.typeTest(pool.className(i.index())) + ")?");
+                    if (absent != null) lines.add("if (" + ref(v) + ").is_some() { return " + absentError(i, pool, absent, world) + "; }");
+                    else lines.add("jcheck(" + ref(v) + ", " + names.typeTest(pool.className(i.index())) + ")?;");
                 } else if (op == INSTANCEOF) {
                     V v = stack.removeLast();
                     if (absent != null) {
-                        String value = val(v);
-                        settle();
-                        pushTemp('I', "{ let v: Ref = " + value + "; if v.is_some() { return " + absentError(i, pool, absent, world) + "; } 0 }");
+                        lines.add("if (" + ref(v) + ").is_some() { return " + absentError(i, pool, absent, world) + "; }");
+                        push('I', "0i32");
                     } else {
                         pushTemp('I', "jinstanceof(" + ref(v) + ", " + names.typeTest(pool.className(i.index())) + ")");
                     }
@@ -1809,9 +2029,8 @@ final class MethodRust {
             void concat(Insn i) {
                 ClassData.Bootstrap b = pool.bootstrap(i.index());
                 List<String> params = ClassData.parameters(pool.dynamic(i.index())[1]);
-                String[] args = new String[params.size()];
-                for (int k = params.size() - 1; k >= 0; k--) args[k] = val(stack.removeLast());
-                settle();
+                V[] args = new V[params.size()];
+                for (int k = params.size() - 1; k >= 0; k--) args[k] = stack.removeLast();
                 String recipe = b.name().equals("makeConcat") ? "\u0001".repeat(params.size()) : (String) b.arguments().get(0);
                 List<String> pieces = new ArrayList<>();
                 StringBuilder text = new StringBuilder();
@@ -1825,7 +2044,8 @@ final class MethodRust {
                             pieces.add(names.literal(String.valueOf(b.arguments().get(constant++))) + "()");
                         } else {
                             String d = params.get(arg);
-                            pieces.add(names.function(textOf(d)) + "(" + to(d.equals("B") || d.equals("S") ? "I" : d, args[arg]) + ")?");
+                            String a = JavaWorld.kind(d) == 'A' ? ref(args[arg]) : to(d.equals("B") || d.equals("S") ? "I" : d, args[arg].e());
+                            pieces.add(names.function(textOf(d)) + "(" + a + ")?");
                             arg++;
                         }
                     } else {
@@ -1834,8 +2054,8 @@ final class MethodRust {
                 }
                 if (text.length() > 0) pieces.add(names.literal(text.toString()) + "()");
                 String array = temp("Ref", "jnewarray(" + names.id("[Ljava/lang/String;") + ", b'A', " + pieces.size() + ")?");
-                for (int k = 0; k < pieces.size(); k++) lines.add("japut(&" + array + ", " + k + ", Value::A(" + pieces.get(k) + "))?;");
-                pushTemp('A', names.function(CONCAT) + "(" + array + ")?");
+                for (int k = 0; k < pieces.size(); k++) lines.add("japut_a(&" + array + ", " + k + ", " + pieces.get(k) + ")?;");
+                pushTemp('A', names.function(CONCAT) + "(&" + array + ")?");
             }
 
             String ret(String value) {
@@ -1847,24 +2067,26 @@ final class MethodRust {
                 String[] t = pool.member(i.index());
                 Call call = new Call(t[0], t[1], t[2]);
                 List<String> params = new ArrayList<>(ClassData.parameters(call.descriptor()));
-                String[] args = new String[params.size()];
-                for (int k = params.size() - 1; k >= 0; k--) args[k] = val(stack.removeLast());
-                String receiver = op == INVOKESTATIC ? null : val(stack.removeLast());
+                V[] argVs = new V[params.size()];
+                for (int k = params.size() - 1; k >= 0; k--) argVs[k] = stack.removeLast();
+                V recvV = op == INVOKESTATIC ? null : stack.removeLast();
                 String r = ClassData.returns(call.descriptor());
                 String lib = op == INVOKESTATIC ? library(call) : null;
                 String expr;
                 if (op == INVOKEVIRTUAL && handleCall(t)) {
-                    settle();
-                    StringBuilder b = new StringBuilder("{ let given = jnewarray(" + names.id(OBJECTS) + ", b'A', " + args.length + ")?; ");
-                    for (int k = 0; k < args.length; k++) b.append("jset(&given, ").append(k).append(", Value::A(").append(names.adapt(to(params.get(k), args[k]), params.get(k), OBJECT_TYPE)).append(")); ");
-                    String called = names.dispatcher(HANDLE, "jInvoke", HANDLE_CALL) + "(" + receiver + ", given)?";
+                    StringBuilder b = new StringBuilder("{ let given = jnewarray(" + names.id(OBJECTS) + ", b'A', " + argVs.length + ")?; ");
+                    for (int k = 0; k < argVs.length; k++) b.append("jset_a(&given, ").append(k).append(", ").append(names.adapt(to(params.get(k), val(argVs[k])), params.get(k), OBJECT_TYPE)).append("); ");
+                    String called = names.dispatcher(HANDLE, "jInvoke", HANDLE_CALL) + "(" + ref(recvV) + ", &given)?";
                     if (r.equals("V")) lines.add(b + called + "; }");
                     else pushTemp(JavaWorld.kind(r), from(r, b + names.adapt(called, OBJECT_TYPE, r) + " }"));
                     return;
                 }
                 if (lib != null) {
                     expr = lib;
-                    for (int k = 0; k < args.length; k++) expr = expr.replace("$" + k, !simpleText(args[k]) ? "(" + args[k] + ")" : args[k]);
+                    for (int k = 0; k < argVs.length; k++) {
+                        String a = argVs[k].e();
+                        expr = expr.replace("$" + k, !simpleText(a) ? "(" + a + ")" : a);
+                    }
                     for (String h : HELPERS.keySet()) if (expr.startsWith(h + "(")) helpers.add(h);
                 } else if (op == INVOKESPECIAL && t[0].equals(JavaWorld.OBJECT) && t[1].equals("<init>")) {
                     // Object's constructor does nothing.
@@ -1879,11 +2101,10 @@ final class MethodRust {
                                 break;
                             }
                         }
-                        if (needsInit(owner, declaring, world)) {
-                            settle();
-                            lines.add(names.init(declaring) + "()?;");
-                        }
-                        name = names.function(new JarRust.Id(declaring, t[1], t[2]));
+                        JarRust.Id callee = new JarRust.Id(declaring, t[1], t[2]);
+                        // A translated static method already initializes its class on entry (initsOnEntry); only natives need it here.
+                        if (needsInit(owner, declaring, world) && Library.nativeOf(callee) != null) lines.add(names.init(declaring) + "()?;");
+                        name = names.function(callee);
                     } else if (op == INVOKESPECIAL) {
                         name = names.function(world.special(owner, t[0], t[1], t[2]).id());
                     } else {
@@ -1891,12 +2112,14 @@ final class MethodRust {
                         name = declared != null && (declared.access() & 0x0002) != 0 ? names.function(new JarRust.Id(t[0], t[1], t[2])) : names.dispatcher(t[0], t[1], t[2]);
                     }
                     List<String> converted = new ArrayList<>();
-                    if (receiver != null) converted.add(receiver);
-                    for (int k = 0; k < args.length; k++) converted.add(to(params.get(k), args[k]));
+                    if (recvV != null) converted.add(ref(recvV));
+                    for (int k = 0; k < argVs.length; k++) {
+                        String p = params.get(k);
+                        converted.add(JavaWorld.kind(p) == 'A' ? ref(argVs[k]) : to(p, argVs[k].e()));
+                    }
                     expr = name + "(" + String.join(", ", converted) + ")?";
                 }
                 // A call happens where it is: its result goes into a variable at once.
-                settle();
                 if (r.equals("V")) {
                     lines.add(expr + ";");
                 } else {
@@ -1936,7 +2159,6 @@ final class MethodRust {
                         : paren(a) + "." + new String[] {"wrapping_add", "wrapping_sub", "wrapping_mul"}[kind] + "(" + b.e() + ")";
                 if (integer && kind >= 3) {
                     // Division by zero throws where it is in Java: it is done here, not later.
-                    settle();
                     pushTemp(t, e);
                 } else {
                     push(t, e, false);
@@ -2061,14 +2283,15 @@ final class MethodRust {
             }
 
             /**
-             * Every value on the stack that reads a variable is made a variable of its own, so that what is
-             * written next (a local, a field, a call) can't change it.
+             * Every value on the stack that may read `written` (a local about to be overwritten) is made a temporary
+             * first, so that the write can't change it. Pure stack expressions never read heap state, so only local
+             * writes need this.
              */
-            void settle() {
+            void settle(String written) {
                 List<V> all = new ArrayList<>(stack);
                 stack.clear();
                 for (V v : all) {
-                    boolean keep = v.simple() && (literalText(v.e()) || v.e().startsWith("t"));
+                    boolean keep = v.simple() && !v.e().equals(written);
                     stack.addLast(keep ? v : new V(v.t(), temp(kindType(v.t()), val(v)), true));
                 }
             }
@@ -2079,8 +2302,11 @@ final class MethodRust {
                 exit = all.stream().map(V::t).toList();
                 List<String> values = new ArrayList<>();
                 for (int d = 0; d < all.size(); d++) {
-                    String target = stackVar(d, all.get(d).t());
-                    values.add(all.get(d).e().equals(target) ? null : temp(kindType(all.get(d).t()), val(all.get(d))));
+                    V v = all.get(d);
+                    String target = stackVar(d, v.t());
+                    if (v.e().equals(target)) values.add(null);
+                    else if (v.simple() && (literalText(v.e()) || v.e().startsWith("t"))) values.add(val(v));
+                    else values.add(temp(kindType(v.t()), val(v)));
                 }
                 for (int d = 0; d < all.size(); d++) {
                     if (values.get(d) != null) lines.add(stackVar(d, all.get(d).t()) + " = " + values.get(d) + ";");
@@ -2092,6 +2318,20 @@ final class MethodRust {
                 lines.add("let " + name + ": " + type + " = " + e + ";");
                 return name;
             }
+        }
+
+        /** A value used where an owned value is needed: a Ref variable is cloned (`(*p).clone()` for `&Ref` params). */
+        String val(V v) {
+            if (v.t() == 'A' && v.simple() && !v.e().equals("None")) {
+                return refParams.contains(v.e()) ? "(*" + v.e() + ").clone()" : v.e() + ".clone()";
+            }
+            return v.e();
+        }
+
+        /** A reference borrowed (`&Ref`): a `&Ref` parameter is already one. */
+        String ref(V v) {
+            if (v.simple() && refParams.contains(v.e())) return v.e();
+            return v.simple() ? "&" + v.e() : "&(" + v.e() + ")";
         }
 
         String stackVar(int depth, char t) {
@@ -2144,6 +2384,11 @@ final class MethodRust {
         return className.startsWith("[") ? className : "L" + className + ";";
     }
 
+    /** The Rust parameter type of a descriptor: references are borrowed (`&Ref`). */
+    static String rustParam(String d) {
+        return JavaWorld.kind(d) == 'A' ? "&Ref" : rust(d);
+    }
+
     /** The Rust type of a descriptor, at a function's edge. */
     static String rust(String d) {
         return switch (d.charAt(0)) {
@@ -2181,23 +2426,9 @@ final class MethodRust {
         };
     }
 
-    /** What reads a field (jget), an array's element (jaget) or a static (jsget) of that kind, without a Value in between. */
+    /** What reads or writes a field, an array's element or a static of that kind. */
     static String read(String from, char t) {
         return from + "_" + Character.toLowerCase(t);
-    }
-
-    static String wrap(char t, String e) {
-        return "Value::" + t + "(" + e + ")";
-    }
-
-    /** A value used where it is consumed: a variable holding a reference is cloned, as the reference is copied in Java. */
-    private static String val(V v) {
-        return v.t() == 'A' && v.simple() && !v.e().equals("None") ? v.e() + ".clone()" : v.e();
-    }
-
-    /** A reference borrowed. */
-    private static String ref(V v) {
-        return v.simple() ? "&" + v.e() : "&(" + v.e() + ")";
     }
 
     private static String paren(V v) {

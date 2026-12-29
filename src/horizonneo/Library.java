@@ -160,8 +160,8 @@ final class Library {
                     /// HorizonAsk.ask: a question to Horizon's world, answered by the bridge (bridge.rs, JWORLD) on the
                     /// thread that holds the world; null when nothing answers.
                     #[allow(dead_code)]
-                    fn jnative_horizon_ask(question: Ref) -> JR<Ref> {
-                        let units = jstring_units(&question)?;
+                    fn jnative_horizon_ask(question: &Ref) -> JR<Ref> {
+                        let units = jstring_units(question)?;
                         Ok(JWORLD.get().and_then(|ask| ask(&units)).map(|answer| jstring_of(&answer)).unwrap_or(None))
                     }
                     """)),
@@ -203,120 +203,120 @@ final class Library {
             Map.entry("java/lang/reflect/JarMembers.named(Ljava/lang/String;)Ljava/lang/Class;", new Native("jnative_member_named", """
                     /// JarMembers.named: Class.forName's, among the classes the table has.
                     #[allow(dead_code)]
-                    fn jnative_member_named(name: Ref) -> JR<Ref> {
-                        let c = jclass_named(&String::from_utf16_lossy(&jstring_units(&name)?))?;
+                    fn jnative_member_named(name: &Ref) -> JR<Ref> {
+                        let c = jclass_named(&String::from_utf16_lossy(&jstring_units(name)?))?;
                         Ok(if c == 0 { None } else { jclass_object(c) })
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.getI(ILjava/lang/Object;)I", new Native("jnative_member_get_i", """
                     /// JarMembers.getI: a field read.
                     #[allow(dead_code)]
-                    fn jnative_member_get_i(i: i32, of: Ref) -> JR<i32> {
-                        jget_i(&of, jmember_slot(i)?)
+                    fn jnative_member_get_i(i: i32, of: &Ref) -> JR<i32> {
+                        jget_i(of, jmember_slot(i)?)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.putI(ILjava/lang/Object;I)V", new Native("jnative_member_put_i", """
                     /// JarMembers.putI: a field written.
                     #[allow(dead_code)]
-                    fn jnative_member_put_i(i: i32, of: Ref, value: i32) -> JR<()> {
-                        jput(&of, jmember_slot(i)?, Value::I(value))
+                    fn jnative_member_put_i(i: i32, of: &Ref, value: i32) -> JR<()> {
+                        jput_i(of, jmember_slot(i)?, value)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.getJ(ILjava/lang/Object;)J", new Native("jnative_member_get_j", """
                     /// JarMembers.getJ: a field read.
                     #[allow(dead_code)]
-                    fn jnative_member_get_j(i: i32, of: Ref) -> JR<i64> {
-                        jget_j(&of, jmember_slot(i)?)
+                    fn jnative_member_get_j(i: i32, of: &Ref) -> JR<i64> {
+                        jget_j(of, jmember_slot(i)?)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.putJ(ILjava/lang/Object;J)V", new Native("jnative_member_put_j", """
                     /// JarMembers.putJ: a field written.
                     #[allow(dead_code)]
-                    fn jnative_member_put_j(i: i32, of: Ref, value: i64) -> JR<()> {
-                        jput(&of, jmember_slot(i)?, Value::J(value))
+                    fn jnative_member_put_j(i: i32, of: &Ref, value: i64) -> JR<()> {
+                        jput_j(of, jmember_slot(i)?, value)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.getF(ILjava/lang/Object;)F", new Native("jnative_member_get_f", """
                     /// JarMembers.getF: a field read.
                     #[allow(dead_code)]
-                    fn jnative_member_get_f(i: i32, of: Ref) -> JR<f32> {
-                        jget_f(&of, jmember_slot(i)?)
+                    fn jnative_member_get_f(i: i32, of: &Ref) -> JR<f32> {
+                        jget_f(of, jmember_slot(i)?)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.putF(ILjava/lang/Object;F)V", new Native("jnative_member_put_f", """
                     /// JarMembers.putF: a field written.
                     #[allow(dead_code)]
-                    fn jnative_member_put_f(i: i32, of: Ref, value: f32) -> JR<()> {
-                        jput(&of, jmember_slot(i)?, Value::F(value))
+                    fn jnative_member_put_f(i: i32, of: &Ref, value: f32) -> JR<()> {
+                        jput_f(of, jmember_slot(i)?, value)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.getD(ILjava/lang/Object;)D", new Native("jnative_member_get_d", """
                     /// JarMembers.getD: a field read.
                     #[allow(dead_code)]
-                    fn jnative_member_get_d(i: i32, of: Ref) -> JR<f64> {
-                        jget_d(&of, jmember_slot(i)?)
+                    fn jnative_member_get_d(i: i32, of: &Ref) -> JR<f64> {
+                        jget_d(of, jmember_slot(i)?)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.putD(ILjava/lang/Object;D)V", new Native("jnative_member_put_d", """
                     /// JarMembers.putD: a field written.
                     #[allow(dead_code)]
-                    fn jnative_member_put_d(i: i32, of: Ref, value: f64) -> JR<()> {
-                        jput(&of, jmember_slot(i)?, Value::D(value))
+                    fn jnative_member_put_d(i: i32, of: &Ref, value: f64) -> JR<()> {
+                        jput_d(of, jmember_slot(i)?, value)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.getA(ILjava/lang/Object;)Ljava/lang/Object;", new Native("jnative_member_get_a", """
                     /// JarMembers.getA: a field read.
                     #[allow(dead_code)]
-                    fn jnative_member_get_a(i: i32, of: Ref) -> JR<Ref> {
-                        jget_a(&of, jmember_slot(i)?)
+                    fn jnative_member_get_a(i: i32, of: &Ref) -> JR<Ref> {
+                        jget_a(of, jmember_slot(i)?)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.putA(ILjava/lang/Object;Ljava/lang/Object;)V", new Native("jnative_member_put_a", """
                     /// JarMembers.putA: a field written.
                     #[allow(dead_code)]
-                    fn jnative_member_put_a(i: i32, of: Ref, value: Ref) -> JR<()> {
-                        jput(&of, jmember_slot(i)?, Value::A(value))
+                    fn jnative_member_put_a(i: i32, of: &Ref, value: &Ref) -> JR<()> {
+                        jput_a(of, jmember_slot(i)?, (*value).clone())
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.callV(ILjava/lang/Object;Ljava/lang/Object;IJFD)V", new Native("jnative_member_call_v", """
                     /// JarMembers.callV: a method called.
                     #[allow(dead_code)]
-                    fn jnative_member_call_v(i: i32, on: Ref, a: Ref, n: i32, l: i64, f: f32, d: f64) -> JR<()> {
+                    fn jnative_member_call_v(i: i32, on: &Ref, a: &Ref, n: i32, l: i64, f: f32, d: f64) -> JR<()> {
                         jmember_call_v(i, on, a, n, l, f, d)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.callI(ILjava/lang/Object;Ljava/lang/Object;IJFD)I", new Native("jnative_member_call_i", """
                     /// JarMembers.callI: a method called.
                     #[allow(dead_code)]
-                    fn jnative_member_call_i(i: i32, on: Ref, a: Ref, n: i32, l: i64, f: f32, d: f64) -> JR<i32> {
+                    fn jnative_member_call_i(i: i32, on: &Ref, a: &Ref, n: i32, l: i64, f: f32, d: f64) -> JR<i32> {
                         jmember_call_i(i, on, a, n, l, f, d)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.callJ(ILjava/lang/Object;Ljava/lang/Object;IJFD)J", new Native("jnative_member_call_j", """
                     /// JarMembers.callJ: a method called.
                     #[allow(dead_code)]
-                    fn jnative_member_call_j(i: i32, on: Ref, a: Ref, n: i32, l: i64, f: f32, d: f64) -> JR<i64> {
+                    fn jnative_member_call_j(i: i32, on: &Ref, a: &Ref, n: i32, l: i64, f: f32, d: f64) -> JR<i64> {
                         jmember_call_j(i, on, a, n, l, f, d)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.callF(ILjava/lang/Object;Ljava/lang/Object;IJFD)F", new Native("jnative_member_call_f", """
                     /// JarMembers.callF: a method called.
                     #[allow(dead_code)]
-                    fn jnative_member_call_f(i: i32, on: Ref, a: Ref, n: i32, l: i64, f: f32, d: f64) -> JR<f32> {
+                    fn jnative_member_call_f(i: i32, on: &Ref, a: &Ref, n: i32, l: i64, f: f32, d: f64) -> JR<f32> {
                         jmember_call_f(i, on, a, n, l, f, d)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.callD(ILjava/lang/Object;Ljava/lang/Object;IJFD)D", new Native("jnative_member_call_d", """
                     /// JarMembers.callD: a method called.
                     #[allow(dead_code)]
-                    fn jnative_member_call_d(i: i32, on: Ref, a: Ref, n: i32, l: i64, f: f32, d: f64) -> JR<f64> {
+                    fn jnative_member_call_d(i: i32, on: &Ref, a: &Ref, n: i32, l: i64, f: f32, d: f64) -> JR<f64> {
                         jmember_call_d(i, on, a, n, l, f, d)
                     }
                     """)),
             Map.entry("java/lang/reflect/JarMembers.callA(ILjava/lang/Object;Ljava/lang/Object;IJFD)Ljava/lang/Object;", new Native("jnative_member_call_a", """
                     /// JarMembers.callA: a method called.
                     #[allow(dead_code)]
-                    fn jnative_member_call_a(i: i32, on: Ref, a: Ref, n: i32, l: i64, f: f32, d: f64) -> JR<Ref> {
+                    fn jnative_member_call_a(i: i32, on: &Ref, a: &Ref, n: i32, l: i64, f: f32, d: f64) -> JR<Ref> {
                         jmember_call_a(i, on, a, n, l, f, d)
                     }
                     """)),
@@ -337,19 +337,17 @@ final class Library {
             Map.entry("net/minecraft/world/level/HorizonAsk.tag(Ljava/lang/String;)Lnet/minecraft/nbt/Tag;", new Native("jnative_horizon_tag", """
                     /// HorizonAsk.tag: as HorizonAsk.ask, answered with a tag of the mod's (bridge.rs, JTAGS); null when nothing answers.
                     #[allow(dead_code)]
-                    fn jnative_horizon_tag(question: Ref) -> JR<Ref> {
-                        let units = jstring_units(&question)?;
+                    fn jnative_horizon_tag(question: &Ref) -> JR<Ref> {
+                        let units = jstring_units(question)?;
                         JTAGS.get().map_or(Ok(None), |ask| ask(&units))
                     }
                     """)),
             Map.entry("net/minecraft/client/gui/HorizonPieces.draw(ILjava/lang/String;Ljava/lang/Object;[F[F[I)V", new Native("jnative_horizon_draw", """
                     /// HorizonPieces.draw: a piece of what a screen of the mod's draws, kept for the bridge (jdrawn).
                     #[allow(dead_code)]
-                    fn jnative_horizon_draw(kind: i32, text: Ref, stack: Ref, matrix: Ref, places: Ref, numbers: Ref) -> JR<()> {
-                        let floats = |r: &Ref| r.as_ref().map(|a| jlock(&a.slots).iter().map(|v| if let Value::F(f) = v { *f } else { 0.0 }).collect()).unwrap_or_default();
-                        let ints = |r: &Ref| r.as_ref().map(|a| jlock(&a.slots).iter().map(|v| if let Value::I(i) = v { *i } else { 0 }).collect()).unwrap_or_default();
-                        let text = if text.is_some() { Some(jstring_units(&text)?) } else { None };
-                        let piece = JDraw { kind, text, stack, matrix: floats(&matrix), places: floats(&places), numbers: ints(&numbers) };
+                    fn jnative_horizon_draw(kind: i32, text: &Ref, stack: &Ref, matrix: &Ref, places: &Ref, numbers: &Ref) -> JR<()> {
+                        let text = if text.is_some() { Some(jstring_units(text)?) } else { None };
+                        let piece = JDraw { kind, text, stack: (*stack).clone(), matrix: jarray_floats(matrix), places: jarray_floats(places), numbers: jarray_ints(numbers) };
                         JDRAWN.with(|d| d.borrow_mut().push(piece));
                         Ok(())
                     }
@@ -358,8 +356,8 @@ final class Library {
                     /// HorizonEventBus.eventType: a lambda's first parameter's class, as its site instantiates it (what
                     /// NeoForge's bus reads of a listener given without its event's class); null for any other object.
                     #[allow(dead_code)]
-                    fn jnative_horizon_event_type(listener: Ref) -> JR<Ref> {
-                        let t = jlambda_first_parameter(jobj(&listener)?.class);
+                    fn jnative_horizon_event_type(listener: &Ref) -> JR<Ref> {
+                        let t = jlambda_first_parameter(jobj(listener)?.class);
                         Ok(if t == 0 { None } else { jclass_object(t) })
                     }
                     """)),
@@ -367,8 +365,8 @@ final class Library {
                     /// HorizonEventBus.subscriber: the id of the i-th @SubscribeEvent method a class of the jar declares, in
                     /// its class file's order (JarRust.subscriberTables); -1 past the last.
                     #[allow(dead_code)]
-                    fn jnative_horizon_subscriber(c: Ref, i: i32) -> JR<i32> {
-                        let Value::I(c) = jget(&c, JCLASS_ID)? else { return Ok(-1) };
+                    fn jnative_horizon_subscriber(c: &Ref, i: i32) -> JR<i32> {
+                        let c = jget_i(c, JCLASS_ID)?;
                         let ids = jsubscribers(c as u32);
                         Ok(if i >= 0 && (i as usize) < ids.len() { ids[i as usize] } else { -1 })
                     }
@@ -400,7 +398,7 @@ final class Library {
                     /// HorizonEventBus.subscriberCall: the @SubscribeEvent method called with the event, on target unless
                     /// it is static.
                     #[allow(dead_code)]
-                    fn jnative_horizon_subscriber_call(id: i32, target: Ref, event: Ref) -> JR<()> {
+                    fn jnative_horizon_subscriber_call(id: i32, target: &Ref, event: &Ref) -> JR<()> {
                         jsubscriber_call(id, target, event)
                     }
                     """)),
@@ -443,9 +441,9 @@ final class Library {
             Map.entry("com/mojang/logging/HorizonLog.write(Ljava/lang/String;Ljava/lang/String;)V", new Native("jnative_horizon_log", """
                     /// HorizonLog.write: a log line of the mod's, to Horizon's output (the standard error), with its level.
                     #[allow(dead_code)]
-                    fn jnative_horizon_log(level: Ref, text: Ref) -> JR<()> {
-                        let level = String::from_utf16_lossy(&jstring_units(&level)?);
-                        let text = String::from_utf16_lossy(&jstring_units(&text)?);
+                    fn jnative_horizon_log(level: &Ref, text: &Ref) -> JR<()> {
+                        let level = String::from_utf16_lossy(&jstring_units(level)?);
+                        let text = String::from_utf16_lossy(&jstring_units(text)?);
                         eprintln!("[{}] {}", level, text);
                         Ok(())
                     }
@@ -453,24 +451,24 @@ final class Library {
             Map.entry("java/lang/Object.hashCode()I", new Native("jnative_object_hash_code", """
                     /// Object.hashCode: the object's identity, a non-negative int as the JVM gives (its value is its own).
                     #[allow(dead_code)]
-                    fn jnative_object_hash_code(this: Ref) -> JR<i32> {
-                        let o = jobj(&this)?;
+                    fn jnative_object_hash_code(this: &Ref) -> JR<i32> {
+                        let o = jobj(this)?;
                         Ok(((Arc::as_ptr(o) as usize >> 3) as i32) & 0x7fffffff)
                     }
                     """)),
             Map.entry("java/lang/Object.jClassName()Ljava/lang/String;", new Native("jnative_object_class_name", """
                     /// getClass().getName(): the binary name of the object's class.
                     #[allow(dead_code)]
-                    fn jnative_object_class_name(this: Ref) -> JR<Ref> {
-                        let c = jobj(&this)?.class;
+                    fn jnative_object_class_name(this: &Ref) -> JR<Ref> {
+                        let c = jobj(this)?.class;
                         Ok(jstring(jclass_name(c)))
                     }
                     """)),
             Map.entry("java/lang/String.intern()Ljava/lang/String;", new Native("jnative_string_intern", """
                     /// String.intern: one string of each text, the literals' among them.
                     #[allow(dead_code)]
-                    fn jnative_string_intern(this: Ref) -> JR<Ref> {
-                        let units = jstring_units(&this)?;
+                    fn jnative_string_intern(this: &Ref) -> JR<Ref> {
+                        let units = jstring_units(this)?;
                         Ok(jintern(&units))
                     }
                     """)),
@@ -529,40 +527,36 @@ final class Library {
             Map.entry("java/lang/Double.jParse(Ljava/lang/String;)D", new Native("jnative_double_parse", """
                     /// Double.jParse: the nearest double to a decimal text (FloatingText.read's), ties to even.
                     #[allow(dead_code)]
-                    fn jnative_double_parse(text: Ref) -> JR<f64> {
-                        Ok(String::from_utf16_lossy(&jstring_units(&text)?).parse().unwrap_or(f64::NAN))
+                    fn jnative_double_parse(text: &Ref) -> JR<f64> {
+                        Ok(String::from_utf16_lossy(&jstring_units(text)?).parse().unwrap_or(f64::NAN))
                     }
                     """)),
             Map.entry("java/lang/Float.jParse(Ljava/lang/String;)F", new Native("jnative_float_parse", """
                     /// Float.jParse: the nearest float to a decimal text (FloatingText.read's), ties to even.
                     #[allow(dead_code)]
-                    fn jnative_float_parse(text: Ref) -> JR<f32> {
-                        Ok(String::from_utf16_lossy(&jstring_units(&text)?).parse().unwrap_or(f32::NAN))
+                    fn jnative_float_parse(text: &Ref) -> JR<f32> {
+                        Ok(String::from_utf16_lossy(&jstring_units(text)?).parse().unwrap_or(f32::NAN))
                     }
                     """)),
             Map.entry("[.clone()Ljava/lang/Object;", new Native("jnative_array_clone", """
                     /// An array's clone: a new array of its class with its elements (a shallow copy).
                     #[allow(dead_code)]
-                    fn jnative_array_clone(this: Ref) -> JR<Ref> {
-                        let o = jobj(&this)?;
-                        let slots = jlock(&o.slots).clone();
-                        Ok(jobject(o.class, slots))
+                    fn jnative_array_clone(this: &Ref) -> JR<Ref> {
+                        Ok(jclone_obj(jobj(this)?))
                     }
                     """)),
             Map.entry("java/lang/Object.jClone()Ljava/lang/Object;", new Native("jnative_object_clone", """
                     /// Object.clone, of one that may be: a new object of its class with its fields' values.
                     #[allow(dead_code)]
-                    fn jnative_object_clone(this: Ref) -> JR<Ref> {
-                        let o = jobj(&this)?;
-                        let slots = jlock(&o.slots).clone();
-                        Ok(jobject(o.class, slots))
+                    fn jnative_object_clone(this: &Ref) -> JR<Ref> {
+                        Ok(jclone_obj(jobj(this)?))
                     }
                     """)),
             Map.entry("java/lang/Object.getClass()Ljava/lang/Class;", new Native("jnative_object_get_class", """
                     /// getClass: the one class object of the object's type.
                     #[allow(dead_code)]
-                    fn jnative_object_get_class(this: Ref) -> JR<Ref> {
-                        Ok(jclass_object(jobj(&this)?.class))
+                    fn jnative_object_get_class(this: &Ref) -> JR<Ref> {
+                        Ok(jclass_object(jobj(this)?.class))
                     }
                     """)),
             Map.entry("java/lang/Class.jName(I)Ljava/lang/String;", new Native("jnative_class_name", """
@@ -586,8 +580,8 @@ final class Library {
                     """)),
             Map.entry("java/lang/Class.jInstance(ILjava/lang/Object;)Z", new Native("jnative_class_instance", """
                     #[allow(dead_code)]
-                    fn jnative_class_instance(c: i32, o: Ref) -> JR<bool> {
-                        Ok(match &o {
+                    fn jnative_class_instance(c: i32, o: &Ref) -> JR<bool> {
+                        Ok(match o {
                             Some(x) => jinstance_of(c as u32, x.class),
                             None => false,
                         })
@@ -678,8 +672,8 @@ final class Library {
             Map.entry("java/lang/System.jIdentity(Ljava/lang/Object;)I", new Native("jnative_system_identity", """
                     /// System.identityHashCode of an object (not null): Object.hashCode's identity.
                     #[allow(dead_code)]
-                    fn jnative_system_identity(x: Ref) -> JR<i32> {
-                        let o = jobj(&x)?;
+                    fn jnative_system_identity(x: &Ref) -> JR<i32> {
+                        let o = jobj(x)?;
                         Ok(((Arc::as_ptr(o) as usize >> 3) as i32) & 0x7fffffff)
                     }
                     """)),
@@ -699,8 +693,8 @@ final class Library {
                     /// A locale's number formats (numbers.rs), its language's where the key isn't kept and its country is an ISO
                     /// one; null where the model has none.
                     #[allow(dead_code)]
-                    fn jnative_number_data(key: Ref) -> JR<Ref> {
-                        Ok(jnum_data(&jstring_text(&key)).map(jstring).unwrap_or(None))
+                    fn jnative_number_data(key: &Ref) -> JR<Ref> {
+                        Ok(jnum_data(&jstring_text(key)).map(jstring).unwrap_or(None))
                     }
                     """)),
             Map.entry("java/text/DecimalFormat.jCompare(DJI)I", new Native("jnative_number_compare", """
@@ -761,8 +755,8 @@ final class Library {
             Map.entry("java/nio/file/Files.jIsDirectory(Ljava/lang/String;Z)Z", new Native("jnative_files_is_directory", """
                     /// Files.isDirectory: the link itself with NOFOLLOW_LINKS, else what it leads to.
                     #[allow(dead_code)]
-                    fn jnative_files_is_directory(path: Ref, no_follow: bool) -> JR<bool> {
-                        let path = jstring_text(&path);
+                    fn jnative_files_is_directory(path: &Ref, no_follow: bool) -> JR<bool> {
+                        let path = jstring_text(path);
                         let meta = if no_follow { std::fs::symlink_metadata(&path) } else { std::fs::metadata(&path) };
                         Ok(meta.map(|m| m.is_dir()).unwrap_or(false))
                     }
@@ -770,8 +764,8 @@ final class Library {
             Map.entry("java/io/PrintStream.jWrite(ZLjava/lang/String;)V", new Native("jnative_print", """
                     /// System.out's and System.err's texts.
                     #[allow(dead_code)]
-                    fn jnative_print(errors: bool, text: Ref) -> JR<()> {
-                        let text = jstring_text(&text);
+                    fn jnative_print(errors: bool, text: &Ref) -> JR<()> {
+                        let text = jstring_text(text);
                         if errors {
                             eprint!("{}", text);
                         } else {
@@ -783,8 +777,8 @@ final class Library {
             Map.entry("java/nio/file/Files.jRead(Ljava/lang/String;)Ljava/lang/String;", new Native("jnative_files_read", """
                     /// A text file's whole text after "="; null when it isn't there; why it couldn't be read after "!".
                     #[allow(dead_code)]
-                    fn jnative_files_read(path: Ref) -> JR<Ref> {
-                        Ok(match std::fs::read_to_string(jstring_text(&path)) {
+                    fn jnative_files_read(path: &Ref) -> JR<Ref> {
+                        Ok(match std::fs::read_to_string(jstring_text(path)) {
                             Ok(text) => jstring(&format!("={}", text)),
                             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
                             Err(e) => jstring(&format!("!{}", e)),
@@ -794,8 +788,8 @@ final class Library {
             Map.entry("java/nio/file/Files.jCreateDirectories(Ljava/lang/String;)Ljava/lang/String;", new Native("jnative_files_create_directories", """
                     /// Files.createDirectories: null once the directory is there (made with its parents), else why not.
                     #[allow(dead_code)]
-                    fn jnative_files_create_directories(path: Ref) -> JR<Ref> {
-                        Ok(match std::fs::create_dir_all(jstring_text(&path)) {
+                    fn jnative_files_create_directories(path: &Ref) -> JR<Ref> {
+                        Ok(match std::fs::create_dir_all(jstring_text(path)) {
                             Ok(()) => None,
                             Err(e) => jstring(&e.to_string()),
                         })
@@ -815,121 +809,74 @@ final class Library {
             Map.entry("java/util/concurrent/atomic/AtomicInteger.jGetAndSet(I)I", new Native("jnative_atomic_integer_get_and_set", """
                     /// AtomicInteger.getAndSet: its value is its first slot, swapped under the object's lock.
                     #[allow(dead_code)]
-                    fn jnative_atomic_integer_get_and_set(this: Ref, value: i32) -> JR<i32> {
-                        let mut slots = jlock(&jobj(&this)?.slots);
-                        let old = jgi(slots[0].clone());
-                        slots[0] = Value::I(value);
-                        Ok(old)
+                    fn jnative_atomic_integer_get_and_set(this: &Ref, value: i32) -> JR<i32> {
+                        jatomic_i_swap(this, value)
                     }
                     """)),
             Map.entry("java/util/concurrent/atomic/AtomicInteger.jCompareAndSet(II)Z", new Native("jnative_atomic_integer_compare_and_set", """
                     #[allow(dead_code)]
-                    fn jnative_atomic_integer_compare_and_set(this: Ref, expected: i32, value: i32) -> JR<bool> {
-                        let mut slots = jlock(&jobj(&this)?.slots);
-                        if jgi(slots[0].clone()) != expected {
-                            return Ok(false);
-                        }
-                        slots[0] = Value::I(value);
-                        Ok(true)
+                    fn jnative_atomic_integer_compare_and_set(this: &Ref, expected: i32, value: i32) -> JR<bool> {
+                        jatomic_i_cas(this, expected, value)
                     }
                     """)),
             Map.entry("java/util/concurrent/atomic/AtomicInteger.jGetAndAdd(I)I", new Native("jnative_atomic_integer_get_and_add", """
                     #[allow(dead_code)]
-                    fn jnative_atomic_integer_get_and_add(this: Ref, delta: i32) -> JR<i32> {
-                        let mut slots = jlock(&jobj(&this)?.slots);
-                        let old = jgi(slots[0].clone());
-                        slots[0] = Value::I(old.wrapping_add(delta));
-                        Ok(old)
+                    fn jnative_atomic_integer_get_and_add(this: &Ref, delta: i32) -> JR<i32> {
+                        jatomic_i_add(this, delta)
                     }
                     """)),
             Map.entry("java/util/concurrent/atomic/AtomicLong.jGetAndSet(J)J", new Native("jnative_atomic_long_get_and_set", """
-                    /// AtomicLong.getAndSet: its value is its first slot, swapped under the object's lock.
+                    /// AtomicLong.getAndSet: its value is its first 64-bit slot, swapped atomically.
                     #[allow(dead_code)]
-                    fn jnative_atomic_long_get_and_set(this: Ref, value: i64) -> JR<i64> {
-                        let mut slots = jlock(&jobj(&this)?.slots);
-                        let old = jgj(slots[0].clone());
-                        slots[0] = Value::J(value);
-                        Ok(old)
+                    fn jnative_atomic_long_get_and_set(this: &Ref, value: i64) -> JR<i64> {
+                        jatomic_j_swap(this, value)
                     }
                     """)),
             Map.entry("java/util/concurrent/atomic/AtomicLong.jCompareAndSet(JJ)Z", new Native("jnative_atomic_long_compare_and_set", """
                     #[allow(dead_code)]
-                    fn jnative_atomic_long_compare_and_set(this: Ref, expected: i64, value: i64) -> JR<bool> {
-                        let mut slots = jlock(&jobj(&this)?.slots);
-                        if jgj(slots[0].clone()) != expected {
-                            return Ok(false);
-                        }
-                        slots[0] = Value::J(value);
-                        Ok(true)
+                    fn jnative_atomic_long_compare_and_set(this: &Ref, expected: i64, value: i64) -> JR<bool> {
+                        jatomic_j_cas(this, expected, value)
                     }
                     """)),
             Map.entry("java/util/concurrent/atomic/AtomicLong.jGetAndAdd(J)J", new Native("jnative_atomic_long_get_and_add", """
                     #[allow(dead_code)]
-                    fn jnative_atomic_long_get_and_add(this: Ref, delta: i64) -> JR<i64> {
-                        let mut slots = jlock(&jobj(&this)?.slots);
-                        let old = jgj(slots[0].clone());
-                        slots[0] = Value::J(old.wrapping_add(delta));
-                        Ok(old)
+                    fn jnative_atomic_long_get_and_add(this: &Ref, delta: i64) -> JR<i64> {
+                        jatomic_j_add(this, delta)
                     }
                     """)),
             Map.entry("java/util/concurrent/atomic/AtomicBoolean.jGetAndSet(I)I", new Native("jnative_atomic_boolean_get_and_set", """
-                    /// AtomicBoolean.getAndSet: its value (0 or 1) is its first slot, swapped under the object's lock.
+                    /// AtomicBoolean.getAndSet: its value (0 or 1) is its first 32-bit slot, swapped atomically.
                     #[allow(dead_code)]
-                    fn jnative_atomic_boolean_get_and_set(this: Ref, value: i32) -> JR<i32> {
-                        let mut slots = jlock(&jobj(&this)?.slots);
-                        let old = jgi(slots[0].clone());
-                        slots[0] = Value::I(value);
-                        Ok(old)
+                    fn jnative_atomic_boolean_get_and_set(this: &Ref, value: i32) -> JR<i32> {
+                        jatomic_i_swap(this, value)
                     }
                     """)),
             Map.entry("java/util/concurrent/atomic/AtomicBoolean.jCompareAndSet(II)Z", new Native("jnative_atomic_boolean_compare_and_set", """
                     #[allow(dead_code)]
-                    fn jnative_atomic_boolean_compare_and_set(this: Ref, expected: i32, value: i32) -> JR<bool> {
-                        let mut slots = jlock(&jobj(&this)?.slots);
-                        if jgi(slots[0].clone()) != expected {
-                            return Ok(false);
-                        }
-                        slots[0] = Value::I(value);
-                        Ok(true)
+                    fn jnative_atomic_boolean_compare_and_set(this: &Ref, expected: i32, value: i32) -> JR<bool> {
+                        jatomic_i_cas(this, expected, value)
                     }
                     """)),
             Map.entry("java/util/concurrent/atomic/AtomicReference.jGetAndSet(Ljava/lang/Object;)Ljava/lang/Object;", new Native("jnative_atomic_reference_get_and_set", """
-                    /// AtomicReference.getAndSet: its value is its first slot, swapped under the object's lock.
+                    /// AtomicReference.getAndSet: its value is its first reference slot, swapped under the object's lock.
                     #[allow(dead_code)]
-                    fn jnative_atomic_reference_get_and_set(this: Ref, value: Ref) -> JR<Ref> {
-                        let mut slots = jlock(&jobj(&this)?.slots);
-                        let old = jga(slots[0].clone());
-                        let value = Value::A(value);
-                        jnote(&value);
-                        slots[0] = value;
-                        Ok(old)
+                    fn jnative_atomic_reference_get_and_set(this: &Ref, value: &Ref) -> JR<Ref> {
+                        jatomic_a_swap(this, value)
                     }
                     """)),
             Map.entry("java/util/concurrent/atomic/AtomicReference.jCompareAndSet(Ljava/lang/Object;Ljava/lang/Object;)Z", new Native("jnative_atomic_reference_compare_and_set", """
                     /// By identity, as the JDK's.
                     #[allow(dead_code)]
-                    fn jnative_atomic_reference_compare_and_set(this: Ref, expected: Ref, value: Ref) -> JR<bool> {
-                        let mut slots = jlock(&jobj(&this)?.slots);
-                        let same = match (&jga(slots[0].clone()), &expected) {
-                            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-                            (None, None) => true,
-                            _ => false,
-                        };
-                        if !same {
-                            return Ok(false);
-                        }
-                        let value = Value::A(value);
-                        jnote(&value);
-                        slots[0] = value;
-                        Ok(true)
+                    fn jnative_atomic_reference_compare_and_set(this: &Ref, expected: &Ref, value: &Ref) -> JR<bool> {
+                        jatomic_a_cas(this, expected, value)
                     }
                     """)),
             Map.entry("java/lang/Object.jWait(J)V", new Native("jnative_object_wait", """
                     /// Object.wait: lets the monitor go, waits for a notify on the object (or the time, or a wake-up
                     /// of its own, which Java allows), then takes the monitor back as many times as it was held.
                     #[allow(dead_code)]
-                    fn jnative_object_wait(this: Ref, millis: i64) -> JR<()> {
-                        let key = Arc::as_ptr(jobj(&this)?) as usize;
+                    fn jnative_object_wait(this: &Ref, millis: i64) -> JR<()> {
+                        let key = Arc::as_ptr(jobj(this)?) as usize;
                         // Last to go: once nothing here is held any more.
                         let _away;
                         let me = std::thread::current().id();
@@ -977,8 +924,8 @@ final class Library {
             Map.entry("java/lang/Object.jNotify()V", new Native("jnative_object_notify", """
                     /// Object.notify and notifyAll: every waiter wakes (for notify, the others' is a wake-up of their own).
                     #[allow(dead_code)]
-                    fn jnative_object_notify(this: Ref) -> JR<()> {
-                        let key = Arc::as_ptr(jobj(&this)?) as usize;
+                    fn jnative_object_notify(this: &Ref) -> JR<()> {
+                        let key = Arc::as_ptr(jobj(this)?) as usize;
                         let me = std::thread::current().id();
                         let (lock, _, notified) = &*JMONITORS;
                         let mut m = jlock(lock);
@@ -996,13 +943,13 @@ final class Library {
             Map.entry("java/lang/Thread.jStart()V", new Native("jnative_thread_start", """
                     /// Thread.start: a thread of the system's, which runs the thread's run as its current thread.
                     #[allow(dead_code)]
-                    fn jnative_thread_start(this: Ref) -> JR<()> {
-                        let t = this.clone();
+                    fn jnative_thread_start(this: &Ref) -> JR<()> {
+                        let t = (*this).clone();
                         std::thread::Builder::new()
                             .spawn(move || {
                                 let _running = JRunning::one();
                                 JCURRENT.with(|c| *c.borrow_mut() = t.clone());
-                                let _ = {CALL0}(t);
+                                let _ = {CALL0}(&t);
                             })
                             .expect("the system can't start a thread");
                         Ok(())
@@ -1039,8 +986,8 @@ final class Library {
             Map.entry("java/lang/Thread.jPrintError(Ljava/lang/String;)V", new Native("jnative_thread_print_error", """
                     /// What a thread's uncaught exception prints, to the standard error.
                     #[allow(dead_code)]
-                    fn jnative_thread_print_error(text: Ref) -> JR<()> {
-                        eprintln!("{}", String::from_utf16_lossy(&jstring_units(&text)?));
+                    fn jnative_thread_print_error(text: &Ref) -> JR<()> {
+                        eprintln!("{}", String::from_utf16_lossy(&jstring_units(text)?));
                         Ok(())
                     }
                     """)),
@@ -1109,9 +1056,9 @@ final class Library {
                     /// System.arraycopy, checked as HotSpot checks it, with its messages; the source read first (an
                     /// overlap copies as if through a buffer); an element that can't go in stops it, those before it copied.
                     #[allow(dead_code)]
-                    fn jnative_system_arraycopy(src: Ref, src_pos: i32, dst: Ref, dst_pos: i32, length: i32) -> JR<()> {
-                        let s = jobj(&src)?.clone();
-                        let d = jobj(&dst)?.clone();
+                    fn jnative_system_arraycopy(src: &Ref, src_pos: i32, dst: &Ref, dst_pos: i32, length: i32) -> JR<()> {
+                        let s = jobj(src)?;
+                        let d = jobj(dst)?;
                         let (sc, dc) = (s.class, d.class);
                         const KINDS: [&str; 8] = ["boolean", "byte", "char", "short", "int", "long", "float", "double"];
                         let primitive = |c: u32| (1..=8).contains(&c);
@@ -1125,8 +1072,8 @@ final class Library {
                         if (primitive(sc) || primitive(dc)) && sc != dc {
                             return Err(jexception(JID_ARRAY_STORE, Some(&format!("arraycopy: type mismatch: can not copy {}[] into {}[]", elements(sc), elements(dc)))));
                         }
-                        let slen = jlock(&s.slots).len();
-                        let dlen = jlock(&d.slots).len();
+                        let slen = jalen(src)? as usize;
+                        let dlen = jalen(dst)? as usize;
                         if src_pos < 0 {
                             return Err(jexception(JID_ARRAY_INDEX, Some(&format!("arraycopy: source index {} out of bounds for {}[{}]", src_pos, elements(sc), slen))));
                         }
@@ -1147,23 +1094,7 @@ final class Library {
                         if length == 0 {
                             return Ok(());
                         }
-                        let part: Vec<Value> = jlock(&s.slots)[src_pos as usize..(src_pos + length) as usize].to_vec();
-                        let (scomp, dcomp) = (jclass_component(sc), jclass_component(dc));
-                        let check = !primitive(sc) && !(scomp == dcomp || jinstance_of(dcomp, scomp));
-                        let mut g = jlock(&d.slots);
-                        for (k, v) in part.into_iter().enumerate() {
-                            if check {
-                                if let Value::A(Some(o)) = &v {
-                                    if !jinstance_of(dcomp, o.class) {
-                                        return Err(jexception(JID_ARRAY_STORE, Some(&format!(
-                                            "arraycopy: element type mismatch: can not cast one of the elements of {}[] to the type of the destination array, {}",
-                                            jclass_name(scomp), jclass_name(dcomp)))));
-                                    }
-                                }
-                            }
-                            g[dst_pos as usize + k] = v;
-                        }
-                        Ok(())
+                        jarraycopy_data(s, src_pos as usize, d, dst_pos as usize, length as usize, sc, dc)
                     }
                     """)),
             Map.entry("java/lang/Class.jComponent(I)Ljava/lang/Class;", new Native("jnative_class_component", """
@@ -1181,9 +1112,8 @@ final class Library {
             Map.entry("java/util/Arrays.newArrayLike([Ljava/lang/Object;I)[Ljava/lang/Object;", new Native("jnative_array_like", """
                     /// A new array of a's class (a String[] for a String[]), of this length, all null; the length isn't negative.
                     #[allow(dead_code)]
-                    fn jnative_array_like(a: Ref, length: i32) -> JR<Ref> {
-                        let class = jobj(&a)?.class;
-                        Ok(jobject(class, vec![Value::A(None); length as usize]))
+                    fn jnative_array_like(a: &Ref, length: i32) -> JR<Ref> {
+                        jnewarray(jobj(a)?.class, b'A', length)
                     }
                     """)));
 
