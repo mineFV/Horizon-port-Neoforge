@@ -7,6 +7,15 @@ public class DecimalFormatSymbols implements Cloneable, java.io.Serializable {
     /** The locale's own number format, whose symbols they are. */
     final DecimalFormat of;
 
+    /** The default locale's. */
+    public DecimalFormatSymbols() {
+        this.of = new DecimalFormat();
+    }
+
+    public static final DecimalFormatSymbols getInstance() {
+        return new DecimalFormatSymbols();
+    }
+
     public DecimalFormatSymbols(Locale locale) {
         this.of = new DecimalFormat(NumberFormat.key(locale), false);
     }

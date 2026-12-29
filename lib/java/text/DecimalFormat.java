@@ -27,6 +27,15 @@ public class DecimalFormat extends NumberFormat {
         this.fields = record == null ? null : split(split(record, '\u0001')[integer ? 0 : 1], '\u0002');
     }
 
+    /** The default locale's number format. */
+    public DecimalFormat() {
+        this(jDefaultKey(), false);
+    }
+
+    public DecimalFormat(String pattern) {
+        this(pattern, DecimalFormatSymbols.getInstance());
+    }
+
     public DecimalFormat(String pattern, DecimalFormatSymbols symbols) {
         int point = pattern.indexOf('.'), whole = point < 0 ? pattern.length() : point;
         boolean plain = whole > 0 && (point >= 0 && point + 1 < pattern.length() || pattern.charAt(whole - 1) == '0');

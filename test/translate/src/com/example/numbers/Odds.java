@@ -255,6 +255,19 @@ public final class Odds {
                     }
                     b.append(format.format(1234567L)).append(format.equals(format.clone())).append(format.equals(new java.text.DecimalFormat("#.#", symbols)));
                 }
+                java.text.DecimalFormat usual = new java.text.DecimalFormat();
+                b.append(' ').append(usual.toPattern()).append(usual.format(1234567.891)).append(usual.equals(java.text.NumberFormat.getInstance())).append(new java.text.DecimalFormat("0.##").format(2.5));
+                // A trace is what it is given: the translation keeps none of its own.
+                Throwable thrown = new IllegalStateException("t");
+                thrown.setStackTrace(new StackTraceElement[] {new StackTraceElement("a.B", "run", "B.java", 7), new StackTraceElement("a.B", "run", null, 7), new StackTraceElement("a.B", "run", "B.java", -1),
+                        new StackTraceElement("a.B", "run", "B.java", -2), new StackTraceElement("app", "m", "1", "a.B", "run", "B.java", 7), new StackTraceElement("", "m", null, "a.B", "run", "B.java", 7),
+                        new StackTraceElement("app", null, null, "a.B", "run", "B.java", 7)});
+                for (StackTraceElement e : thrown.getStackTrace()) b.append(' ').append(e).append(e.equals(thrown.getStackTrace()[0])).append(e.getLineNumber()).append(e.isNativeMethod());
+                try {
+                    thrown.setStackTrace(new StackTraceElement[] {null});
+                } catch (NullPointerException e) {
+                    b.append(e.getMessage()).append(thrown.getStackTrace().length);
+                }
                 try (java.util.stream.Stream<String> lines = java.nio.file.Files.lines(java.nio.file.Path.of("README.md"), java.nio.charset.StandardCharsets.UTF_8)) {
                     int[] all = new int[2];
                     lines.forEach(l -> {

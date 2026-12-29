@@ -3,10 +3,11 @@ package java.lang;
 /**
  * The model of java.lang.Throwable: its message and its cause, as the API specifies them (a cause not yet given is
  * the throwable itself, so that initCause can tell). No stack trace is kept: printStackTrace says what was thrown and what
- * brought it about, not where, getStackTrace isn't modelled, and fillInStackTrace does nothing.
+ * brought it about, not where, getStackTrace gives an empty one, and fillInStackTrace does nothing.
  */
 public class Throwable implements java.io.Serializable {
     private String detailMessage;
+    private StackTraceElement[] trace;
     private Throwable cause = this;
     /** The exceptions suppressed for this one (try-with-resources), none yet when null. */
     private java.util.ArrayList<Throwable> suppressedExceptions;
@@ -72,6 +73,17 @@ public class Throwable implements java.io.Serializable {
 
     public Throwable fillInStackTrace() {
         return this;
+    }
+
+    /** What it was given (setStackTrace), else an empty one, as the specification lets a machine give that keeps none. */
+    public StackTraceElement[] getStackTrace() {
+        return trace == null ? new StackTraceElement[0] : trace.clone();
+    }
+
+    public void setStackTrace(StackTraceElement[] stackTrace) {
+        StackTraceElement[] given = stackTrace.clone();
+        for (int i = 0; i < given.length; i++) if (given[i] == null) throw new NullPointerException("stackTrace[".concat(String.valueOf(i)).concat("]"));
+        trace = given;
     }
 
     public String toString() {
