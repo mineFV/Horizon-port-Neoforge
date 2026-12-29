@@ -8,6 +8,9 @@ import java.util.Set;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.HorizonEntities;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.HorizonAsk;
 
 /**
@@ -39,6 +42,10 @@ public final class HorizonEffects implements HorizonEntities.Touched {
     private static void effect(String name, MobEffectCategory category, int color, boolean instant, boolean honey) {
         ResourceLocation id = ResourceLocation.withDefaultNamespace(name);
         ALL.put(id, new Known(id.toString(), category, color, instant, honey));
+    }
+
+    private static void changes(String name, Holder<Attribute> attribute, double amount, AttributeModifier.Operation operation) {
+        ALL.get(ResourceLocation.withDefaultNamespace(name)).addAttributeModifier(attribute, ResourceLocation.withDefaultNamespace("effect." + name), amount, operation);
     }
 
     static {
@@ -81,6 +88,18 @@ public final class HorizonEffects implements HorizonEntities.Touched {
         effect("weaving", MobEffectCategory.HARMFUL, 7891290, false, false);
         effect("oozing", MobEffectCategory.HARMFUL, 10092451, false, false);
         effect("infested", MobEffectCategory.HARMFUL, 9214860, false, false);
+        // What they change of one's attributes (observed: essais' explore Mods).
+        changes("speed", Attributes.MOVEMENT_SPEED, 0.20000000298023224, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        changes("slowness", Attributes.MOVEMENT_SPEED, -0.15000000596046448, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        changes("haste", Attributes.ATTACK_SPEED, 0.10000000149011612, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        changes("mining_fatigue", Attributes.ATTACK_SPEED, -0.10000000149011612, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        changes("strength", Attributes.ATTACK_DAMAGE, 3.0, AttributeModifier.Operation.ADD_VALUE);
+        changes("jump_boost", Attributes.SAFE_FALL_DISTANCE, 1.0, AttributeModifier.Operation.ADD_VALUE);
+        changes("weakness", Attributes.ATTACK_DAMAGE, -4.0, AttributeModifier.Operation.ADD_VALUE);
+        changes("health_boost", Attributes.MAX_HEALTH, 4.0, AttributeModifier.Operation.ADD_VALUE);
+        changes("absorption", Attributes.MAX_ABSORPTION, 4.0, AttributeModifier.Operation.ADD_VALUE);
+        changes("luck", Attributes.LUCK, 1.0, AttributeModifier.Operation.ADD_VALUE);
+        changes("unluck", Attributes.LUCK, -1.0, AttributeModifier.Operation.ADD_VALUE);
     }
 
     /** One of the game's; null for none. */

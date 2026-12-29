@@ -48,6 +48,60 @@ public class MobEffect implements net.minecraft.world.flag.FeatureElement, net.n
         return net.minecraft.network.chat.Component.translatable(getDescriptionId());
     }
 
+    /** What it changes of one's attributes, by how strong it is. */
+    private final java.util.Map<net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute>, java.util.function.IntFunction<net.minecraft.world.entity.ai.attributes.AttributeModifier>> attributeModifiers = new java.util.LinkedHashMap<>();
+
+    public MobEffect addAttributeModifier(net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute, net.minecraft.resources.ResourceLocation id, double amount,
+            net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation operation) {
+        attributeModifiers.put(attribute, amplifier -> new net.minecraft.world.entity.ai.attributes.AttributeModifier(id, amount * (amplifier + 1), operation));
+        return this;
+    }
+
+    public void createModifiers(int amplifier, java.util.function.BiConsumer<net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute>, net.minecraft.world.entity.ai.attributes.AttributeModifier> output) {
+        attributeModifiers.forEach((attribute, template) -> output.accept(attribute, template.apply(amplifier)));
+    }
+
+    /** What it does at a tick of its (shouldApplyEffectTickThisTick), one of the mod's own; false: it is over. The game's are Horizon's. */
+    public boolean applyEffectTick(net.minecraft.world.entity.LivingEntity livingEntity, int amplifier) {
+        return true;
+    }
+
+    public void applyInstantenousEffect(net.minecraft.world.entity.Entity source, net.minecraft.world.entity.Entity indirectSource, net.minecraft.world.entity.LivingEntity livingEntity, int amplifier, double health) {
+        applyEffectTick(livingEntity, amplifier);
+    }
+
+    public boolean shouldApplyEffectTickThisTick(int duration, int amplifier) {
+        return false;
+    }
+
+    public void onEffectStarted(net.minecraft.world.entity.LivingEntity livingEntity, int amplifier) {}
+
+    /** With the sound it was given (withSoundOnAdded). */
+    public void onEffectAdded(net.minecraft.world.entity.LivingEntity livingEntity, int amplifier) {
+        if (soundOnAdded != null) livingEntity.level().playSound(null, livingEntity.getX(), livingEntity.getY(), livingEntity.getZ(), soundOnAdded, livingEntity.getSoundSource(), 1.0F, 1.0F);
+    }
+
+    public void onMobRemoved(net.minecraft.world.entity.LivingEntity livingEntity, int amplifier, net.minecraft.world.entity.Entity.RemovalReason reason) {}
+
+    public void onMobHurt(net.minecraft.world.entity.LivingEntity livingEntity, int amplifier, net.minecraft.world.damagesource.DamageSource damageSource, float amount) {}
+
+    private net.minecraft.sounds.SoundEvent soundOnAdded;
+    private int blendDurationTicks;
+
+    public MobEffect withSoundOnAdded(net.minecraft.sounds.SoundEvent sound) {
+        soundOnAdded = sound;
+        return this;
+    }
+
+    public int getBlendDurationTicks() {
+        return blendDurationTicks;
+    }
+
+    public MobEffect setBlendDuration(int blendDuration) {
+        blendDurationTicks = blendDuration;
+        return this;
+    }
+
     /** What it does to one's attributes is Horizon's, as it comes and goes: one the mod changed goes back to it as another (HorizonEffects.horizonGivesBack). */
     public void removeAttributeModifiers(net.minecraft.world.entity.ai.attributes.AttributeMap attributeMap) {}
 

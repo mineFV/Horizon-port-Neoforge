@@ -185,6 +185,8 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
             case "data_component_type" -> net.minecraft.core.component.HorizonComponentCodecs.type(id);
             case "damage_type" -> net.minecraft.world.damagesource.HorizonDamageTypes.type(id);
             case "enchantment" -> net.minecraft.world.item.enchantment.HorizonEnchantments.enchantment(id);
+            case "sound_event" -> net.minecraft.sounds.SoundEvents.horizonKnown(id);
+            case "attribute" -> net.minecraft.world.entity.ai.attributes.Attributes.horizonOf(id);
             case "mob_effect" -> net.minecraft.world.effect.HorizonEffects.effect(id);
             case "potion" -> net.minecraft.world.item.alchemy.HorizonPotions.potion(id);
             case "recipe_type" -> net.minecraft.world.item.crafting.HorizonRecipeTypes.byId(text);
@@ -323,7 +325,7 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
     }
 
     /**
-     * The game's items or blocks, all of them as Horizon has them, in its registry's order; its fluids then the mod's (observed: BuiltInProbe). None where no world
+     * The game's items or blocks, all of them as Horizon has them, in its registry's order; its fluids then the mod's (observed: BuiltInProbe), and so for the registries HorizonOrders lists. None where no world
      * says ("items", "blocks"), or for another of the game's registries. For HorizonGameWhole alone.
      */
     void horizonList() {
@@ -333,11 +335,18 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
             for (ResourceKey<?> of : HorizonRegistries.registeredKeys(key)) all.append(',').append(of.location());
             ids = all.toString();
         }
+        String listed = ids == null ? HorizonOrders.of(kind) : null;
+        if (listed != null) {
+            StringBuilder all = new StringBuilder(listed.replace(' ', ','));
+            for (ResourceKey<?> of : HorizonRegistries.registeredKeys(key)) all.append(',').append(of.location());
+            ids = all.toString();
+        }
         if (ids == null) return;
         java.util.List<Holder.Reference<T>> holders = new java.util.ArrayList<>();
         java.util.List<T> filled = new java.util.ArrayList<>();
         for (String id : ids.split(",")) {
             T value = id.isEmpty() ? null : find(ResourceLocation.parse(id));
+            if (value == null && listed != null) throw new UnsupportedOperationException("the whole of the registry " + key.location() + " isn't there: " + id + " isn't modelled (horizon-port-neoforge)");
             if (value == null) continue;
             holders.add(holder(value, ResourceLocation.parse(id)));
             filled.add(value);

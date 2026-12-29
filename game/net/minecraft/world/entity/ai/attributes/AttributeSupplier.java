@@ -10,7 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * The stand-in for the game's AttributeSupplier: the attributes the entities of a type of the mod's are made with, and their bases
- * (observed: probe/OwnMobProbe). What one of them has once made is Horizon's (AttributeInstance).
+ * (observed: probe/OwnEntityProbe). What one of them has once made is Horizon's (AttributeInstance).
  */
 public class AttributeSupplier {
     private final Map<Holder<Attribute>, Double> bases;
