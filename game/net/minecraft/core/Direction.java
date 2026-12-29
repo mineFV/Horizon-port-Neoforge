@@ -51,6 +51,44 @@ public enum Direction implements StringRepresentable {
         return null;
     }
 
+    public String getName() {
+        return serializedName;
+    }
+
+    /** Observed (essais' explore Properties): the level ones, clockwise from the north, and the two others. */
+    public enum Plane implements Iterable<Direction>, java.util.function.Predicate<Direction> {
+        HORIZONTAL(NORTH, EAST, SOUTH, WEST),
+        VERTICAL(UP, DOWN);
+
+        private final Direction[] faces;
+
+        Plane(Direction... faces) {
+            this.faces = faces;
+        }
+
+        public Direction getRandomDirection(net.minecraft.util.RandomSource random) {
+            return faces[random.nextInt(faces.length)];
+        }
+
+        @Override
+        public boolean test(Direction direction) {
+            return direction != null && (direction.axis != Axis.Y) == (this == HORIZONTAL);
+        }
+
+        @Override
+        public java.util.Iterator<Direction> iterator() {
+            return java.util.List.of(faces).iterator();
+        }
+
+        public java.util.stream.Stream<Direction> stream() {
+            return java.util.Arrays.stream(faces);
+        }
+
+        public int length() {
+            return faces.length;
+        }
+    }
+
     /** geometry/mod.rs, `opposite`. */
     public Direction getOpposite() {
         return switch (this) {

@@ -6,6 +6,9 @@ import net.minecraft.resources.ResourceLocation;
 
 /** The stand-in for the game's SoundEvents: each of its sounds by its id (all but its goat horns' list; observed: essais' explore Constants). What a mod doesn't name isn't written with it (Library.named). */
 public class SoundEvents {
+    /** Each made once, whoever names it first: a kind of block's sounds are the same objects (SoundType). Before the constants, which fill it. */
+    private static final java.util.Map<String, SoundEvent> HORIZON = new java.util.HashMap<>();
+
     public static final SoundEvent ALLAY_AMBIENT_WITH_ITEM = named("entity.allay.ambient_with_item");
     public static final SoundEvent ALLAY_AMBIENT_WITHOUT_ITEM = named("entity.allay.ambient_without_item");
     public static final SoundEvent ALLAY_DEATH = named("entity.allay.death");
@@ -1613,7 +1616,14 @@ public class SoundEvents {
     public SoundEvents() {}
 
     private static SoundEvent named(String id) {
-        return SoundEvent.createVariableRangeEvent(ResourceLocation.withDefaultNamespace(id));
+        return horizonOf(id);
+    }
+
+    /** Not the game's: one of its sounds by its id. */
+    public static synchronized SoundEvent horizonOf(String id) {
+        SoundEvent sound = HORIZON.get(id);
+        if (sound == null) HORIZON.put(id, sound = SoundEvent.createVariableRangeEvent(ResourceLocation.withDefaultNamespace(id)));
+        return sound;
     }
 
     /** One the game keeps by its holder. */

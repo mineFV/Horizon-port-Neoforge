@@ -22,6 +22,13 @@ public enum Mirror implements net.minecraft.util.StringRepresentable {
         return along(facing) ? Rotation.CLOCKWISE_180 : Rotation.NONE;
     }
 
+    /** Observed (KindProbe): an index among count, a turn as a sign's sixteen are, seen in the mirror. */
+    public int mirror(int rotation, int rotationCount) {
+        if (this == LEFT_RIGHT) return Math.floorMod(rotationCount / 2 - rotation, rotationCount);
+        if (this == FRONT_BACK) return Math.floorMod(-rotation, rotationCount);
+        return rotation;
+    }
+
     public Direction mirror(Direction facing) {
         return along(facing) ? facing.getOpposite() : facing;
     }

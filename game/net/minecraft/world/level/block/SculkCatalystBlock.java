@@ -1,0 +1,43 @@
+package net.minecraft.world.level.block;
+
+/** The stand-in for the game's SculkCatalystBlock, from its signatures and what a server answered of it (essais' explore Kinds, tools/kinds.py): what it does besides refuses. */
+public class SculkCatalystBlock extends net.minecraft.world.level.block.BaseEntityBlock {
+    public static final net.minecraft.world.level.block.state.properties.BooleanProperty PULSE = net.minecraft.world.level.block.state.properties.BlockStateProperties.BLOOM;
+
+    public SculkCatalystBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
+        super(p0);
+        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.BLOOM, false));
+    }
+
+    protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
+        p0.add(net.minecraft.world.level.block.state.properties.BlockStateProperties.BLOOM);
+    }
+
+    protected void tick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkCatalystBlock.tick");
+    }
+
+    public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(net.minecraft.core.BlockPos p0, net.minecraft.world.level.block.state.BlockState p1) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkCatalystBlock.newBlockEntity");
+    }
+
+    public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.SculkCatalystBlock> codec() {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkCatalystBlock.codec");
+    }
+
+    public net.minecraft.world.level.block.entity.BlockEntityTicker getTicker(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.block.entity.BlockEntityType p2) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkCatalystBlock.getTicker");
+    }
+
+    public int getExpDrop(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelAccessor p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.entity.BlockEntity p3, net.minecraft.world.entity.Entity p4, net.minecraft.world.item.ItemStack p5) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkCatalystBlock.getExpDrop");
+    }
+
+    protected void spawnAfterBreak(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.world.item.ItemStack p3, boolean p4) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkCatalystBlock.spawnAfterBreak");
+    }
+
+    protected net.minecraft.world.level.block.RenderShape getRenderShape(net.minecraft.world.level.block.state.BlockState p0) {
+        return net.minecraft.world.level.block.RenderShape.MODEL;
+    }
+}

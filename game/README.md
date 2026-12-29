@@ -1160,6 +1160,12 @@ side. A hopper that finds no handler reaches the container by its sides, as the 
 Properties copied from a block of the game's (`ofFullCopy(Blocks.GOLD_BLOCK)`): how hard the mod's block is, its light and whether it is replaced are what Horizon says of that very block, which the package declares as NeoForge had
 it. What a piston does to each of the game's blocks: observed on all 1060 (essais' explore BlockNumbers).
 
+The game's kinds of blocks and items (2026-12-29): the 341 classes a mod's own extend or name that weren't here yet, written by a tool (essais' tools/kinds.py) from what a server answered of each (explore Kinds, KindsDo,
+Properties, Extras): their signatures, the properties of their states and the one they begin in, how they turn and are seen in a mirror, and each answer about a state that a simple rule tells on all of a kind's blocks and states
+(whether one finds a way through, whether a comparator reads it, its fluid). What no rule told refuses. A shape is what Horizon has of the mod's block, which is on that kind's own template (HorizonTurns). KindProbe makes one of 220
+kinds of blocks as a mod does and compares all of that. Written by hand: Tiers, BlockSetType, WoodType, TreeGrower, the skulls' kinds. With them BlockStateProperties' 114 properties, SoundType's 113 kinds of sounds
+(those a mod reads alone go with a translation) and Direction's planes. Left out: the smithing templates, minecarts and boats as items.
+
 What isn't here, and what it costs: BlockPos's getCenter and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),
 TagType, ResourceLocation's codecs and its readers (StringReader), ByIdMap.sparse. A call to one isn't translated; and when a virtual call through a wider type (Object, List...) may reach

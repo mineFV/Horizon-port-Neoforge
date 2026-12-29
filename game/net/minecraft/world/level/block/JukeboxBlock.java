@@ -1,0 +1,63 @@
+package net.minecraft.world.level.block;
+
+/** The stand-in for the game's JukeboxBlock, from its signatures and what a server answered of it (essais' explore Kinds, tools/kinds.py): what it does besides refuses. */
+public class JukeboxBlock extends net.minecraft.world.level.block.BaseEntityBlock {
+    public static final net.minecraft.world.level.block.state.properties.BooleanProperty HAS_RECORD = net.minecraft.world.level.block.state.properties.BlockStateProperties.HAS_RECORD;
+
+    public JukeboxBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
+        super(p0);
+        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HAS_RECORD, false));
+    }
+
+    protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
+        p0.add(net.minecraft.world.level.block.state.properties.BlockStateProperties.HAS_RECORD);
+    }
+
+    public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(net.minecraft.core.BlockPos p0, net.minecraft.world.level.block.state.BlockState p1) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.JukeboxBlock.newBlockEntity");
+    }
+
+    public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.JukeboxBlock> codec() {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.JukeboxBlock.codec");
+    }
+
+    public void setPlacedBy(net.minecraft.world.level.Level p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.entity.LivingEntity p3, net.minecraft.world.item.ItemStack p4) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.JukeboxBlock.setPlacedBy");
+    }
+
+    public net.minecraft.world.level.block.entity.BlockEntityTicker getTicker(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.block.entity.BlockEntityType p2) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.JukeboxBlock.getTicker");
+    }
+
+    public boolean isSignalSource(net.minecraft.world.level.block.state.BlockState p0) {
+        return true;
+    }
+
+    protected void onRemove(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.JukeboxBlock.onRemove");
+    }
+
+    protected net.minecraft.world.InteractionResult useWithoutItem(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.player.Player p3, net.minecraft.world.phys.BlockHitResult p4) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.JukeboxBlock.useWithoutItem");
+    }
+
+    protected net.minecraft.world.ItemInteractionResult useItemOn(net.minecraft.world.item.ItemStack p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.Level p2, net.minecraft.core.BlockPos p3, net.minecraft.world.entity.player.Player p4, net.minecraft.world.InteractionHand p5, net.minecraft.world.phys.BlockHitResult p6) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.JukeboxBlock.useItemOn");
+    }
+
+    protected net.minecraft.world.level.block.RenderShape getRenderShape(net.minecraft.world.level.block.state.BlockState p0) {
+        return net.minecraft.world.level.block.RenderShape.MODEL;
+    }
+
+    protected boolean hasAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState p0) {
+        return true;
+    }
+
+    protected int getAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.JukeboxBlock.getAnalogOutputSignal");
+    }
+
+    public int getSignal(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.core.Direction p3) {
+        return 0;
+    }
+}

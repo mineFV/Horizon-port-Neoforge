@@ -2,20 +2,46 @@ package net.minecraft.world.level.block;
 
 /**
  * Refusing stand-in, made from the game's signatures (its API): what a mod names of it, each refusing when run, but its
- * facing (the game's FACING, observed) and the behaviours registered here (an armour piece or an elytra registers
+ * states and how they turn (observed) and the behaviours registered here (an armour piece or an elytra registers
  * ArmorItem's when it is made, observed: GearProbe). The game's own items' behaviours (its bootstrap's) aren't here, so
  * its registry isn't declared: reading it refuses.
  */
 public class DispenserBlock extends net.minecraft.world.level.block.BaseEntityBlock {
     public static final net.minecraft.world.level.block.state.properties.DirectionProperty FACING = net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING;
     private static final java.util.Map<net.minecraft.world.item.Item, net.minecraft.core.dispenser.DispenseItemBehavior> REGISTERED = new java.util.HashMap<>();
-    protected DispenserBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
-        super(net.minecraft.HorizonRefused.<net.minecraft.world.level.block.state.BlockBehaviour.Properties>value("net.minecraft.world.level.block.DispenserBlock.<init>"));
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.<init>");
+    public static final net.minecraft.world.level.block.state.properties.BooleanProperty TRIGGERED = net.minecraft.world.level.block.state.properties.BlockStateProperties.TRIGGERED;
+
+    public DispenserBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
+        super(p0);
+        registerDefaultState(getStateDefinition().any().setValue(FACING, net.minecraft.core.Direction.NORTH).setValue(TRIGGERED, false));
     }
-    protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.createBlockStateDefinition");
+
+    // Its states, how it turns, and that a comparator reads it (observed: KindProbe).
+    @Override
+    protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
+        p0.add(FACING, TRIGGERED);
     }
+
+    @Override
+    protected net.minecraft.world.level.block.state.BlockState rotate(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.block.Rotation p1) {
+        return p0.setValue(FACING, p1.rotate(p0.getValue(FACING)));
+    }
+
+    @Override
+    protected net.minecraft.world.level.block.state.BlockState mirror(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.block.Mirror p1) {
+        return p0.rotate(p1.getRotation(p0.getValue(FACING)));
+    }
+
+    @Override
+    protected net.minecraft.world.level.block.RenderShape getRenderShape(net.minecraft.world.level.block.state.BlockState p0) {
+        return net.minecraft.world.level.block.RenderShape.MODEL;
+    }
+
+    @Override
+    protected boolean hasAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState p0) {
+        return true;
+    }
+
     protected void neighborChanged(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.Block p3, net.minecraft.core.BlockPos p4, boolean p5) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.neighborChanged");
     }
@@ -63,32 +89,9 @@ public class DispenserBlock extends net.minecraft.world.level.block.BaseEntityBl
 
     // ---- what the game's own says again of itself: here, as its supertype does
 
-    @Override
-    protected net.minecraft.world.level.block.RenderShape getRenderShape(net.minecraft.world.level.block.state.BlockState a0) {
-        return net.minecraft.world.level.block.RenderShape.MODEL;
-    }
-
-    /** Its own say in the game: Horizon's, for its game's blocks. */
-    @Override
-    protected boolean hasAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState state) {
-        throw new UnsupportedOperationException("whether comparators read a block of its kind isn't modelled (horizon-port-neoforge)");
-    }
-
     /** Its own say in the game: Horizon's, for its game's blocks. */
     @Override
     protected int getAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
         throw new UnsupportedOperationException("what a comparator reads of a block of its kind isn't modelled (horizon-port-neoforge)");
-    }
-
-    /** Its own say in the game: Horizon's, for its game's blocks. */
-    @Override
-    protected net.minecraft.world.level.block.state.BlockState rotate(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.block.Rotation rotation) {
-        throw new UnsupportedOperationException("how a block of its kind is turned isn't modelled (horizon-port-neoforge)");
-    }
-
-    /** Its own say in the game: Horizon's, for its game's blocks. */
-    @Override
-    protected net.minecraft.world.level.block.state.BlockState mirror(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.block.Mirror mirror) {
-        throw new UnsupportedOperationException("how a block of its kind is mirrored isn't modelled (horizon-port-neoforge)");
     }
 }

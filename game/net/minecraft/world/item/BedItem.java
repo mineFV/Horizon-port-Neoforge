@@ -1,0 +1,13 @@
+package net.minecraft.world.item;
+
+/** The stand-in for the game's BedItem, from its signatures and what a server answered of it (essais' explore Kinds, tools/kinds.py): what it does besides refuses. */
+public class BedItem extends net.minecraft.world.item.BlockItem {
+
+    public BedItem(net.minecraft.world.level.block.Block p0, net.minecraft.world.item.Item.Properties p1) {
+        super(p0, p1);
+    }
+
+    protected boolean placeBlock(net.minecraft.world.item.context.BlockPlaceContext p0, net.minecraft.world.level.block.state.BlockState p1) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BedItem.placeBlock");
+    }
+}

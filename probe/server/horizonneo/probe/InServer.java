@@ -40,6 +40,7 @@ public final class InServer {
         ShownProbe.PILLAR.getId();
         bus.addListener(net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent.class, OwnEntityProbe::attributes);
         EntityTypeProbe.ENTITIES.register(bus);
+        KindProbe.register();
         BlockItemProbe.BLOCKS.register(bus);
         BlockItemProbe.ITEMS.register(bus);
         BlockItemProbe.BLOCK_ENTITIES.register(bus);
