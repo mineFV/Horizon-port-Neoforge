@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-29",
+  "counts": "every public or protected method that a NeoForge 1.21.1 mod can call; written: this repository's own version of it answers; refuse: it is there and says it isn't modelled yet (not counted as written)",
+  "groups": [
+    {"name": "the game (server and common)", "part": "game", "classes": 4750, "methods": 34879, "written": 8604, "refuse": 1387},
+    {"name": "the game's and NeoForge's client", "part": "game", "classes": 2073, "methods": 11606, "written": 2082, "refuse": 59},
+    {"name": "NeoForge", "part": "neoforge", "classes": 1109, "methods": 5961, "written": 1664, "refuse": 18},
+    {"name": "fastutil", "part": "libraries", "classes": 10819, "methods": 105567, "written": 4533, "refuse": 56},
+    {"name": "Apache commons", "part": "libraries", "classes": 1703, "methods": 14936, "written": 11, "refuse": 8},
+    {"name": "JOML", "part": "libraries", "classes": 100, "methods": 8391, "written": 231, "refuse": 6},
+    {"name": "Guava", "part": "libraries", "classes": 1211, "methods": 7172, "written": 255, "refuse": 6},
+    {"name": "DataFixerUpper", "part": "libraries", "classes": 341, "methods": 2222, "written": 577, "refuse": 0},
+    {"name": "Netty (buffers)", "part": "libraries", "classes": 72, "methods": 1659, "written": 31, "refuse": 0},
+    {"name": "Gson", "part": "libraries", "classes": 95, "methods": 551, "written": 111, "refuse": 4},
+    {"name": "Brigadier", "part": "libraries", "classes": 53, "methods": 426, "written": 305, "refuse": 1}
+  ],
+  "all": {"classes": 22326, "methods": 193370, "written": 18404, "refuse": 1545},
+  "parts": [
+    {"part": "game", "label": "The game and its client"},
+    {"part": "neoforge", "label": "NeoForge"},
+    {"part": "libraries", "label": "Open libraries"}
+  ],
+  "mods": [
+    {"name": "Mekanism", "calls": 3137, "written_percent": 97, "own_methods": 24149, "own_translated": 24149},
+    {"name": "Iron Furnaces", "calls": 340, "written_percent": 98}
+  ]
+}

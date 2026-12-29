@@ -1,40 +1,40 @@
 # horizon-port-neoforge
 
-Turns a **NeoForge** mod into a native mod for [**Horizon**](https://playhorizon.dev), the rewrite of Minecraft: Java
-Edition in Rust: its blocks and items, and its own code, translated from Java bytecode to Rust. The goal is the whole
-mod, behaving as it does on NeoForge.
+Turns a NeoForge mod into a native mod for [Horizon](https://playhorizon.dev), the rewrite of Minecraft: Java Edition
+in Rust. Its blocks and items are carried over and its own code is translated from Java bytecode to Rust, so that it
+behaves as it does on NeoForge.
 
-**Mekanism 10.7.19, the mod it is measured on: 100 % translated**
-
+<!-- progress -->
 ```
-████████████████████████████████████████  100 %
+████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   9.5 %  18,404 of 193,370 methods
+
+The game and its client  █████░░░░░░░░░░░░░░░  23.0 %  10,686 of  46,485
+NeoForge                 ██████░░░░░░░░░░░░░░  27.9 %   1,664 of   5,961
+Open libraries           █░░░░░░░░░░░░░░░░░░░   4.3 %   6,054 of 140,924
 ```
 
-That is its 24,149 methods, all written in Rust (2026-12-25). It counts code, not behaviour: what has really been played
-is just below.
+Measured on 2026-12-29, it counts every public or protected method a NeoForge 1.21.1 mod can call, in the game, NeoForge
+and the eight open libraries shipped with them, and whether this repository's own version of it answers; 1,545 more are
+there but say they aren't modelled yet, and aren't counted. A mod calls few of them, which is why it can be played long
+before 100 %: Mekanism calls 3,137 different ones, 97 % written, Iron Furnaces 340, 98 %. A mod's own methods are
+translated from its bytecode and not counted here (Mekanism's 24,149: all of them).
+<!-- /progress -->
 
-## Where Mekanism stands
+## Mods tried
 
-| | |
-|---|---|
-| **Played in Horizon** | Machines, their recipes, menus and own screens; cables, pipes, tubes and transporters, with the game's own chests and hoppers; tanks, bins and energy cubes; QIO, formulaic assemblicator, digital miner; boiler, evaporation plant, induction matrix, SPS and dynamic tank; dispensers, chunk loading, the Nether, blocks under water; Meka-Tool, MekaSuit, jetpack, scuba gear, flamethrower, Robit; ores, advancements, `/mek` |
-| **Known not to work yet** | Swimming and floating in the mod's own fluids; its settings for ores (`world.toml`) |
-| **Barely tried** | Multiplayer: two players, one hosting, on one machine |
-| **Waiting for Horizon's API** | Nether portals framed with refined obsidian, walking on powder snow, gear on armour stands |
+- **Mekanism 10.7.19.** Played in Horizon: machines with their recipes, menus and screens; cables, pipes and
+  transporters, with the game's chests and hoppers; QIO, digital miner, and the multiblocks (boiler, evaporation plant,
+  induction matrix, SPS, dynamic tank); Meka-Tool, MekaSuit, jetpack, Robit; ores, advancements, `/mek`. Not working
+  yet: swimming in its own fluids, its ore settings (`world.toml`). Waiting for Horizon's API: portals framed with
+  refined obsidian, walking on powder snow, gear on armour stands. Multiplayer barely tried: two players on one machine.
+- **Iron Furnaces 4.3.2.** Its furnaces, their screens and hoppers.
 
 ## Roadmap
 
-- [x] Content: blocks, items, fluids, recipes, loot, tags, world generation
-- [x] The mod's code: its methods translated, the game's classes stood in for
-- [x] Machines, networks and multiblocks
-- [x] The mod's own screens, models, sounds and commands
-- [x] Tools, armour and entities
-- [x] Played piece by piece, each effect checked in the game
-- [ ] **Now:** the last differences from NeoForge, one by one (the table's second row, among others)
-- [x] A second player, in another game: machines, menus, gear
-- [x] A second mod: Iron Furnaces 4.3.2, its furnaces, their screens and hoppers
-- [ ] Multiplayer for real: a server, a network, hours of play
-- [ ] More mods, one after the other, towards a whole pack: All the Mods 10
+- Done: content, the mod's code, machines, screens, tools, armour and entities, each played piece by piece; a second
+  player; a second mod.
+- Now: the last differences from NeoForge, one by one.
+- Next: multiplayer for real (a server, a network, hours of play), then more mods, towards a whole pack: All the Mods 10.
 
 ## Using it
 
@@ -45,20 +45,18 @@ git clone https://github.com/mineFV/Horizon-port-Neoforge && cd Horizon-port-Neo
 scripts/port.sh path/to/Mod.jar
 ```
 
-It fetches what it needs (Horizon's source, a NeoForge server) into `work/`, converts the mod and says where its package
-is. It asks two things: whether you accept Minecraft's EULA, and whether to build the mod into the game, which is native
-code and isn't sandboxed. Mekanism takes some five minutes to convert, then some twenty and 11 GB of memory to build.
+It fetches Horizon's source and a NeoForge server into `work/`, converts the mod and says where its package is. It asks
+whether you accept Minecraft's EULA, and whether to build the mod into the game: native code, not sandboxed. Mekanism
+takes some five minutes to convert, then some twenty and 11 GB of memory to build.
 
-Tests: `bash test/run-test.sh`. How it works and why: [CLAUDE.md](CLAUDE.md), and [game/README.md](game/README.md) for
-the game's classes.
+Tests: `bash test/run-test.sh`. How it works: [CLAUDE.md](CLAUDE.md).
 
 ## What it keeps to
 
-- None of Mojang's or NeoForge's code is translated, copied or committed: the game's classes are stand-ins written
-  here, checked against the real game's answers.
+- None of Mojang's or NeoForge's code is translated, copied or committed: the game's classes are stand-ins written here,
+  checked against the real game's answers.
 - Nothing is guessed: what isn't certain is left out, and each report says so.
-- `dump` alone runs the original mod, in a server of yours. What comes out is a changed copy of that mod: its licence is
-  yours to respect if you share it.
+- What comes out is a changed copy of the mod: its licence is yours to respect if you share it.
 
 ## Licence
 
