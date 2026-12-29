@@ -19,7 +19,7 @@ is just below.
 |---|---|
 | **Played in Horizon** | Machines, their recipes, menus and own screens; cables, pipes, tubes and transporters, with the game's own chests and hoppers; tanks, bins and energy cubes; QIO, formulaic assemblicator, digital miner; boiler, evaporation plant, induction matrix, SPS and dynamic tank; dispensers, chunk loading, the Nether, blocks under water; Meka-Tool, MekaSuit, jetpack, scuba gear, flamethrower, Robit; ores, advancements, `/mek` |
 | **Known not to work yet** | Swimming and floating in the mod's own fluids; its settings for ores (`world.toml`) |
-| **Never tried** | Multiplayer |
+| **Barely tried** | Multiplayer: two players, one hosting, on one machine |
 | **Waiting for Horizon's API** | Nether portals framed with refined obsidian, walking on powder snow, gear on armour stands |
 
 ## Roadmap
@@ -31,8 +31,10 @@ is just below.
 - [x] Tools, armour and entities
 - [x] Played piece by piece, each effect checked in the game
 - [ ] **Now:** the last differences from NeoForge, one by one (the table's second row, among others)
-- [ ] Multiplayer
-- [ ] A second mod
+- [x] A second player, in another game: machines, menus, gear
+- [x] A second mod: Iron Furnaces 4.3.2, its furnaces, their screens and hoppers
+- [ ] Multiplayer for real: a server, a network, hours of play
+- [ ] More mods, one after the other, towards a whole pack: All the Mods 10
 
 ## Using it
 

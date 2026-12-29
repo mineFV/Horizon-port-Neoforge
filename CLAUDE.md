@@ -135,7 +135,7 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
 | `Dump` | `dump`: links the maintainer's NeoForge server into Horizon's oracle folder, compiles our machines exporter against its jars, runs Horizon's oracle with it |
 | `Machines` | The machines file: the package's code written from it (`sdk/`: the translation, the bridge, the block entity types), what the bridge gives the stand-ins of the server's; `report/machines.md` |
 | `exporter/` (not in `src/`) | The NeoForge mod `dump` compiles at run time: places each block with a block entity and writes `<facts>.machines.json`, with the mod's creative tabs as NeoForge builds them for a player who isn't an operator, and each block's menu, the one it hands a player who uses it when it is no MenuProvider, with the item handler slot each menu slot shows (since 2026-12-04), and the game's ids the stand-ins are given (`game_ids`: the entity types whole, in the registry's order, since 2026-12-08) |
-| `lib/` (not in `src/`), `Library` | The translator's model of Java's library: our own Java, from the API specification, compiled by `build.sh` with `--patch-module java.base=lib` into the jar's `model/`; its `native` methods in Rust |
+| `lib/` (not in `src/`), `Library` | The translator's model of Java's library: our own Java, from the API specification, compiled by `build.sh` with `--patch-module java.base=lib` into the jar's `model/`; its `native` methods in Rust. `Library.named`: of the game's constants (`game/`'s Blocks, Items, tags...), those alone that something reads go with a translation |
 | `StandIns`, `probe/` (not in `src/`) | `standins`: the stand-ins' signatures against a server's classes, and one probe compiled against both and run, their answers compared; with `--horizon-src`, the probe also runs as a mod (`probe/server/`) in a NeoForge server through `dump`'s path, the game's registries filled; with `--client` (a launcher's `libraries` folder with NeoForge's client of the same version, read and run as a library: no window, no game), the client's own classes too, and ClientProbe (`probe/client/`), a canvas on each side saying in the same words what is drawn |
 | `game/` (not in `src/`) | The translator's stand-ins for the game's classes (step d): our own Java, from Horizon's code and the game's public API, compiled with `lib/`; checked against the real classes with `--server` (`Library.checkStandIns`). Its README says where each behaviour comes from and what differs |
 | `tools/UnicodeTables.java` (not in `src/`) | Run by `build.sh`: Unicode's tables from the JDK that builds the tool, as Rust statics (`unicode.rs` in the jar) that the model's Character and String read |
@@ -851,12 +851,29 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
   mod's), so whatever makes something after asking looks again whether another thread has made it. `essais/tools/held` lists where one is held as the world is asked. A frozen game is told by `gdb -p`.
 - **What another game sends is read on its connection's thread, and handled at the next frame** (2026-12-28; lib.rs, `came`, `from_server`): on the game's own thread, Horizon reads the next message once
   the last is handled, a frame for each: before a hall of a hundred and fifty machines a guest saw nothing move for ten seconds, and was thrown out once. `ss -tin` shows the messages waiting.
+- **The game of a guest has none of the server's memory** (2026-12-28): two games on one machine, one hosting (essais/tools: play_two.sh, play_guest.sh, ingame_two.py), showed in a minute what no bench had. What
+  the package keeps in a static on the server's side (which blocks have a screen of the mod's, who has a menu open) is empty there: the mod's own buttons took no click. Ask `crate::away()` before reading one.
+  `essais/tools/questions_guest.py` lists the questions such a client has no arm for; a reader of the server's alone (`biome_at`) answers nothing there, its client's twin does (`client_biome`).
+- **An event may bring another one** (2026-12-28; HorizonEvents.heard): the level a client is in was told with the player's coming, which nobody listened to; the mod listens to the level's alone, and what it
+  keeps of its client's players had none. What is asked for before an event is sent must know all that goes with it.
+- **What fails twenty times may work the next** (2026-12-28; bridge.rs, `gives_up`): a chunk on its way, an entity just gone. What the client's side can't do is tried again after ten seconds.
+- **A tag file that names what isn't there is refused whole** (2026-12-28, on 26.4; ServerTags): a mod's own game event in minecraft:vibrations made it empty, and the sculk deaf. Each member of a package's tags is
+  written as one that may be missing. And an advancement whose trigger is the mod's is read before the mod has registered it: such files are given as the world's data is read (`data_pack_files`).
+- **On the current Horizon the server runs beside the client** (2026-12-28, 26.4.1): its tick on a thread of its own, the client's frame on another, the mod's Java on a third that serves one at a time. What a screen
+  asks for long is what a tick waits for: measure both (`/tick query`; essais/v40/rythme.py).
+- **A second mod shows what was Mekanism's alone** (2026-12-29, Iron Furnaces: 911 methods of 911 translated, and no furnace lit). Its machines are containers of the game's, not item handlers (HorizonBridge.own); its
+  constructor registers its screens on the mod's bus, where the client's events weren't sent; its blocks copy the properties of the game's. None of it refused: nothing happened, and nothing said so. Such a mod has to
+  be played, or run on the bench out of the game, which takes any mod since (`essais/harness/jvm/build.sh OUT MOD.jar BUNDLE`, `BENCH_JAR`, `BENCH_MOD`): it showed each of the three in seconds.
+- **What a mod sets up as a player places its block, a command doesn't** (2026-12-29): Iron Furnaces' faces are closed to hoppers until setPlacedBy opens them. Of a block put down by `/setblock`, a check says nothing.
+- **Java's library here is written in a clean room** (2026-12-28; lib/README.md): what followed OpenJDK's sources was taken out and written anew by one that was given the specification and no source, then judged against
+  the JDK on thousands of random runs. `essais/tools/jdk_same.py MODEL` tells the methods compiled to the same instructions as the JDK's for long. The mods run on Java 21, not on the 25 that builds the tool: judge there.
+- **A small thing done at each instruction is most of the time** (2026-12-29): a reference copied for each call, a lock taken for each number read, two allocations for an object. Lent, kept in atomics and made in one
+  piece (MethodRust.moveRefs, JarRust's JData), the same Java takes a third of the time, a tick of Mekanism's 16 ms where it took 26.
 
 ## Not verified yet
 
-Say so rather than assume it works. As of 2026-12-25, with Mekanism 10.7.19 (NeoForge 21.1.266) on
-nightly-2026-11-22-2b77287, the only real mod that went all the way (`dump`, `port`, `pack --sdk`, the launcher's
-build, the game):
+Say so rather than assume it works. As of 2026-12-29, with Mekanism 10.7.19 (NeoForge 21.1.266), which went all the way (`dump`, `port`, `pack --sdk`, the launcher's
+build, the game) on nightly-2026-11-22-2b77287, then on nightly-2026-12-28-a397cae; Iron Furnaces 4.3.2 after it, whose furnaces, screens and hoppers alone were played:
 
 - played in the game, in the test instance alone, each by what became of the world (essais/tools: ingame_checks.py to ingame_checks5.py, some two hundred checks), or looked at: the machines, their menus and
   screens (98 open), their work beside NeoForge's own (saved data after 0 and 260 ticks: 7 machines of 154 differ at rest, 28 once they work, their owner and the room's warmth left aside); cables, pipes, tubes
@@ -865,8 +882,8 @@ build, the game):
 - tried on the bench alone (essais' harness: the translated classes' Java on the JVM, over a made-up world), not in a game since it was written: what the mod adds to the game's creative tabs;
 - nobody has looked at a screen or a model beside NeoForge's client: they are drawn by the mod's own code, whose
   answers were compared piece by piece (`standins --client`);
-- a server with several players, and a client whose server is another process: never tried. What the server's Java
-  tells a client goes through memory, not a network;
+- several players: played by two games of one machine alone (2026-12-28), one of them hosting (Open to LAN, both offline), some thirty checks and pictures; never on a dedicated server, over a real network, with
+  more than two, with data packs that change the mod's own, nor for hours;
 - Horizon's API has no place for: a Nether portal framed with another block than obsidian, powder snow a mod's item
   walks on, layers drawn over an armour stand, Item.onDestroyed;
 - known and left: lava beside a block (its fluid log's third state), a key's name on another keyboard layout, the shape of a transporter's end that pushes or pulls (a pixel wider), the
