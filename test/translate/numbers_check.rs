@@ -411,7 +411,8 @@ fn cycles() {
     assert_eq!((rings__kept().ok(), rings__arrayed().ok()), (Some(4950), Some(45)));
     let mixed = text(rings__mixed(50));
     jcollect(true);
-    assert_eq!((gone("LinkedList$Node"), gone("Rings$Whole"), gone("Rings$Part")), (50, 1, 50));
+    // The linked list there has no nodes to let go: its elements are round a ring in an array.
+    assert_eq!((gone("Rings$Whole"), gone("Rings$Part")), (1, 50));
     assert_eq!(text(rings__mixed(50)), mixed);
     // As the bridge does it, between two calls: looked at once they are many, never more of them than that.
     for _ in 0..300 {

@@ -1235,6 +1235,15 @@ public final class Gathered {
 
     // ---- arraycopy, BitSet, UUID.fromString, unsigned parsing, deep arrays ----
 
+    /** What is wrong with one isn't said in the same words by Java 21, which the model follows, and by 25. */
+    private static String unsigned(String text, int radix) {
+        try {
+            return String.valueOf(Long.parseUnsignedLong(text, radix));
+        } catch (NumberFormatException e) {
+            return "refused";
+        }
+    }
+
     public static String extras(int n) {
         StringBuilder b = new StringBuilder();
         int[] ints = {1, 2, 3, 4, 5, 6};
@@ -1299,7 +1308,7 @@ public final class Gathered {
             b.append(attempt(() -> java.util.UUID.fromString(u))).append(";");
         }
         for (String u : new String[] {"18446744073709551615", "18446744073709551616", "-1", "9223372036854775808", "", "ffffffffffffffff", "1" + n}) {
-            b.append(attempt(() -> Long.parseUnsignedLong(u))).append(attempt(() -> Long.parseUnsignedLong(u, 16))).append(";");
+            b.append(unsigned(u, 10)).append(unsigned(u, 16)).append(";");
         }
         b.append(attempt(() -> Long.parseLong("x123y", 1, 4, 10))).append(attempt(() -> Long.parseLong("x1a3y", 1, 4, 10))).append(attempt(() -> Long.parseLong("abc", 2, 1, 10)))
                 .append(attempt(() -> Long.parseLong("-", 0, 1, 10))).append(" ");

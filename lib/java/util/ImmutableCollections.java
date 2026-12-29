@@ -93,7 +93,7 @@ final class ImmutableCollections {
         @Override public void sort(Comparator<? super E> c) { throw rejectMutation(); }
     }
 
-    static final class ListN<E> extends AbstractImmutableList<E> {
+    static final class ListN<E> extends AbstractImmutableList<E> implements java.io.Serializable {
         private final Object[] items;
         final boolean nullsPermitted;
 
@@ -309,7 +309,7 @@ final class ImmutableCollections {
     }
 
     /** Unmodifiable set storing elements in supplied order alongside an open-addressing index of 1-based positions. */
-    private static final class SetN<E> extends AbstractImmutableSet<E> {
+    private static final class SetN<E> extends AbstractImmutableSet<E> implements java.io.Serializable {
         private final Object[] ordered;
         private final int[] indexTable;
 
@@ -438,7 +438,7 @@ final class ImmutableCollections {
     }
 
     /** Unmodifiable map preserving supplied key order with an open-addressing hash index for O(1) lookups. */
-    private static final class MapN<K, V> extends AbstractImmutableMap<K, V> {
+    private static final class MapN<K, V> extends AbstractImmutableMap<K, V> implements java.io.Serializable {
         private final Object[] keys;
         private final Object[] vals;
         private final int[] indexTable;
