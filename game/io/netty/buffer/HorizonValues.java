@@ -21,6 +21,11 @@ public final class HorizonValues {
         return value instanceof Registered one ? one.value() : value;
     }
 
+    /** Whether something is left to read. */
+    public boolean more() {
+        return next < values.size();
+    }
+
     /** A value of a registry's, with which: its name is all another game needs of it (HorizonWire). */
     public record Registered(net.minecraft.resources.ResourceKey<?> registry, Object value) {
         @SuppressWarnings({"unchecked", "rawtypes"})

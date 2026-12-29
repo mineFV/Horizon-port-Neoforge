@@ -91,6 +91,17 @@ public class SynchedEntityData {
         }
     }
 
+    /** Not the game's: a client's copy shows what its server's own does, told of each that changed. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public void horizonAs(SynchedEntityData other) {
+        for (int i = 0; i < Math.min(itemsById.length, other.itemsById.length); i++) {
+            DataItem mine = itemsById[i], theirs = other.itemsById[i];
+            if (mine == null || theirs == null || Objects.equals(mine.getValue(), theirs.getValue())) continue;
+            mine.setValue(theirs.value().value());
+            entity.onSyncedDataUpdated(mine.accessor);
+        }
+    }
+
     /** Not the game's: those another game wrote, taken: the entity is told of each, as a client's is. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public void horizonRead(net.minecraft.network.RegistryFriendlyByteBuf buffer) {
@@ -113,7 +124,7 @@ public class SynchedEntityData {
 
         public Builder(SyncedDataHolder entity) {
             this.entity = entity;
-            this.itemsById = new DataItem<?>[HorizonDataNumbers.own(entity.getClass()) ? HorizonDataNumbers.count(entity.getClass()) : 0];
+            this.itemsById = new DataItem<?>[HorizonDataNumbers.places(entity.getClass())];
         }
 
         public <T> Builder define(EntityDataAccessor<T> accessor, T value) {

@@ -15,6 +15,12 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
         return player;
     }
 
+    /** What Horizon has a way of its own to do; any other it tells its clients by itself. */
+    @Override
+    public void send(net.minecraft.network.protocol.Packet packet) {
+        net.minecraft.network.protocol.HorizonPackets.sent(packet, player);
+    }
+
     public void teleport(double x, double y, double z, float yaw, float pitch) {
         player.moveTo(x, y, z, yaw, pitch);
     }
