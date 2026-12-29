@@ -849,6 +849,9 @@ final class SdkRust {
                     for argument in &event.command.arguments {
                         let value = match &argument.value {
                             CommandArgumentValue::String(text) => text.clone(),
+                            // One of the package's own kinds (JavaArgument), as it was typed.
+                            CommandArgumentValue::Custom { value, .. } => value.clone(),
+                            CommandArgumentValue::Long(n) => n.to_string(),
                             CommandArgumentValue::Integer(n) => n.to_string(),
                             CommandArgumentValue::Number(n) => n.to_string(),
                             CommandArgumentValue::Boolean(yes) => yes.to_string(),

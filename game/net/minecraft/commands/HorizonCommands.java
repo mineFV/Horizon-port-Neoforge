@@ -200,6 +200,8 @@ public final class HorizonCommands {
             return (Coordinates) s -> there;
         }
         // A text comes as it was between its quotes; anything else is the mod's to read.
+        // A phrase between quotes comes with them where its kind is the package's own: read as Brigadier reads it.
+        if (type instanceof StringArgumentType text && text.getType() == StringArgumentType.StringType.QUOTABLE_PHRASE && (told.startsWith("\"") || told.startsWith("'"))) return text.parse(new com.mojang.brigadier.StringReader(told));
         return type instanceof StringArgumentType ? told : node.getType().parse(new com.mojang.brigadier.StringReader(told), source);
     }
 
