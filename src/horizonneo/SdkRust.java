@@ -1997,7 +1997,7 @@ final class SdkRust {
                                 let at = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
                                 level.play_sound(&mut *host, id, at, source, volume.parse().ok()?, pitch.parse().ok()?).to_string()
                             }
-                            ["setgamerule", name, on] => level.set_game_rule(&mut *host, name, GameRuleValue::Bool(*on == "true")).to_string(),
+                            ["setgamerule", name, on] => level.set_game_rule(&mut *host, name, on.parse().map_or(GameRuleValue::Bool(*on == "true"), GameRuleValue::Int)).to_string(),
                             ["settime", time] => host.commands().run_command(&format!("time set {}", time.parse::<i64>().ok()?)).to_string(),
                             ["loadedchunks"] => level.loaded_chunks(&*host)?.len().to_string(),
                             ["surface", map, x, z] => {

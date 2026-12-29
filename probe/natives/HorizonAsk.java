@@ -17,7 +17,12 @@ public final class HorizonAsk {
     private static final Map<String, String> BLOCKS = new HashMap<>();
     private static final java.util.Set<String> WATER = java.util.Set.of("minecraft:bubble_column", "minecraft:kelp", "minecraft:kelp_plant", "minecraft:seagrass", "minecraft:tall_seagrass");
     /** The game rules by Minecraft 26.3's names, and what the world was told (game events), a line each. */
-    private static final Map<String, String> RULES = new HashMap<>();
+    private static final Map<String, String> RULES = new java.util.HashMap<>();
+
+    static {
+        // Horizon's defaults, by its names (1.21.1's own values: essais' explore Constants2).
+        for (String rule : ("show_advancement_messages=true fire_spread_radius_around_player=128 mob_griefing=true keep_inventory=false spawn_mobs=true mob_drops=true projectiles_can_break_blocks=true block_drops=true entity_drops=true command_block_output=true natural_health_regeneration=true advance_time=true log_admin_commands=true show_death_messages=true random_tick_speed=3 send_command_feedback=true reduced_debug_info=false spectators_generate_chunks=true respawn_radius=10 elytra_movement_check=true max_entity_cramming=24 advance_weather=true limited_crafting=false max_command_sequence_length=65536 max_command_forks=65536 max_block_modifications=32768 raids=true spawn_phantoms=true immediate_respawn=false players_nether_portal_default_delay=80 players_nether_portal_creative_delay=1 drowning_damage=true fall_damage=true fire_damage=true freeze_damage=true spawn_patrols=true spawn_wandering_traders=true spawn_wardens=true forgive_dead_players=true universal_anger=false players_sleeping_percentage=100 block_explosion_drop_decay=true mob_explosion_drop_decay=true tnt_explosion_drop_decay=false max_snow_accumulation_height=1 water_source_conversion=true lava_source_conversion=false global_sound_events=true spread_vines=true ender_pearls_vanish_on_death=true").split(" ")) RULES.put(rule.substring(0, rule.indexOf('=')), rule.substring(rule.indexOf('=') + 1));
+    }
     public static final StringBuilder HEARD = new StringBuilder();
     /** What the probe's player threw, and the levels of experience Horizon says they have (StationProbe). */
     public static final StringBuilder THROWN = new StringBuilder();
@@ -118,6 +123,7 @@ public final class HorizonAsk {
         if (empty && question.startsWith("gamerule ")) return "false";
         if (empty && question.startsWith("levelevent ")) return "true";
         if (empty && question.startsWith("awardrecipes ")) return "0";
+        if (question.startsWith("gamerule ")) return RULES.get(question.substring(9));
         if (known == null) return null;
         String[] w = question.split(" ");
         Row row = w.length > 1 && w[1].matches("[0-9]+") ? ROWS.get(Integer.valueOf(w[1])) : null;
@@ -183,8 +189,6 @@ public final class HorizonAsk {
                 return "true";
             case "food":
                 return FOODS.getOrDefault(w[1], "-");
-            case "gamerule":
-                return RULES.get(w[1]);
             default:
                 return null;
         }

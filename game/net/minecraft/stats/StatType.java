@@ -12,7 +12,7 @@ public class StatType<T> implements Iterable<Stat<T>> {
     private final ResourceLocation id;
     private final Map<T, Stat<T>> stats = new HashMap<>();
 
-    /** Not the game's constructor: `id`, its own in the registry of statistics' types; the registry of the custom ones, of their ids themselves, isn't modelled (null). */
+    /** Not the game's constructor: `id`, its own in the registry of statistics' types (null). */
     StatType(Registry<T> registry, String id) {
         this.registry = registry;
         this.id = ResourceLocation.withDefaultNamespace(id);
@@ -23,12 +23,11 @@ public class StatType<T> implements Iterable<Stat<T>> {
     }
 
     public Registry<T> getRegistry() {
-        if (registry == null) throw net.minecraft.HorizonRefused.of("net.minecraft.stats.StatType.getRegistry, the custom ones'");
         return registry;
     }
 
     ResourceLocation horizonKey(T value) {
-        return registry == null ? (ResourceLocation) value : registry.getKey(value);
+        return value instanceof ResourceLocation custom ? custom : registry.getKey(value);
     }
 
     public Stat<T> get(T value) {

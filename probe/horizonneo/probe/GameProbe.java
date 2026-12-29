@@ -149,6 +149,7 @@ public final class GameProbe {
             HandlerProbe.run();
             ContainerProbe.run();
             KindProbe.run();
+            ConstantProbe.run();
             DataMapProbe.run();
             BlockItemProbe.run();
             RemovalProbe.run();
