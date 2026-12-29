@@ -24,6 +24,16 @@ public interface PlainTextContents extends ComponentContents {
 
     record LiteralContents(String text) implements PlainTextContents {
         @Override
+        public <T> java.util.Optional<T> visit(net.minecraft.network.chat.FormattedText.ContentConsumer<T> contentConsumer) {
+            return contentConsumer.accept(text);
+        }
+
+        @Override
+        public <T> java.util.Optional<T> visit(net.minecraft.network.chat.FormattedText.StyledContentConsumer<T> styledContentConsumer, net.minecraft.network.chat.Style style) {
+            return styledContentConsumer.accept(style, text);
+        }
+
+        @Override
         public String toString() {
             return "literal{" + text + "}";
         }

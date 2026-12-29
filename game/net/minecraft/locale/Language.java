@@ -22,4 +22,13 @@ public abstract class Language {
     public abstract boolean has(String key);
 
     public abstract boolean isDefaultRightToLeft();
+
+    /** As it is drawn: Horizon orders its letters. */
+    public abstract net.minecraft.util.FormattedCharSequence getVisualOrder(net.minecraft.network.chat.FormattedText text);
+
+    public java.util.List<net.minecraft.util.FormattedCharSequence> getVisualOrder(java.util.List<net.minecraft.network.chat.FormattedText> text) {
+        java.util.List<net.minecraft.util.FormattedCharSequence> lines = new java.util.ArrayList<>();
+        for (net.minecraft.network.chat.FormattedText one : text) lines.add(getVisualOrder(one));
+        return lines;
+    }
 }

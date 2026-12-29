@@ -108,4 +108,9 @@ public final class HorizonLanguage extends Language {
     public boolean isDefaultRightToLeft() {
         return false;
     }
+
+    @Override
+    public net.minecraft.util.FormattedCharSequence getVisualOrder(net.minecraft.network.chat.FormattedText text) {
+        return new net.minecraft.client.gui.HorizonLine(text);
+    }
 }

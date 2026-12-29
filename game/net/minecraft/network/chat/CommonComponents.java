@@ -28,6 +28,18 @@ public class CommonComponents {
 
     public CommonComponents() {}
 
+    public static Component optionStatus(boolean isEnabled) {
+        return isEnabled ? OPTION_ON : OPTION_OFF;
+    }
+
+    public static MutableComponent optionStatus(Component message, boolean composed) {
+        return Component.translatable(composed ? "options.on.composed" : "options.off.composed", message);
+    }
+
+    public static MutableComponent optionNameValue(Component caption, Component valueMessage) {
+        return Component.translatable("options.generic_value", caption, valueMessage);
+    }
+
     public static MutableComponent space() {
         return Component.literal(" ");
     }

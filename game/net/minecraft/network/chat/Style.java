@@ -154,6 +154,12 @@ public class Style {
         return of(c, b, i, u, s, o, clickEvent, hoverEvent, insertion, font);
     }
 
+    /** As the old signs in a text do (§a, §l): a colour takes the formats away. */
+    public Style applyLegacyFormat(ChatFormatting f) {
+        if (!f.isColor()) return applyFormat(f);
+        return of(TextColor.fromLegacyFormat(f), false, false, false, false, false, clickEvent, hoverEvent, insertion, font);
+    }
+
     public Style applyFormats(ChatFormatting... formats) {
         Style s = this;
         for (ChatFormatting f : formats) s = s.applyFormat(f);

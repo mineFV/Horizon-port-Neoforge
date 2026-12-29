@@ -18,6 +18,24 @@ public class TranslatableContents implements ComponentContents {
         this.args = args;
     }
 
+    @Override
+    public <T> java.util.Optional<T> visit(net.minecraft.network.chat.FormattedText.ContentConsumer<T> contentConsumer) {
+        for (net.minecraft.network.chat.FormattedText part : net.minecraft.network.chat.HorizonText.parts(this)) {
+            java.util.Optional<T> found = part.visit(contentConsumer);
+            if (found.isPresent()) return found;
+        }
+        return java.util.Optional.empty();
+    }
+
+    @Override
+    public <T> java.util.Optional<T> visit(net.minecraft.network.chat.FormattedText.StyledContentConsumer<T> styledContentConsumer, net.minecraft.network.chat.Style style) {
+        for (net.minecraft.network.chat.FormattedText part : net.minecraft.network.chat.HorizonText.parts(this)) {
+            java.util.Optional<T> found = part.visit(styledContentConsumer, style);
+            if (found.isPresent()) return found;
+        }
+        return java.util.Optional.empty();
+    }
+
     public static boolean isAllowedPrimitiveArgument(Object o) {
         return o instanceof Number || o instanceof Boolean || o instanceof String;
     }

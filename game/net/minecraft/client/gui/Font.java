@@ -66,13 +66,13 @@ public class Font implements IFontExtension {
 
     public int drawInBatch(FormattedCharSequence text, float x, float y, int color, boolean dropShadow, Matrix4f matrix, MultiBufferSource buffer, DisplayMode displayMode, int backgroundColor, int packedLightCoords) {
         if (buffer instanceof net.minecraft.client.renderer.HorizonPainter world) {
-            String of = ((HorizonLine) text).json();
+            String of = HorizonLine.of(text).json();
             int wide = measured(of);
             if (wide > 0) world.text(of, x, y, adjustColor(color), dropShadow, matrix, displayMode == DisplayMode.SEE_THROUGH, displayMode == DisplayMode.POLYGON_OFFSET, backgroundColor, packedLightCoords);
             return (int) (x + wide) + (dropShadow ? 1 : 0);
         }
         if (displayMode != DisplayMode.NORMAL || backgroundColor != 0) throw net.minecraft.HorizonRefused.of("net.minecraft.client.gui.Font.drawInBatch, seen through or on a background");
-        String json = ((HorizonLine) text).json();
+        String json = HorizonLine.of(text).json();
         int width = measured(json);
         if (width > 0) HorizonDrawing.draw(HorizonDrawing.TEXT, json, null, matrix, new float[] {x, y}, HorizonDrawing.tint(adjustColor(color)), dropShadow ? 1 : 0);
         return (int) (x + width) + (dropShadow ? 1 : 0);
@@ -87,7 +87,7 @@ public class Font implements IFontExtension {
     }
 
     public int width(FormattedCharSequence text) {
-        return measured(((HorizonLine) text).json());
+        return measured(HorizonLine.of(text).json());
     }
 
     /** The first characters of a text that are at most that wide together. */
@@ -103,6 +103,29 @@ public class Font implements IFontExtension {
         int from = 0;
         while (from < text.length() && width(text.substring(from)) > maxWidth) from++;
         return text.substring(from);
+    }
+
+    /** As much of its beginning as is no wider, each part in its own style (observed: probe/client/WidgetProbe). */
+    public FormattedText substrByWidth(FormattedText text, int maxWidth) {
+        java.util.List<FormattedText> kept = new java.util.ArrayList<>();
+        int[] left = {maxWidth};
+        text.visit((style, part) -> {
+            int wide = width(FormattedText.of(part, style));
+            if (wide <= left[0]) {
+                left[0] -= wide;
+                if (!part.isEmpty()) kept.add(FormattedText.of(part, style));
+                return java.util.Optional.empty();
+            }
+            int end = 0;
+            while (end < part.length()) {
+                int next = part.offsetByCodePoints(end, 1);
+                if (width(FormattedText.of(part.substring(0, next), style)) > left[0]) break;
+                end = next;
+            }
+            if (end > 0) kept.add(FormattedText.of(part.substring(0, end), style));
+            return FormattedText.STOP_ITERATION;
+        }, net.minecraft.network.chat.Style.EMPTY);
+        return kept.isEmpty() ? FormattedText.EMPTY : kept.size() == 1 ? kept.get(0) : FormattedText.composite(kept);
     }
 
     public int wordWrapHeight(String text, int maxWidth) {

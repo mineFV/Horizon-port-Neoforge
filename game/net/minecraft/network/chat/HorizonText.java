@@ -1,5 +1,8 @@
 package net.minecraft.network.chat;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.contents.PlainTextContents;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -14,34 +17,46 @@ public final class HorizonText {
 
     static void append(Component c, StringBuilder out) {
         ComponentContents contents = c.getContents();
-        if (contents instanceof PlainTextContents plain) out.append(plain.text());
-        else if (contents instanceof TranslatableContents t) translation(t, out);
-        else throw new UnsupportedOperationException("the text of " + contents + " isn't modelled (horizon-port-neoforge)");
+        if (contents instanceof PlainTextContents plain) {
+            out.append(plain.text());
+        } else if (contents instanceof TranslatableContents t) {
+            for (FormattedText part : parts(t)) {
+                if (part instanceof Component component) append(component, out);
+                else out.append(((Letters) part).text());
+            }
+        } else {
+            throw new UnsupportedOperationException("the text of " + contents + " isn't modelled (horizon-port-neoforge)");
+        }
         for (Component sibling : c.getSiblings()) append(sibling, out);
     }
 
-    private static void translation(TranslatableContents t, StringBuilder out) {
+    /** What a translation is made of, in its order: its own words, and what its arguments say. One that can't be read is its template alone. */
+    public static List<FormattedText> parts(TranslatableContents t) {
         Language language = Language.getInstance();
         String template = t.getFallback() != null ? language.getOrDefault(t.getKey(), t.getFallback()) : language.getOrDefault(t.getKey());
-        StringBuilder made = new StringBuilder();
-        if (format(template, t.getArgs(), made)) out.append(made.toString());
-        else out.append(template);
+        List<FormattedText> made = new ArrayList<>();
+        return format(template, t.getArgs(), made) ? made : List.of(new Letters(template));
+    }
+
+    /** Letters without a style of theirs. */
+    private record Letters(String text) implements FormattedText {
+        @Override
+        public <T> Optional<T> visit(ContentConsumer<T> acceptor) {
+            return acceptor.accept(text);
+        }
+
+        @Override
+        public <T> Optional<T> visit(StyledContentConsumer<T> acceptor, Style style) {
+            return acceptor.accept(style, text);
+        }
     }
 
     /** False when the template can't be read: a % not followed by s or %, an argument out of range. */
-    private static boolean format(String template, Object[] args, StringBuilder out) {
-        int next = 0;
-        int i = 0;
-        while (i < template.length()) {
-            char ch = template.charAt(i);
-            if (ch != '%') {
-                out.append(ch);
-                i++;
-                continue;
-            }
-            int j = i + 1;
-            int index = -1;
-            int digits = j;
+    private static boolean format(String template, Object[] args, List<FormattedText> out) {
+        int next = 0, from = 0;
+        for (int i = template.indexOf('%'); i >= 0; i = template.indexOf('%', from)) {
+            if (i > from) out.add(new Letters(template.substring(from, i)));
+            int j = i + 1, index = -1, digits = j;
             while (digits < template.length() && template.charAt(digits) >= '0' && template.charAt(digits) <= '9') digits++;
             if (digits > j && digits < template.length() && template.charAt(digits) == '$') {
                 int n = 0;
@@ -53,18 +68,17 @@ public final class HorizonText {
             if (j >= template.length()) return false;
             char kind = template.charAt(j);
             if (kind == '%' && index < 0) {
-                out.append('%');
+                out.add(new Letters("%"));
             } else if (kind == 's') {
                 int at = index >= 0 ? index : next++;
                 if (at < 0 || at >= args.length) return false;
-                Object arg = args[at];
-                if (arg instanceof Component component) append(component, out);
-                else out.append(arg == null ? "null" : arg.toString());
+                out.add(args[at] instanceof Component component ? component : new Letters(args[at] == null ? "null" : args[at].toString()));
             } else {
                 return false;
             }
-            i = j + 1;
+            from = j + 1;
         }
+        if (from < template.length()) out.add(new Letters(template.substring(from)));
         return true;
     }
 
