@@ -341,4 +341,77 @@ public class ArrayDeque<E> extends AbstractCollection<E> implements Deque<E>, Cl
         Object[] es = elements;
         for (int i = head, n = size(); n > 0; i = inc(i, es.length), n--) action.accept(elementAt(es, i));
     }
+
+    @Override
+    public Spliterator<E> spliterator() {
+        return new DequeSpliterator(0, -1);
+    }
+
+    /** Late-binding, midpoint-splitting spliterator over the circular array (ORDERED | SIZED | SUBSIZED | NONNULL). */
+    private final class DequeSpliterator implements Spliterator<E> {
+        private int cursor;
+        private int fence;
+
+        DequeSpliterator(int origin, int fence) {
+            this.cursor = origin;
+            this.fence = fence;
+        }
+
+        private int getFence() {
+            int f = fence;
+            if (f < 0) {
+                f = fence = tail;
+                cursor = head;
+            }
+            return f;
+        }
+
+        @Override
+        public Spliterator<E> trySplit() {
+            Object[] es = elements;
+            int f = getFence();
+            int c = cursor;
+            int n = sub(f, c, es.length);
+            if (n < 2) return null;
+            int mid = c + (n >>> 1);
+            if (mid >= es.length) mid -= es.length;
+            cursor = mid;
+            return new DequeSpliterator(c, mid);
+        }
+
+        @Override
+        public boolean tryAdvance(Consumer<? super E> action) {
+            Objects.requireNonNull(action);
+            Object[] es = elements;
+            int f = getFence();
+            int c = cursor;
+            if (c == f) return false;
+            E e = nonNullElementAt(es, c);
+            cursor = inc(c, es.length);
+            action.accept(e);
+            return true;
+        }
+
+        @Override
+        public void forEachRemaining(Consumer<? super E> action) {
+            Objects.requireNonNull(action);
+            Object[] es = elements;
+            int f = getFence();
+            int c = cursor;
+            cursor = f;
+            for (int i = c; i != f; i = inc(i, es.length)) {
+                action.accept(nonNullElementAt(es, i));
+            }
+        }
+
+        @Override
+        public long estimateSize() {
+            return sub(getFence(), cursor, elements.length);
+        }
+
+        @Override
+        public int characteristics() {
+            return Spliterator.ORDERED | Spliterator.SIZED | Spliterator.SUBSIZED | Spliterator.NONNULL;
+        }
+    }
 }

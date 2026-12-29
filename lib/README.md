@@ -24,20 +24,29 @@ and why:
 - a sublist of List.of is a copy (the JDK's is a view; neither can change), and the views Collections'
   unmodifiable maps give of their entries are new objects each time they are iterated.
 
-Streams run as the JDK runs a sequential one, where a program can see it: each element goes through every stage
-before the next comes in, sorted takes them all in first, a short-circuiting operation (anyMatch, findFirst...)
-stops asking for more; count and toArray of a stream whose size is known without running its stages don't run
-them (a peek isn't called) or ask the generator for the array first; a collection is read when the terminal
-operation starts, and ArrayList's and HashMap's spliterators check modCount where the JDK's do (after each
-element for tryAdvance, after all for forEachRemaining). What differs, and why:
+Streams (Stream, IntStream, LongStream, DoubleStream, StreamSupport, Collectors and the summary statistics) chain
+push-driven stage takers from the terminal operation back to the source, and run as the JDK runs a sequential
+stream, where a program can see it: each element goes through every stage before the next comes in (including
+mapMulti callbacks invoking downstream stages synchronously inside accept), sorted takes them all in first,
+short-circuiting operations (anyMatch, findFirst, limit, takeWhile...) stop asking for more, flatMap closes each
+inner stream it opens, close handlers run in registration order with later exceptions suppressed, count and toArray
+of a stream whose size is known without running its stages don't run them (a peek isn't called) or ask the
+generator for the array first, double sums and averages use Kahan compensation with plain-sum infinity fallback as
+the JDK's do, a collection is read when the terminal operation starts, and ArrayList's and HashMap's spliterators
+check modCount where the JDK's do (after each element for tryAdvance, after all for forEachRemaining). Derived
+stream spliterators and iterators advance one source element at a time through the chain into a small queue,
+preserving the JDK's call order, characteristics (including SUBSIZED where the source has it), and size estimates.
+Primitive streams give PrimitiveIterator (OfInt, OfLong, OfDouble) and Spliterator (OfInt, OfLong, OfDouble);
+Spliterators (empty, array, collection, iterator, unknown-size, primitive, iterator adapters, and
+Abstract*Spliterator) split arrays, batches (unsized when the source size is unknown) and ranges, and ArrayDeque,
+Random, BitSet, OptionalInt/Long/Double and Arrays provide their streams and spliterators. What differs, and why:
 
 - a parallel stream runs one element after another: one of the runs a parallel stream allows;
-- the spliterators don't split (trySplit gives null, which the API allows), and an IntStream's or LongStream's
-  iterator and spliterator are of boxes: PrimitiveIterator (OfInt, OfLong, OfDouble), Spliterator.OfInt and
-  ListIterator are modelled as interfaces with the API's defaults, for the game's libraries' int lists (fastutil's),
-  but the model's own streams and lists don't give them (List.listIterator isn't modelled);
+- ArrayList's and HashMap's spliterators and derived stream spliterators don't split (trySplit gives null, which
+  the API allows); ListIterator is modelled as an interface with the API's defaults for the game's libraries
+  (fastutil's), while List.listIterator isn't modelled;
 - a stream's stages have classes of the model's (getClass names them differently);
-- Collectors.toUnmodifiableSet keeps Set.of's order (see above).
+- Collectors.toUnmodifiableSet and toUnmodifiableMap keep Set.of's and Map.of's order (see above).
 
 Elsewhere, where the model makes one of the runs the JDK allows rather than the JDK's own: a WeakReference (soft,
 phantom) is never cleared by the collector (its object stays alive as long as it does), and nothing is ever put in
@@ -176,10 +185,10 @@ String.split looks for a separator of one plain character by itself (a backslash
 digit is one too), and has a Pattern split at any other; `matches`, `replaceFirst`, `replaceAll` and
 `splitWithDelimiters` are Pattern's.
 
-Not modelled: toArray's runtime types beyond copying an array's own class, Class.getComponentType, limit, skip,
-takeWhile, dropWhile, iterate, generate, DoubleStream, list iterators, reversed views, the views of sorted maps
-and sets (headMap, subSet, descendingMap...), the other concurrent collections, interrupts, cached thread pools,
-CompletableFuture's Async stages, timeouts and either stages.
+Not modelled: toArray's runtime types beyond copying an array's own class, Class.getComponentType, Stream.gather
+and Gatherers, Collectors.groupingByConcurrent, Collectors.toConcurrentMap, list iterators, reversed views, the
+views of sorted maps and sets (headMap, subSet, descendingMap...), the other concurrent collections, interrupts,
+cached thread pools, CompletableFuture's Async stages, timeouts and either stages.
 
 
 A class's loader (Class.getClassLoader) is one object, the mod's, for the mod's own classes and the threads' context

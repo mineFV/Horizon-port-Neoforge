@@ -80,4 +80,291 @@ public class Random implements java.io.Serializable {
     public double nextDouble() {
         return (((long) (next(26)) << 27) + next(27)) * 0x1.0p-53;
     }
+
+    // ---- streams ----
+
+    private static final int STREAM_FLAGS = Spliterator.NONNULL | Spliterator.IMMUTABLE | Spliterator.SIZED | Spliterator.SUBSIZED;
+
+    private int boundedInt(int origin, int bound) {
+        int r = nextInt();
+        if (origin < bound) {
+            int n = bound - origin;
+            int m = n - 1;
+            if ((n & m) == 0) {
+                r = (r & m) + origin;
+            } else if (n > 0) {
+                for (int u = r >>> 1; u + m - (r = u % n) < 0; u = nextInt() >>> 1) {
+                }
+                r += origin;
+            } else {
+                while (r < origin || r >= bound) r = nextInt();
+            }
+        }
+        return r;
+    }
+
+    private long boundedLong(long origin, long bound) {
+        long r = nextLong();
+        if (origin < bound) {
+            long n = bound - origin;
+            long m = n - 1L;
+            if ((n & m) == 0L) {
+                r = (r & m) + origin;
+            } else if (n > 0L) {
+                for (long u = r >>> 1; u + m - (r = u % n) < 0L; u = nextLong() >>> 1) {
+                }
+                r += origin;
+            } else {
+                while (r < origin || r >= bound) r = nextLong();
+            }
+        }
+        return r;
+    }
+
+    private double boundedDouble(double origin, double bound) {
+        double r = nextDouble();
+        if (origin < bound) {
+            double diff = bound - origin;
+            if (diff < Double.POSITIVE_INFINITY) {
+                r = r * diff + origin;
+            } else {
+                double halfOrigin = 0.5d * origin;
+                r = (r * (0.5d * bound - halfOrigin) + halfOrigin) * 2.0d;
+            }
+            if (r >= bound) {
+                r = bound == 0.0d ? -Double.MIN_VALUE
+                        : Double.longBitsToDouble(Double.doubleToRawLongBits(bound) + (bound > 0.0d ? -1L : 1L));
+            }
+        }
+        return r;
+    }
+
+    public java.util.stream.IntStream ints(long streamSize) {
+        if (streamSize < 0L) throw new IllegalArgumentException("size must be non-negative");
+        return java.util.stream.StreamSupport.intStream(new IntSource(this, 0L, streamSize, 0, 0), false);
+    }
+
+    public java.util.stream.IntStream ints() {
+        return java.util.stream.StreamSupport.intStream(new IntSource(this, 0L, Long.MAX_VALUE, 0, 0), false);
+    }
+
+    public java.util.stream.IntStream ints(long streamSize, int randomNumberOrigin, int randomNumberBound) {
+        if (streamSize < 0L) throw new IllegalArgumentException("size must be non-negative");
+        if (randomNumberOrigin >= randomNumberBound) throw new IllegalArgumentException("bound must be greater than origin");
+        return java.util.stream.StreamSupport.intStream(new IntSource(this, 0L, streamSize, randomNumberOrigin, randomNumberBound), false);
+    }
+
+    public java.util.stream.IntStream ints(int randomNumberOrigin, int randomNumberBound) {
+        if (randomNumberOrigin >= randomNumberBound) throw new IllegalArgumentException("bound must be greater than origin");
+        return java.util.stream.StreamSupport.intStream(new IntSource(this, 0L, Long.MAX_VALUE, randomNumberOrigin, randomNumberBound), false);
+    }
+
+    public java.util.stream.LongStream longs(long streamSize) {
+        if (streamSize < 0L) throw new IllegalArgumentException("size must be non-negative");
+        return java.util.stream.StreamSupport.longStream(new LongSource(this, 0L, streamSize, 0L, 0L), false);
+    }
+
+    public java.util.stream.LongStream longs() {
+        return java.util.stream.StreamSupport.longStream(new LongSource(this, 0L, Long.MAX_VALUE, 0L, 0L), false);
+    }
+
+    public java.util.stream.LongStream longs(long streamSize, long randomNumberOrigin, long randomNumberBound) {
+        if (streamSize < 0L) throw new IllegalArgumentException("size must be non-negative");
+        if (randomNumberOrigin >= randomNumberBound) throw new IllegalArgumentException("bound must be greater than origin");
+        return java.util.stream.StreamSupport.longStream(new LongSource(this, 0L, streamSize, randomNumberOrigin, randomNumberBound), false);
+    }
+
+    public java.util.stream.LongStream longs(long randomNumberOrigin, long randomNumberBound) {
+        if (randomNumberOrigin >= randomNumberBound) throw new IllegalArgumentException("bound must be greater than origin");
+        return java.util.stream.StreamSupport.longStream(new LongSource(this, 0L, Long.MAX_VALUE, randomNumberOrigin, randomNumberBound), false);
+    }
+
+    public java.util.stream.DoubleStream doubles(long streamSize) {
+        if (streamSize < 0L) throw new IllegalArgumentException("size must be non-negative");
+        return java.util.stream.StreamSupport.doubleStream(new DoubleSource(this, 0L, streamSize, 0.0d, 0.0d), false);
+    }
+
+    public java.util.stream.DoubleStream doubles() {
+        return java.util.stream.StreamSupport.doubleStream(new DoubleSource(this, 0L, Long.MAX_VALUE, 0.0d, 0.0d), false);
+    }
+
+    public java.util.stream.DoubleStream doubles(long streamSize, double randomNumberOrigin, double randomNumberBound) {
+        if (streamSize < 0L) throw new IllegalArgumentException("size must be non-negative");
+        if (!(randomNumberOrigin < randomNumberBound) || Double.isInfinite(randomNumberOrigin) || Double.isInfinite(randomNumberBound)) {
+            throw new IllegalArgumentException("bound must be greater than origin");
+        }
+        return java.util.stream.StreamSupport.doubleStream(new DoubleSource(this, 0L, streamSize, randomNumberOrigin, randomNumberBound), false);
+    }
+
+    public java.util.stream.DoubleStream doubles(double randomNumberOrigin, double randomNumberBound) {
+        if (!(randomNumberOrigin < randomNumberBound) || Double.isInfinite(randomNumberOrigin) || Double.isInfinite(randomNumberBound)) {
+            throw new IllegalArgumentException("bound must be greater than origin");
+        }
+        return java.util.stream.StreamSupport.doubleStream(new DoubleSource(this, 0L, Long.MAX_VALUE, randomNumberOrigin, randomNumberBound), false);
+    }
+
+    private static final class IntSource implements Spliterator.OfInt {
+        private final Random rng;
+        private long pos;
+        private final long end;
+        private final int origin;
+        private final int bound;
+
+        IntSource(Random rng, long pos, long end, int origin, int bound) {
+            this.rng = rng;
+            this.pos = pos;
+            this.end = end;
+            this.origin = origin;
+            this.bound = bound;
+        }
+
+        @Override
+        public Spliterator.OfInt trySplit() {
+            long lo = pos, mid = (lo + end) >>> 1;
+            return mid <= lo ? null : new IntSource(rng, lo, pos = mid, origin, bound);
+        }
+
+        @Override
+        public long estimateSize() {
+            return end - pos;
+        }
+
+        @Override
+        public int characteristics() {
+            return STREAM_FLAGS;
+        }
+
+        @Override
+        public boolean tryAdvance(java.util.function.IntConsumer consumer) {
+            Objects.requireNonNull(consumer);
+            if (pos < end) {
+                pos++;
+                consumer.accept(rng.boundedInt(origin, bound));
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        public void forEachRemaining(java.util.function.IntConsumer consumer) {
+            Objects.requireNonNull(consumer);
+            long i = pos, hi = end;
+            if (i < hi) {
+                pos = hi;
+                do {
+                    consumer.accept(rng.boundedInt(origin, bound));
+                } while (++i < hi);
+            }
+        }
+    }
+
+    private static final class LongSource implements Spliterator.OfLong {
+        private final Random rng;
+        private long pos;
+        private final long end;
+        private final long origin;
+        private final long bound;
+
+        LongSource(Random rng, long pos, long end, long origin, long bound) {
+            this.rng = rng;
+            this.pos = pos;
+            this.end = end;
+            this.origin = origin;
+            this.bound = bound;
+        }
+
+        @Override
+        public Spliterator.OfLong trySplit() {
+            long lo = pos, mid = (lo + end) >>> 1;
+            return mid <= lo ? null : new LongSource(rng, lo, pos = mid, origin, bound);
+        }
+
+        @Override
+        public long estimateSize() {
+            return end - pos;
+        }
+
+        @Override
+        public int characteristics() {
+            return STREAM_FLAGS;
+        }
+
+        @Override
+        public boolean tryAdvance(java.util.function.LongConsumer consumer) {
+            Objects.requireNonNull(consumer);
+            if (pos < end) {
+                pos++;
+                consumer.accept(rng.boundedLong(origin, bound));
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        public void forEachRemaining(java.util.function.LongConsumer consumer) {
+            Objects.requireNonNull(consumer);
+            long i = pos, hi = end;
+            if (i < hi) {
+                pos = hi;
+                do {
+                    consumer.accept(rng.boundedLong(origin, bound));
+                } while (++i < hi);
+            }
+        }
+    }
+
+    private static final class DoubleSource implements Spliterator.OfDouble {
+        private final Random rng;
+        private long pos;
+        private final long end;
+        private final double origin;
+        private final double bound;
+
+        DoubleSource(Random rng, long pos, long end, double origin, double bound) {
+            this.rng = rng;
+            this.pos = pos;
+            this.end = end;
+            this.origin = origin;
+            this.bound = bound;
+        }
+
+        @Override
+        public Spliterator.OfDouble trySplit() {
+            long lo = pos, mid = (lo + end) >>> 1;
+            return mid <= lo ? null : new DoubleSource(rng, lo, pos = mid, origin, bound);
+        }
+
+        @Override
+        public long estimateSize() {
+            return end - pos;
+        }
+
+        @Override
+        public int characteristics() {
+            return STREAM_FLAGS;
+        }
+
+        @Override
+        public boolean tryAdvance(java.util.function.DoubleConsumer consumer) {
+            Objects.requireNonNull(consumer);
+            if (pos < end) {
+                pos++;
+                consumer.accept(rng.boundedDouble(origin, bound));
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        public void forEachRemaining(java.util.function.DoubleConsumer consumer) {
+            Objects.requireNonNull(consumer);
+            long i = pos, hi = end;
+            if (i < hi) {
+                pos = hi;
+                do {
+                    consumer.accept(rng.boundedDouble(origin, bound));
+                } while (++i < hi);
+            }
+        }
+    }
 }

@@ -21,31 +21,36 @@ public interface Collector<T, A, R> {
 
     Set<Characteristics> characteristics();
 
-    static <T, R> Collector<T, R, R> of(Supplier<R> supplier, BiConsumer<R, T> accumulator, BinaryOperator<R> combiner, Characteristics... characteristics) {
+    static <T, R> Collector<T, R, R> of(Supplier<R> supplier,
+                                        BiConsumer<R, T> accumulator,
+                                        BinaryOperator<R> combiner,
+                                        Characteristics... characteristics) {
         Objects.requireNonNull(supplier);
         Objects.requireNonNull(accumulator);
         Objects.requireNonNull(combiner);
         Objects.requireNonNull(characteristics);
-        Set<Characteristics> cs = (characteristics.length == 0)
-                ? Collectors.CH_ID
-                : Collections.unmodifiableSet(EnumSet.of(Collector.Characteristics.IDENTITY_FINISH, characteristics));
-        return new Collectors.CollectorImpl<>(supplier, accumulator, combiner, cs);
+        EnumSet<Characteristics> set = EnumSet.of(Characteristics.IDENTITY_FINISH);
+        for (Characteristics c : characteristics) {
+            set.add(Objects.requireNonNull(c));
+        }
+        return new Collectors.PlainCollector<>(supplier, accumulator, combiner, Function.identity(), Collections.unmodifiableSet(set));
     }
 
-    static <T, A, R> Collector<T, A, R> of(Supplier<A> supplier, BiConsumer<A, T> accumulator, BinaryOperator<A> combiner, Function<A, R> finisher,
-            Characteristics... characteristics) {
+    static <T, A, R> Collector<T, A, R> of(Supplier<A> supplier,
+                                           BiConsumer<A, T> accumulator,
+                                           BinaryOperator<A> combiner,
+                                           Function<A, R> finisher,
+                                           Characteristics... characteristics) {
         Objects.requireNonNull(supplier);
         Objects.requireNonNull(accumulator);
         Objects.requireNonNull(combiner);
         Objects.requireNonNull(finisher);
         Objects.requireNonNull(characteristics);
-        Set<Characteristics> cs = Collectors.CH_NOID;
-        if (characteristics.length > 0) {
-            cs = EnumSet.noneOf(Characteristics.class);
-            Collections.addAll(cs, characteristics);
-            cs = Collections.unmodifiableSet(cs);
+        EnumSet<Characteristics> set = EnumSet.noneOf(Characteristics.class);
+        for (Characteristics c : characteristics) {
+            set.add(Objects.requireNonNull(c));
         }
-        return new Collectors.CollectorImpl<>(supplier, accumulator, combiner, finisher, cs);
+        return new Collectors.PlainCollector<>(supplier, accumulator, combiner, finisher, Collections.unmodifiableSet(set));
     }
 
     enum Characteristics {
