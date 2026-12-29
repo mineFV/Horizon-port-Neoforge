@@ -38,4 +38,48 @@ public class CommonHooks {
             net.minecraft.core.BlockPos pos) {
         return false;
     }
+
+    /** What the mod's listeners make of a push. */
+    public static net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent onLivingKnockBack(net.minecraft.world.entity.LivingEntity target, float strength, double ratioX, double ratioZ) {
+        return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent(target, strength, ratioX, ratioZ));
+    }
+
+    /** What the mod's listeners make of what one shoots. */
+    public static net.minecraft.world.item.ItemStack getProjectile(net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.item.ItemStack projectileWeaponItem, net.minecraft.world.item.ItemStack projectile) {
+        return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.living.LivingGetProjectileEvent(entity, projectileWeaponItem, projectile)).getProjectileItemStack();
+    }
+
+    public static net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent onLivingChangeTarget(net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.entity.LivingEntity originalTarget,
+            net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent.ILivingTargetType targetType) {
+        return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent(entity, originalTarget, targetType));
+    }
+
+    public static void onLivingJump(net.minecraft.world.entity.LivingEntity entity) {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.living.LivingEvent.LivingJumpEvent(entity));
+    }
+
+    /** How well one is seen, once the mod's listeners have said so: never less than not at all. */
+    public static double getEntityVisibilityMultiplier(net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.entity.Entity lookingEntity, double originalMultiplier) {
+        net.neoforged.neoforge.event.entity.living.LivingEvent.LivingVisibilityEvent event = new net.neoforged.neoforge.event.entity.living.LivingEvent.LivingVisibilityEvent(entity, lookingEntity, originalMultiplier);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event);
+        return Math.max(0.0, event.getVisibilityModifier());
+    }
+
+    /** One dies: whether a listener keeps it from it. */
+    public static boolean onLivingDeath(net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.damagesource.DamageSource src) {
+        return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.living.LivingDeathEvent(entity, src)).isCanceled();
+    }
+
+    // ---- plants (compared: probe/PlantProbe)
+
+    public static boolean canCropGrow(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, boolean def) {
+        net.neoforged.neoforge.event.level.block.CropGrowEvent.Pre event = new net.neoforged.neoforge.event.level.block.CropGrowEvent.Pre(level, pos, state);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event);
+        net.neoforged.neoforge.event.level.block.CropGrowEvent.Pre.Result result = event.getResult();
+        return result == net.neoforged.neoforge.event.level.block.CropGrowEvent.Pre.Result.GROW || result == net.neoforged.neoforge.event.level.block.CropGrowEvent.Pre.Result.DEFAULT && def;
+    }
+
+    public static void fireCropGrowPost(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.block.CropGrowEvent.Post(level, pos, state, level.getBlockState(pos)));
+    }
 }

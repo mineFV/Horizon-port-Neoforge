@@ -56,4 +56,35 @@ public class EventHooks {
         net.neoforged.neoforge.event.level.BlockEvent.BlockToolModificationEvent event = new net.neoforged.neoforge.event.level.BlockEvent.BlockToolModificationEvent(state, context, itemAbility, simulate);
         return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event).isCanceled() ? null : event.getFinalState();
     }
+
+    /** What the mod's listeners make of a bow about to be drawn: their answer, one who has none; null when they say nothing. */
+    public static net.minecraft.world.InteractionResultHolder<net.minecraft.world.item.ItemStack> onArrowNock(net.minecraft.world.item.ItemStack item, net.minecraft.world.level.Level level,
+            net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand, boolean hasAmmo) {
+        net.neoforged.neoforge.event.entity.player.ArrowNockEvent event = new net.neoforged.neoforge.event.entity.player.ArrowNockEvent(player, item, hand, level, hasAmmo);
+        if (net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event).isCanceled()) return new net.minecraft.world.InteractionResultHolder<>(net.minecraft.world.InteractionResult.FAIL, item);
+        return event.getAction();
+    }
+
+    /** What they make of one let go: how long it was drawn, -1 when it isn't to shoot. */
+    public static int onArrowLoose(net.minecraft.world.item.ItemStack stack, net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, int charge, boolean hasAmmo) {
+        net.neoforged.neoforge.event.entity.player.ArrowLooseEvent event = new net.neoforged.neoforge.event.entity.player.ArrowLooseEvent(player, stack, level, charge, hasAmmo);
+        return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event).isCanceled() ? -1 : event.getCharge();
+    }
+
+    /** Whether a mod's listener kept a player from having it. */
+    public static boolean onAnimalTame(net.minecraft.world.entity.animal.Animal animal, net.minecraft.world.entity.player.Player tamer) {
+        return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.living.AnimalTameEvent(animal, tamer)).isCanceled();
+    }
+
+    /** How much experience a dead one leaves, as those who listen say: none where one keeps it. */
+    public static int getExperienceDrop(net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.entity.player.Player attackingPlayer, int originalExperience) {
+        net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent event = net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent(entity, attackingPlayer, originalExperience));
+        return event.isCanceled() ? 0 : event.getDroppedExperience();
+    }
+
+    /** Whether one may change the world's blocks: by the game's rule for no one in particular. */
+    public static boolean canEntityGrief(net.minecraft.world.level.Level level, net.minecraft.world.entity.Entity entity) {
+        if (entity == null) return level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING);
+        return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.EntityMobGriefingEvent(level, entity)).canGrief();
+    }
 }

@@ -50,7 +50,7 @@ public interface IBakedModelExtension {
     }
 
     default List<RenderType> getRenderTypes(ItemStack itemStack, boolean fabulous) {
-        throw net.minecraft.HorizonRefused.of("net.neoforged.neoforge.client.extensions.IBakedModelExtension.getRenderTypes of an item");
+        return List.of(net.minecraft.client.renderer.Sheets.translucentItemSheet());
     }
 
     default List<BakedModel> getRenderPasses(ItemStack itemStack, boolean fabulous) {

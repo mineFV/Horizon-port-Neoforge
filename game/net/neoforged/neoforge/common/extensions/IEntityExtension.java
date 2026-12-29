@@ -12,4 +12,8 @@ public interface IEntityExtension extends net.neoforged.neoforge.common.util.INB
     default net.minecraft.world.item.ItemStack getPickedResult(net.minecraft.world.phys.HitResult target) {
         return ((net.minecraft.world.entity.Entity) this).getPickResult();
     }
+
+    default boolean shouldRiderSit() {
+        return true;
+    }
 }

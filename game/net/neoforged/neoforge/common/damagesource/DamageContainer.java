@@ -83,4 +83,11 @@ public class DamageContainer {
         this.reductions.put(reduction, amount);
         this.newDamage -= amount;
     }
+
+    /** Not NeoForge's: what a shield and the rest took of it, as Horizon says once it is over. */
+    public void horizonTook(float blocked, float shield, java.util.function.ToDoubleFunction<Reduction> by) {
+        blockedDamage = blocked;
+        shieldDamage = shield;
+        for (Reduction one : Reduction.values()) reductions.put(one, (float) by.applyAsDouble(one));
+    }
 }
