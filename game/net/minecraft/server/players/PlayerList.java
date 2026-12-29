@@ -26,4 +26,26 @@ public abstract class PlayerList {
         String level = net.minecraft.world.level.HorizonAsk.ask("permission p" + p0.getId());
         return level != null && Integer.parseInt(level) > 0;
     }
+
+    /** By their name, whatever its case. */
+    public net.minecraft.server.level.ServerPlayer getPlayerByName(String username) {
+        for (net.minecraft.server.level.ServerPlayer player : getPlayers()) if (player.getGameProfile().getName().equalsIgnoreCase(username)) return player;
+        return null;
+    }
+
+    public String[] getPlayerNamesArray() {
+        java.util.List<net.minecraft.server.level.ServerPlayer> all = getPlayers();
+        String[] names = new String[all.size()];
+        for (int i = 0; i < names.length; i++) names[i] = all.get(i).getGameProfile().getName();
+        return names;
+    }
+
+    public int getPlayerCount() {
+        return getPlayers().size();
+    }
+
+    /** Told to each. */
+    public void broadcastSystemMessage(net.minecraft.network.chat.Component message, boolean bypassHiddenChat) {
+        for (net.minecraft.server.level.ServerPlayer player : getPlayers()) player.sendSystemMessage(message, bypassHiddenChat);
+    }
 }

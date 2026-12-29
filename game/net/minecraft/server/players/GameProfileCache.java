@@ -26,4 +26,9 @@ public class GameProfileCache {
         String name = HorizonPlayer.name(uuid);
         return name == null ? Optional.empty() : Optional.of(new GameProfile(uuid, name));
     }
+
+    /** At once: no authentication service is asked. */
+    public java.util.concurrent.CompletableFuture<Optional<GameProfile>> getAsync(String name) {
+        return java.util.concurrent.CompletableFuture.completedFuture(get(name));
+    }
 }
