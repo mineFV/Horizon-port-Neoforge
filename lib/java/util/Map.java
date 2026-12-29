@@ -170,7 +170,7 @@ public interface Map<K, V> {
     }
 
     static <K, V> Map<K, V> of(K k1, V v1) {
-        return new ImmutableCollections.Map1<>(k1, v1);
+        return new ImmutableCollections.SingleMap<>(k1, v1);
     }
 
     static <K, V> Map<K, V> of(K k1, V v1, K k2, V v2) {
@@ -213,7 +213,7 @@ public interface Map<K, V> {
     @SuppressWarnings("unchecked")
     static <K, V> Map<K, V> ofEntries(Map.Entry<? extends K, ? extends V>... entries) {
         if (entries.length == 0) return (Map<K, V>) ImmutableCollections.EMPTY_MAP;
-        if (entries.length == 1) return new ImmutableCollections.Map1<>(entries[0].getKey(), entries[0].getValue());
+        if (entries.length == 1) return new ImmutableCollections.SingleMap<>(entries[0].getKey(), entries[0].getValue());
         Object[] kv = new Object[entries.length << 1];
         for (int i = 0; i < entries.length; i++) {
             kv[i << 1] = entries[i].getKey();
@@ -237,7 +237,7 @@ public interface Map<K, V> {
             kv[i++] = e.getKey();
             kv[i++] = e.getValue();
         }
-        if (n == 1) return new ImmutableCollections.Map1<>((K) kv[0], (V) kv[1]);
+        if (n == 1) return new ImmutableCollections.SingleMap<>((K) kv[0], (V) kv[1]);
         return ImmutableCollections.mapOf(kv);
     }
 }

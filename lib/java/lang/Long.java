@@ -1,6 +1,8 @@
 package java.lang;
 
-/** The model of java.lang.Long: boxes (valueOf's cache from -128 to 127 included) and texts. */
+import java.util.Objects;
+
+/** The model of java.lang.Long: boxes (valueOf's cache from -128 to 127 included), bit operations, and texts. */
 public final class Long extends Number implements Comparable<Long> {
     @SuppressWarnings("unchecked")
     public static final Class<Long> TYPE = (Class<Long>) Class.jPrimitive('J');
@@ -10,48 +12,70 @@ public final class Long extends Number implements Comparable<Long> {
     public static final int SIZE = 64;
     public static final int BYTES = 8;
 
+    private static final String RADIX_DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
+
     private final long value;
 
     public Long(long value) {
         this.value = value;
     }
 
+    public Long(String s) throws NumberFormatException {
+        this.value = parseLong(s, 10);
+    }
+
     /** The objects valueOf gives from -128 to 127: always the same ones, as the JDK's cache. */
     private static final Long[] CACHE = new Long[127 - (-128) + 1];
 
     static {
-        for (int i = 0; i < CACHE.length; i++) CACHE[i] = new Long((long) (i + (-128)));
+        for (int i = 0; i < CACHE.length; i++) CACHE[i] = new Long(i - 128L);
     }
 
     public static Long valueOf(long i) {
-        if (i >= -128 && i <= 127) return CACHE[(int) i - (-128)];
+        if (i >= -128 && i <= 127) return CACHE[(int) i + 128];
         return new Long(i);
     }
 
+    @Override
+    public byte byteValue() {
+        return (byte) value;
+    }
+
+    @Override
+    public short shortValue() {
+        return (short) value;
+    }
+
+    @Override
     public int intValue() {
         return (int) value;
     }
 
+    @Override
     public long longValue() {
-        return (long) value;
+        return value;
     }
 
+    @Override
     public float floatValue() {
-        return (float) value;
+        return value;
     }
 
+    @Override
     public double doubleValue() {
-        return (double) value;
+        return value;
     }
 
     public static int hashCode(long value) {
         return (int) (value ^ (value >>> 32));
     }
 
+    @Override
     public int hashCode() {
         return hashCode(value);
     }
 
+    @Override
     public boolean equals(Object obj) {
         return obj instanceof Long other && value == other.value;
     }
@@ -60,10 +84,16 @@ public final class Long extends Number implements Comparable<Long> {
         return (x < y) ? -1 : ((x == y) ? 0 : 1);
     }
 
+    public static int compareUnsigned(long x, long y) {
+        return compare(x + MIN_VALUE, y + MIN_VALUE);
+    }
+
+    @Override
     public int compareTo(Long other) {
         return compare(value, other.value);
     }
 
+    @Override
     public String toString() {
         return toString(value);
     }
@@ -81,6 +111,40 @@ public final class Long extends Number implements Comparable<Long> {
         }
         if (negative) buf[--at] = '-';
         return new String(buf, at, buf.length - at);
+    }
+
+    public static String toString(long i, int radix) {
+        if (radix < Character.MIN_RADIX || radix > Character.MAX_RADIX) radix = 10;
+        if (radix == 10) return toString(i);
+        boolean neg = i < 0;
+        long cur = neg ? i : -i;
+        char[] out = new char[65];
+        int pos = out.length;
+        do {
+            out[--pos] = RADIX_DIGITS.charAt((int) (-(cur % radix)));
+            cur /= radix;
+        } while (cur != 0);
+        if (neg) out[--pos] = '-';
+        return new String(out, pos, out.length - pos);
+    }
+
+    public static String toUnsignedString(long i, int radix) {
+        if (i >= 0) return toString(i, radix);
+        if (radix < Character.MIN_RADIX || radix > Character.MAX_RADIX) radix = 10;
+        char[] out = new char[64];
+        int pos = out.length;
+        long cur = i;
+        while (cur != 0) {
+            long q = divideUnsigned(cur, radix);
+            long rem = cur - q * radix;
+            out[--pos] = RADIX_DIGITS.charAt((int) rem);
+            cur = q;
+        }
+        return new String(out, pos, out.length - pos);
+    }
+
+    public static String toUnsignedString(long i) {
+        return toUnsignedString(i, 10);
     }
 
     public static String toHexString(long i) {
@@ -106,6 +170,24 @@ public final class Long extends Number implements Comparable<Long> {
             i >>>= shift;
         }
         return new String(buf, at, buf.length - at);
+    }
+
+    public static long divideUnsigned(long dividend, long divisor) {
+        if (divisor < 0) return compareUnsigned(dividend, divisor) < 0 ? 0L : 1L;
+        if (dividend >= 0) return dividend / divisor;
+        // Halve unsigned dividend so it fits in signed range, divide, then adjust by 0 or 1.
+        long q = ((dividend >>> 1) / divisor) << 1;
+        long r = dividend - q * divisor;
+        if (compareUnsigned(r, divisor) >= 0) q++;
+        return q;
+    }
+
+    public static long remainderUnsigned(long dividend, long divisor) {
+        if (divisor < 0) return compareUnsigned(dividend, divisor) < 0 ? dividend : dividend - divisor;
+        if (dividend >= 0) return dividend % divisor;
+        long q = ((dividend >>> 1) / divisor) << 1;
+        long r = dividend - q * divisor;
+        return compareUnsigned(r, divisor) >= 0 ? r - divisor : r;
     }
 
     public static int bitCount(long i) {
@@ -134,6 +216,62 @@ public final class Long extends Number implements Comparable<Long> {
         return n;
     }
 
+    public static long highestOneBit(long i) {
+        return i & (MIN_VALUE >>> numberOfLeadingZeros(i));
+    }
+
+    public static long lowestOneBit(long i) {
+        return i & -i;
+    }
+
+    public static long rotateLeft(long i, int distance) {
+        return (i << distance) | (i >>> -distance);
+    }
+
+    public static long rotateRight(long i, int distance) {
+        return (i >>> distance) | (i << -distance);
+    }
+
+    public static long reverse(long i) {
+        long out = 0;
+        for (int bit = 0; bit < 64; bit++) {
+            out = (out << 1) | ((i >>> bit) & 1L);
+        }
+        return out;
+    }
+
+    public static long reverseBytes(long i) {
+        long out = 0;
+        for (int b = 0; b < 8; b++) {
+            out = (out << 8) | ((i >>> (b * 8)) & 0xffL);
+        }
+        return out;
+    }
+
+    public static long compress(long i, long mask) {
+        long out = 0;
+        int dstBit = 0;
+        for (int srcBit = 0; srcBit < 64; srcBit++) {
+            if (((mask >>> srcBit) & 1L) != 0) {
+                if (((i >>> srcBit) & 1L) != 0) out |= (1L << dstBit);
+                dstBit++;
+            }
+        }
+        return out;
+    }
+
+    public static long expand(long i, long mask) {
+        long out = 0;
+        int srcBit = 0;
+        for (int dstBit = 0; dstBit < 64; dstBit++) {
+            if (((mask >>> dstBit) & 1L) != 0) {
+                if (((i >>> srcBit) & 1L) != 0) out |= (1L << dstBit);
+                srcBit++;
+            }
+        }
+        return out;
+    }
+
     public static long sum(long a, long b) {
         return a + b;
     }
@@ -154,80 +292,97 @@ public final class Long extends Number implements Comparable<Long> {
      * An optional sign, then digits as Character.digit reads them in the radix (other scripts' and full-width digits
      * among them), within the type's range; else a NumberFormatException with the JDK's message.
      */
-    public static long parseLong(String s, int radix) {
-        if (s == null) throw new NumberFormatException("Cannot parse null string");
-        NumberFormatException.checkRadix(radix);
-        int len = s.length();
-        if (len == 0) throw NumberFormatException.forInputString("", radix);
-        int i = 0;
-        char firstChar = s.charAt(0);
-        boolean negative = false;
-        if (firstChar == '-' || firstChar == '+') {
-            negative = firstChar == '-';
-            if (len == 1) throw NumberFormatException.forInputString(s, radix);
-            i = 1;
-        }
-        // Accumulated negatively, so that the minimum fits.
-        long limit = negative ? Long.MIN_VALUE : -Long.MAX_VALUE;
-        long multmin = limit / radix;
-        long result = 0;
-        while (i < len) {
-            int digit = Character.digit(s.charAt(i++), radix);
-            if (digit < 0 || result < multmin) throw NumberFormatException.forInputString(s, radix);
-            result *= radix;
-            if (result < limit + digit) throw NumberFormatException.forInputString(s, radix);
-            result -= digit;
-        }
-        return negative ? result : -result;
+    /** Where a number's digits begin: after a sign, when it has one. */
+    static int signed(CharSequence s, int from, int end) {
+        return from < end && (s.charAt(from) == '-' || s.charAt(from) == '+') ? from + 1 : from;
     }
 
-    public static long parseLong(String s) {
+    /** Whether one more digit takes a number past `most`, how far from zero it may be (without a sign: a negative one's is 2 to the 63rd). */
+    private static boolean past(long far, int radix, int digit, long most) {
+        // Below 2 to the 57th, no digit of any radix does.
+        return far >>> 57 != 0 && compareUnsigned(far, divideUnsigned(most - digit, radix)) > 0;
+    }
+
+    public static long parseLong(String s, int radix) throws NumberFormatException {
+        if (s == null) throw new NumberFormatException("Cannot parse null string");
+        NumberFormatException.checkRadix(radix);
+        int end = s.length(), i = signed(s, 0, end);
+        if (i == end) throw NumberFormatException.forInputString(s, radix);
+        boolean below = s.charAt(0) == '-';
+        long far = 0, most = below ? MIN_VALUE : MAX_VALUE;
+        for (; i < end; i++) {
+            int digit = Character.digit(s.charAt(i), radix);
+            if (digit < 0 || past(far, radix, digit, most)) throw NumberFormatException.forInputString(s, radix);
+            far = far * radix + digit;
+        }
+        return below ? -far : far;
+    }
+
+    public static long parseLong(String s) throws NumberFormatException {
         return parseLong(s, 10);
     }
 
-    public static Long valueOf(String s, int radix) {
+    public static Long valueOf(String s, int radix) throws NumberFormatException {
         return Long.valueOf(parseLong(s, radix));
     }
 
-    public static Long valueOf(String s) {
+    public static Long valueOf(String s) throws NumberFormatException {
         return Long.valueOf(parseLong(s, 10));
     }
 
     /** The characters from beginIndex to endIndex, with the JDK's messages (the index of the bad one in the part). */
-    public static long parseLong(CharSequence s, int beginIndex, int endIndex, int radix) {
+    public static long parseLong(CharSequence s, int beginIndex, int endIndex, int radix) throws NumberFormatException {
         java.util.Objects.requireNonNull(s);
-        int length = s.length();
-        if (beginIndex < 0 || beginIndex > endIndex || endIndex > length) {
-            throw new IndexOutOfBoundsException("Range [".concat(Integer.toString(beginIndex)).concat(", ").concat(Integer.toString(endIndex)).concat(") out of bounds for length ")
-                    .concat(Integer.toString(length)));
-        }
+        java.util.Objects.checkFromToIndex(beginIndex, endIndex, s.length());
         NumberFormatException.checkRadix(radix);
-        boolean negative = false;
-        int i = beginIndex;
-        long limit = -MAX_VALUE;
-        if (i >= endIndex) throw new NumberFormatException("");
-        char firstChar = s.charAt(i);
-        if (firstChar < '0') {
-            if (firstChar == '-') {
-                negative = true;
-                limit = MIN_VALUE;
-            } else if (firstChar != '+') {
-                throw forCharSequence(s, beginIndex, endIndex, i);
-            }
-            i++;
-        }
-        if (i >= endIndex) throw forCharSequence(s, beginIndex, endIndex, i);
-        long multmin = limit / radix;
-        long result = 0;
-        while (i < endIndex) {
+        if (beginIndex == endIndex) throw new NumberFormatException("");
+        int i = signed(s, beginIndex, endIndex);
+        if (i == endIndex) throw forCharSequence(s, beginIndex, endIndex, i);
+        boolean below = s.charAt(beginIndex) == '-';
+        long far = 0, most = below ? MIN_VALUE : MAX_VALUE;
+        for (; i < endIndex; i++) {
             int digit = Character.digit(s.charAt(i), radix);
-            if (digit < 0 || result < multmin) throw forCharSequence(s, beginIndex, endIndex, i);
-            result *= radix;
-            if (result < limit + digit) throw forCharSequence(s, beginIndex, endIndex, i);
-            i++;
-            result -= digit;
+            if (digit < 0 || past(far, radix, digit, most)) throw forCharSequence(s, beginIndex, endIndex, i);
+            far = far * radix + digit;
         }
-        return negative ? result : -result;
+        return below ? -far : far;
+    }
+
+    public static Long decode(String nm) throws NumberFormatException {
+        if (nm.isEmpty()) throw new NumberFormatException("Zero length string");
+        int cursor = 0;
+        boolean neg = false;
+        char first = nm.charAt(0);
+        if (first == '-') {
+            neg = true;
+            cursor = 1;
+        } else if (first == '+') {
+            cursor = 1;
+        }
+        int radix = 10;
+        if (nm.startsWith("0x", cursor) || nm.startsWith("0X", cursor)) {
+            radix = 16;
+            cursor += 2;
+        } else if (nm.startsWith("#", cursor)) {
+            radix = 16;
+            cursor += 1;
+        } else if (nm.startsWith("0", cursor) && nm.length() > cursor + 1) {
+            radix = 8;
+            cursor += 1;
+        }
+        if (nm.startsWith("-", cursor) || nm.startsWith("+", cursor)) {
+            throw new NumberFormatException("Sign character in wrong position");
+        }
+        String digits = nm.substring(cursor);
+        try {
+            long parsed = parseLong(digits, radix);
+            return valueOf(neg ? -parsed : parsed);
+        } catch (NumberFormatException e) {
+            if (neg) {
+                return valueOf(parseLong("-".concat(digits), radix));
+            }
+            throw e;
+        }
     }
 
     private static NumberFormatException forCharSequence(CharSequence s, int beginIndex, int endIndex, int errorIndex) {
@@ -235,53 +390,37 @@ public final class Long extends Number implements Comparable<Long> {
                 .concat(s.subSequence(beginIndex, endIndex).toString()).concat("\""));
     }
 
-    /**
-     * As an unsigned value: an optional '+', digits read from the left; the first trouble met is the one reported
-     * (a digit the radix hasn't, or the value past 2^64 - 1), as the JDK the tests run on.
-     */
-    public static long parseUnsignedLong(String s, int radix) {
+    /** Up to 2 to the 64th less one: refused in the JDK's words (observed on Java 21, which the mods run on). */
+    public static long parseUnsignedLong(String s, int radix) throws NumberFormatException {
         if (s == null) throw new NumberFormatException("Cannot parse null string");
-        NumberFormatException.checkRadix(radix);
-        int len = s.length();
-        if (len == 0) throw NumberFormatException.forInputString(s, radix);
-        int i = 0;
-        char firstChar = s.charAt(0);
-        if (firstChar == '-') throw new NumberFormatException("Illegal leading minus sign on unsigned string ".concat(s).concat("."));
-        if (firstChar == '+') i = 1;
-        if (i >= len) throw NumberFormatException.forInputString(s, radix);
-        long result = 0;
-        for (; i < len; i++) {
-            int d = Character.digit(s.charAt(i), radix);
-            if (d < 0) throw NumberFormatException.forInputString(s, radix);
-            long lo = (result & 0xffffffffL) * radix + d;
-            long hi = (result >>> 32) * radix + (lo >>> 32);
-            if ((hi >>> 32) != 0) throw new NumberFormatException("String value ".concat(s).concat(" exceeds range of unsigned long."));
-            result = (hi << 32) | (lo & 0xffffffffL);
-        }
-        return result;
+        if (s.isEmpty()) throw NumberFormatException.forInputString(s, radix);
+        if (s.charAt(0) == '-') throw new NumberFormatException("Illegal leading minus sign on unsigned string " + s + ".");
+        return s.length() <= least(radix) ? parseLong(s, radix) : lastApart(s, 0, s.length(), radix);
+    }
+
+    /** As many digits as are always in a signed long's reach. */
+    private static int least(int radix) {
+        return radix == 10 ? 18 : 12;
+    }
+
+    /** A longer number: all but its last digit first, which what is said of a fault is about. */
+    private static long lastApart(CharSequence s, int from, int end, int radix) {
+        long first = parseLong(s, from, end - 1, radix);
+        int digit = Character.digit(s.charAt(end - 1), radix);
+        if (digit < 0) throw new NumberFormatException("Bad digit at end of " + s.subSequence(from, end));
+        if (past(first, radix, digit, -1L)) throw new NumberFormatException("String value " + s.subSequence(from, end) + " exceeds range of unsigned long.");
+        return first * radix + digit;
     }
 
     public static long parseUnsignedLong(String s) {
         return parseUnsignedLong(s, 10);
     }
 
-    /** The characters from beginIndex to endIndex: what isn't a digit named by its index in that part, a minus sign and a value too large by the whole text (observed, 21 and 25). */
-    public static long parseUnsignedLong(CharSequence s, int beginIndex, int endIndex, int radix) {
+    public static long parseUnsignedLong(CharSequence s, int beginIndex, int endIndex, int radix) throws NumberFormatException {
         java.util.Objects.requireNonNull(s);
-        if (beginIndex < 0 || beginIndex > endIndex || endIndex > s.length()) {
-            throw new IndexOutOfBoundsException("Range [".concat(Integer.toString(beginIndex)).concat(", ").concat(Integer.toString(endIndex)).concat(") out of bounds for length ")
-                    .concat(Integer.toString(s.length())));
-        }
-        NumberFormatException.checkRadix(radix);
+        java.util.Objects.checkFromToIndex(beginIndex, endIndex, s.length());
         if (beginIndex == endIndex) throw NumberFormatException.forInputString("", radix);
-        if (s.charAt(beginIndex) == '-') throw new NumberFormatException("Illegal leading minus sign on unsigned string ".concat(s.toString()).concat("."));
-        int start = s.charAt(beginIndex) == '+' ? beginIndex + 1 : beginIndex;
-        if (start == endIndex) throw forCharSequence(s, beginIndex, endIndex, start);
-        for (int i = start; i < endIndex; i++) if (Character.digit(s.charAt(i), radix) < 0) throw forCharSequence(s, beginIndex, endIndex, i);
-        try {
-            return parseUnsignedLong(s.subSequence(start, endIndex).toString(), radix);
-        } catch (NumberFormatException e) {
-            throw new NumberFormatException("String value ".concat(s.toString()).concat(" exceeds range of unsigned long."));
-        }
+        if (s.charAt(beginIndex) == '-') throw new NumberFormatException("Illegal leading minus sign on unsigned string " + s.subSequence(beginIndex, endIndex) + ".");
+        return endIndex - beginIndex <= least(radix) ? parseLong(s, beginIndex, endIndex, radix) : lastApart(s, beginIndex, endIndex, radix);
     }
 }

@@ -6,7 +6,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * Clean-room model of java.util.LinkedHashMap layered over HashMap's cell array with parallel prev/next index arrays.
+ * The model of java.util.LinkedHashMap layered over HashMap's cell array with parallel prev/next index arrays.
  * Avoids doubly-linked object cycles while supporting O(1) insertion/access ordering, putFirst/putLast,
  * removeEldestEntry, zero-allocation entry iteration, and a live reversed() SequencedMap view.
  */

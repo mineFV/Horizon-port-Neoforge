@@ -349,7 +349,7 @@ public final class Gathered {
     public static String classes(int n) {
         class Local {}
         Runnable lambda = () -> {};
-        Object[] things = {"s", n, new ArrayList<>(), List.of(1), Boxes.Color.GREEN, Boxes.Color.RED, new int[1], new String[0], new Item("a", 1), new Object(),
+        Object[] things = {"s", n, new ArrayList<>(), List.of(1, 2, 3), Boxes.Color.GREEN, Boxes.Color.RED, new int[1], new String[0], new Item("a", 1), new Object(),
             Optional.empty(), new Local(), new Object() {}, new Item[1][], Map.entry(1, 2)};
         Object o = things[n % things.length];
         Class<?> c = o.getClass();
@@ -1087,7 +1087,9 @@ public final class Gathered {
         for (int k = 0; k < 9 + n % 4; k++) bins.put(k * 16 + n % 3, k);
         for (int k = 0; k < 6; k++) bins.put(k * 7, -k);
         b.append(bins).append(" ").append(bins.keySet()).append(" ");
-        java.util.concurrent.ConcurrentHashMap<String, Integer> it = new java.util.concurrent.ConcurrentHashMap<>(Map.of("a", 1, "b", 2, "c", 3));
+        // Filled one by one: how large a table one made from a map has isn't the same in Java 21, which the model follows, and in 25.
+        java.util.concurrent.ConcurrentHashMap<String, Integer> it = new java.util.concurrent.ConcurrentHashMap<>();
+        for (String k : List.of("a", "b", "c")) it.put(k, k.charAt(0) - 96);
         int seen = 0;
         for (String k : it.keySet()) {
             seen++;

@@ -1,268 +1,552 @@
 package java.util;
 
+import java.util.function.Consumer;
+
 /**
- * The model of java.util.AbstractList: everything from get(int) and size(), with modCount for fail-fast iterators.
- * listIterator isn't modelled; indexOf and lastIndexOf go by index.
+ * The model of java.util.AbstractList: skeletal List with fail-fast iterators, write-through subList views
+ * (preserving RandomAccess when present), and RandomAccessSpliterator.
  */
 public abstract class AbstractList<E> extends AbstractCollection<E> implements List<E> {
     protected transient int modCount = 0;
 
     protected AbstractList() {}
 
+    @Override
     public boolean add(E e) {
         add(size(), e);
         return true;
     }
 
+    @Override
     public abstract E get(int index);
 
+    @Override
     public E set(int index, E element) {
         throw new UnsupportedOperationException();
     }
 
+    @Override
     public void add(int index, E element) {
         throw new UnsupportedOperationException();
     }
 
+    @Override
     public E remove(int index) {
         throw new UnsupportedOperationException();
     }
 
+    @Override
     public int indexOf(Object o) {
-        for (int i = 0, n = size(); i < n; i++) {
-            if (o == null ? get(i) == null : o.equals(get(i))) return i;
+        ListIterator<E> cursor = listIterator();
+        if (o == null) {
+            while (cursor.hasNext()) {
+                if (cursor.next() == null) return cursor.previousIndex();
+            }
+        } else {
+            while (cursor.hasNext()) {
+                if (o.equals(cursor.next())) return cursor.previousIndex();
+            }
         }
         return -1;
     }
 
+    @Override
     public int lastIndexOf(Object o) {
-        for (int i = size() - 1; i >= 0; i--) {
-            if (o == null ? get(i) == null : o.equals(get(i))) return i;
+        ListIterator<E> cursor = listIterator(size());
+        if (o == null) {
+            while (cursor.hasPrevious()) {
+                if (cursor.previous() == null) return cursor.nextIndex();
+            }
+        } else {
+            while (cursor.hasPrevious()) {
+                if (o.equals(cursor.previous())) return cursor.nextIndex();
+            }
         }
         return -1;
     }
 
+    @Override
     public void clear() {
         removeRange(0, size());
     }
 
+    @Override
     public boolean addAll(int index, Collection<? extends E> c) {
-        rangeCheckForAdd(index);
-        boolean modified = false;
-        for (E e : c) {
-            add(index++, e);
-            modified = true;
+        verifyInsertPosition(index);
+        boolean changed = false;
+        for (E item : c) {
+            add(index++, item);
+            changed = true;
         }
-        return modified;
+        return changed;
     }
 
+    @Override
     public Iterator<E> iterator() {
-        return new Itr();
+        return new ForwardIter();
     }
 
+    @Override
+    public ListIterator<E> listIterator() {
+        return listIterator(0);
+    }
+
+    @Override
+    public ListIterator<E> listIterator(int index) {
+        verifyInsertPosition(index);
+        return new BiIter(index);
+    }
+
+    @Override
     public List<E> subList(int fromIndex, int toIndex) {
-        subListRangeCheck(fromIndex, toIndex, size());
-        return new SubList<>(this, fromIndex, toIndex);
+        verifySliceBounds(fromIndex, toIndex, size());
+        return (this instanceof RandomAccess)
+                ? new RandomSlice<>(this, fromIndex, toIndex)
+                : new SeqSlice<>(this, fromIndex, toIndex);
     }
 
-    static void subListRangeCheck(int fromIndex, int toIndex, int size) {
-        if (fromIndex < 0) throw new IndexOutOfBoundsException("fromIndex = ".concat(Integer.toString(fromIndex)));
-        if (toIndex > size) throw new IndexOutOfBoundsException("toIndex = ".concat(Integer.toString(toIndex)));
-        if (fromIndex > toIndex) {
-            throw new IllegalArgumentException("fromIndex(".concat(Integer.toString(fromIndex)).concat(") > toIndex(").concat(Integer.toString(toIndex)).concat(")"));
-        }
-    }
-
+    @Override
     public boolean equals(Object o) {
         if (o == this) return true;
-        if (!(o instanceof List)) return false;
-        Iterator<E> e1 = iterator();
-        Iterator<?> e2 = ((List<?>) o).iterator();
-        while (e1.hasNext() && e2.hasNext()) {
-            E o1 = e1.next();
-            Object o2 = e2.next();
-            if (!(o1 == null ? o2 == null : o1.equals(o2))) return false;
+        if (!(o instanceof List<?> other)) return false;
+        ListIterator<E> left = listIterator();
+        ListIterator<?> right = other.listIterator();
+        while (left.hasNext() && right.hasNext()) {
+            if (!Objects.equals(left.next(), right.next())) return false;
         }
-        return !(e1.hasNext() || e2.hasNext());
+        return !left.hasNext() && !right.hasNext();
     }
 
+    @Override
     public int hashCode() {
-        int hashCode = 1;
-        for (E e : this) hashCode = 31 * hashCode + (e == null ? 0 : e.hashCode());
-        return hashCode;
+        int hash = 1;
+        for (E item : this) {
+            hash = 31 * hash + (item == null ? 0 : item.hashCode());
+        }
+        return hash;
     }
 
     protected void removeRange(int fromIndex, int toIndex) {
-        for (int i = fromIndex; i < toIndex; i++) remove(fromIndex);
-    }
-
-    private void rangeCheckForAdd(int index) {
-        if (index < 0 || index > size()) throw new IndexOutOfBoundsException(outOfBoundsMsg(index, size()));
+        ListIterator<E> cursor = listIterator(fromIndex);
+        for (int remaining = toIndex - fromIndex; remaining > 0; remaining--) {
+            cursor.next();
+            cursor.remove();
+        }
     }
 
     static String outOfBoundsMsg(int index, int size) {
         return "Index: ".concat(Integer.toString(index)).concat(", Size: ").concat(Integer.toString(size));
     }
 
-    private class Itr implements Iterator<E> {
-        int cursor = 0;
-        int lastRet = -1;
-        int expectedModCount = modCount;
+    private void verifyInsertPosition(int index) {
+        int n = size();
+        if (index < 0 || index > n) {
+            throw new IndexOutOfBoundsException(outOfBoundsMsg(index, n));
+        }
+    }
 
+    static void verifySliceBounds(int fromIndex, int toIndex, int length) {
+        if (fromIndex < 0) {
+            throw new IndexOutOfBoundsException("fromIndex = ".concat(Integer.toString(fromIndex)));
+        }
+        if (toIndex > length) {
+            throw new IndexOutOfBoundsException("toIndex = ".concat(Integer.toString(toIndex)));
+        }
+        if (fromIndex > toIndex) {
+            throw new IllegalArgumentException("fromIndex(".concat(Integer.toString(fromIndex))
+                    .concat(") > toIndex(").concat(Integer.toString(toIndex)).concat(")"));
+        }
+    }
+
+    private class ForwardIter implements Iterator<E> {
+        int pos;
+        int visited = -1;
+        int seenMod = modCount;
+
+        @Override
         public boolean hasNext() {
-            return cursor != size();
+            return pos != size();
         }
 
+        @Override
         public E next() {
-            checkForComodification();
-            int i = cursor;
-            if (i >= size()) throw new NoSuchElementException();
-            E next = get(i);
-            lastRet = i;
-            cursor = i + 1;
-            return next;
-        }
-
-        public void remove() {
-            if (lastRet < 0) throw new IllegalStateException();
-            checkForComodification();
-            AbstractList.this.remove(lastRet);
-            if (lastRet < cursor) cursor--;
-            lastRet = -1;
-            expectedModCount = modCount;
-        }
-
-        final void checkForComodification() {
-            if (modCount != expectedModCount) throw new ConcurrentModificationException();
-        }
-    }
-
-    /** A view of part of a list: what it changes, it changes in the list. */
-    private static final class SubList<E> extends AbstractList<E> implements RandomAccess {
-        private final AbstractList<E> root;
-        private final int offset;
-        private int size;
-
-        SubList(AbstractList<E> root, int fromIndex, int toIndex) {
-            this.root = root;
-            this.offset = fromIndex;
-            this.size = toIndex - fromIndex;
-            this.modCount = root.modCount;
-        }
-
-        public E get(int index) {
-            Objects.checkIndex(index, size);
-            checkForComodification();
-            return root.get(offset + index);
-        }
-
-        public E set(int index, E element) {
-            Objects.checkIndex(index, size);
-            checkForComodification();
-            return root.set(offset + index, element);
-        }
-
-        public int size() {
-            checkForComodification();
-            return size;
-        }
-
-        public void add(int index, E element) {
-            if (index < 0 || index > size) throw new IndexOutOfBoundsException(outOfBoundsMsg(index, size));
-            checkForComodification();
-            root.add(offset + index, element);
-            this.modCount = root.modCount;
-            size++;
-        }
-
-        public E remove(int index) {
-            Objects.checkIndex(index, size);
-            checkForComodification();
-            E result = root.remove(offset + index);
-            this.modCount = root.modCount;
-            size--;
-            return result;
-        }
-
-        private void checkForComodification() {
-            if (root.modCount != this.modCount) throw new ConcurrentModificationException();
-        }
-    }
-
-    /**
-     * A list's spliterator by index: its size and modCount are taken when the traversal starts, an index gone out of
-     * bounds is a ConcurrentModificationException, and modCount is checked after each element (tryAdvance) or after
-     * them all (forEachRemaining).
-     */
-    static final class RandomAccessSpliterator<E> implements Spliterator<E> {
-        private final List<E> list;
-        private int index;
-        private int fence;
-        private final AbstractList<E> alist;
-        private int expectedModCount;
-
-        RandomAccessSpliterator(List<E> list) {
-            this.list = list;
-            this.index = 0;
-            this.fence = -1;
-            this.alist = list instanceof AbstractList ? (AbstractList<E>) list : null;
-            this.expectedModCount = alist != null ? alist.modCount : 0;
-        }
-
-        private int getFence() {
-            int hi;
-            List<E> lst = list;
-            if ((hi = fence) < 0) {
-                if (alist != null) expectedModCount = alist.modCount;
-                hi = fence = lst.size();
-            }
-            return hi;
-        }
-
-        public Spliterator<E> trySplit() {
-            return null;
-        }
-
-        public boolean tryAdvance(java.util.function.Consumer<? super E> action) {
-            if (action == null) throw new NullPointerException();
-            int hi = getFence(), i = index;
-            if (i < hi) {
-                index = i + 1;
-                action.accept(get(list, i));
-                checkAbstractListModCount(alist, expectedModCount);
-                return true;
-            }
-            return false;
-        }
-
-        public void forEachRemaining(java.util.function.Consumer<? super E> action) {
-            Objects.requireNonNull(action);
-            List<E> lst = list;
-            int hi = getFence();
-            int i = index;
-            index = hi;
-            for (; i < hi; i++) action.accept(get(lst, i));
-            checkAbstractListModCount(alist, expectedModCount);
-        }
-
-        public long estimateSize() {
-            return getFence() - index;
-        }
-
-        public int characteristics() {
-            return Spliterator.ORDERED | Spliterator.SIZED | Spliterator.SUBSIZED;
-        }
-
-        private static <E> E get(List<E> list, int i) {
+            verifyMod();
             try {
-                return list.get(i);
+                int current = pos;
+                E val = get(current);
+                visited = current;
+                pos = current + 1;
+                return val;
+            } catch (IndexOutOfBoundsException e) {
+                verifyMod();
+                throw new NoSuchElementException();
+            }
+        }
+
+        @Override
+        public void remove() {
+            if (visited < 0) throw new IllegalStateException();
+            verifyMod();
+            try {
+                AbstractList.this.remove(visited);
+                if (visited < pos) pos--;
+                visited = -1;
+                seenMod = modCount;
+            } catch (IndexOutOfBoundsException e) {
+                throw new ConcurrentModificationException();
+            }
+        }
+
+        final void verifyMod() {
+            if (modCount != seenMod) throw new ConcurrentModificationException();
+        }
+    }
+
+    private final class BiIter extends ForwardIter implements ListIterator<E> {
+        BiIter(int start) {
+            this.pos = start;
+        }
+
+        @Override
+        public boolean hasPrevious() {
+            return pos != 0;
+        }
+
+        @Override
+        public E previous() {
+            verifyMod();
+            try {
+                int prev = pos - 1;
+                E val = get(prev);
+                visited = prev;
+                pos = prev;
+                return val;
+            } catch (IndexOutOfBoundsException e) {
+                verifyMod();
+                throw new NoSuchElementException();
+            }
+        }
+
+        @Override
+        public int nextIndex() {
+            return pos;
+        }
+
+        @Override
+        public int previousIndex() {
+            return pos - 1;
+        }
+
+        @Override
+        public void set(E e) {
+            if (visited < 0) throw new IllegalStateException();
+            verifyMod();
+            try {
+                AbstractList.this.set(visited, e);
+                seenMod = modCount;
             } catch (IndexOutOfBoundsException ex) {
                 throw new ConcurrentModificationException();
             }
         }
 
-        static void checkAbstractListModCount(AbstractList<?> alist, int expectedModCount) {
-            if (alist != null && alist.modCount != expectedModCount) throw new ConcurrentModificationException();
+        @Override
+        public void add(E e) {
+            verifyMod();
+            try {
+                int at = pos;
+                AbstractList.this.add(at, e);
+                visited = -1;
+                pos = at + 1;
+                seenMod = modCount;
+            } catch (IndexOutOfBoundsException ex) {
+                throw new ConcurrentModificationException();
+            }
+        }
+    }
+
+    /** Write-through slice view over an AbstractList, tracking structural changes on the root list. */
+    private static class SeqSlice<E> extends AbstractList<E> {
+        private final AbstractList<E> backing;
+        private final SeqSlice<E> parentView;
+        private final int startOffset;
+        private int length;
+
+        SeqSlice(AbstractList<E> root, int fromIndex, int toIndex) {
+            this.backing = root;
+            this.parentView = null;
+            this.startOffset = fromIndex;
+            this.length = toIndex - fromIndex;
+            this.modCount = root.modCount;
+        }
+
+        SeqSlice(SeqSlice<E> parent, int fromIndex, int toIndex) {
+            this.backing = parent.backing;
+            this.parentView = parent;
+            this.startOffset = parent.startOffset + fromIndex;
+            this.length = toIndex - fromIndex;
+            this.modCount = parent.modCount;
+        }
+
+        @Override
+        public E set(int index, E element) {
+            Objects.checkIndex(index, length);
+            verifyBackingMod();
+            return backing.set(startOffset + index, element);
+        }
+
+        @Override
+        public E get(int index) {
+            Objects.checkIndex(index, length);
+            verifyBackingMod();
+            return backing.get(startOffset + index);
+        }
+
+        @Override
+        public int size() {
+            verifyBackingMod();
+            return length;
+        }
+
+        @Override
+        public void add(int index, E element) {
+            verifySliceInsert(index);
+            verifyBackingMod();
+            backing.add(startOffset + index, element);
+            propagateSizeDelta(1);
+        }
+
+        @Override
+        public E remove(int index) {
+            Objects.checkIndex(index, length);
+            verifyBackingMod();
+            E old = backing.remove(startOffset + index);
+            propagateSizeDelta(-1);
+            return old;
+        }
+
+        @Override
+        protected void removeRange(int fromIndex, int toIndex) {
+            verifyBackingMod();
+            backing.removeRange(startOffset + fromIndex, startOffset + toIndex);
+            propagateSizeDelta(fromIndex - toIndex);
+        }
+
+        @Override
+        public boolean addAll(Collection<? extends E> c) {
+            return addAll(length, c);
+        }
+
+        @Override
+        public boolean addAll(int index, Collection<? extends E> c) {
+            verifySliceInsert(index);
+            int incoming = c.size();
+            if (incoming == 0) return false;
+            verifyBackingMod();
+            backing.addAll(startOffset + index, c);
+            propagateSizeDelta(incoming);
+            return true;
+        }
+
+        @Override
+        public Iterator<E> iterator() {
+            return listIterator();
+        }
+
+        @Override
+        public ListIterator<E> listIterator(int index) {
+            verifyBackingMod();
+            verifySliceInsert(index);
+            ListIterator<E> inner = backing.listIterator(startOffset + index);
+            return new ListIterator<E>() {
+                @Override
+                public boolean hasNext() {
+                    return nextIndex() < length;
+                }
+
+                @Override
+                public E next() {
+                    if (hasNext()) return inner.next();
+                    throw new NoSuchElementException();
+                }
+
+                @Override
+                public boolean hasPrevious() {
+                    return previousIndex() >= 0;
+                }
+
+                @Override
+                public E previous() {
+                    if (hasPrevious()) return inner.previous();
+                    throw new NoSuchElementException();
+                }
+
+                @Override
+                public int nextIndex() {
+                    return inner.nextIndex() - startOffset;
+                }
+
+                @Override
+                public int previousIndex() {
+                    return inner.previousIndex() - startOffset;
+                }
+
+                @Override
+                public void remove() {
+                    inner.remove();
+                    propagateSizeDelta(-1);
+                }
+
+                @Override
+                public void set(E e) {
+                    inner.set(e);
+                }
+
+                @Override
+                public void add(E e) {
+                    inner.add(e);
+                    propagateSizeDelta(1);
+                }
+            };
+        }
+
+        @Override
+        public List<E> subList(int fromIndex, int toIndex) {
+            verifySliceBounds(fromIndex, toIndex, length);
+            return new SeqSlice<>(this, fromIndex, toIndex);
+        }
+
+        private void verifySliceInsert(int index) {
+            if (index < 0 || index > length) {
+                throw new IndexOutOfBoundsException(outOfBoundsMsg(index, length));
+            }
+        }
+
+        private void verifyBackingMod() {
+            if (backing.modCount != this.modCount) throw new ConcurrentModificationException();
+        }
+
+        private void propagateSizeDelta(int delta) {
+            SeqSlice<E> cur = this;
+            int latest = backing.modCount;
+            while (cur != null) {
+                cur.length += delta;
+                cur.modCount = latest;
+                cur = cur.parentView;
+            }
+        }
+    }
+
+    private static final class RandomSlice<E> extends SeqSlice<E> implements RandomAccess {
+        RandomSlice(AbstractList<E> root, int fromIndex, int toIndex) {
+            super(root, fromIndex, toIndex);
+        }
+
+        RandomSlice(RandomSlice<E> parent, int fromIndex, int toIndex) {
+            super(parent, fromIndex, toIndex);
+        }
+
+        @Override
+        public List<E> subList(int fromIndex, int toIndex) {
+            verifySliceBounds(fromIndex, toIndex, size());
+            return new RandomSlice<>(this, fromIndex, toIndex);
+        }
+    }
+
+    /**
+     * Late-binding spliterator for any RandomAccess List, used by List.spliterator().
+     * Tracks modCount when the list extends AbstractList.
+     */
+    static final class RandomAccessSpliterator<E> implements Spliterator<E> {
+        private final List<E> target;
+        private final AbstractList<E> tracked;
+        private int cursor;
+        private int end;
+        private int seenMod;
+
+        @SuppressWarnings("unchecked")
+        RandomAccessSpliterator(List<E> list) {
+            this.target = list;
+            this.tracked = (list instanceof AbstractList<?> al) ? (AbstractList<E>) al : null;
+            this.cursor = 0;
+            this.end = -1;
+            this.seenMod = 0;
+        }
+
+        private RandomAccessSpliterator(RandomAccessSpliterator<E> origin, int start, int stop) {
+            this.target = origin.target;
+            this.tracked = origin.tracked;
+            this.cursor = start;
+            this.end = stop;
+            this.seenMod = origin.seenMod;
+        }
+
+        private int bound() {
+            int hi = end;
+            if (hi < 0) {
+                if (tracked != null) seenMod = tracked.modCount;
+                hi = end = target.size();
+            }
+            return hi;
+        }
+
+        @Override
+        public Spliterator<E> trySplit() {
+            int hi = bound();
+            int lo = cursor;
+            int mid = (lo + hi) >>> 1;
+            if (lo >= mid) return null;
+            cursor = mid;
+            return new RandomAccessSpliterator<>(this, lo, mid);
+        }
+
+        @Override
+        public boolean tryAdvance(Consumer<? super E> action) {
+            Objects.requireNonNull(action);
+            int hi = bound();
+            int i = cursor;
+            if (i < hi) {
+                cursor = i + 1;
+                E item;
+                try {
+                    item = target.get(i);
+                } catch (IndexOutOfBoundsException e) {
+                    throw new ConcurrentModificationException();
+                }
+                action.accept(item);
+                if (tracked != null && tracked.modCount != seenMod) {
+                    throw new ConcurrentModificationException();
+                }
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        public void forEachRemaining(Consumer<? super E> action) {
+            Objects.requireNonNull(action);
+            int hi = bound();
+            int i = cursor;
+            cursor = hi;
+            try {
+                for (; i < hi; i++) {
+                    action.accept(target.get(i));
+                }
+            } catch (IndexOutOfBoundsException e) {
+                throw new ConcurrentModificationException();
+            }
+            if (tracked != null && tracked.modCount != seenMod) {
+                throw new ConcurrentModificationException();
+            }
+        }
+
+        @Override
+        public long estimateSize() {
+            return bound() - cursor;
+        }
+
+        @Override
+        public int characteristics() {
+            return Spliterator.ORDERED | Spliterator.SIZED | Spliterator.SUBSIZED;
         }
     }
 }

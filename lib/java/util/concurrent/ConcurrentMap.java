@@ -1,14 +1,124 @@
 package java.util.concurrent;
 
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 
-/** The model of java.util.concurrent.ConcurrentMap: Map's, whose defaults ConcurrentHashMap overrides. */
+/** The model of java.util.concurrent.ConcurrentMap, with the default methods from the Java SE API specification. */
 public interface ConcurrentMap<K, V> extends Map<K, V> {
+    @Override
+    default V getOrDefault(Object key, V defaultValue) {
+        V v;
+        return ((v = get(key)) != null) ? v : defaultValue;
+    }
+
+    @Override
+    default void forEach(BiConsumer<? super K, ? super V> action) {
+        Objects.requireNonNull(action);
+        for (Map.Entry<K, V> entry : entrySet()) {
+            K k;
+            V v;
+            try {
+                k = entry.getKey();
+                v = entry.getValue();
+            } catch (IllegalStateException ise) {
+                continue;
+            }
+            action.accept(k, v);
+        }
+    }
+
+    @Override
     V putIfAbsent(K key, V value);
 
+    @Override
     boolean remove(Object key, Object value);
 
+    @Override
     boolean replace(K key, V oldValue, V newValue);
 
+    @Override
     V replace(K key, V value);
+
+    @Override
+    default void replaceAll(BiFunction<? super K, ? super V, ? extends V> function) {
+        Objects.requireNonNull(function);
+        forEach((k, v) -> {
+            while (!replace(k, v, function.apply(k, v))) {
+                if ((v = get(k)) == null) break;
+            }
+        });
+    }
+
+    @Override
+    default V computeIfAbsent(K key, Function<? super K, ? extends V> mappingFunction) {
+        Objects.requireNonNull(mappingFunction);
+        V oldValue, newValue;
+        return ((oldValue = get(key)) == null
+                && (newValue = mappingFunction.apply(key)) != null
+                && (oldValue = putIfAbsent(key, newValue)) == null)
+                ? newValue
+                : oldValue;
+    }
+
+    @Override
+    default V computeIfPresent(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
+        Objects.requireNonNull(remappingFunction);
+        for (V oldValue; (oldValue = get(key)) != null; ) {
+            V newValue = remappingFunction.apply(key, oldValue);
+            if (newValue == null) {
+                if (remove(key, oldValue)) return null;
+            } else if (replace(key, oldValue, newValue)) {
+                return newValue;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    default V compute(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
+        Objects.requireNonNull(remappingFunction);
+        while (true) {
+            V oldValue = get(key);
+            while (true) {
+                V newValue = remappingFunction.apply(key, oldValue);
+                if (newValue != null) {
+                    if (oldValue != null) {
+                        if (replace(key, oldValue, newValue)) return newValue;
+                    } else if ((oldValue = putIfAbsent(key, newValue)) == null) {
+                        return newValue;
+                    } else {
+                        continue;
+                    }
+                } else if (oldValue == null || remove(key, oldValue)) {
+                    return null;
+                }
+                break;
+            }
+        }
+    }
+
+    @Override
+    default V merge(K key, V value, BiFunction<? super V, ? super V, ? extends V> remappingFunction) {
+        Objects.requireNonNull(remappingFunction);
+        Objects.requireNonNull(value);
+        while (true) {
+            V oldValue = get(key);
+            while (true) {
+                if (oldValue != null) {
+                    V newValue = remappingFunction.apply(oldValue, value);
+                    if (newValue != null) {
+                        if (replace(key, oldValue, newValue)) return newValue;
+                    } else if (remove(key, oldValue)) {
+                        return null;
+                    }
+                    oldValue = get(key);
+                } else {
+                    if ((oldValue = putIfAbsent(key, value)) == null) return value;
+                }
+            }
+        }
+    }
 }

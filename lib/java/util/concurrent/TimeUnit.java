@@ -62,4 +62,47 @@ public enum TimeUnit {
     public void sleep(long timeout) throws InterruptedException {
         if (timeout > 0) Thread.sleep(toMillis(timeout));
     }
+
+    public void timedWait(Object obj, long timeout) throws InterruptedException {
+        if (timeout > 0) {
+            long ms = toMillis(timeout);
+            int ns = (int) (toNanos(timeout) - ms * 1_000_000L);
+            if (ms == 0 && ns > 0) ms = 1;
+            obj.wait(ms);
+        }
+    }
+
+    public void timedJoin(Thread thread, long timeout) throws InterruptedException {
+        if (timeout > 0) {
+            long ms = toMillis(timeout);
+            int ns = (int) (toNanos(timeout) - ms * 1_000_000L);
+            if (ms == 0 && ns > 0) ms = 1;
+            thread.join(ms);
+        }
+    }
+
+    public java.time.temporal.ChronoUnit toChronoUnit() {
+        return switch (this) {
+            case NANOSECONDS -> java.time.temporal.ChronoUnit.NANOS;
+            case MICROSECONDS -> java.time.temporal.ChronoUnit.MICROS;
+            case MILLISECONDS -> java.time.temporal.ChronoUnit.MILLIS;
+            case SECONDS -> java.time.temporal.ChronoUnit.SECONDS;
+            case MINUTES -> java.time.temporal.ChronoUnit.MINUTES;
+            case HOURS -> java.time.temporal.ChronoUnit.HOURS;
+            case DAYS -> java.time.temporal.ChronoUnit.DAYS;
+        };
+    }
+
+    public static TimeUnit of(java.time.temporal.ChronoUnit chronoUnit) {
+        return switch (java.util.Objects.requireNonNull(chronoUnit, "chronoUnit")) {
+            case NANOS -> NANOSECONDS;
+            case MICROS -> MICROSECONDS;
+            case MILLIS -> MILLISECONDS;
+            case SECONDS -> SECONDS;
+            case MINUTES -> MINUTES;
+            case HOURS -> HOURS;
+            case DAYS -> DAYS;
+            default -> throw new IllegalArgumentException("No TimeUnit equivalent for ".concat(chronoUnit.toString()));
+        };
+    }
 }

@@ -53,6 +53,41 @@ public class AtomicReference<V> implements java.io.Serializable {
         return jCompareAndSet(expectedValue, newValue);
     }
 
+    public final boolean weakCompareAndSet(V expectedValue, V newValue) {
+        return jCompareAndSet(expectedValue, newValue);
+    }
+
+    public final boolean weakCompareAndSetAcquire(V expectedValue, V newValue) {
+        return jCompareAndSet(expectedValue, newValue);
+    }
+
+    public final boolean weakCompareAndSetRelease(V expectedValue, V newValue) {
+        return jCompareAndSet(expectedValue, newValue);
+    }
+
+    public final V getOpaque() {
+        return value;
+    }
+
+    public final void setOpaque(V newValue) {
+        value = newValue;
+    }
+
+    public final V compareAndExchange(V expectedValue, V newValue) {
+        while (true) {
+            V cur = value;
+            if (cur != expectedValue || jCompareAndSet(expectedValue, newValue)) return cur;
+        }
+    }
+
+    public final V compareAndExchangeAcquire(V expectedValue, V newValue) {
+        return compareAndExchange(expectedValue, newValue);
+    }
+
+    public final V compareAndExchangeRelease(V expectedValue, V newValue) {
+        return compareAndExchange(expectedValue, newValue);
+    }
+
     @SuppressWarnings("unchecked")
     public final V getAndSet(V newValue) {
         return (V) jGetAndSet(newValue);

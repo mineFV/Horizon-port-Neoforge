@@ -50,6 +50,41 @@ public class AtomicBoolean implements java.io.Serializable {
         return compareAndSet(expectedValue, newValue);
     }
 
+    public boolean weakCompareAndSet(boolean expectedValue, boolean newValue) {
+        return compareAndSet(expectedValue, newValue);
+    }
+
+    public final boolean weakCompareAndSetAcquire(boolean expectedValue, boolean newValue) {
+        return compareAndSet(expectedValue, newValue);
+    }
+
+    public final boolean weakCompareAndSetRelease(boolean expectedValue, boolean newValue) {
+        return compareAndSet(expectedValue, newValue);
+    }
+
+    public final boolean getOpaque() {
+        return get();
+    }
+
+    public final void setOpaque(boolean newValue) {
+        set(newValue);
+    }
+
+    public final boolean compareAndExchange(boolean expectedValue, boolean newValue) {
+        while (true) {
+            boolean cur = get();
+            if (cur != expectedValue || compareAndSet(expectedValue, newValue)) return cur;
+        }
+    }
+
+    public final boolean compareAndExchangeAcquire(boolean expectedValue, boolean newValue) {
+        return compareAndExchange(expectedValue, newValue);
+    }
+
+    public final boolean compareAndExchangeRelease(boolean expectedValue, boolean newValue) {
+        return compareAndExchange(expectedValue, newValue);
+    }
+
     public final boolean getAndSet(boolean newValue) {
         return jGetAndSet(newValue ? 1 : 0) != 0;
     }

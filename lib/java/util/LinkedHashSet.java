@@ -1,7 +1,7 @@
 package java.util;
 
 /**
- * Clean-room model of java.util.LinkedHashSet: a HashSet backed by a LinkedHashMap, supporting SequencedSet.
+ * The model of java.util.LinkedHashSet: a HashSet backed by a LinkedHashMap, supporting SequencedSet.
  */
 public class LinkedHashSet<E> extends HashSet<E> implements SequencedSet<E>, Cloneable, java.io.Serializable {
     public LinkedHashSet(int initialCapacity, float loadFactor) {

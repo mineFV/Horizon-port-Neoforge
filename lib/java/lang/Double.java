@@ -8,6 +8,11 @@ public final class Double extends Number implements Comparable<Double> {
     public static final double MAX_VALUE = 0x1.fffffffffffffP+1023;
     public static final double MIN_VALUE = 0x0.0000000000001P-1022;
     public static final double MIN_NORMAL = 0x1.0p-1022;
+    public static final int MAX_EXPONENT = 1023;
+    public static final int MIN_EXPONENT = -1022;
+    public static final int SIZE = 64;
+    public static final int PRECISION = 53;
+    public static final int BYTES = 8;
     @SuppressWarnings("unchecked")
     public static final Class<Double> TYPE = (Class<Double>) Class.jPrimitive('D');
 
@@ -15,6 +20,10 @@ public final class Double extends Number implements Comparable<Double> {
 
     public Double(double value) {
         this.value = value;
+    }
+
+    public Double(String s) throws NumberFormatException {
+        this.value = parseDouble(s);
     }
 
     public static Double valueOf(double d) {
@@ -30,6 +39,16 @@ public final class Double extends Number implements Comparable<Double> {
 
     public static Double valueOf(String s) {
         return new Double(parseDouble(s));
+    }
+
+    @Override
+    public byte byteValue() {
+        return (byte) value;
+    }
+
+    @Override
+    public short shortValue() {
+        return (short) value;
     }
 
     public int intValue() {
@@ -60,6 +79,10 @@ public final class Double extends Number implements Comparable<Double> {
         return v == 1.0 / 0.0 || v == -1.0 / 0.0;
     }
 
+    public boolean isInfinite() {
+        return isInfinite(value);
+    }
+
     public static boolean isFinite(double v) {
         return !isNaN(v) && !isInfinite(v);
     }
@@ -87,6 +110,41 @@ public final class Double extends Number implements Comparable<Double> {
 
     public static String toString(double d) {
         return String.doubleText(d);
+    }
+
+    public static String toHexString(double d) {
+        if (!isFinite(d)) return toString(d);
+        long bits = doubleToLongBits(d);
+        boolean neg = (bits < 0L);
+        int rawExp = (int) ((bits >>> 52) & 0x7ffL);
+        long frac = bits & 0x000fffffffffffffL;
+        StringBuilder out = new StringBuilder(24);
+        if (neg) out.append('-');
+        out.append("0x");
+        if (rawExp == 0 && frac == 0L) {
+            return out.append("0.0p0").toString();
+        }
+        int exp;
+        if (rawExp == 0) {
+            out.append("0.");
+            exp = MIN_EXPONENT;
+        } else {
+            out.append("1.");
+            exp = rawExp - 1023;
+        }
+        if (frac == 0L) {
+            out.append('0');
+        } else {
+            char[] hex = new char[13];
+            for (int i = 12; i >= 0; i--) {
+                hex[i] = "0123456789abcdef".charAt((int) (frac & 0xfL));
+                frac >>>= 4;
+            }
+            int end = 13;
+            while (end > 1 && hex[end - 1] == '0') end--;
+            out.append(hex, 0, end);
+        }
+        return out.append('p').append(exp).toString();
     }
 
     public String toString() {

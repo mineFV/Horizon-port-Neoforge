@@ -1,7 +1,7 @@
 package java.util;
 
 /**
- * Clean-room model of java.util.EnumMap backed by parallel value and presence arrays indexed by enum ordinal.
+ * The model of java.util.EnumMap backed by parallel value and presence arrays indexed by enum ordinal.
  * Iterators are weakly consistent (no ConcurrentModificationException) and yield distinct live entries.
  */
 public class EnumMap<K extends Enum<K>, V> extends AbstractMap<K, V> implements java.io.Serializable, Cloneable {

@@ -49,6 +49,11 @@ public abstract class Enum<E extends Enum<E>> implements Comparable<E>, java.io.
         throw new IllegalArgumentException("No enum constant ".concat(String.valueOf(enumClass.getCanonicalName())).concat(".").concat(name));
     }
 
+    @Override
+    protected final Object clone() throws CloneNotSupportedException {
+        throw new CloneNotSupportedException();
+    }
+
     public final int compareTo(E o) {
         Enum<?> other = o;
         return ordinal - other.ordinal;

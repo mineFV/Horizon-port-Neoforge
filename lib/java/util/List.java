@@ -3,8 +3,7 @@ package java.util;
 import java.util.function.UnaryOperator;
 
 /**
- * The model of java.util.List. listIterator and reversed aren't modelled. replaceAll and sort go by index
- * where the JDK's defaults go through a list iterator: the same result, for a list whose get and set agree.
+ * The model of java.util.List: full interface including listIterator and reversed views.
  */
 public interface List<E> extends SequencedCollection<E> {
     int size();
@@ -35,14 +34,21 @@ public interface List<E> extends SequencedCollection<E> {
 
     default void replaceAll(UnaryOperator<E> operator) {
         Objects.requireNonNull(operator);
-        for (int i = 0, n = size(); i < n; i++) set(i, operator.apply(get(i)));
+        ListIterator<E> cursor = this.listIterator();
+        while (cursor.hasNext()) {
+            cursor.set(operator.apply(cursor.next()));
+        }
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     default void sort(Comparator<? super E> c) {
         Object[] a = this.toArray();
         Arrays.sort(a, (Comparator) c);
-        for (int i = 0; i < a.length; i++) set(i, (E) a[i]);
+        ListIterator<E> cursor = this.listIterator();
+        for (Object e : a) {
+            cursor.next();
+            cursor.set((E) e);
+        }
     }
 
     void clear();
@@ -62,6 +68,10 @@ public interface List<E> extends SequencedCollection<E> {
     int indexOf(Object o);
 
     int lastIndexOf(Object o);
+
+    ListIterator<E> listIterator();
+
+    ListIterator<E> listIterator(int index);
 
     List<E> subList(int fromIndex, int toIndex);
 
@@ -149,7 +159,7 @@ public interface List<E> extends SequencedCollection<E> {
 
     @Override
     default List<E> reversed() {
-        throw new UnsupportedOperationException("List.reversed isn't modelled (horizon-port-neoforge)");
+        return ReversedListView.of(this);
     }
 
     @Override

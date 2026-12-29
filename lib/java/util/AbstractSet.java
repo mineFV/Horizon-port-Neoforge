@@ -1,44 +1,50 @@
 package java.util;
 
-/** The model of java.util.AbstractSet. */
+/**
+ * The model of java.util.AbstractSet: skeletal Set implementing order-independent equals, hashCode, and
+ * size-guided removeAll.
+ */
 public abstract class AbstractSet<E> extends AbstractCollection<E> implements Set<E> {
     protected AbstractSet() {}
 
+    @Override
     public boolean equals(Object o) {
         if (o == this) return true;
-        if (!(o instanceof Set<?> s)) return false;
-        if (s.size() != size()) return false;
+        if (!(o instanceof Set<?> other)) return false;
+        if (other.size() != size()) return false;
         try {
-            return containsAll(s);
+            return containsAll(other);
         } catch (ClassCastException | NullPointerException unused) {
             return false;
         }
     }
 
+    @Override
     public int hashCode() {
-        int h = 0;
-        Iterator<E> i = iterator();
-        while (i.hasNext()) {
-            E obj = i.next();
-            if (obj != null) h += obj.hashCode();
+        int total = 0;
+        for (E item : this) {
+            if (item != null) total += item.hashCode();
         }
-        return h;
+        return total;
     }
 
-    /** As the JDK's: over the smaller of the two. */
+    @Override
     public boolean removeAll(Collection<?> c) {
         Objects.requireNonNull(c);
-        boolean modified = false;
+        boolean changed = false;
         if (size() > c.size()) {
-            for (Object e : c) if (remove(e)) modified = true;
+            for (Object item : c) {
+                if (remove(item)) changed = true;
+            }
         } else {
-            for (Iterator<?> i = iterator(); i.hasNext();) {
-                if (c.contains(i.next())) {
-                    i.remove();
-                    modified = true;
+            Iterator<E> cursor = iterator();
+            while (cursor.hasNext()) {
+                if (c.contains(cursor.next())) {
+                    cursor.remove();
+                    changed = true;
                 }
             }
         }
-        return modified;
+        return changed;
     }
 }

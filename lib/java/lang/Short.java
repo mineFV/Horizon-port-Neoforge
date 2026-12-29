@@ -3,6 +3,8 @@ package java.lang;
 /** The model of java.lang.Short: boxes (valueOf's cache from -128 to 127 included). */
 public final class Short extends Number implements Comparable<Short> {
     public static final short MIN_VALUE = -32768, MAX_VALUE = 32767;
+    public static final int SIZE = 16;
+    public static final int BYTES = 2;
 
     @SuppressWarnings("unchecked")
     public static final Class<Short> TYPE = (Class<Short>) Class.jPrimitive('S');
@@ -11,6 +13,10 @@ public final class Short extends Number implements Comparable<Short> {
 
     public Short(short value) {
         this.value = value;
+    }
+
+    public Short(String s) throws NumberFormatException {
+        this.value = parseShort(s, 10);
     }
 
     /** The objects valueOf gives from -128 to 127: always the same ones, as the JDK's cache. */
@@ -38,8 +44,30 @@ public final class Short extends Number implements Comparable<Short> {
         return parseShort(s, 10);
     }
 
-    public static Short valueOf(String s) {
+    public static Short valueOf(String s, int radix) throws NumberFormatException {
+        return valueOf(parseShort(s, radix));
+    }
+
+    public static Short valueOf(String s) throws NumberFormatException {
         return valueOf(parseShort(s, 10));
+    }
+
+    public static Short decode(String nm) throws NumberFormatException {
+        int i = Integer.decode(nm).intValue();
+        if (i < MIN_VALUE || i > MAX_VALUE) {
+            throw new NumberFormatException("Value ".concat(Integer.toString(i)).concat(" out of range from input ").concat(nm));
+        }
+        return valueOf((short) i);
+    }
+
+    @Override
+    public byte byteValue() {
+        return (byte) value;
+    }
+
+    @Override
+    public short shortValue() {
+        return value;
     }
 
     public int intValue() {
@@ -73,6 +101,22 @@ public final class Short extends Number implements Comparable<Short> {
     /** As the JDK specifies it for Short: the difference. */
     public static int compare(short x, short y) {
         return x - y;
+    }
+
+    public static int compareUnsigned(short x, short y) {
+        return toUnsignedInt(x) - toUnsignedInt(y);
+    }
+
+    public static short reverseBytes(short i) {
+        return (short) (((i & 0xff00) >>> 8) | (i << 8));
+    }
+
+    public static int toUnsignedInt(short x) {
+        return x & 0xffff;
+    }
+
+    public static long toUnsignedLong(short x) {
+        return x & 0xffffL;
     }
 
     public int compareTo(Short other) {

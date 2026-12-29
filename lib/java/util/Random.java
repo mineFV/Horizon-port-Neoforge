@@ -15,6 +15,8 @@ public class Random implements java.io.Serializable {
     private static long seedUniquifier = 8682522807148012L;
 
     private long seed;
+    private double cachedGaussian;
+    private boolean hasCachedGaussian;
 
     public Random() {
         this(nextUniquifier() ^ System.nanoTime());
@@ -35,6 +37,7 @@ public class Random implements java.io.Serializable {
 
     public synchronized void setSeed(long seed) {
         this.seed = initialScramble(seed);
+        this.hasCachedGaussian = false;
     }
 
     protected synchronized int next(int bits) {
@@ -79,6 +82,24 @@ public class Random implements java.io.Serializable {
 
     public double nextDouble() {
         return (((long) (next(26)) << 27) + next(27)) * 0x1.0p-53;
+    }
+
+    /** Polar method specified in the Java SE API documentation for Random.nextGaussian(). */
+    public synchronized double nextGaussian() {
+        if (hasCachedGaussian) {
+            hasCachedGaussian = false;
+            return cachedGaussian;
+        }
+        double v1, v2, s;
+        do {
+            v1 = 2.0 * nextDouble() - 1.0;
+            v2 = 2.0 * nextDouble() - 1.0;
+            s = v1 * v1 + v2 * v2;
+        } while (s >= 1.0 || s == 0.0);
+        double multiplier = StrictMath.sqrt(-2.0 * StrictMath.log(s) / s);
+        cachedGaussian = v2 * multiplier;
+        hasCachedGaussian = true;
+        return v1 * multiplier;
     }
 
     // ---- streams ----

@@ -1,7 +1,7 @@
 package java.util;
 
 /**
- * Clean-room model of java.util.HashSet backed by a HashMap (or LinkedHashMap for LinkedHashSet).
+ * The model of java.util.HashSet backed by a HashMap (or LinkedHashMap for LinkedHashSet).
  */
 public class HashSet<E> extends AbstractSet<E> implements Set<E>, Cloneable, java.io.Serializable {
     static final Object MARKER = new Object();

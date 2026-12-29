@@ -9,8 +9,12 @@ public final class Boolean implements java.io.Serializable, Comparable<Boolean> 
     public static final Boolean FALSE = new Boolean(false);
     private final boolean value;
 
-    private Boolean(boolean value) {
+    public Boolean(boolean value) {
         this.value = value;
+    }
+
+    public Boolean(String s) {
+        this(parseBoolean(s));
     }
 
     public static Boolean valueOf(boolean b) {

@@ -60,6 +60,6 @@ public interface Deque<E> extends Queue<E>, SequencedCollection<E> {
 
     @Override
     default Deque<E> reversed() {
-        throw new UnsupportedOperationException("Deque.reversed isn't modelled (horizon-port-neoforge)");
+        return new ReversedDequeView<>(this);
     }
 }

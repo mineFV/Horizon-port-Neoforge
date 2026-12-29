@@ -1,7 +1,7 @@
 package java.util;
 
 /**
- * Clean-room model of java.util.EnumSet backed by a single unified implementation (OrdinalSet) for enums of any size.
+ * The model of java.util.EnumSet backed by a single unified implementation (OrdinalSet) for enums of any size.
  */
 public abstract class EnumSet<E extends Enum<E>> extends AbstractSet<E> implements Cloneable, java.io.Serializable {
     final Class<E> enumClass;

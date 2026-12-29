@@ -61,6 +61,41 @@ public class AtomicLong extends Number implements java.io.Serializable {
         return jCompareAndSet(expectedValue, newValue);
     }
 
+    public final boolean weakCompareAndSet(long expectedValue, long newValue) {
+        return jCompareAndSet(expectedValue, newValue);
+    }
+
+    public final boolean weakCompareAndSetAcquire(long expectedValue, long newValue) {
+        return jCompareAndSet(expectedValue, newValue);
+    }
+
+    public final boolean weakCompareAndSetRelease(long expectedValue, long newValue) {
+        return jCompareAndSet(expectedValue, newValue);
+    }
+
+    public final long getOpaque() {
+        return value;
+    }
+
+    public final void setOpaque(long newValue) {
+        value = newValue;
+    }
+
+    public final long compareAndExchange(long expectedValue, long newValue) {
+        while (true) {
+            long cur = value;
+            if (cur != expectedValue || jCompareAndSet(expectedValue, newValue)) return cur;
+        }
+    }
+
+    public final long compareAndExchangeAcquire(long expectedValue, long newValue) {
+        return compareAndExchange(expectedValue, newValue);
+    }
+
+    public final long compareAndExchangeRelease(long expectedValue, long newValue) {
+        return compareAndExchange(expectedValue, newValue);
+    }
+
     public final long getAndIncrement() {
         return jGetAndAdd(1);
     }

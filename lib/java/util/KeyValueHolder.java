@@ -1,36 +1,44 @@
 package java.util;
 
-/** The model of the entry Map.entry gives: neither key nor value is null, and it can't be changed. */
+/**
+ * The model of java.util.KeyValueHolder: non-null unmodifiable Map.Entry returned by Map.entry().
+ */
 final class KeyValueHolder<K, V> implements Map.Entry<K, V> {
-    final K key;
-    final V value;
+    private final K k;
+    private final V v;
 
-    KeyValueHolder(K k, V v) {
-        key = Objects.requireNonNull(k);
-        value = Objects.requireNonNull(v);
+    KeyValueHolder(K key, V value) {
+        this.k = Objects.requireNonNull(key);
+        this.v = Objects.requireNonNull(value);
     }
 
+    @Override
     public K getKey() {
-        return key;
+        return k;
     }
 
+    @Override
     public V getValue() {
-        return value;
+        return v;
     }
 
+    @Override
     public V setValue(V value) {
         throw new UnsupportedOperationException("not supported");
     }
 
+    @Override
     public boolean equals(Object o) {
-        return o instanceof Map.Entry<?, ?> e && key.equals(e.getKey()) && value.equals(e.getValue());
+        return o instanceof Map.Entry<?, ?> e && k.equals(e.getKey()) && v.equals(e.getValue());
     }
 
+    @Override
     public int hashCode() {
-        return key.hashCode() ^ value.hashCode();
+        return k.hashCode() ^ v.hashCode();
     }
 
+    @Override
     public String toString() {
-        return String.valueOf(key).concat("=").concat(String.valueOf(value));
+        return k.toString().concat("=").concat(v.toString());
     }
 }
