@@ -414,9 +414,8 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
 - **The output is the same run after run**: the natives, kept in a Map.ofEntries (whose order is salted per JVM),
   are written sorted. A `new LinkedHashMap<>(Map.of(...))` keeps that salted order: a bucket's model came out otherwise at
   each `pack` (2026-12-28). What is written as JSON goes through a TreeMap, or is put in one by one.
-- **A call can be checked where it is made**: String.split is modelled for the JDK's fast path only, and the
-  translator (`MethodRust.splitWhy`) lets a call in only when a constant separator that takes it is loaded just
-  before, with no jump onto the call; a method reference to split isn't translated.
+- **Every short input beats many random ones** (2026-12-28; java.util.regex): 600 000 answers on random patterns agreed with the JDK's, and then 10 401 of the 111 150 patterns of one to four signs didn't, nearly all
+  for a `{` where no one would write one. Both judges are worth having: the random one finds what takes a long pattern. And judge against the Java the mods run on, 21: 25 answers otherwise here and there.
 - **A final class has no subclass**: whether an object is an Integer (a cast the model's IntStream makes) has an
   answer even for an object of a class whose superclass is outside the jar.
 - **javac casts a generic array to its bound**: `T[] universe = c.getEnumConstants()` with `T extends Enum` is a
@@ -873,5 +872,5 @@ build, the game):
 - the tests run `dump` against a stand-in for the oracle, never a server, and the machines exporter only compiles and
   runs against a real one: a change to either needs a `dump` by hand;
 - the facts read blocks without a level: what a block decides from its neighbours or its block entity isn't in them;
-- the library model (`lib/README.md`) leaves out regular expressions and hexadecimal floats, and differs from the JDK
+- the library model (`lib/README.md`) leaves out hexadecimal floats, and differs from the JDK
   where a HashMap's bin becomes a tree and in Set.of's order.

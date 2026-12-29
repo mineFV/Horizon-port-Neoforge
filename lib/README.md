@@ -150,9 +150,31 @@ dependent that completes in turn, before the stage's remaining ones, the first a
 CompletionException where the JDK's does, and reports them as its join and get do. Async tasks run each on a thread
 of their own: what the JDK does when its common pool has no parallelism.
 
-String.split is the JDK's fast path alone (a separator of one plain character, or a backslash and one that isn't a
-letter nor a digit): the translator lets a call in only when its separator is such a constant, loaded just before
-the call. Regular expressions aren't modelled.
+java.util.regex (Pattern, Matcher, MatchResult, PatternSyntaxException) implements Java SE 21's public API with a
+compiler to flat bytecode and an iterative heap-stacked backtracking VM (no recursion over the input length, so a
+long text fits a Rust thread's stack): groups (numbered and named), flags and inline modifiers, regions, transparent
+and anchoring bounds, hitEnd and requireEnd, lookahead and lookbehind (bounded and unbounded), atomic groups,
+backreferences, character classes with nesting and intersection, POSIX and Unicode properties from `lib/`'s own
+`Character`, replacements, splits (`split`, `splitWithDelimiters`, `splitAsStream`), `results()`, and the JDK's
+`PatternSyntaxException` descriptions and indices. Compared with Java 21's on every pattern of one to four signs of
+twenty, of five signs of eight, and on random ones (900 000 answers; what is left is below), and translated to Rust in
+`test/translate/` (`Patterns`). Not modelled
+(throws `UnsupportedOperationException`): `Pattern.CANON_EQ`, `\N{...}` character names, `\b{g}`, Unicode scripts
+(`\p{IsLatin}`, `\p{sc=...}`) and blocks (`\p{InGreek}`, `\p{blk=...}`), binary properties absent from `lib/`'s
+`Character` (`IsIdeographic`, `IsEmoji*`, `IsExtended_Pictographic`), and the `Character` predicates it lacks
+(`javaMirrored`, `javaIdeographic`, `javaJavaIdentifier*`, `javaUnicodeIdentifier*`, `javaIdentifierIgnorable`).
+`Matcher.appendReplacement(StringBuffer, String)` and `appendTail(StringBuffer)` are omitted (`StringBuffer` isn't
+in `lib/`). What may differ: `\X` follows UAX #29's core rules from `Character.getType` and code-point ranges (CRLF,
+controls, Hangul, combining marks, variation selectors, regional indicators, basic ZWJ emoji) without full
+`Grapheme_Cluster_Break` or `Indic_Conjunct_Break` tables, so exotic Indic conjuncts or ZWJ sequences may differ;
+`Pattern.namedGroups()` iterates in `HashMap` order rather than the JDK's salted immutable map order; when an
+atomic group `(?>...)` holding a capturing group sits inside a failing repetition branch, the group's last captured
+span can differ on inputs where an earlier search start also reached that branch and failed; and so can a group's that
+an empty turn of a loop captures again by naming itself (`(?=(c|\1*+[^a])){1,2}`: five answers of 670 000).
+
+String.split looks for a separator of one plain character by itself (a backslash and a sign that isn't a letter nor a
+digit is one too), and has a Pattern split at any other; `matches`, `replaceFirst`, `replaceAll` and
+`splitWithDelimiters` are Pattern's.
 
 Not modelled: toArray's runtime types beyond copying an array's own class, Class.getComponentType, limit, skip,
 takeWhile, dropWhile, iterate, generate, DoubleStream, list iterators, reversed views, the views of sorted maps

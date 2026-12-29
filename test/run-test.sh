@@ -672,14 +672,14 @@ cp "$TR/jar/META-INF/services/com.example.numbers.Services\$Greeter" "$TR/classe
 printf 'modLoader = "javafml"\nloaderVersion = "[4,)"\nlicense = "MIT"\n[[mods]]\nmodId = "numbers"\nversion = "1.0"\ndisplayName = "Numbers"\n' > "$TR/jar/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/numbers.jar" -C "$TR/jar" . -C "$TR/classes" com
 exits 0 tool translate "$B/jars/numbers.jar" --out "$TR/out"
-says "$OUT" "numbers.jar: 731 of 733 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 741 of 743 methods translated from their bytecode"
 # A lambda whose method isn't translated is made all the same (its class initializer is translated), and refuses when run.
 says "$TR/out/translation.md" '- `com.example.numbers.Lazy.<clinit>()V` as `lazy__clinit`'
 says "$TR/out/translation.md" '## Lambdas made whose method isn'"'"'t translated'
-says "$TR/out/translation.md" '- `com.example.numbers.Lazy.lambda$static$0()Ljava/lang/String;`: it splits a text by a regular expression'
+says "$TR/out/translation.md" '- `com.example.numbers.Lazy.lambda$static$0()Ljava/lang/String;`: it makes an object of Java'"'"'s library: java.util.Scanner'
 # The server's side: a method whose client branches can't be translated is, those branches left out.
 says "$TR/out/translation.md" '- `com.example.numbers.Sides.side(Lnet/minecraft/world/level/Level;)Ljava/lang/String;` as `sides__side`'
-says "$TR/out/translation.md" '`com.example.numbers.Sides.client(Ljava/lang/String;)Ljava/lang/String;`: it splits a text by a regular expression' 
+says "$TR/out/translation.md" '`com.example.numbers.Sides.client(Ljava/lang/String;)Ljava/lang/String;`: it makes an object of Java'"'"'s library: java.util.Scanner'
 # An array of several dimensions made at once: each dimension's own class, the counts from the outermost.
 says "$TR/out/translation.md" '- `com.example.numbers.Grids.grid(II)Ljava/lang/String;` as `grids__grid`'
 says "$TR/out/translated.rs" 'fn jmultinewarray(classes: &[u32], kind: u8, counts: &[i32]) -> JR<Ref> {'
@@ -745,12 +745,12 @@ lacks "$TR/gamey-out/translated.rs" 'fn jsignum_f32'
 exits 0 tool translate "$B/jars/gamey.jar" --out "$TR/gamey-blockers" --blockers
 says "$OUT" "blockers.md, what keeps the mod's methods out, piece by piece (an estimate)."
 says "$TR/gamey-blockers/blockers.md" "## Pieces that alone keep methods out (each would bring that many in)"
-says "$TR/gamey-blockers/blockers.md" "| it splits a text by a regular expression"
+says "$TR/gamey-blockers/blockers.md" "| Java: java.util.Scanner"
 # The same, for a few methods named: each one translated or not, and every piece that keeps it out.
 exits 0 tool translate "$B/jars/gamey.jar" --out "$TR/gamey-for" --blockers-for com.example.gamey.Tagged.words,com.example.gamey.Tagged.pick,com.example.gamey.Tagged.nothing
 says "$OUT" "blockers-for.md, what keeps the methods named out, piece by piece (an estimate)."
 says "$TR/gamey-for/blockers-for.md" "## com.example.gamey.Tagged.words(Ljava/lang/String;)I"
-says "$TR/gamey-for/blockers-for.md" "- it splits a text by a regular expression"
+says "$TR/gamey-for/blockers-for.md" "- Java: java.util.Scanner"
 says "$TR/gamey-for/blockers-for.md" "Translated, as \`tagged__pick\`."
 says "$TR/gamey-for/blockers-for.md" "## com.example.gamey.Tagged.nothing"
 says "$TR/gamey-for/blockers-for.md" "No method of that name with a body."
@@ -759,8 +759,8 @@ says "$TR/gamey-out/translation.md" '`com.example.gamey.Tagged.size(I)I`: it mak
 # A method dropped while something it needs may hold, back once what dropped it is gone.
 says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.pick(Ljava/lang/String;)I` as `tagged__pick`'
 says "$TR/gamey-out/translation.md" '`com.example.gamey.Tagged$Stuck.valueOf(Ljava/lang/String;)Lcom/example/gamey/Tagged$Stuck;`: it initializes com.example.gamey.Tagged$Stuck'
-# String.split with a regular expression for separator isn't translated (only the JDK's fast path is modelled).
-says "$TR/gamey-out/translation.md" '`com.example.gamey.Tagged.words(Ljava/lang/String;)I`: it splits a text by a regular expression'
+# A class of Java's library the model hasn't.
+says "$TR/gamey-out/translation.md" '`com.example.gamey.Tagged.words(Ljava/lang/String;)I`: it makes an object of Java'"'"'s library: java.util.Scanner'
 # A class of the mod that a virtual call may reach, whose method isn't translated: its makers drop, not the callers.
 says "$TR/gamey-out/translation.md" '- `com.example.gamey.Tagged.total(Ljava/util/List;)I` as `tagged__total`'
 says "$TR/gamey-out/translation.md" '`com.example.gamey.Tagged.lit()Ljava/lang/Object;`: it makes an object of com.example.gamey.Tagged$Lit that a virtual call may reach, and it calls java.util.function.Consumer.accept'
@@ -847,8 +847,8 @@ says "$OUT" "  refusing when run: 1 methods written all the same, refusing when 
 says "$TR/absent-refusing/translation.md" '- `com.example.absent.Catcher.caught()I`: it catches an exception of another library or mod: com.othermod.Trouble'
 says "$TR/absent-refusing/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;` at 0: it calls another library or mod: com.othermod.Gadget.value()I'
 exits 0 tool translate "$B/jars/numbers.jar" --refuse-when-run --out "$TR/out-refusing"
-says "$OUT" "numbers.jar: 731 of 733 methods translated from their bytecode"
-says "$OUT" "  refusing when run: 2 methods written all the same, refusing when called; 0 instructions in 0 translated methods (translation.md lists them)"
+says "$OUT" "numbers.jar: 743 of 743 methods translated from their bytecode"
+says "$OUT" "  refusing when run: 0 methods written all the same, refusing when called; 6 instructions in 2 translated methods (translation.md lists them)"
 says "$TR/out-refusing/translation.md" '## Methods written all the same, refusing when called'
 # A virtual call that selects no translated method on the class of its object refuses there when it runs, though no
 # instruction of its caller refuses: translation.md lists the call apart, with the mod's methods that make it (Mekanism's
@@ -914,7 +914,7 @@ if command -v rustc > /dev/null; then
         echo "  FAIL: refusing when run, Java and the translation differ:"; diff "$TR/java.txt" "$TR/rust-refusing.txt" | head -20 || true; failures=$((failures + 1))
       fi
       $WITHIN "$TR/check-refusing" refusals > "$TR/rust-refusing-refusals.txt"
-      says "$TR/rust-refusing-refusals.txt" 'lazyRun  -> refused: com.example.numbers.Lazy.lambda$static$0()Ljava/lang/String; isn'"'"'t translated there: it splits a text by a regular expression (only a constant separator of one plain character is translated) (horizon-port-neoforge)'
+      says "$TR/rust-refusing-refusals.txt" 'lazyRun  -> refused: com.example.numbers.Lazy.lambda$static$0()Ljava/lang/String; isn'"'"'t translated there: it makes an object of Java'"'"'s library: java.util.Scanner (horizon-port-neoforge)'
     else
       echo "  FAIL: the translation refusing when run doesn't compile:"; head -30 "$TR/rustc-refusing.txt"; failures=$((failures + 1))
     fi

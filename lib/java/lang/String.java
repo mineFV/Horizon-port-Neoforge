@@ -458,17 +458,19 @@ public final class String implements java.io.Serializable, Comparable<String>, C
         return n1 - n2;
     }
 
-    /** Every occurrence, from the left; an empty target puts the replacement around every unit. */
-    /** Of a regular expression that is a plain text, and a replacement that is one: any other isn't modelled. */
-    public String replaceFirst(String regex, String replacement) {
-        for (int i = 0; i < regex.length(); i++) {
-            if (".$|()[]{}^?*+\\".indexOf(regex.charAt(i)) >= 0) throw new UnsupportedOperationException("the regular expression " + regex + " isn't modelled (horizon-port-neoforge)");
-        }
-        if (replacement.indexOf('$') >= 0 || replacement.indexOf('\\') >= 0) throw new UnsupportedOperationException("the replacement " + replacement + " isn't modelled (horizon-port-neoforge)");
-        int at = indexOf(regex);
-        return at < 0 ? this : substring(0, at) + replacement + substring(at + regex.length());
+    public boolean matches(String regex) {
+        return java.util.regex.Pattern.matches(regex, this);
     }
 
+    public String replaceFirst(String regex, String replacement) {
+        return java.util.regex.Pattern.compile(regex).matcher(this).replaceFirst(replacement);
+    }
+
+    public String replaceAll(String regex, String replacement) {
+        return java.util.regex.Pattern.compile(regex).matcher(this).replaceAll(replacement);
+    }
+
+    /** Every occurrence, from the left; an empty target puts the replacement around every unit. */
     public String replace(CharSequence target, CharSequence replacement) {
         String trgtStr = target.toString();
         String replStr = replacement.toString();
@@ -560,48 +562,46 @@ public final class String implements java.io.Serializable, Comparable<String>, C
         return substring(beginIndex, endIndex);
     }
 
-    // ---- split: the JDK's fast path alone (the translator lets a call in only with such a separator) ----
+    // ---- split ----
 
     public String[] split(String regex) {
         return split(regex, 0);
     }
 
-    /**
-     * By a separator of one plain character (or a backslash and one that isn't a letter nor a digit), as the JDK
-     * splits without a regular expression: no separator gives this String alone; a limit of 0 drops the trailing
-     * empty parts. Any other separator is a regular expression, which the model hasn't.
-     */
+    public String[] splitWithDelimiters(String regex, int limit) {
+        return java.util.regex.Pattern.compile(regex).splitWithDelimiters(this, limit);
+    }
+
     public String[] split(String regex, int limit) {
-        char ch;
-        if (regex.length() == 1) ch = regex.charAt(0);
-        else if (regex.length() == 2 && regex.charAt(0) == '\\') ch = regex.charAt(1);
-        else throw new AssertionError("a regular expression: not modelled (the translator lets no call in with one)");
-        int matchCount = 0;
-        int off = 0;
-        int next;
-        boolean limited = limit > 0;
-        java.util.ArrayList<String> list = new java.util.ArrayList<>();
-        while ((next = indexOf(ch, off)) != -1) {
-            if (!limited || matchCount < limit - 1) {
-                list.add(substring(off, next));
-                off = next + 1;
-                ++matchCount;
-            } else {
-                int last = length();
-                list.add(substring(off, last));
-                off = last;
-                ++matchCount;
-                break;
-            }
+        int separator = plainSeparator(regex);
+        return separator < 0 ? java.util.regex.Pattern.compile(regex).split(this, limit) : cutAt((char) separator, limit);
+    }
+
+    /** The character a separator comes down to, by itself or after a backslash; -1 when it takes a pattern. Most separators are one, and a pattern costs more than the cutting. */
+    private static int plainSeparator(String regex) {
+        boolean quoted = regex.length() == 2 && regex.charAt(0) == '\\';
+        if (!quoted && regex.length() != 1) return -1;
+        char c = regex.charAt(regex.length() - 1);
+        if (Character.isSurrogate(c)) return -1;
+        // A backslash gives letters and digits a meaning, and takes theirs from the signs.
+        boolean meant = quoted ? c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' : "\\^$.|?*+()[{".indexOf(c) >= 0;
+        return meant ? -1 : c;
+    }
+
+    /** What stands between the separators, counted first so that the array is made once. Above 0, limit is the most parts, the last one uncut; at 0, the empty parts at the end are left out. */
+    private String[] cutAt(char separator, int limit) {
+        int parts = 1;
+        for (int at = indexOf(separator); at >= 0 && (limit <= 0 || parts < limit); at = indexOf(separator, at + 1)) parts++;
+        if (parts == 1) return new String[] {this};
+        String[] cut = new String[parts];
+        int from = 0;
+        for (int k = 0; k < parts; k++) {
+            int to = k == parts - 1 ? length() : indexOf(separator, from);
+            cut[k] = substring(from, to);
+            from = to + 1;
         }
-        if (off == 0) return new String[] {this};
-        if (!limited || matchCount < limit) list.add(substring(off, length()));
-        int resultSize = list.size();
-        if (limit == 0) {
-            while (resultSize > 0 && list.get(resultSize - 1).isEmpty()) resultSize--;
-        }
-        String[] result = new String[resultSize];
-        for (int k = 0; k < resultSize; k++) result[k] = list.get(k);
-        return result;
+        int kept = parts;
+        while (limit == 0 && kept > 0 && cut[kept - 1].isEmpty()) kept--;
+        return kept == parts ? cut : java.util.Arrays.copyOf(cut, kept);
     }
 }

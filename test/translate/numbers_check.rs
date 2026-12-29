@@ -302,6 +302,9 @@ fn main() {
     for n in 0..16 {
         p("odds", n.to_string(), text(odds__odds(n)));
     }
+    for n in 0..=167 {
+        p("regex", n.to_string(), text(patterns__patterns(n)));
+    }
     for n in 0..9 {
         p("named", n.to_string(), text(named__named(n)));
     }

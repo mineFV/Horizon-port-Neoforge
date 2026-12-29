@@ -214,6 +214,10 @@ public final class NumbersCheck {
                 }
             });
         }
+        for (int n = 0; n <= 167; n++) {
+            int which = n;
+            p("regex", n, () -> com.example.numbers.Patterns.patterns(which));
+        }
         for (int n = 0; n <= 8; n++) {
             int which = n;
             p("named", n, () -> {
