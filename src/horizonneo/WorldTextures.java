@@ -16,7 +16,8 @@ import java.util.regex.Pattern;
 /**
  * The pictures the mod's own renderers draw in the world (DrawsRust), where Horizon's atlas has them: each by the name its Java gives
  * it, without `textures/` nor `.png`. Those it keeps outside of the folders of the blocks' atlas are put again in one of them: the
- * ones of its renderers (Mekanism's `assets/<ns>/render/`), the sprites it adds to the atlas one by one, its particles'. The sprites
+ * ones of its renderers (Mekanism's `assets/<ns>/render/`, any other folder's where it has entities Horizon draws nothing of), the
+ * sprites it adds to the atlas one by one, its particles'. The sprites
  * of the blocks' folder that no model names are drawn by its code too; and the game's fluids.
  */
 final class WorldTextures {
@@ -37,7 +38,12 @@ final class WorldTextures {
         return new Read(Map.of(), Map.of());
     }
 
-    static Read of(Map<String, Path> resources, Set<String> owned) throws IOException {
+    /** The folders of a mod's pictures that something else draws: the atlases' own, the screens', what is worn. */
+    private static final Pattern ELSEWHERE = Pattern.compile("(?:block|item|gui|particle|painting|mob_effect|font|colormap|trims|map|entity/equipment|models/armor)/.*"),
+            OTHERS = Pattern.compile("assets/([a-z0-9_.-]+)/textures/(.+/.+)\\.png");
+
+    /** `alone`: the mod has entities that Horizon draws nothing of (Entities), whose renderers take any picture of its. */
+    static Read of(Map<String, Path> resources, Set<String> owned, boolean alone) throws IOException {
         Map<String, Path> files = new TreeMap<>();
         Map<String, String> pictures = new TreeMap<>();
         Set<String> named = new HashSet<>();
@@ -57,6 +63,8 @@ final class WorldTextures {
             // Its plain armour, by the name the mod's code has for each of its two pictures (ArmorMaterial.Layer), where the content has them since 1.21.2.
             m = ARMOUR.matcher(e.getKey());
             if (m.matches() && owned.contains(m.group(1))) again(resources, files, pictures, m.group(1), "models/armor/" + m.group(3) + (m.group(2).isEmpty() ? "_layer_1" : "_layer_2"), e.getKey());
+            m = OTHERS.matcher(e.getKey());
+            if (alone && m.matches() && owned.contains(m.group(1)) && !ELSEWHERE.matcher(m.group(2)).matches()) again(resources, files, pictures, m.group(1), m.group(2), e.getKey());
             m = PARTICLES.matcher(e.getKey());
             if (m.matches() && owned.contains(m.group(1))) {
                 for (String id : listed(e.getValue(), "textures")) {

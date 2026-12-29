@@ -155,6 +155,7 @@ final class SdkPack {
         Map<String, Path> resources = content2.kept();
         sources.put(EventsRust.FILE, EventsRust.module().getBytes(StandardCharsets.UTF_8));
         sources.put(SaysRust.FILE, SaysRust.module(id).getBytes(StandardCharsets.UTF_8));
+        sources.put(BlocksRust.FILE, BlocksRust.module(id).getBytes(StandardCharsets.UTF_8));
         List<Tab> tabs = creativeTabs(code.resolve(TABS), owned, knownItems(resources));
         Map<String, byte[]> made = new TreeMap<>();
         for (Tab t : tabs) made.put(t.file(), t.text().getBytes(StandardCharsets.UTF_8));
@@ -194,7 +195,7 @@ final class SdkPack {
         for (Map.Entry<String, Path> e : drawn.files().entrySet()) made.putIfAbsent(e.getKey(), Files.readAllBytes(e.getValue()));
         // What the mod's own renderers draw in the world, where Horizon's atlas has it (WorldTextures), and how it is drawn (DrawsRust).
         Fluids.Read fluidTypes = Fluids.read(code);
-        WorldTextures.Read world = WorldTextures.white(id, Fluids.pictures(id, fluidTypes, WorldTextures.of(resources, owned)), made);
+        WorldTextures.Read world = WorldTextures.white(id, Fluids.pictures(id, fluidTypes, WorldTextures.of(resources, owned, kinds.stream().anyMatch(k -> !k.living()))), made);
         for (Map.Entry<String, Path> e : world.files().entrySet()) made.putIfAbsent(e.getKey(), Files.readAllBytes(e.getValue()));
         Map<String, Double> squared = WorldTextures.squared(world, made);
         // The words NeoForge's own language file adds to those a mod's code names (KeyModifier), as its 21.1's English one has them.
@@ -229,7 +230,7 @@ final class SdkPack {
         // Its blocks as their own code has them (Adjusted), those the content declares.
         Map<String, Integer> own = new TreeMap<>(read.blocks());
         own.keySet().retainAll(declared);
-        ItemLooks looks = new ItemLooks(read.bars(), read.tooltips(), read.uses(), own, read.attributes());
+        ItemLooks looks = new ItemLooks(read.bars(), read.tooltips(), read.uses(), own, read.attributes(), read.does());
         List<String> logged = new ArrayList<>();
         made.putAll(Adjusted.files(own, resources, made, logged));
         // The blocks that fill the other cells of its larger ones, with the shape of theirs (Cells).
@@ -668,6 +669,59 @@ final class SdkPack {
             new String[] {"canSurvive", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z"});
     static final int SKIPS = 1 << 4, SHINES = 1 << 7;
 
+    /** What a block of the mod's does when the game has it do something (blocks.rs); each a bit of ItemLooks.does, by any of its methods. */
+    static final List<List<String[]>> BLOCK_DOES = List.of(
+            List.<String[]>of(new String[] {"useItemOn", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/ItemInteractionResult;"}, new String[] {"useWithoutItem", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;"}),
+            List.<String[]>of(new String[] {"randomTick", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;Lnet/minecraft/util/RandomSource;)V"}),
+            List.<String[]>of(new String[] {"tick", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;Lnet/minecraft/util/RandomSource;)V"}),
+            List.<String[]>of(new String[] {"entityInside", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)V"}),
+            List.<String[]>of(new String[] {"fallOn", "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;F)V"}),
+            List.<String[]>of(new String[] {"stepOn", "(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/entity/Entity;)V"}),
+            List.<String[]>of(new String[] {"onPlace", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)V"}),
+            List.<String[]>of(new String[] {"neighborChanged", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/Block;Lnet/minecraft/core/BlockPos;Z)V"}),
+            List.<String[]>of(new String[] {"updateShape", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"}),
+            List.<String[]>of(new String[] {"setPlacedBy", "(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;)V"}),
+            List.<String[]>of(new String[] {"isValidBonemealTarget", "(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Z"}),
+            List.<String[]>of(new String[] {"playerWillDestroy", "(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/entity/player/Player;)Lnet/minecraft/world/level/block/state/BlockState;"}),
+            List.<String[]>of(new String[] {"onRemove", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)V"}),
+            List.<String[]>of(new String[] {"onProjectileHit", "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/phys/BlockHitResult;Lnet/minecraft/world/entity/projectile/Projectile;)V"}),
+            List.<String[]>of(new String[] {"animateTick", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/util/RandomSource;)V"}),
+            List.<String[]>of(new String[] {"canSurvive", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z"}));
+
+    /**
+     * What a block does, by the classes above it (`chain`, the nearest first): those of the jar's, and those of the game's that its template hasn't (`template`'s own chain): what these do is
+     * their stand-ins' then, a crop's growth among it.
+     */
+    static int does(Map<String, ClassData> classes, List<?> chain, List<?> template) throws IOException {
+        int does = 0;
+        for (Object above : chain) {
+            String cls = String.valueOf(above);
+            if (cls.equals(Declarations.BLOCK) || cls.equals(Declarations.BASE_ENTITY)) break;
+            String name = cls.replace('.', '/');
+            ClassData there = classes.containsKey(name) ? classes.get(name) : template.contains(cls) ? null : Library.classes().get(name);
+            if (there == null) continue;
+            for (int i = 0; i < BLOCK_DOES.size(); i++) {
+                for (String[] method : BLOCK_DOES.get(i)) {
+                    if (there.methods.stream().anyMatch(m -> m.name().equals(method[0]) && m.descriptor().equals(method[1]) && (m.access() & 0x0400) == 0)) does |= 1 << i;
+                }
+            }
+        }
+        return does;
+    }
+
+    /** The classes above the template a block is declared on, in the content; none where it isn't declared, or the template isn't one of the facts'. */
+    private static List<?> template(Path content, String id, Map<String, Object> all) throws IOException {
+        int colon = id.indexOf(':');
+        Path file = content.resolve("data").resolve(id.substring(0, colon)).resolve("horizon/block").resolve(id.substring(colon + 1) + ".json");
+        if (!Files.isRegularFile(file)) return List.of();
+        try {
+            Object template = Json.object(Json.parse(Files.readString(file, StandardCharsets.UTF_8))).get("template");
+            return Json.array(Json.object(all.get(String.valueOf(template))).get("class"));
+        } catch (Json.Invalid e) {
+            throw new IOException(file + " can't be read: " + e.getMessage());
+        }
+    }
+
     /**
      * An attribute of NeoForge's that Minecraft hasn't (NeoForgeMod), by its field there: its name in either's registry, its default, its bounds, how its lines read (0 as numbers, 1 as shares, 2 on
      * or off) and the word NeoForge has for it.
@@ -684,8 +738,12 @@ final class SdkPack {
             new Attribute("SWIM_SPEED", "swim_speed", 1, 0, 1024, 1, "Swim Speed"));
 
     /** The mod's items whose own code draws their bar (`bars`), their tooltip's own lines (`tooltips`), or says what using them does (`uses`, USES' bits); its blocks whose own code says what the game asks (`blocks`, BLOCK_USES'). */
-    record ItemLooks(List<String> bars, List<String> tooltips, Map<String, Integer> uses, Map<String, Integer> blocks, List<Attribute> attributes) {
+    record ItemLooks(List<String> bars, List<String> tooltips, Map<String, Integer> uses, Map<String, Integer> blocks, List<Attribute> attributes, Map<String, Integer> does) {
         static final ItemLooks NONE = new ItemLooks(List.of(), List.of());
+
+        ItemLooks(List<String> bars, List<String> tooltips, Map<String, Integer> uses, Map<String, Integer> blocks, List<Attribute> attributes) {
+            this(bars, tooltips, uses, blocks, attributes, Map.of());
+        }
 
         ItemLooks(List<String> bars, List<String> tooltips) {
             this(bars, tooltips, Map.of());
@@ -699,9 +757,10 @@ final class SdkPack {
     /**
      * Writes sdk/item_looks.json from the facts (each item's class, as NeoForge made it) and the jar's classes: the items
      * of the mod's namespaces whose class, or a class of the jar above it, declares isBarVisible (its bar),
-     * appendHoverText (its tooltip's own lines) or one of USES, not abstract; the game's own are Horizon's. And which of ATTRIBUTES a class of the jar names.
+     * appendHoverText (its tooltip's own lines) or one of USES, not abstract; the game's own are Horizon's. And which of ATTRIBUTES a class of the jar names. What its blocks do (`does`), by
+     * the content they are declared in.
      */
-    static void writeItemLooks(Path folder, Path facts, Map<String, ClassData> classes) throws IOException {
+    static void writeItemLooks(Path folder, Path facts, Map<String, ClassData> classes, Path content) throws IOException {
         Map<String, Object> items, all;
         try {
             Map<String, Object> read = Json.object(Json.parse(Files.readString(facts, StandardCharsets.UTF_8)));
@@ -727,12 +786,14 @@ final class SdkPack {
             if (toolBeyondHorizon(Json.object(Json.object(e.getValue()).get("components")).get("minecraft:tool"))) used |= HARVESTS;
             if (used != 0) uses.put(e.getKey(), used);
         }
-        Map<String, Object> blocks = new TreeMap<>();
+        Map<String, Object> blocks = new TreeMap<>(), does = new TreeMap<>();
         for (Map.Entry<String, Object> e : new TreeMap<>(all).entrySet()) {
             if (namespace(e.getKey()).equals("minecraft") || !(e.getValue() instanceof Map<?, ?> b) || !(b.get("class") instanceof List<?> chain) || chain.isEmpty()) continue;
             int used = 0;
             for (int i = 0; i < BLOCK_USES.size(); i++) if (declares(classes, String.valueOf(chain.get(0)).replace('.', '/'), BLOCK_USES.get(i)[0], BLOCK_USES.get(i)[1])) used |= 1 << i;
             if (used != 0) blocks.put(e.getKey(), used);
+            int done = does(classes, chain, template(content, e.getKey(), all));
+            if (done != 0) does.put(e.getKey(), done);
         }
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("schema", 1);
@@ -740,6 +801,7 @@ final class SdkPack {
         root.put("tooltips", tooltips);
         root.put("uses", uses);
         root.put("blocks", blocks);
+        root.put("does", does);
         root.put("attributes", ATTRIBUTES.stream().filter(a -> classes.values().stream().anyMatch(c -> c.methods.stream().anyMatch(m -> m.code().stream().anyMatch(op -> op.kind() == ClassData.Kind.GET_STATIC
                 && op.owner().equals("net/neoforged/neoforge/common/NeoForgeMod") && op.name().equals(a.field()))))).map(Attribute::name).toList());
         Files.writeString(folder.resolve(ITEM_LOOKS), Json.write(root) + "\n", StandardCharsets.UTF_8);
@@ -754,7 +816,8 @@ final class SdkPack {
 
     /** Whether the class is a block's item's, by the classes of the jar above it. */
     private static boolean blockItem(Map<String, ClassData> classes, String cls) {
-        return games(classes, cls).equals("net/minecraft/world/item/BlockItem");
+        String games = games(classes, cls);
+        return games.equals("net/minecraft/world/item/BlockItem") || games.equals("net/minecraft/world/item/ItemNameBlockItem");
     }
 
     /**
@@ -822,7 +885,11 @@ final class SdkPack {
             Json.object(root.get("blocks")).forEach((block, bits) -> {
                 if (bits instanceof Number n) blocks.put(block, n.intValue());
             });
-            return new ItemLooks(bars, tooltips, uses, blocks, ATTRIBUTES.stream().filter(a -> Json.array(root.get("attributes")).contains(a.name())).toList());
+            Map<String, Integer> does = new TreeMap<>();
+            Json.object(root.get("does")).forEach((block, bits) -> {
+                if (bits instanceof Number n) does.put(block, n.intValue());
+            });
+            return new ItemLooks(bars, tooltips, uses, blocks, ATTRIBUTES.stream().filter(a -> Json.array(root.get("attributes")).contains(a.name())).toList(), does);
         } catch (Json.Invalid e) {
             throw new IOException(file + " can't be read: " + e.getMessage());
         }
@@ -900,13 +967,13 @@ final class SdkPack {
     /**
      * What of the content the game takes from a mod, as far as it is known: the game refuses a recipe whose serializer
      * no one registered, and stops (observed on 2b77287, 2026-12-02). Kept: assets/, and of data/ the declarations
-     * (horizon/), tags, damage types, loot tables naming the game's types only, and recipes of the game's serializers
+     * (horizon/), tags, damage types, structures of the game's types (Structures), what no registry of the game's reads (the mod's own do), loot tables naming the game's types only, and recipes of the game's serializers
      * or of the mod's whose recipe type is the mod's (registered raw) or the game's crafting (its Java crafts them). A loot table that names nothing of the mod's but loot
      * functions is written without them (Mekanism's personal chest's: the chest drops, its contents apart), a block left
      * without one dropping nothing. Its advancements, as Horizon takes them (Advancements). Its features and NeoForge's biome modifiers, those whose types are the game's or known (Worldgen).
      * Left out, with why: recipes of the mod's
      * serializers whose type is another of the game's (a smelting kind of the mod's own, not ported), the data maps of the mod's types,
-     * which its Java is given (HorizonDataMaps), and every other kind of data (the rest of worldgen, NeoForge's own
+     * which its Java is given (HorizonDataMaps), and every other kind of data of the game's or NeoForge's (the rest of worldgen, enchantments, NeoForge's own
      * data maps, other mods' data...), whose types only NeoForge or the mod registers.
      */
     static Filtered filter(Map<String, Path> resources, Set<String> owned, Map<String, String> recipeTypes) throws IOException {
@@ -916,6 +983,7 @@ final class SdkPack {
     /** With the mod's config files, by their path under config/ (Worldgen.configs). */
     static Filtered filter(Map<String, Path> resources, Set<String> owned, Map<String, String> recipeTypes, Map<String, String> configs) throws IOException {
         Worldgen.Carried worldgen = Worldgen.of(resources, owned, configs);
+        Structures.Carried structures = Structures.of(resources, owned);
         Map<String, Path> kept = new TreeMap<>();
         Map<String, List<String>> leftOut = new TreeMap<>();
         Map<String, String> used = new TreeMap<>(), rewritten = new TreeMap<>();
@@ -933,7 +1001,7 @@ final class SdkPack {
                 continue;
             }
             String kind = parts[2];
-            String why = worldgen.leftOut().containsKey(n) ? worldgen.leftOut().get(n) : switch (kind) {
+            String why = worldgen.leftOut().containsKey(n) ? worldgen.leftOut().get(n) : structures.leftOut().containsKey(n) ? structures.leftOut().get(n) : structures.kept().contains(n) ? null : switch (kind) {
                 case "horizon", "tags", "damage_type" -> null;
                 case "loot_table" -> {
                     Object json = read(e.getValue());
@@ -968,7 +1036,9 @@ final class SdkPack {
                     yield null;
                 }
                 case "data_maps" -> parts[1].equals("neoforge") ? unregistered(kind) : "data maps of the mod's own types, which its Java reads itself (src/bridge.rs has them)";
-                default -> unregistered(kind);
+                // Those of the game's own registries that Horizon takes nothing of a mod's for; any other folder is the mod's to read: the registries it declares (HorizonDataRegistries),
+                // what its reload listeners take.
+                default -> GAMES.contains(kind) ? unregistered(kind) : null;
             };
             if (rewritten.containsKey(n)) continue;
             if (why == null) kept.put(n, e.getValue());
@@ -978,6 +1048,10 @@ final class SdkPack {
         used.forEach((k, v) -> serializers.add(new SdkRust.Serializer(k, v)));
         return new Filtered(kept, leftOut, serializers, rewritten, lacking, worldgen.notes(), whole);
     }
+
+    /** The folders of the game's own registries and lists, 1.21.1's and 26.3's, that no mod of Horizon's adds to, and NeoForge's. */
+    private static final Set<String> GAMES = Set.of("worldgen", "structure", "enchantment", "enchantment_provider", "dimension", "dimension_type", "chat_type", "trim_material", "trim_pattern", "painting_variant", "wolf_variant",
+            "banner_pattern", "jukebox_song", "instrument", "item_modifier", "predicate", "function", "neoforge", "forge", "loot_modifiers", "data_maps", "timeline", "dialog", "villager_trade", "trade_set");
 
     private static String unregistered(String kind) {
         return "data/<namespace>/" + kind + "/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet";

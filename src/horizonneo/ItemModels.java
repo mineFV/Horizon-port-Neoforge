@@ -21,6 +21,8 @@ import java.util.TreeSet;
  * of what that renderer draws, as the packs are read (a model loader of the package's own, of the same name), and put where it draws them for each stack;
  * <li>NeoForge's `separate_transforms`: its `base`, and another model for each perspective that is an ItemDisplayContext's name: NeoForge 21.1 passes the others by (observed:
  * essais' explore Separate);
+ * <li>a model through any other loader of the mod's own (IGeometryLoader): a node of the package's own (`<mod>:made`) whose models are special ones, one for each way it is shown, held and
+ * used: the faces its Java makes for each stack (HorizonItemLooks.made), given as they are;
  * <li>Mekanism's `mekanism:robit` (RobitModel, RobitBakedModel, read with javap in Mekanism 10.7.19): its elements, in the first picture of the skin the stack names
  * (`mekanism:robit_skin`), the default one without.
  * </ul>
@@ -42,7 +44,7 @@ final class ItemModels {
     static Made of(String mod, Map<String, Path> content, Map<String, Path> whole, Map<String, byte[]> made, WorldTextures.Read world, Set<String> squared, Set<String> fluids, Set<String> owned)
             throws IOException {
         Map<String, byte[]> files = new TreeMap<>();
-        List<String> overridden = new ArrayList<>(), drawn = new ArrayList<>(), separate = new ArrayList<>(), robits = new ArrayList<>();
+        List<String> overridden = new ArrayList<>(), drawn = new ArrayList<>(), separate = new ArrayList<>(), robits = new ArrayList<>(), byLoader = new ArrayList<>();
         pictured(content, made, world, files);
         Map<String, Object> pictures = new TreeMap<>();
         world.pictures().forEach((name, sprite) -> {
@@ -105,6 +107,10 @@ final class ItemModels {
                 to = robit(mod, id, model, content, whole, made, world, files);
                 if (to == null) continue;
                 robits.add(id);
+            } else if (ownLoader(model, content, made, files, owned) != null) {
+                original(model, content, files);
+                to = byLoader(mod, id, parts[1] + ":horizon_port/made/" + path, model, content, made, files);
+                byLoader.add(id);
             } else if (read.get("overrides") instanceof List<?> list && !list.isEmpty()) {
                 List<Object> when = new ArrayList<>();
                 Map<String, Object> models = new LinkedHashMap<>();
@@ -147,6 +153,7 @@ final class ItemModels {
                     + " put where it draws them for each stack (lib.rs)" + (sprites == 0 ? "" : "; a fluid in one, in " + HEIGHTS + " heights of " + sprites + " sprites") + "; what turns by itself doesn't");
         }
         if (!overridden.isEmpty()) notes.add(overridden.size() + " item" + (overridden.size() == 1 ? "" : "s") + " whose model changes by numbers the mod's code gives (" + String.join(", ", overridden) + "), asked of it for each stack");
+        if (!byLoader.isEmpty()) notes.add(byLoader.size() + " item" + (byLoader.size() == 1 ? "" : "s") + " whose model the mod's own loader makes (" + String.join(", ", byLoader) + "): its Java makes their faces for each stack (lib.rs)");
         if (!separate.isEmpty()) notes.add(String.join(", ", separate) + ": the model NeoForge's separate_transforms is made of");
         if (!robits.isEmpty()) notes.add(String.join(", ", robits) + ": the elements of " + ROBIT + ", in its skin's first picture");
         return new Made(files, notes, item);
@@ -209,6 +216,48 @@ final class ItemModels {
             model = parent;
         }
         return null;
+    }
+
+    /** The loader of the mod's own the model `model` is read by, its own or one it comes from names; null for none. */
+    private static String ownLoader(String model, Map<String, Path> content, Map<String, byte[]> made, Map<String, byte[]> files, Set<String> owned) throws IOException {
+        for (int depth = 0; model != null && depth < 32; depth++) {
+            Map<String, Object> read = json(Models.modelFile(model.contains(":") ? model : "minecraft:" + model), content, made, files);
+            if (read == null) return null;
+            String loader = Json.text(read, "loader");
+            if (loader != null) return loader.contains(":") && owned.contains(loader.substring(0, loader.indexOf(':'))) ? loader : null;
+            model = Json.text(read, "parent");
+        }
+        return null;
+    }
+
+    /**
+     * The node of such an item (looks.rs, made): the model it is drawn as in each way it is shown, and while it is used there, its faces asked of the mod's Java; `plain`: as Horizon reads its
+     * files, where the Java makes none. `base` says how it is lit alone: the Java places it where it is shown.
+     */
+    private static Map<String, Object> byLoader(String mod, String item, String base, String model, Map<String, Path> content, Map<String, byte[]> made, Map<String, byte[]> files) throws IOException {
+        String light = null;
+        String from = model;
+        for (int depth = 0; from != null && light == null && depth < 32; depth++) {
+            Map<String, Object> read = json(Models.modelFile(from.contains(":") ? from : "minecraft:" + from), content, made, files);
+            light = read == null ? null : Json.text(read, "gui_light");
+            from = read == null ? null : Json.text(read, "parent");
+        }
+        Map<String, Object> lit = new TreeMap<>();
+        lit.put("gui_light", light == null ? "side" : light);
+        files.put(Models.modelFile(base), bytes(lit));
+        Map<String, Object> models = new TreeMap<>();
+        models.put("plain", plain(model));
+        for (String shown : CONTEXTS) {
+            for (String how : List.of("made", "used")) {
+                Map<String, Object> special = new TreeMap<>(Map.of("type", mod + ":" + how, "item", item, "display", shown));
+                models.put(how.equals("made") ? shown : shown + "_used", new TreeMap<>(Map.of("type", "minecraft:special", "base", base, "model", special)));
+            }
+        }
+        Map<String, Object> to = new LinkedHashMap<>();
+        to.put("type", mod + ":made");
+        to.put("item", item);
+        to.put("models", models);
+        return to;
     }
 
     /** The Robit's item: a model for each skin the data has, its elements in the skin's first picture; the skin's own model where it names one. */

@@ -182,6 +182,7 @@ final class BridgeRust {
             new String[] {"menuShown", "(JJZ)Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"entityInteracts", "(ILnet/minecraft/nbt/CompoundTag;DDD)Lnet/minecraft/nbt/CompoundTag;"},
             new String[] {"itemDrawn", "(Lnet/minecraft/nbt/CompoundTag;Ljava/lang/String;I)Z"},
+            new String[] {"itemMade", "(Lnet/minecraft/nbt/CompoundTag;Ljava/lang/String;ZZII)Z"},
             new String[] {"itemNumbers", "(Lnet/minecraft/nbt/CompoundTag;ZZII)Ljava/lang/String;"},
             new String[] {"ticketControllers", "()Ljava/lang/String;"},
             new String[] {"validateTickets", "(Ljava/lang/String;Ljava/lang/String;)V"},
@@ -514,6 +515,10 @@ final class BridgeRust {
                     {itemDrawn}(tag, text(item), height)
                 }
 
+                fn item_made_of(tag: j::Ref, display: &str, owner: (bool, bool, i32), seed: i32) -> j::JR<bool> {
+                    {itemMade}(tag, text(display), owner.0, owner.1, owner.2, seed)
+                }
+
                 fn item_numbers_of(tag: j::Ref, owner: (bool, bool, i32), seed: i32) -> j::JR<Option<String>> {
                     let told = {itemNumbers}(tag, owner.0, owner.1, owner.2, seed)?;
                     Ok(j::jbridge_units(&told).map(|u| String::from_utf16_lossy(&u)))
@@ -638,6 +643,10 @@ final class BridgeRust {
                 }
 
                 fn item_drawn_of(_: j::Ref, _: &str, _: i32) -> j::JR<bool> {
+                    Ok(false)
+                }
+
+                fn item_made_of(_: j::Ref, _: &str, _: (bool, bool, i32), _: i32) -> j::JR<bool> {
                     Ok(false)
                 }
 
@@ -2217,6 +2226,27 @@ final class BridgeRust {
                     }
                 }, world);
                 drawn.unwrap_or_default()
+            }
+
+            /// The faces of the model the mod's own code gives a stack as it is shown there, whoever holds it (HorizonBridge.itemMade); None: its model is its file's, or its Java stopped.
+            pub fn item_made(stack: &Compound, display: &str, owner: (bool, bool, i32), seed: i32, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Vec<Painted>> {
+                let (stack, display) = (stack.clone(), display.to_string());
+                run(move || {
+                    if LOADED.is_err() {
+                        return None;
+                    }
+                    let _side = Side::enter(2);
+                    j::jdrawn();
+                    match to_java(&Tag::Compound(stack.clone())).and_then(|tag| item_made_of(tag, &display, owner, seed)) {
+                        Ok(made) => made.then(painted),
+                        Err(e) => {
+                            j::jdrawn();
+                            said(format!("{}: the model the mod gives it stopped in the mod's Java: {}", item_id(&stack), j::jdescribe(&e)));
+                            None
+                        }
+                    }
+                }, world)
+                .flatten()
             }
 
             /// The numbers the model of a stack changes by, by their names; `owner`: whether this client's player holds it, uses it, and for how long still.

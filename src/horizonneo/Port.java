@@ -58,6 +58,9 @@ final class Port {
             Machines.Made made = java == null ? null : Machines.write(sdk, info, machines, java);
             if (made != null && made.bridgeProblem() == null) declare(sdk, jar, o, machines);
             Outcome outcome = new Outcome(Content.carry(jar, analysis, tools, Files.createDirectory(work.resolve("content")), bundle, o.approximate(), o.facts()), java, made);
+            // Its items whose own code draws their bar or their tooltip's lines, its blocks that do something of their own: the Java is asked for them. By what the content declares.
+            Path content = bundle.resolve(outcome.content().folder() == null ? Content.FOLDER : outcome.content().folder());
+            if (made != null && made.bridgeProblem() == null) SdkPack.writeItemLooks(sdk, o.facts(), JarRust.classes(jar), content);
             Path reports = bundle.resolve("report");
             Report report = new Report(jar, frontend, analysis, outcome);
             report.write(reports);
@@ -85,8 +88,6 @@ final class Port {
         SdkPack.writeRecipeTypes(sdk, o.facts());
         // Its blocks' items, whose placing gives their block entity the stack's components.
         SdkPack.writeBlockItems(sdk, o.facts());
-        // Its items whose own code draws their bar or their tooltip's lines: the Java is asked for them.
-        SdkPack.writeItemLooks(sdk, o.facts(), JarRust.classes(jar));
         // What of its items a template can't say: what burns, elytras.
         ItemContent.write(sdk, o.facts(), machines, JarRust.classes(jar));
         // Its creative tabs, as NeoForge built them.

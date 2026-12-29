@@ -207,6 +207,10 @@ final class SdkRust {
         b.append("pub const USED_BLOCKS: &[(&str, u32)] = &[\n");
         for (Map.Entry<String, Integer> e : looks.blocks().entrySet()) b.append("    (").append(Machines.rust(e.getKey())).append(", ").append(e.getValue()).append("),\n");
         b.append("];\n\n");
+        b.append("/// The mod's blocks that do something of their own when the game has them, by what their class overrides (blocks.rs).\n");
+        b.append("pub const DOES: &[(&str, u32)] = &[\n");
+        for (Map.Entry<String, Integer> e : looks.does().entrySet()) b.append("    (").append(Machines.rust(e.getKey())).append(", ").append(e.getValue()).append("),\n");
+        b.append("];\n\n");
         b.append("/// The blocks drawn through Mekanism's transmitter model loader, by their block entity (Models.TRANSMITTER): each\n");
         b.append("/// with the folder of its pieces' models, whether its model data is the diversion transporter's (no straight\n");
         b.append("/// run's face), and the folder of its glass' pieces, drawn over a painted one (empty: it has none).\n");
@@ -288,7 +292,7 @@ final class SdkRust {
                 CraftingGrid, CraftingRecipeCodec, CraftingRecipeKind,
                 Direction, DrawContext, Flow, GameEventContext, GameRuleValue, Hand, Heightmap, Holder, Hooks, Host, HostBlockStates, HostSide,
                 HostTransaction, Identifier, InteractionResult, ItemBarEvent, ItemKey, ItemPart, ItemResource, ItemStack, LevelDimension,
-                LevelHost, LevelRef, LevelSide, LevelTickPostEvent, LevelTickPreEvent, LevelTicksHost, MenuButtonEvent, MenuClosedEvent, MenuContainer,
+                BlockAnimateTickEvent, BlockStepOnEvent, HearsProjectileImpactsEvent, ProjectileImpactEvent, LevelHost, LevelRef, LevelSide, LevelTickPostEvent, LevelTickPreEvent, LevelTicksHost, MenuButtonEvent, MenuClosedEvent, MenuContainer,
                 MenuPart, MenuSlotRulesEvent, ModContainer, ModelBakingCompletedEvent, ModelPart, ModelRef, NeighborChangedEvent,
                 NeighborNotifyEvent, NeighbourUpdate, OnBlockExplodedEvent, OnBlockPlacedByEvent, OnChunkUnloadedEvent,
                 OnDestroyedByPlayerEvent, OnItemUseFirstEvent, PlayLevelSoundAtPositionEvent, PlayerCloneEvent, PlayerContainerCloseEvent, PlayerLoggedInEvent, PlayerStartTrackingEvent, PlayerStopTrackingEvent, PlayerRef, HandlerThread, IPayloadContext, IPayloadHandler, PayloadBytes, PayloadDirection, PayloadHandleError, PayloadId, RecipeInput, Registrar, RegistrationContext, RenderFramePreEvent, RightClickBlockEvent, RightClickItemEvent, Screen,
@@ -298,7 +302,7 @@ final class SdkRust {
                 ServerStoppedEvent, ServerStoppingEvent, ServerTickEvent, ServerTickPhase, SoundSource, StandaloneModelsEvent, StatType, Tag, TagsUpdateCause, TagsUpdatedEvent, TerrainMaterial,
                 TerrainModelOptions, TerrainShade, TooltipEvent, TriState, UseItemEvent, UseItemOnEvent, UseOnEvent, UseWithoutItemEvent, DamageItemEvent, Despawn, EndermanAngerEvent,
                 IsNotReplaceableByPickActionEvent, IsPiglinCurrencyEvent, IsPrimaryItemForEvent, ItemDecorationsEvent, LeftClickBlockEvent, LivingBreatheEvent, LivingDamagePostEvent, MakesPiglinsNeutralEvent, MobDespawnEvent, PlayerHarvestCheckEvent, PlayerPickItemEvent, ShouldCauseBlockBreakResetEvent,
-                ShouldCauseReequipAnimationEvent, BlockFace, SupportType, AddServerReloadListenersEvent, FileToIdConverter, ReloadApply, ReloadResourceError, ServerReloadContext, ServerReloadListener,
+                ComputeFovModifierEvent, ItemPickedUpEvent, MovementInputEvent, ShouldCauseReequipAnimationEvent, BlockFace, SupportType, AddServerReloadListenersEvent, FileToIdConverter, ReloadApply, ReloadResourceError, ServerReloadContext, ServerReloadListener,
                 Config, ConfigKind, ConfigLoadingEvent, ConfigReloadingEvent, DatapackSyncEvent, RecipesReceivedEvent, RegisterConfigsEvent,
             };
 
@@ -314,6 +318,7 @@ final class SdkRust {
             mod told;
             mod leveldat;
             mod looks;
+            mod blocks;
             mod says;
             mod screens;
             mod types;
@@ -343,6 +348,9 @@ final class SdkRust {
                     draws::register(registrar);
                     screens::register_keys(registrar);
                     entities::register_tickets(registrar);
+                    for n in 0..JAVA_ARGUMENTS {
+                        registrar.register_command_argument(&format!("java_{n}"), JavaArgument(n));
+                    }
                     entities::register_attributes(registrar);
                     for item in bridge::dispensed() {
                         let key = registrar.item_key(&item);
@@ -379,6 +387,10 @@ final class SdkRust {
                         let key = registrar.block_key(block);
                         says::declared(key, uses);
                         registrar.block_part(key, says::Says(uses));
+                    }
+                    for &(block, uses) in types::DOES {
+                        let key = registrar.block_key(block);
+                        registrar.block_part(key, blocks::Does::of(block, uses));
                     }
                     for &(block, slots) in types::SLOTS {
                         let key = registrar.block_key(block);
@@ -523,10 +535,13 @@ final class SdkRust {
 
                 fn register_special_model_renderer(&self, _: &RegistrationContext, event: &mut RegisterSpecialModelRendererEvent<'_>) {
                     event.renderers.register(looks::DRAWN.to_string(), std::sync::Arc::new(looks::Drawn));
+                    event.renderers.register(looks::MADE.to_string(), std::sync::Arc::new(looks::Made));
+                    event.renderers.register_with_context(looks::USED.to_string(), mod_api::SpecialModelContext::FRAME, std::sync::Arc::new(looks::Made));
                 }
 
                 fn register_item_models(&self, _: &RegistrationContext, event: &mut RegisterItemModelsEvent<'_>) {
                     event.models.push(looks::OVERRIDES.to_string());
+                    event.models.push(looks::MADE.to_string());
                 }
 
                 fn item_model_update(&self, host: &dyn ClientHost, event: &mut ItemModelUpdateEvent<'_>) {
@@ -592,6 +607,7 @@ final class SdkRust {
                     };
                     written(host, ended);
                     if post {
+                        entities::ticked();
                         here::ticked(host);
                         told::ticked(host);
                         says::under(&mut *host);
@@ -617,6 +633,7 @@ final class SdkRust {
                 /// One of the mod's own types is in the level no more: its Java hears of it at its next turn.
                 fn entity_leave_level(&self, _: &mut dyn ServerHost, event: &mut EntityLeaveLevelEvent<'_>) {
                     if types::ENTITIES.iter().any(|e| e.1 && e.0 == event.kind) {
+                        entities::sized(event.entity, None);
                         bridge::entity_left(event.entity);
                     }
                 }
@@ -624,7 +641,7 @@ final class SdkRust {
                 /// The size of one that lives: the mod's, not the mob's its type copies.
                 fn entity_size(&self, host: &dyn Host, event: &mut EntitySizeEvent<'_>) {
                     if let Some(own) = living_type(host, event.entity) {
-                        *event.size = own.2;
+                        *event.size = entities::size(event.entity.id()).unwrap_or(own.2);
                     }
                 }
 
@@ -820,7 +837,8 @@ final class SdkRust {
                     let dimension = host.dimension();
                     let level = host.level(dimension);
                     for (allowed, usage) in bridge::commands(&mut |question: &[u16]| answer(&mut *host, level, Some(dimension), question, false)) {
-                        event.commands.push(Command::op(&usage, allowed));
+                        // A kind of the package's own (JavaArgument) goes by its whole name.
+                        event.commands.push(Command::op(&usage.replace(":java_", ":{MOD}:java_"), allowed));
                     }
                 }
 
@@ -955,15 +973,26 @@ final class SdkRust {
                 }
 
                 fn living_incoming_damage(&self, _: &mut dyn LevelRandomHost, event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
-                    events::incoming_damage(event)
+                    if says::hurt(event) { Flow::Cancel } else { events::incoming_damage(event) }
                 }
 
                 fn living_death(&self, host: &mut dyn ServerHost, event: &mut LivingDeathEvent<'_>) -> Flow {
-                    if says::survives(host, event) { Flow::Cancel } else { events::death(host, event) }
+                    if says::survives(host, event) {
+                        return Flow::Cancel;
+                    }
+                    match says::dies(host, event) {
+                        Some(true) => Flow::Continue,
+                        Some(false) => Flow::Cancel,
+                        None => events::death(host, event),
+                    }
                 }
 
                 /// One of the mod's own was harmed: what its class does of it (says.rs).
                 fn living_damage_post(&self, _: &mut dyn LevelRandomHost, event: &mut LivingDamagePostEvent<'_>) {
+                    events::hurt(event);
+                    if let Some(entity) = u32::try_from(event.entity).ok().filter(|_| event.source.causing >= 0) {
+                        entities::struck(entity);
+                    }
                     says::harmed(event);
                 }
 
@@ -1067,6 +1096,7 @@ final class SdkRust {
                 /// The server has opened its world, nothing ticking yet: the mod's Java is given back what the world keeps of it
                 /// (WORLD_KEEPS), and told what NeoForge tells of a server that starts (bridge.rs, server_started).
                 fn server_started(&self, host: &mut dyn ServerHost, _: &mut ServerStartedEvent) {
+                    entities::forget_bars(host);
                     SERVES.store(true, std::sync::atomic::Ordering::Relaxed);
                     let kept = match WORLD_KEEPS.get_existing(host.attachments(), Holder::Level) {
                         Ok(kept) => kept,
@@ -1112,9 +1142,47 @@ final class SdkRust {
                     }
                 }
 
+                /// What is stepped on, what is hit by something thrown, what smokes and sparks now and then: the mod's blocks do something of it (blocks.rs).
+                fn block_step_on(&self, event: &mut BlockStepOnEvent<'_>) {
+                    blocks::stepped(event);
+                }
+
+                /// A player over something on the ground (ItemEntityPickupEvent.Pre).
+                fn item_picked_up(&self, host: &mut dyn ServerHost, event: &mut ItemPickedUpEvent<'_>) {
+                    events::picks_up(host, event);
+                }
+
+                /// How wide one sees for what they do (ComputeFovModifierEvent), the keys they go by (MovementInputUpdateEvent).
+                fn compute_fov_modifier(&self, host: &dyn ClientHost, event: &mut ComputeFovModifierEvent<'_>) {
+                    events::fov(host, event);
+                }
+
+                fn movement_input(&self, host: &dyn ClientHost, event: &mut MovementInputEvent) {
+                    events::movement(host, event);
+                }
+
+                fn hears_projectile_impacts(&self, _: &dyn Host, event: &mut HearsProjectileImpactsEvent) {
+                    event.hears |= blocks::is_shot_at() || events::heard("impact");
+                }
+
+                /// The mod's listeners first (ProjectileImpactEvent), then its block that is hit.
+                fn projectile_impact(&self, host: &mut dyn ServerHost, event: &mut ProjectileImpactEvent<'_>) -> Flow {
+                    let flow = events::impact(host, event);
+                    blocks::shot(&*host, event);
+                    flow
+                }
+
+                fn block_animate_tick(&self, host: &mut dyn ClientHost, event: &mut BlockAnimateTickEvent<'_>) {
+                    blocks::animated(&*host, event);
+                }
+
                 /// After it (.Post).
                 fn level_tick_post(&self, side: HostSide<'_>, event: &mut LevelTickPostEvent) {
                     if let HostSide::Server(host) = side {
+                        blocks::turn_ends(host, event.level);
+                        if let Some(dimension) = event.level.dimension().id(&*host).map(|d| d.to_string()) {
+                            events::hurts_told(host, event.level, &dimension);
+                        }
                         level_tick(host, event.level, true);
                     }
                 }
@@ -1636,6 +1704,13 @@ final class SdkRust {
             /// which block changed, not where it is.
             static NOTIFIED: std::sync::Mutex<std::collections::VecDeque<(LevelDimension, [i32; 3])>> = std::sync::Mutex::new(std::collections::VecDeque::new());
 
+            /// Where the block beside that place is that last told its neighbours it changed.
+            fn told_by(dimension: LevelDimension, pos: [i32; 3]) -> Option<[i32; 3]> {
+                let notified = NOTIFIED.lock().unwrap_or_else(|e| e.into_inner());
+                let near = |p: &[i32; 3]| p.iter().zip(pos).map(|(a, b)| (a - b).abs()).sum::<i32>() == 1;
+                notified.iter().rev().find(|(there, p)| *there == dimension && near(p)).map(|n| n.1)
+            }
+
             /// A block entity's saved data without Horizon's own copy of its slots (`Items`), which its compound in a tick hasn't.
             fn own_data(data: Option<Compound>) -> Compound {
                 data.unwrap_or_default().into_iter().filter(|(key, _)| String::from_utf16_lossy(&key.0) != "Items").collect()
@@ -1659,9 +1734,67 @@ final class SdkRust {
                     }
                     ["loaded", x, z] => host.is_loaded([x.parse::<i32>().ok()? << 4, host.min_y(), z.parse::<i32>().ok()? << 4]).to_string(),
                     ["outputsignal", ..] => "false".to_string(),
-                    _ => return None,
+                    [what, x, y, z, more @ ..] => around(host, what, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], more)?,
+                    about => of_states(host, about)?,
                 };
                 Some(answer.encode_utf16().collect())
+            }
+
+            /// What such a hook may be asked of a place besides its block: its light, whether it sees the sky, what its block holds up, its power.
+            fn around(host: &dyn LevelHost, what: &str, at: [i32; 3], more: &[&str]) -> Option<String> {
+                Some(match (what, more) {
+                    ("lights", []) => format!("{} {}", host.brightness(mod_api::LightLayer::Sky, at), host.brightness(mod_api::LightLayer::Block, at)),
+                    ("cansee", []) => host.can_see_sky(at)?.to_string(),
+                    ("rainingat", []) => host.is_raining_at(at).to_string(),
+                    ("support", []) => {
+                        let mut kinds = String::new();
+                        for face in [BlockFace::Down, BlockFace::Up, BlockFace::North, BlockFace::South, BlockFace::West, BlockFace::East] {
+                            kinds.push(match (host.face_sturdy(at, face, SupportType::Full)?, host.face_sturdy(at, face, SupportType::Center)?) {
+                                (true, _) => 'f',
+                                (false, true) => 'c',
+                                _ => '-',
+                            });
+                        }
+                        kinds
+                    }
+                    ("sturdy", [face]) => {
+                        let faces = [("down", BlockFace::Down), ("up", BlockFace::Up), ("north", BlockFace::North), ("south", BlockFace::South), ("west", BlockFace::West), ("east", BlockFace::East)];
+                        host.face_sturdy(at, faces.into_iter().find(|f| f.0 == *face)?.1, SupportType::Full)?.to_string()
+                    }
+                    ("conductor", []) => host.block_states().is_redstone_conductor(host.block_state(at)?)?.to_string(),
+                    ("powered", []) => host.try_has_neighbor_signal(at)?.to_string(),
+                    ("signal", []) => host.try_best_neighbor_signal(at)?.to_string(),
+                    ("signalto", [face]) => host.try_signal(at, direction(face)?)?.to_string(),
+                    ("directsignal", [face]) => host.try_direct_signal(at, direction(face)?)?.to_string(),
+                    // The shape one runs into, of the block that is there.
+                    ("shape", ["collision", state]) if host.block_state_id(&ours(state))? == host.block_state(at)? => {
+                        host.collision_shape(at)?.iter().map(|b| b.map(|v| v.to_string()).join(" ")).collect::<Vec<_>>().join(";")
+                    }
+                    _ => return None,
+                })
+            }
+
+            /// And of the game's blocks: which a tag holds, a state's facts.
+            fn of_states(host: &dyn LevelHost, about: &[&str]) -> Option<String> {
+                Some(match about {
+                    ["tag", "block", id] => {
+                        let tags = host.tags();
+                        let held = tags.blocks(tags.key(&Identifier::try_from(id.to_string()).ok()?)?)?;
+                        held.into_iter().filter_map(|k| host.state_block(host.block_state_default(k)?)).collect::<Vec<_>>().join(",")
+                    }
+                    ["solidrender", state] => host.block_states().is_solid_render(host.block_state_id(&ours(state))?)?.to_string(),
+                    ["states", id] => {
+                        let key = host.block_state_id(id)?.block();
+                        let properties: Vec<String> = host.block_states().definition(key)?.iter().filter(|p| p.name != ARMS && p.name != CELL).map(|p| format!("{}={}", p.name, p.values.join("|"))).collect();
+                        format!("{};{}", properties.join(","), without_arms(host.state_string(host.block_state_default(key)?)?))
+                    }
+                    ["stateinfo", state] => {
+                        let (states, state) = (host.block_states(), host.block_state_id(&ours(state))?);
+                        let resists = states.explosion_resistance(state)?.to_bits() as i32;
+                        format!("{} {} {} {resists}", states.replaceable(state)?, states.destroy_speed(state)?.to_bits() as i32, states.light_emission(state)?)
+                    }
+                    _ => return None,
+                })
             }
 
             /// A block of the mod's is about to be broken by a player or an explosion, its block entity still there: when its
@@ -2230,6 +2363,7 @@ final class SdkRust {
                         let sounds = host.block_states().sound(host.block_state_id(&ours(state))?)?;
                         return Some(format!("{} {} {} {} {} {} {}", sounds.volume.to_bits() as i32, sounds.pitch.to_bits() as i32, sounds.break_sound, sounds.step, sounds.place, sounds.hit, sounds.fall));
                     }
+                    ["mapcolor", state] => return Some(host.block_states().map_color(host.block_state_id(&ours(state))?)?.to_string()),
                     ["stateinfo", state] => {
                         let (states, state) = (host.block_states(), host.block_state_id(&ours(state))?);
                         let resists = states.explosion_resistance(state)?.to_bits() as i32;
@@ -3303,6 +3437,40 @@ final class SdkRust {
                 !hands.is_empty() && hands.iter().all(|stack| bypassing.contains(&stack.item()) && stack_says(host, stack, 5, &about) == Some(1))
             }
 
+            /// How many arguments of the mod's commands may have a kind of the package's own (HorizonCommands.MOST).
+            const JAVA_ARGUMENTS: i32 = 64;
+
+            /// An argument that Horizon has no kind for, or of which the mod says what it may be: one word or a phrase between quotes, by its number among those of its commands
+            /// (HorizonCommands.suggests).
+            struct JavaArgument(i32);
+
+            impl mod_api::CommandArgumentType for JavaArgument {
+                fn kind(&self) -> mod_api::CommandArgumentKind {
+                    mod_api::CommandArgumentKind::Quotable
+                }
+
+                /// As it is written: the mod's code reads it as the command is run.
+                fn parse(&self, input: &str) -> Result<String, mod_api::CommandArgumentError> {
+                    Ok(input.to_string())
+                }
+
+                fn suggest(&self, sender: Option<&mod_api::CommandSender>, prefix: &str) -> Vec<mod_api::CommandSuggestion> {
+                    let mut asked = sender.map_or_else(Compound::new, |s| events::about(s.uuid(), s.name()));
+                    asked.insert("number".into(), Tag::Int(self.0));
+                    asked.insert("allowed".into(), Tag::Int(sender.map_or(4, |s| s.permission() as i32)));
+                    asked.insert("typed".into(), Tag::String(prefix.into()));
+                    let told = bridge::event("suggests", asked, &mut |_| None);
+                    let Some(Tag::String(all)) = told.as_ref().and_then(|t| t.get(&"all".into())) else {
+                        return Vec::new();
+                    };
+                    let all = String::from_utf16_lossy(&all.0);
+                    all.lines()
+                        .filter_map(|line| line.split_once('\\t'))
+                        .map(|(text, why)| if why.is_empty() { mod_api::CommandSuggestion::new(text) } else { mod_api::CommandSuggestion::with_tooltip(text, why) })
+                        .collect()
+                }
+            }
+
             /// The player whose click the mod's Java took last, and the game time then. Their client doesn't run the mod's code, so it doesn't
             /// know: it goes on with the item in the air and the other hand, where NeoForge's stops there.
             static TOOK: std::sync::Mutex<Option<(u128, i64)>> = std::sync::Mutex::new(None);
@@ -3520,12 +3688,7 @@ final class SdkRust {
                     let Some(block) = host.block_state_default(event.changed).and_then(|s| host.state_block(s).map(str::to_string)) else {
                         return;
                     };
-                    let from = {
-                        let notified = NOTIFIED.lock().unwrap_or_else(|e| e.into_inner());
-                        let near = |p: &[i32; 3]| p.iter().zip(pos).map(|(a, b)| (a - b).abs()).sum::<i32>() == 1;
-                        notified.iter().rev().find(|(dimension, p)| *dimension == event.dimension && near(p)).map(|n| n.1)
-                    };
-                    match from {
+                    match told_by(event.dimension, pos) {
                         Some(from) => bridge::beside(bridge::at(event.dimension.key().id(), pos), block, from, event.moved),
                         None => bridge::said(format!("a {block} changed beside a block of the mod's, which isn't told: where it is isn't known")),
                     }

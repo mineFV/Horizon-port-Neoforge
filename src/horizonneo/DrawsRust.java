@@ -61,6 +61,8 @@ final class DrawsRust {
                 /// The mod's own entities Horizon drew in this frame, for the next, by its number; what was drawn of each; and where each was
                 /// at the last two ticks of the client's.
                 seen: BTreeMap<u32, Seen>,
+                /// Which way the head of each of the mod's own that live was turned as it was last drawn.
+                heads: BTreeMap<u32, f32>,
                 entities: HashMap<u32, Vec<Made>>,
                 places: HashMap<u32, [[f64; 3]; 2]>,
                 /// What the player who plays here wears of the mod's, as its Java draws it over them; and what others do, by their numbers, that were drawn lately.
@@ -234,6 +236,9 @@ final class DrawsRust {
                             return Ok(());
                         };
                         w.seen.insert(state.id, Seen { entity: state.id, turned: state.yaw, light: ours(light) });
+                        if let Some(living) = &state.living {
+                            w.heads.insert(state.id, living.body_rot + living.y_rot);
+                        }
                         w.entities.remove(&state.id)
                     };
                     for piece in pieces.iter().flatten() {
@@ -273,6 +278,11 @@ final class DrawsRust {
                     Some(&(_, high)) => (name + "_square", high),
                     None => (name, 1.0),
                 }
+            }
+
+            /// The same for a face of a block entity's or a living one's, for which Horizon finds a picture of `textures/entity/` as it is, by its name.
+            fn own(name: &str) -> (String, f32) {
+                if name.split_once(':').is_some_and(|n| n.1.starts_with("entity/")) { (name.to_string(), 1.0) } else { whole(name) }
             }
 
             /// A frame of the world begins: the mod's Java draws what was in view.
@@ -631,7 +641,8 @@ final class DrawsRust {
             }
 
             fn is_late(piece: &Painted) -> bool {
-                piece.kind == 20 && piece.numbers.first().is_some_and(|way| way & (THROUGH_BY_ALPHA | ADDED | LINES) != 0)
+                // What has no picture is a colour alone, which Horizon's blocks' faces can't be.
+                piece.kind == 20 && (piece.text.is_empty() || piece.numbers.first().is_some_and(|way| way & (THROUGH_BY_ALPHA | ADDED | LINES) != 0))
             }
 
             /// The colour (ARGB) in the light a corner has, for what Horizon doesn't light: the game's lightmap by day, dimmer under a dark sky.
@@ -831,7 +842,7 @@ final class DrawsRust {
                 let mut lost = BTreeSet::new();
                 for q in 0..piece.places.len() / 20 {
                     let picture = if atlas { named.get(q + 1).copied().unwrap_or("") } else { piece.text.as_str() };
-                    let (picture, high) = whole(picture);
+                    let (picture, high) = own(picture);
                     let corner = |k: usize| {
                         let i = (q * 4 + k % 4) * 5;
                         ([piece.places[i], piece.places[i + 1], piece.places[i + 2]], [piece.places[i + 3], piece.places[i + 4]])
@@ -964,6 +975,20 @@ final class DrawsRust {
                             let level = host.local_player()?.level(host)?;
                             let (low, _) = level.height(host)?;
                             level.is_loaded(host, [x.parse::<i32>().ok()? << 4, low, z.parse::<i32>().ok()? << 4]).to_string()
+                        }
+                        // The mod's own that live and that this client shows near its player, each by its number, and which way its head was turned when it was last drawn (HorizonCopies).
+                        ["shown"] => {
+                            let player = host.local_player()?;
+                            let at = player.entity().position(host)?;
+                            let there = player.level(host)?.entities_in(host, at.map(|v| v - 160.0), at.map(|v| v + 160.0)).unwrap_or_default();
+                            let own: Vec<EntityRef> = there.into_iter().filter(|e| e.kind(host).is_some_and(|k| types::ENTITIES.iter().any(|own| own.1 && own.0 == k.id(host)))).collect();
+                            let mut kept = world();
+                            let heads = kept.as_mut().map(|w| {
+                                w.heads.retain(|id, _| own.iter().any(|e| e.id() == *id));
+                                w.heads.clone()
+                            });
+                            let head = |e: &EntityRef| heads.as_ref().and_then(|h| h.get(&e.id()).copied()).or_else(|| Some(e.rotation(host)?[0])).unwrap_or(0.0);
+                            own.iter().map(|e| format!("{} {}", e.id(), head(e))).collect::<Vec<_>>().join(";")
                         }
                         // The light at a place looked at again (LevelLightEngine.checkBlock): a client of Horizon's has it from its server.
                         ["checklight", ..] => "false".to_string(),
@@ -1114,6 +1139,14 @@ final class DrawsRust {
                             format!("{} {} {} {} {}", a.may_fly && !crate::entities::by_attribute(host, player), a.flying, a.invulnerable, a.instabuild, a.may_build)
                         }
                         ["asset", id] => String::from_utf8(host.resource(PackType::ClientResources, &Identifier::parse(id).ok()?)?).ok()?,
+                        ["lights", x, y, z] => {
+                            let level = host.local_player()?.level(host)?;
+                            let at = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
+                            match level.brightness(host, LightLayer::Sky, at).zip(level.brightness(host, LightLayer::Block, at)) {
+                                Some((sky, blocks)) => format!("{sky} {blocks}"),
+                                None => "-".to_string(),
+                            }
+                        }
                         ["light", x, y, z] => {
                             let level = host.local_player()?.level(host)?;
                             let at = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];

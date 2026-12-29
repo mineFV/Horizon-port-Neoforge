@@ -22,7 +22,7 @@ final class SaysRust {
             use mod_api::{
                 AnalogOutputEvent, BlockKey, BlockPart, BlockPathTypeEvent, BlockSignalEvent, BlockState, ClientHost, CloneItemStackEvent, Compound, DamageItemEvent, Direction, EndermanAngerEvent, EquipmentSlot, ExplosionResistanceEvent,
                 Hand, HasAnalogOutputEvent, Host, HostBlockStates, HostSide, IsNotReplaceableByPickActionEvent, ItemDecorationsEvent, IsPathfindableEvent, IsPiglinCurrencyEvent, IsSignalSourceEvent, ItemStack, LeftClickBlockEvent, LevelDimension, LevelHost, LightEmissionEvent,
-                LivingDamagePostEvent, LivingDeathEvent, LivingRef, MakesPiglinsNeutralEvent, PathComputationType, PathType, PlayerBreakSpeedEvent, PlayerHarvestCheckEvent, PlayerRef, RotateEvent, ServerHost, ShouldCauseBlockBreakResetEvent,
+                LivingDamagePostEvent, LivingIncomingDamageEvent, LivingDeathEvent, LivingRef, MakesPiglinsNeutralEvent, PathComputationType, PathType, PlayerBreakSpeedEvent, PlayerHarvestCheckEvent, PlayerRef, RotateEvent, ServerHost, ShouldCauseBlockBreakResetEvent,
                 ShouldCauseReequipAnimationEvent, ShouldRedstoneWireConnectToEvent, StateForPlacementEvent, StructureRotation, Tag, WorldgenHost,
             };
 
@@ -65,25 +65,25 @@ final class SaysRust {
 
             type World<'a> = &'a mut dyn FnMut(&[u16]) -> Option<Vec<u16>>;
 
-            fn with(mut about: Compound, key: &str, value: Tag) -> Compound {
+            pub fn with(mut about: Compound, key: &str, value: Tag) -> Compound {
                 about.insert(key.into(), value);
                 about
             }
 
-            fn text(value: &str) -> Tag {
+            pub fn text(value: &str) -> Tag {
                 Tag::String(value.into())
             }
 
-            fn of_stack(saved: Compound) -> Compound {
+            pub fn of_stack(saved: Compound) -> Compound {
                 with(Compound::new(), "stack", Tag::Compound(saved))
             }
 
-            fn of_block(state: &str, at: [i32; 3]) -> Compound {
+            pub fn of_block(state: &str, at: [i32; 3]) -> Compound {
                 let about = with(Compound::new(), "state", text(state));
                 with(with(with(about, "x", Tag::Int(at[0])), "y", Tag::Int(at[1])), "z", Tag::Int(at[2]))
             }
 
-            fn of_player(about: Compound, uuid: u128, name: &str) -> Compound {
+            pub fn of_player(about: Compound, uuid: u128, name: &str) -> Compound {
                 with(with(with(about, "most", Tag::Long((uuid >> 64) as i64)), "least", Tag::Long(uuid as i64)), "name", text(name))
             }
 
@@ -96,11 +96,11 @@ final class SaysRust {
                 }
             }
 
-            fn get<'a>(from: &'a Option<Compound>, key: &str) -> Option<&'a Tag> {
+            pub fn get<'a>(from: &'a Option<Compound>, key: &str) -> Option<&'a Tag> {
                 from.as_ref()?.get(&key.into())
             }
 
-            fn yes(from: Option<Compound>) -> Option<bool> {
+            pub fn yes(from: Option<Compound>) -> Option<bool> {
                 if let Some(Tag::Byte(b)) = get(&from, "yes") { Some(*b != 0) } else { None }
             }
 
@@ -108,11 +108,11 @@ final class SaysRust {
                 if let Some(Tag::Int(n)) = get(&from, "number") { Some(*n) } else { None }
             }
 
-            fn real(from: Option<Compound>) -> Option<f32> {
+            pub fn real(from: Option<Compound>) -> Option<f32> {
                 if let Some(Tag::Float(bits)) = get(&from, "real") { Some(f32::from_bits(*bits)) } else { None }
             }
 
-            fn said(from: Option<Compound>) -> Option<String> {
+            pub fn said(from: Option<Compound>) -> Option<String> {
                 if let Some(Tag::String(s)) = get(&from, "text") { Some(String::from_utf16_lossy(&s.0)) } else { None }
             }
 
@@ -129,7 +129,7 @@ final class SaysRust {
             }
 
             /// What the mod's Java asks as Horizon asks it something of a level that can only be read, which it names.
-            fn reads(host: &dyn LevelHost, dimension: LevelDimension) -> impl FnMut(&[u16]) -> Option<Vec<u16>> + '_ {
+            pub fn reads(host: &dyn LevelHost, dimension: LevelDimension) -> impl FnMut(&[u16]) -> Option<Vec<u16>> + '_ {
                 move |question: &[u16]| if is_dimension(question) { Some(dimension.key().id().encode_utf16().collect()) } else { crate::read(host, question) }
             }
 
@@ -640,6 +640,38 @@ final class SaysRust {
                 crate::events::source(&mut about, event.source);
                 let about = with(about, "original", Tag::Float(event.container.original().to_bits()));
                 lock(&HARMED).push((entity, with(about, "amount", Tag::Float(event.container.health_damage().to_bits()))));
+            }
+
+            /// A harm is coming to one of the mod's own that live: by how much, as its class lets it through; whether it lets nothing.
+            pub fn hurt(event: &mut LivingIncomingDamageEvent<'_>) -> bool {
+                if !event.kind.starts_with("{MOD}:") {
+                    return false;
+                }
+                let mut about = with(Compound::new(), "entity", Tag::Int(event.entity));
+                crate::events::source(&mut about, event.source);
+                let about = with(about, "amount", Tag::Float(event.container.new_damage().to_bits()));
+                let Some(lets) = bridge::event("entity_hurt", about, &mut crate::events::kept).and_then(|out| match get(&Some(out), "real") {
+                    Some(Tag::Float(bits)) => Some(f32::from_bits(*bits)),
+                    _ => None,
+                }) else {
+                    return false;
+                };
+                if lets >= 0.0 && lets != event.container.new_damage() {
+                    event.container.set_new_damage(lets);
+                }
+                lets < 0.0
+            }
+
+            /// One of the mod's own dies: what its class does then, its listeners told of it; None for another's. Whether it does die.
+            pub fn dies(host: &mut dyn ServerHost, event: &LivingDeathEvent<'_>) -> Option<bool> {
+                if !event.kind.starts_with("{MOD}:") {
+                    return None;
+                }
+                let mut about = with(Compound::new(), "entity", Tag::Int(event.entity as i32));
+                crate::events::source(&mut about, event.source);
+                let level = host.entity(event.entity)?.level(&*host);
+                let dimension = level.and_then(|l| l.dimension().id(&*host)).map(|d| d.to_string());
+                yes(bridge::event("entity_dies", about, &mut |question: &[u16]| crate::answer(&mut *host, level, dimension.as_deref(), question, false)))
             }
 
             fn tell(host: &mut dyn ServerHost, entity: u32, about: Compound) -> Option<bool> {

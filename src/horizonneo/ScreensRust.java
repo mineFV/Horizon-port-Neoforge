@@ -661,6 +661,15 @@ final class ScreensRust {
                         "bidi" => host.translate("language.code").is_some_and(|l| ["ar_", "fa_", "he_", "yi_"].iter().any(|r| l.starts_with(r))).to_string(),
                         "clipboard" => host.clipboard_text().unwrap_or_default(),
                         "setclipboard" => host.set_clipboard_text(about).to_string(),
+                        // One of the game's own keys: the one the player has it on (as OWN_KEYS numbers them), whether it is held.
+                        "binding" => {
+                            let bound = host.all_keybinds().into_iter().find(|k| k.owner.is_empty() && k.id == about)?.key;
+                            match MOUSE_BUTTONS.iter().position(|b| *b == bound) {
+                                Some(button) => (1000 + button).to_string(),
+                                None => KEYS.iter().find(|k| k.0 == bound).map_or(-1, |k| k.1).to_string(),
+                            }
+                        }
+                        "held" => host.mapping(about).ok().flatten()?.down.to_string(),
                         "keyname" => key_name(about.parse().ok()?).to_string(),
                         // Its sign: a letter's or a digit's; none for one the game has words for.
                         "keysign" => {

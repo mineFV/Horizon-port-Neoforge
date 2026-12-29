@@ -20,7 +20,7 @@ final class Advancements {
     private Advancements() {}
 
     /** The game's triggers that a mod's Java fires as horizon_port:... (their stand-ins). */
-    private static final Set<String> FIRED = Set.of("consume_item", "summoned_entity", "using_item");
+    private static final Set<String> FIRED = Set.of("consume_item", "shot_crossbow", "summoned_entity", "using_item");
 
     /** Why an advancement isn't taken; null when it is. */
     static String refused(Object json, Set<String> owned) {
@@ -60,6 +60,7 @@ final class Advancements {
             "inventory_changed", List.of(Set.of("items"), Set.of()),
             "consume_item", List.of(Set.of("item"), Set.of()),
             "using_item", List.of(Set.of("item"), Set.of()),
+            "shot_crossbow", List.of(Set.of("item"), Set.of()),
             "summoned_entity", List.of(Set.of(), Set.of("entity")),
             "enter_block", List.of(Set.of(), Set.of()),
             "recipe_unlocked", List.of(Set.of(), Set.of()));

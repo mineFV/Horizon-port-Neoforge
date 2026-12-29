@@ -315,7 +315,8 @@ final class JavaWorld {
      * field that is there, or that has none.
      */
     String[] standsFor(String owner, String name, String descriptor, boolean read) {
-        if (jar.contains(owner) || field(owner, name, descriptor, false).why() == null) return null;
+        // Named by a class of the mod's too: its code reads what it has of the game's by its own name (this.yBodyRot).
+        if (field(owner, name, descriptor, false).why() == null) return null;
         String[] method = read ? new String[] {"horizonField_" + name, "()" + descriptor} : new String[] {"horizonPut_" + name, "(" + descriptor + ")V"};
         for (String c = owner; c != null && classes.containsKey(c); c = classes.get(c).superName) if (declared(c, method[0], method[1]) != null) return method;
         return null;

@@ -26,6 +26,7 @@ final class EventsRust {
             use mod_api::{
                 BlockClick, ChunkTicketLevel, ChunkTicketLevelUpdatedEvent, ClientHost, Compound, EntityInvulnerabilityCheckEvent, FogData, FogType, Hand, Host, InteractionResult, ItemCraftedEvent, ItemPlace, ItemStack, LivingDeathEvent,
                 LevelRef, LivingFallEvent, LivingIncomingDamageEvent, LivingJumpPowerEvent, MouseScrollingEvent, PlayerRef, ServerHost, Tag, TriState,
+                ComputeFovModifierEvent, ItemPickedUpEvent, ProjectileImpactEvent, LivingDamagePostEvent, MovementInputEvent, Reduction,
             };
 
             use crate::bridge;
@@ -129,7 +130,7 @@ final class EventsRust {
                 }
             }
 
-            fn kept(question: &[u16]) -> Option<Vec<u16>> {
+            pub fn kept(question: &[u16]) -> Option<Vec<u16>> {
                 let asked = String::from_utf16_lossy(question);
                 // Of another level than the one it runs in: "in DIMENSION " first (HorizonWorld.in).
                 let what = asked.strip_prefix("in ").and_then(|of| of.split_once(' ')).map_or(asked.as_str(), |(_, what)| what);
@@ -222,7 +223,7 @@ final class EventsRust {
                 all
             }
 
-            fn about(uuid: u128, name: &str) -> Compound {
+            pub fn about(uuid: u128, name: &str) -> Compound {
                 let mut about = Compound::new();
                 about.insert("most".into(), Tag::Long((uuid >> 64) as i64));
                 about.insert("least".into(), Tag::Long(uuid as i64));
@@ -404,6 +405,97 @@ final class EventsRust {
                     event.container.set_new_damage(amount);
                 }
                 if yes(&done, "cancelled") { Flow::Cancel } else { Flow::Continue }
+            }
+
+            /// Those that were hurt this turn: told as the level's turn ends, when anything may be asked of them.
+            static HURT: Mutex<Vec<(i32, Compound)>> = Mutex::new(Vec::new());
+
+            /// One was hurt: by how much, and what took from it. A player by who they are, any other by its number.
+            pub fn hurt(event: &LivingDamagePostEvent<'_>) {
+                if !heard("damaged") {
+                    return;
+                }
+                let player = u32::try_from(event.entity).ok().and_then(known).filter(|_| event.kind == "minecraft:player");
+                let mut said = player.map_or_else(Compound::new, |(uuid, name)| about(uuid, &name));
+                source(&mut said, event.source);
+                said.insert("entity".into(), Tag::Int(event.entity));
+                let of = event.container;
+                for (key, value) in [("original", of.original()), ("amount", of.new_damage()), ("blocked", of.blocked()), ("shield", of.shield_damage())] {
+                    said.insert(key.into(), float(value));
+                }
+                for (key, kind) in [
+                    ("INVULNERABILITY", Reduction::Invulnerability), ("ARMOR", Reduction::Armor), ("ENCHANTMENTS", Reduction::Enchantments),
+                    ("MOB_EFFECTS", Reduction::MobEffects), ("ABSORPTION", Reduction::Absorption),
+                ] {
+                    said.insert(key.into(), float(of.reduction(kind)));
+                }
+                said.insert("ticks".into(), Tag::Int(of.post_attack_invulnerability_ticks()));
+                lock(&HURT).push((event.entity, said));
+            }
+
+            /// A level's turn ends: those of it that were hurt are told of; one that is in none any more isn't.
+            pub fn hurts_told(host: &mut dyn ServerHost, level: LevelRef, dimension: &str) {
+                let all = std::mem::take(&mut *lock(&HURT));
+                for (entity, said) in all {
+                    match u32::try_from(entity).ok().and_then(|e| host.entity(e)).and_then(|e| e.level(&*host)) {
+                        Some(its) if its != level => lock(&HURT).push((entity, said)),
+                        Some(_) => {
+                            bridge::event("damaged", said, &mut |question: &[u16]| crate::answer(&mut *host, Some(level), Some(dimension), question, false));
+                        }
+                        None => {}
+                    }
+                }
+            }
+
+            /// A player over something on the ground: whether they take it, as the mod's listeners leave it.
+            pub fn picks_up(host: &mut dyn ServerHost, event: &mut ItemPickedUpEvent<'_>) {
+                if !heard("picks_up") {
+                    return;
+                }
+                let Some(name) = host.player(event.player).and_then(|p| p.name(&*host)) else {
+                    return;
+                };
+                let mut said = about(event.player, &name);
+                let number = event.item.entity().id();
+                said.insert("item".into(), Tag::Int(number as i32));
+                said.insert("can".into(), Tag::String(match *event.can_pickup { TriState::True => "TRUE", TriState::False => "FALSE", _ => "DEFAULT" }.into()));
+                let level = host.entity(number).and_then(|e| e.level(&*host));
+                let dimension = level.and_then(|l| l.dimension().id(&*host)).map(|d| d.to_string());
+                let done = bridge::event("picks_up", said, &mut |question: &[u16]| crate::answer(&mut *host, level, dimension.as_deref(), question, false));
+                if let Some(Tag::String(can)) = done.as_ref().and_then(|d| d.get(&"can".into())) {
+                    *event.can_pickup = match String::from_utf16_lossy(&can.0).as_str() {
+                        "TRUE" => TriState::True,
+                        "FALSE" => TriState::False,
+                        _ => TriState::Default,
+                    };
+                }
+            }
+
+            /// Something of the game's thrown or shot is about to hit: whether it does, as the mod's listeners leave it. The mod's own say so themselves.
+            pub fn impact(host: &mut dyn ServerHost, event: &mut ProjectileImpactEvent<'_>) -> Flow {
+                if event.cancelled || event.kind.starts_with("{MOD}:") || !heard("impact") {
+                    return Flow::Continue;
+                }
+                let mut said = Compound::new();
+                said.insert("entity".into(), Tag::Int(event.projectile as i32));
+                if let Some(hit) = event.entity {
+                    said.insert("hit".into(), Tag::Int(hit as i32));
+                }
+                for (key, v) in ["bx", "by", "bz"].into_iter().zip(event.block) {
+                    said.insert(key.into(), Tag::Int(v));
+                }
+                for (key, v) in ["x", "y", "z"].into_iter().zip(event.at) {
+                    said.insert(key.into(), Tag::Double(v.to_bits()));
+                }
+                said.insert("face".into(), Tag::Int(crate::blocks::side_of(event.face)));
+                let level = host.level(event.dimension);
+                let dimension = event.dimension.to_string();
+                let done = bridge::event("impact", said, &mut |question: &[u16]| crate::answer(&mut *host, level, Some(&dimension), question, false));
+                if done.is_some_and(|done| yes(&done, "cancelled")) {
+                    event.cancelled = true;
+                    return Flow::Cancel;
+                }
+                Flow::Continue
             }
 
             /// Whether one can't be hurt by a harm, as the mod's listeners leave it: a player, as what was last answered of them; any other by its number and type alone.
@@ -633,6 +725,43 @@ final class EventsRust {
                 let mut said = about_client(host, player);
                 said.insert("layer".into(), Tag::String(layer.into()));
                 bridge::client_event("gui_layer", said, &mut crate::draws::client(host)).is_some_and(|done| yes(&done, "cancelled"))
+            }
+
+            /// How much wider or narrower one sees for what they do, as the mod's listeners leave it.
+            pub fn fov(host: &dyn ClientHost, event: &mut ComputeFovModifierEvent<'_>) {
+                let Some(player) = host.local_player().filter(|_| heard("fov")) else {
+                    return;
+                };
+                let mut said = about_client(host, player);
+                said.insert("fov".into(), float(event.modifier));
+                if let Some(fov) = bridge::client_event("fov", said, &mut crate::draws::client(host)).and_then(|done| real(&done, "fov")) {
+                    event.modifier = fov;
+                }
+            }
+
+            /// The keys one goes by, as the mod's listeners leave them.
+            pub fn movement(host: &dyn ClientHost, event: &mut MovementInputEvent) {
+                let Some(player) = host.local_player().filter(|_| heard("movement")) else {
+                    return;
+                };
+                let mut said = about_client(host, player);
+                let keys = [event.forward_key, event.backward_key, event.left_key, event.right_key, event.jump, event.sneak];
+                let bits = |keys: [bool; 6]| keys.iter().enumerate().map(|(i, down)| i32::from(*down) << i).sum::<i32>();
+                said.insert("jump".into(), Tag::Byte(event.jump.into()));
+                said.insert("sneak".into(), Tag::Byte(event.sneak.into()));
+                said.insert("keys".into(), Tag::Int(bits(keys)));
+                said.insert("forward".into(), float(event.forward));
+                said.insert("strafe".into(), float(event.strafe));
+                let Some(done) = bridge::client_event("movement", said, &mut crate::draws::client(host)) else {
+                    return;
+                };
+                if let Some(Tag::Int(now)) = done.get(&"keys".into()) {
+                    let on = |i: i32| now >> i & 1 == 1;
+                    (event.forward_key, event.backward_key, event.left_key, event.right_key, event.jump, event.sneak) = (on(0), on(1), on(2), on(3), on(4), on(5));
+                }
+                if let (Some(forward), Some(strafe)) = (real(&done, "forward"), real(&done, "strafe")) {
+                    (event.forward, event.strafe) = (forward, strafe);
+                }
             }
 
             /// The colour of the fog about to be drawn, as the mod's listeners leave it.

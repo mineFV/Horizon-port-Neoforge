@@ -19,11 +19,11 @@ final class EntitiesRust {
             //! wear, what harms them; of its players besides; what a ray meets, what a block drops. Numbers that aren't whole go as their bits.
             use crate::{bridge, types};
             use mod_api::{
-                ActiveEffect, AttachmentCodec, AttachmentType, AttributeDisplay, AttributeModifier, AttributeOperation, AttributeTooltip, BlockFace, BlockKey,
+                LeashHolder, LightLayer, ActiveEffect, ArrowPickup, AttachmentCodec, AttachmentType, AttributeDisplay, AttributeModifier, AttributeOperation, AttributeTooltip, BlockFace, BlockKey,
                 BlockShapeKind, BlockState, ClientHost, ClipBlock, ClipFluid, Compound, EntityRef, EntityUuid, EquipmentSlot, ExplosionInteraction,
                 ExplosionSettings, CriterionContext, CriterionTest, CriterionTestError, GameMode, GameRuleValue, Hand, Holder, Host, HostBlockStates, Identifier, ItemStack, LevelRef, MobCategory,
                 MobRef, ModifierLifetime, PackType, PathType, PlayerRef, Registrar, Sentiment, ServerHost, SoundSource, StatType, SupportType,
-                Tag, TicketController, TicketOwner,
+                Tag, TeamColorSetting, TeamRef, TicketController, TicketOwner, ScoreHolder,
             };
 
             /// What the Java of one of the mod's own entities saves of itself (HorizonEntities.tick), saved with it in Horizon's world.
@@ -255,11 +255,16 @@ final class EntitiesRust {
                         [x, y, z, dx, dy, dz, delay, target, item] => add_item(host, level, [x, y, z], [dx, dy, dz], delay, target, item),
                         _ => None,
                     },
+                    "loot" => match texts(6).as_slice() {
+                        [table, x, y, z, whom, tool] => loot(host, level, table, [x, y, z], whom, tool),
+                        _ => None,
+                    },
                     "drops" => match texts(5).as_slice() {
                         [x, y, z, breaker, tool] => drops(host, level, [x, y, z], breaker, tool),
                         _ => None,
                     },
-                    _ => return plain(host, level, what, &rest.split(' ').collect::<Vec<_>>()),
+                    // One without a word more has none, not an empty one.
+                    _ => return plain(host, level, what, &rest.split(' ').filter(|_| !rest.is_empty()).collect::<Vec<_>>()),
                 };
                 Ok(done)
             }
@@ -561,6 +566,143 @@ final class EntitiesRust {
                     ("fire", [key, ticks]) => named(host, key).and_then(|e| Some(e.set_remaining_fire_ticks(&mut *host, ticks.parse().ok()?).to_string())),
                     ("air", [key, air]) => named(host, key).and_then(|e| Some(set_air(host, e, key.starts_with('p'), air.parse().ok()?).to_string())),
                     ("resetfall", [key]) => named(host, key).map(|e| e.reset_fall_distance(&mut *host).to_string()),
+                    // One of the mod's own that lives: its Java moves it and is heard for it, its body here doing nothing by itself.
+                    ("puppet", [key]) => mob(host, key).map(|m| {
+                        m.entity().set_no_gravity(&mut *host, true);
+                        m.entity().set_silent(&mut *host, true);
+                        m.set_no_ai(&mut *host, true).to_string()
+                    }),
+                    // How wide and high it is now, and where its eyes are: asked back as its body's size (`size`).
+                    ("size", [key, wide, high, eyes]) => named(host, key).and_then(|e| {
+                        sized(e.id(), Some([wide.parse().ok()?, high.parse().ok()?, eyes.parse().ok()?]));
+                        Some(e.refresh_dimensions(&mut *host).to_string())
+                    }),
+                    ("setbaby", [key, young]) => mob(host, key).map(|m| m.set_baby(&mut *host, *young == "true").to_string()),
+                    // What holds one of Horizon's (makeStuckInBlock): of use where a block of the mod's is asked of what is in it (`held`).
+                    ("stuck", [key, x, y, z]) => named(host, key).and_then(|e| {
+                        let much = [real(x)?, real(y)?, real(z)?];
+                        STUCK.lock().unwrap_or_else(|e| e.into_inner()).insert(e.id(), (much, TICKS.load(std::sync::atomic::Ordering::Relaxed)));
+                        Some("true".to_string())
+                    }),
+                    // ---- who struck whom, and when, by the count of its own ticks
+                    ("attacker", [key]) => named(host, key).map(|e| {
+                        let by = host.living(e).and_then(|l| l.last_attacker(&*host));
+                        by.and_then(|by| facts(host, by)).unwrap_or_else(|| "-".to_string())
+                    }),
+                    ("attacked", [key]) => named(host, key).map(|e| {
+                        let ago = STRUCK.lock().unwrap_or_else(|e| e.into_inner()).get(&e.id()).map(|at| TICKS.load(std::sync::atomic::Ordering::Relaxed) - at);
+                        ago.zip(e.tick_count(&*host)).map_or(0, |(ago, now)| now - ago).to_string()
+                    }),
+                    ("credit", [key]) => named(host, key).map(|e| {
+                        let by = host.living(e).and_then(|l| l.kill_credit(&*host));
+                        by.and_then(|by| facts(host, by)).unwrap_or_else(|| "-".to_string())
+                    }),
+                    ("struck", [key]) => named(host, key).map(|e| {
+                        let whom = host.living(e).and_then(|l| l.last_hurt_mob(&*host)).map(|(whom, _)| whom);
+                        whom.and_then(|whom| facts(host, whom)).unwrap_or_else(|| "-".to_string())
+                    }),
+                    ("struckat", [key]) => named(host, key).map(|e| host.living(e).and_then(|l| l.last_hurt_mob(&*host)).map_or(0, |(_, at)| at).to_string()),
+                    // Horizon says no more of two's teams than whether one may harm the other; and nothing of a mob of its own that panics.
+                    ("allied", [key, other]) => named(host, key).zip(named(host, other)).map(|(e, other)| (e.entities_team_damage_allowed(&*host, other) == Some(false)).to_string()),
+                    ("panics", [_]) => Some("false".to_string()),
+                    ("leashed", [key]) => named(host, key).map(|e| e.leash_holder(&*host).is_some_and(|by| !matches!(by, LeashHolder::Unleashed)).to_string()),
+                    // ---- the light there, the sky's and the blocks'; a block's cracks, by who breaks it
+                    ("lights", [x, y, z]) => level.zip(place(x, y, z)).map(|(l, at)| {
+                        let light = |of| l.brightness(&*host, of, at);
+                        light(LightLayer::Sky).zip(light(LightLayer::Block)).map_or("-".to_string(), |(sky, blocks)| format!("{sky} {blocks}"))
+                    }),
+                    ("cracks", [who, x, y, z, how]) => level.zip(place(x, y, z)).and_then(|(l, at)| Some(l.set_break_progress(&mut *host, who.parse().ok()?, at, how.parse().ok()?).to_string())),
+                    // Where its Java has it now, how it and its head are turned, whether it stands on something, and how it goes, for what pushes it.
+                    ("follow", [key, x, y, z, yaw, pitch, head, stands, vx, vy, vz]) => named(host, key).and_then(|e| {
+                        let at = [real(x)?, real(y)?, real(z)?];
+                        let turned = [yaw.parse().ok()?, pitch.parse().ok()?];
+                        let done = e.teleport_to(&mut *host, at, Some(turned));
+                        e.set_head_yaw(&mut *host, head.parse().ok()?);
+                        let stands = *stands == "true";
+                        if e.on_ground(&*host).is_some_and(|now| now != stands) {
+                            e.move_self(&mut *host, [0.0, if stands { -0.001 } else { 0.0001 }, 0.0]);
+                            e.reset_fall_distance(&mut *host);
+                        }
+                        e.set_velocity(&mut *host, [real(vx)?, real(vy)?, real(vz)?]);
+                        Some(done.to_string())
+                    }),
+                    ("turnhead", [key, yaw]) => named(host, key).and_then(|e| Some(e.set_head_yaw(&mut *host, yaw.parse().ok()?).to_string())),
+                    ("fluidsin", numbers) => level.and_then(|l| Some(fluids_in(&*host, l, box_of(numbers)?))),
+                    ("settarget", [key, whom]) => mob(host, key).map(|m| {
+                        let whom = if *whom == "-" { None } else { named(host, whom).and_then(|e| host.living(e)) };
+                        m.set_target(&mut *host, whom).to_string()
+                    }),
+                    ("wantedpos", [key, x, y, z, speed]) => mob(host, key).and_then(|m| Some(m.set_wanted_position(&mut *host, [real(x)?, real(y)?, real(z)?], real(speed)?).unwrap_or(false).to_string())),
+                    ("noai", [key, none]) => mob(host, key).map(|m| m.set_no_ai(&mut *host, *none == "true").to_string()),
+                    ("aggressive", [key, is]) => mob(host, key).map(|m| m.set_aggressive(&mut *host, *is == "true").to_string()),
+                    ("lefthand", [key, is]) => mob(host, key).map(|m| m.set_left_handed(&mut *host, *is == "true").to_string()),
+                    ("restrict", [key, x, y, z, far]) => mob(host, key).zip(place(x, y, z)).and_then(|(m, at)| Some(m.restrict_to(&mut *host, at, far.parse().ok()?).to_string())),
+                    ("unrestrict", [key]) => mob(host, key).map(|m| m.clear_restriction(&mut *host).to_string()),
+                    // Its marks: false where Horizon keeps none for its kind.
+                    ("flag", [key, which, on]) => named(host, key).map(|e| {
+                        let on = *on == "true";
+                        match *which {
+                            "nogravity" => e.set_no_gravity(&mut *host, on),
+                            "invulnerable" => e.set_invulnerable(&mut *host, on),
+                            "silent" => e.set_silent(&mut *host, on),
+                            "invisible" => e.set_invisible(&mut *host, on),
+                            "glowing" => e.set_glowing(&mut *host, on),
+                            "sprinting" => host.living(e).is_some_and(|l| l.set_sprinting(&mut *host, on)),
+                            _ => false,
+                        }
+                        .to_string()
+                    }),
+                    ("number", [key, which]) => named(host, key).and_then(|e| number(host, e, which)),
+                    ("setnumber", [key, which, value]) => named(host, key).and_then(|e| set_number(host, e, which, value)).map(|done| done.to_string()),
+                    ("entitytags", [key]) => named(host, key).map(|e| e.tags(&*host).unwrap_or_default().join("\n")),
+                    ("tagentity", [key, how, tag @ ..]) => named(host, key).map(|e| {
+                        let tag = tag.join(" ");
+                        if *how == "add" { e.add_tag(&mut *host, &tag) } else { e.remove_tag(&mut *host, &tag) }.to_string()
+                    }),
+                    ("moveself", [key, x, y, z]) => named(host, key).and_then(|e| Some(e.move_self(&mut *host, [real(x)?, real(y)?, real(z)?]).to_string())),
+                    ("entityevent", [key, n]) => named(host, key).and_then(|e| Some(e.broadcast_event(&mut *host, n.parse().ok()?).to_string())),
+                    // All Horizon saves of it, as `/data get entity` says it; and what of it is loaded again, as `/data merge entity` does.
+                    ("entitydata", [key]) => named(host, key).and_then(|e| e.nbt(&mut *host)).map(|saved| {
+                        bridge::hand(Tag::Compound(saved));
+                        "tag".to_string()
+                    }),
+                    ("mergedata", [key, data @ ..]) => named(host, key).and_then(|e| e.uuid(&mut *host)).map(|uuid| {
+                        let id = format!("{uuid:032x}");
+                        let line = format!("data merge entity {}-{}-{}-{}-{} {}", &id[..8], &id[8..12], &id[12..16], &id[16..20], &id[20..], data.join(" "));
+                        host.commands().run_command_with_output(&line).success.to_string()
+                    }),
+                    // One of the game's arrows: whether it is critical, how many it goes through, who picks it up, what it harms by.
+                    ("arrow", [key]) => named(host, key).and_then(|e| host.projectile(e)).and_then(|p| {
+                        let who = match p.pickup(&*host)? {
+                            ArrowPickup::Allowed => "ALLOWED",
+                            ArrowPickup::CreativeOnly => "CREATIVE_ONLY",
+                            _ => "DISALLOWED",
+                        };
+                        Some(format!("{} {} {who} {}", p.critical(&*host) == Some(true), p.pierce_level(&*host).unwrap_or(0), bits(p.base_damage(&*host).unwrap_or(2.0))))
+                    }),
+                    ("setarrow", [key, what, value]) => named(host, key).and_then(|e| host.projectile(e)).and_then(|p| {
+                        Some(match *what {
+                            "critical" => p.set_critical(&mut *host, *value == "true"),
+                            "pierce" => p.set_pierce_level(&mut *host, value.parse().ok()?).is_ok(),
+                            "damage" => p.set_base_damage(&mut *host, f64::from_bits(value.parse::<i64>().ok()? as u64)),
+                            "pickup" => {
+                                let who = match *value {
+                                    "ALLOWED" => ArrowPickup::Allowed,
+                                    "CREATIVE_ONLY" => ArrowPickup::CreativeOnly,
+                                    _ => ArrowPickup::Disallowed,
+                                };
+                                p.set_pickup(&mut *host, who)
+                            }
+                            _ => return None,
+                        }.to_string())
+                    }),
+                    // Whose it is, given it: nobody ("-"), or one of the world's.
+                    ("setowner", [key, who]) => named(host, key).and_then(|e| host.projectile(e)).map(|p| {
+                        let owner = if *who == "-" { None } else { named(host, who) };
+                        p.set_owner(&mut *host, owner).to_string()
+                    }),
+                    ("difficulty", []) => level.and_then(|l| l.difficulty(&*host)).map(str::to_string),
+                    ("localdifficulty", [x, y, z]) => level.zip(place(x, y, z)).and_then(|(l, at)| l.local_difficulty(&*host, at)).map(|d| format!("{} {}", d.base, d.effective.to_bits() as i32)),
                     ("discard", [key]) => named(host, key).map(|e| e.discard(&mut *host).to_string()),
                     ("unride", [key]) => named(host, key).map(|e| e.stop_riding(&mut *host).to_string()),
                     ("immune", [key, kind]) => named(host, key).map(|e| immune(host, e, kind).to_string()),
@@ -718,13 +860,6 @@ final class EntitiesRust {
                     ("knowsrecipe", [key, id]) => player(host, key).and_then(|p| p.has_discovered_recipe(&*host, id)).map(|b| b.to_string()),
                     ("playerbreaks", [key, x, y, z, _drops]) => player(host, key).and_then(|p| Some(p.destroy_block(&mut *host, whole([x, y, z])?, false).to_string())),
                     // ---- the level
-                    ("section", [x, y, z]) => level.and_then(|l| section(host, l, whole([x, y, z])?)),
-                    ("sectionempty", [x, y, z]) => level.and_then(|l| Some(section_empty(host, l, whole([x, y, z])?).to_string())),
-                    ("shape", [x, y, z, how, state]) => level.and_then(|l| {
-                        let kind = if *how == "collision" { BlockShapeKind::Collision } else { BlockShapeKind::Outline };
-                        let boxes = l.block_shape(&*host, host.block_state_id(&crate::ours(state))?, whole([x, y, z])?, kind)?;
-                        Some(boxes.iter().map(|b| b.map(|v| v.to_string()).join(" ")).collect::<Vec<_>>().join(";"))
-                    }),
                     ("sturdy", [x, y, z, face]) => level.and_then(|l| {
                         let face = match *face {
                             "down" => BlockFace::Down,
@@ -751,12 +886,46 @@ final class EntitiesRust {
                         None => "-".to_string(),
                     }),
                     ("intag", [registry, id, tag]) => in_tag(&*host, registry, id, tag),
-                    _ => return Err(()),
+                    _ => return of_blocks(host, level, what, words),
                 })
             }
 
             fn mob(host: &dyn ServerHost, key: &str) -> Option<MobRef> {
                 host.mob(named(host, key)?)
+            }
+
+            /// A number Horizon keeps of an entity, by the name the Java gives it (Entity.number). 1.21.1's `invulnerableTime` is two of them here: how long the living take no blow after one,
+            /// and how long another kind takes none at all.
+            fn number(host: &mut dyn ServerHost, e: EntityRef, which: &str) -> Option<String> {
+                let yes = |is: Option<bool>| i32::from(is == Some(true)).to_string();
+                Some(match which {
+                    "falldistance" => e.fall_distance(&*host).unwrap_or(0.0).to_string(),
+                    "invulnerabletime" => e.damage_cooldown_time(&*host).or_else(|| e.invulnerable_time(&*host)).unwrap_or(0).to_string(),
+                    "horizontalcollision" => yes(e.horizontal_collision(&*host)),
+                    "verticalcollision" => yes(e.vertical_collision(&*host)),
+                    "portalcooldown" => e.portal_cooldown(&*host).unwrap_or(0).to_string(),
+                    "frozen" => e.ticks_frozen(&*host).unwrap_or(0).to_string(),
+                    "arrows" => host.living(e)?.arrow_count(&mut *host).unwrap_or(0).to_string(),
+                    "stingers" => host.living(e)?.stinger_count(&mut *host).unwrap_or(0).to_string(),
+                    "absorption" => host.living(e)?.absorption(&*host).unwrap_or(0.0).to_string(),
+                    "noactiontime" => host.mob(e)?.no_action_time(&*host).unwrap_or(0).to_string(),
+                    _ => return None,
+                })
+            }
+
+            fn set_number(host: &mut dyn ServerHost, e: EntityRef, which: &str, value: &str) -> Option<bool> {
+                Some(match which {
+                    "falldistance" => e.set_fall_distance(&mut *host, real(value)?),
+                    "invulnerabletime" if host.living(e).is_some() => e.set_damage_cooldown_time(&mut *host, value.parse().ok()?),
+                    "invulnerabletime" => e.set_invulnerable_time(&mut *host, value.parse().ok()?),
+                    "portalcooldown" => e.set_portal_cooldown(&mut *host, value.parse().ok()?),
+                    "frozen" => e.set_ticks_frozen(&mut *host, value.parse().ok()?),
+                    "arrows" => host.living(e)?.set_arrow_count(&mut *host, value.parse().ok()?),
+                    "stingers" => host.living(e)?.set_stinger_count(&mut *host, value.parse().ok()?),
+                    "absorption" => host.living(e)?.set_absorption(&mut *host, value.parse().ok()?),
+                    "noactiontime" => host.mob(e)?.set_no_action_time(&mut *host, value.parse().ok()?),
+                    _ => return None,
+                })
             }
 
             /// One of the mod's own, made in Horizon's world as its Java made it: its UUID, where it is, how it is turned and goes. Its number, "-" when it
@@ -1009,6 +1178,7 @@ final class EntitiesRust {
                 say('O', entity.is_vehicle(host));
                 say('Y', entity.is_invisible(host));
                 say('w', entity.pose(host).map(|p| p == "swimming"));
+                say('g', entity.glowing(host));
                 if let Some(l) = living {
                     say('B', l.baby(host));
                     say('Z', l.is_sleeping(host));
@@ -1283,13 +1453,179 @@ final class EntitiesRust {
 
     private static final String RAYS = """
             /// A section of a chunk whole: its states, then how many of which in a row, along x, then z, then y (HorizonSections); "-" where it isn't loaded.
-            fn section(host: &dyn ServerHost, level: LevelRef, at: [i32; 3]) -> Option<String> {
+            fn box_of(numbers: &[&str]) -> Option<[f64; 6]> {
+                let all: Vec<f64> = numbers.iter().filter_map(|n| n.parse().ok()).collect();
+                all.try_into().ok()
+            }
+
+            /// A roll of a loot table where that is, with that tool, for that one ("-": none).
+            fn loot(host: &mut dyn ServerHost, level: Option<LevelRef>, table: &str, at: [&str; 3], whom: &str, tool: &str) -> Option<String> {
+                let at = [at[0].parse().ok()?, at[1].parse().ok()?, at[2].parse().ok()?];
+                let whom = if whom == "-" { None } else { named(host, whom) };
+                let tool = stack(host, tool)?;
+                let rolled = level?.roll_loot(&mut *host, table, at, tool.as_ref(), whom).ok()??;
+                bridge::hand(Tag::List(rolled.iter().filter_map(|s| s.to_nbt(&*host)).map(Tag::Compound).collect()));
+                Some("tag".to_string())
+            }
+
+            /// What is asked of a level's blocks besides: `plain` is as long as a text may be here.
+            fn of_blocks(host: &mut dyn ServerHost, level: Option<LevelRef>, what: &str, words: &[&str]) -> Told {
+                Ok(match (what, words) {
+                    // One of the game's ticks now, as its time comes.
+                    ("blocktick", [x, y, z]) => level.zip(whole([x, y, z])).map(|(l, at)| l.block_tick(&mut *host, at).to_string()),
+                    ("blocksof", about) => level.and_then(|l| blocks_of(host, l, about)),
+                    ("section", [x, y, z]) => level.and_then(|l| section(host, l, whole([x, y, z])?, 16)),
+                    ("cube", [x, y, z]) => level.and_then(|l| section(host, l, whole([x, y, z])?, 8)),
+                    ("validspawn", [state, kind]) => host.block_state_id(&crate::ours(state)).and_then(|s| host.block_states().is_valid_spawn(s, kind)).map(|may| may.to_string()),
+                    // The blocks alone, as one who isn't there meets them.
+                    ("collides", numbers) => level.and_then(|l| l.has_collisions(&*host, box_of(numbers)?)).map(|met| met.to_string()),
+                    ("boxes", numbers) => level.and_then(|l| {
+                        let all = l.collision_boxes(&*host, box_of(numbers)?)?;
+                        let boxes = all.iter().flatten().map(|v| v.to_string()).collect::<Vec<_>>().join(" ");
+                        Some(boxes + &snow_in(&*host, l, box_of(numbers)?))
+                    }),
+                    ("sectionempty", [x, y, z]) => level.and_then(|l| Some(section_empty(host, l, whole([x, y, z])?).to_string())),
+                    ("shape", [x, y, z, how, state]) => level.and_then(|l| {
+                        let kind = match *how {
+                            "collision" => BlockShapeKind::Collision,
+                            "visual" => BlockShapeKind::Visual,
+                            _ => BlockShapeKind::Outline,
+                        };
+                        let boxes = l.block_shape(&*host, host.block_state_id(&crate::ours(state))?, whole([x, y, z])?, kind)?;
+                        Some(boxes.iter().map(|b| b.map(|v| v.to_string()).join(" ")).collect::<Vec<_>>().join(";"))
+                    }),
+                    ("unleash", [key, falls]) => named(host, key).map(|e| e.detach_leash(&mut *host, *falls == "true").to_string()),
+                    // Of a server's own data alone: a client's packs have none.
+                    ("datafiles", [folder, suffix]) => Some(host.list_resources(PackType::ServerData, folder, suffix).iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",")),
+                    ("nameshown", [key]) => named(host, key).and_then(|e| e.custom_name_visible(&*host)).map(|shown| shown.to_string()),
+                    ("titles", [key, how, about @ ..]) => player(host, key).and_then(|p| titles(host, p, how, about)),
+                    ("bossbar", [id, how, about @ ..]) => boss_bar(host, id, how, about).map(|done| done.to_string()),
+                    ("team", [how, of]) => Some(team(host, how, of).unwrap_or_else(|| "-".to_string())),
+                    _ => return Err(()),
+                })
+            }
+
+            /// What shows over a player's screen: a title, the line under it, one over their hotbar, how long they last.
+            fn titles(host: &mut dyn ServerHost, player: PlayerRef, how: &str, about: &[&str]) -> Option<String> {
+                let done = match (how, about) {
+                    ("times", [come, stay, go]) => player.title_times(host, come.parse().ok()?, stay.parse().ok()?, go.parse().ok()?),
+                    ("clear", [reset]) => player.clear_title(host, *reset == "true"),
+                    (_, json) => {
+                        let text = host.text_from_json(&json.join(" ")).ok().flatten()?;
+                        match how {
+                            "title" => player.title(host, text),
+                            "subtitle" => player.subtitle(host, text),
+                            _ => player.action_bar(host, text),
+                        }
+                        .ok()?
+                    }
+                };
+                Some(done.to_string())
+            }
+
+            /// The bars the mod's Java has made since this world is open: Horizon would keep them with it.
+            fn bar_name(id: &str) -> String {
+                format!("{MOD}:horizon_bar/{id}")
+            }
+
+            fn boss_bar(host: &mut dyn ServerHost, id: &str, how: &str, about: &[&str]) -> Option<bool> {
+                let name = bar_name(id);
+                if how == "new" {
+                    let text = host.text_from_json(&about.join(" ")).ok().flatten()?;
+                    let bar = host.create_boss_bar(&name, text).ok()??;
+                    return Some(bar.set_max(host, 100_000));
+                }
+                let bar = host.boss_bar(&name)?;
+                let (one, yes) = (about.first().copied().unwrap_or(""), about.first() == Some(&"true"));
+                Some(match how {
+                    "name" => {
+                        let text = host.text_from_json(&about.join(" ")).ok().flatten()?;
+                        bar.set_name(host, text).ok()?
+                    }
+                    "value" => bar.set_value(host, one.parse().ok()?),
+                    "color" => bar.set_color(host, mod_api::BossBarColor::from_name(one)?),
+                    "overlay" => bar.set_overlay(host, mod_api::BossBarOverlay::from_name(one)?),
+                    "visible" => bar.set_visible(host, yes),
+                    "darken" => bar.set_darken_screen(host, yes),
+                    "music" => bar.set_play_boss_music(host, yes),
+                    "fog" => bar.set_create_world_fog(host, yes),
+                    "add" => {
+                        let who = player(host, one)?;
+                        bar.add_player(host, who)
+                    }
+                    "drop" => {
+                        let who = player(host, one)?;
+                        bar.remove_player(host, who)
+                    }
+                    "remove" => bar.remove(host),
+                    _ => return None,
+                })
+            }
+
+            /// A world opens: the bars an earlier server of the mod's left in it go, as NeoForge's do with their server.
+            pub fn forget_bars(host: &mut dyn ServerHost) {
+                let ours = bar_name("");
+                for bar in host.boss_bars() {
+                    if bar.id(&*host).is_some_and(|id| id.starts_with(&ours)) {
+                        bar.remove(host);
+                    }
+                }
+            }
+
+            /// A team, by its name, by one of its own, or what it is: Horizon gives none its name.
+            fn team(host: &dyn ServerHost, how: &str, of: &str) -> Option<String> {
+                static KNOWN: std::sync::Mutex<Vec<TeamRef>> = std::sync::Mutex::new(Vec::new());
+                let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+                if how == "is" {
+                    let team = known.get(of.parse::<usize>().ok()?)?.clone();
+                    let color = match team.clone().color(host)? {
+                        TeamColorSetting::Color(color) => color.name(),
+                        _ => "-",
+                    };
+                    return Some(format!("{} {color}", team.friendly_fire(host)?));
+                }
+                let found = if how == "named" { host.team(of)? } else { host.team_of(&ScoreHolder::Name(of.to_string()))? };
+                let at = known.iter().position(|t| *t == found).unwrap_or_else(|| {
+                    known.push(found);
+                    known.len() - 1
+                });
+                Some(at.to_string())
+            }
+
+            /// Where some blocks are in the chunks of a box that are loaded: each three numbers.
+            fn blocks_of(host: &dyn ServerHost, level: LevelRef, about: &[&str]) -> Option<String> {
+                let [x0, z0, x1, z1, blocks] = about else {
+                    return None;
+                };
+                let [x0, z0, x1, z1] = [x0, z0, x1, z1].map(|n| n.parse::<i32>().unwrap_or(0));
+                let keys: Vec<BlockKey> = blocks.split(',').filter_map(|id| host.block_key(id)).collect();
+                let mut all = Vec::new();
+                for z in z0..=z1 {
+                    for x in x0..=x1 {
+                        let Some(chunk) = level.chunk_ref(host, [x, z]).filter(|c| c.loaded(host)) else {
+                            continue;
+                        };
+                        let sections: std::collections::BTreeSet<i32> = keys.iter().filter_map(|k| chunk.sections_with_block(host, *k)).flatten().collect();
+                        for section in sections {
+                            for n in 0..4096 {
+                                let at = [x * 16 + n % 16, section * 16 + n / 256, z * 16 + n / 16 % 16];
+                                if level.block_state(host, at).is_some_and(|s| keys.contains(&s.block())) {
+                                    all.extend(at.map(|n| n.to_string()));
+                                }
+                            }
+                        }
+                    }
+                }
+                Some(all.join(" "))
+            }
+
+            fn section(host: &dyn ServerHost, level: LevelRef, at: [i32; 3], wide: i32) -> Option<String> {
                 if !level.is_loaded(host, at) {
                     return Some("-".to_string());
                 }
                 let (mut states, mut rows): (Vec<BlockState>, Vec<(usize, u32)>) = (Vec::new(), Vec::new());
-                for n in 0..4096 {
-                    let state = level.block_state(host, [at[0] + (n & 15), at[1] + (n >> 8), at[2] + (n >> 4 & 15)])?;
+                for n in 0..wide * wide * wide {
+                    let state = level.block_state(host, [at[0] + n % wide, at[1] + n / (wide * wide), at[2] + n / wide % wide])?;
                     if let Some((which, many)) = rows.last_mut().filter(|(which, _)| states[*which] == state) {
                         let _ = which;
                         *many += 1;
@@ -1307,6 +1643,87 @@ final class EntitiesRust {
             }
 
             /// Whether there is only air in one; none is loaded there: only air, too.
+            /// The size of each of the mod's own that live, as its Java says it is now, by its number: young, grown, larger or smaller; none once it is gone.
+            static SIZES: std::sync::Mutex<std::collections::BTreeMap<u32, [f32; 3]>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+            pub fn sized(entity: u32, size: Option<[f32; 3]>) {
+                let mut all = SIZES.lock().unwrap_or_else(|e| e.into_inner());
+                match size {
+                    Some(size) => all.insert(entity, size),
+                    None => all.remove(&entity),
+                };
+            }
+
+            pub fn size(entity: u32) -> Option<[f32; 3]> {
+                SIZES.lock().unwrap_or_else(|e| e.into_inner()).get(&entity).copied()
+            }
+
+            /// Who was held by a block, how much, and at which of the server's ticks.
+            static STUCK: std::sync::Mutex<std::collections::BTreeMap<u32, ([f64; 3], i32)>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+            /// How much one is held back by the blocks it is in, as the mod's Java said of them this turn or the last.
+            pub fn held_back(entity: u32) -> Option<[f64; 3]> {
+                let now = TICKS.load(std::sync::atomic::Ordering::Relaxed);
+                STUCK.lock().unwrap_or_else(|e| e.into_inner()).get(&entity).filter(|(_, at)| now - at <= 1).map(|s| s.0)
+            }
+
+            /// The server's ticks, and at which each was last struck by another, for as long as that is remembered.
+            pub static TICKS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+            static STRUCK: std::sync::Mutex<std::collections::BTreeMap<u32, i32>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+            pub fn struck(entity: u32) {
+                STRUCK.lock().unwrap_or_else(|e| e.into_inner()).insert(entity, TICKS.load(std::sync::atomic::Ordering::Relaxed));
+            }
+
+            /// A tick of the server's is over.
+            pub fn ticked() {
+                let now = TICKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if now % 100 == 0 {
+                    STRUCK.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, at| now - *at <= 100);
+                }
+                STUCK.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, (_, at)| now - *at < 1);
+            }
+
+            /// Where there is powder snow in a box, after "|": it stops some alone, which its Java says.
+            fn snow_in(host: &dyn ServerHost, level: LevelRef, b: [f64; 6]) -> String {
+                static SNOW: std::sync::OnceLock<Option<BlockKey>> = std::sync::OnceLock::new();
+                let Some(snow) = SNOW.get_or_init(|| host.block_key("minecraft:powder_snow")) else {
+                    return String::new();
+                };
+                let mut at = Vec::new();
+                for x in b[0].floor() as i32..=b[3].floor() as i32 {
+                    for y in b[1].floor() as i32..=b[4].floor() as i32 {
+                        for z in b[2].floor() as i32..=b[5].floor() as i32 {
+                            if level.block(host, [x, y, z]) == Some(*snow) {
+                                at.push(format!("{x} {y} {z}"));
+                            }
+                        }
+                    }
+                }
+                if at.is_empty() { String::new() } else { format!("|{}", at.join(" ")) }
+            }
+
+            /// How high each fluid stands in a box, from its bottom.
+            fn fluids_in(host: &dyn ServerHost, level: LevelRef, b: [f64; 6]) -> String {
+                let mut deep: std::collections::BTreeMap<String, f64> = std::collections::BTreeMap::new();
+                for x in b[0].floor() as i32..b[3].ceil() as i32 {
+                    for y in b[1].floor() as i32..b[4].ceil() as i32 {
+                        for z in b[2].floor() as i32..b[5].ceil() as i32 {
+                            let Some(high) = level.fluid_height(host, [x, y, z]).filter(|h| *h > 0.0) else {
+                                continue;
+                            };
+                            let top = f64::from(y as f32 + high);
+                            let Some(state) = level.fluid_state(host, [x, y, z]).filter(|s| top >= b[1] && !s.is_empty()) else {
+                                continue;
+                            };
+                            let there = deep.entry(state.fluid.id(host)).or_insert(0.0);
+                            *there = there.max(top - b[1]);
+                        }
+                    }
+                }
+                deep.iter().map(|(id, high)| format!("{id} {high}")).collect::<Vec<_>>().join(";")
+            }
+
             fn section_empty(host: &dyn ServerHost, level: LevelRef, at: [i32; 3]) -> bool {
                 let mut air: Option<BlockState> = None;
                 !level.is_loaded(host, at)

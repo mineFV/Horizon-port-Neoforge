@@ -203,7 +203,9 @@ final class ServerTags {
         String missing = null;
         Map<String, Set<String>> lost = new TreeMap<>();
         if (gameJar == null || !Files.isRegularFile(gameJar)) {
-            missing = "the game's own jar isn't beside that SDK" + (gameJar == null ? "" : " (" + gameJar + ")") + ": which tags it dropped since the mod's Minecraft isn't known, and none is carried";
+            // Written in the package too, which goes to others: where in the launcher's folder, not whose that folder is.
+            Path within = gameJar == null || gameJar.getNameCount() < 4 ? null : gameJar.subpath(gameJar.getNameCount() - 4, gameJar.getNameCount());
+            missing = "the game's own jar isn't beside that SDK" + (within == null ? "" : " (" + within + " in the launcher's folder)") + ": which tags it dropped since the mod's Minecraft isn't known, and none is carried";
         } else {
             Tags now = read(gameJar, "minecraft");
             for (Map.Entry<String, Object> registry : Json.object(root.get("game")).entrySet()) {

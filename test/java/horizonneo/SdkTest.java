@@ -415,7 +415,17 @@ final class SdkTest {
                     {"data/m/recipe/odd.json", "{\"type\": \"m:unknown\"}"},
                     {"data/m/loot_table/blocks/a.json", "{\"pools\": [{\"entries\": [{\"type\": \"minecraft:item\", \"functions\": [{\"function\": \"minecraft:copy_components\"}]}]}]}"},
                     {"data/m/loot_table/blocks/b.json", "{\"pools\": [{\"entries\": [{\"type\": \"m:contents\"}]}]}"},
-                    {"data/m/worldgen/structure/ore.json", "{}"},
+                    {"data/m/worldgen/noise/ore.json", "{}"}, {"data/m/enchantment/sharp.json", "{}"},
+                    // Its structures: one of the game's types with all it is made of; one of a type of the mod's, and the set that is made of it alone; one whose template isn't there.
+                    {"data/m/worldgen/structure/camp.json", "{\"type\": \"minecraft:jigsaw\", \"start_pool\": \"m:camp\"}"},
+                    {"data/m/worldgen/structure_set/camp.json", "{\"structures\": [{\"structure\": \"m:camp\"}], \"placement\": {\"type\": \"minecraft:random_spread\"}}"},
+                    {"data/m/worldgen/template_pool/camp.json", "{\"fallback\": \"minecraft:empty\", \"elements\": [{\"element\": {\"element_type\": \"minecraft:single_pool_element\", \"location\": \"m:camp/tent\", \"processors\": \"m:old\"}}]}"},
+                    {"data/m/worldgen/processor_list/old.json", "{\"processors\": [{\"processor_type\": \"minecraft:rule\"}]}"}, {"data/m/structure/camp/tent.nbt", ""},
+                    {"data/m/worldgen/structure/tower.json", "{\"type\": \"m:level_jigsaw\", \"start_pool\": \"m:camp\"}"},
+                    {"data/m/worldgen/structure_set/tower.json", "{\"structures\": [{\"structure\": \"m:tower\"}]}"},
+                    {"data/m/worldgen/template_pool/lost.json", "{\"elements\": [{\"element\": {\"element_type\": \"minecraft:single_pool_element\", \"location\": \"m:lost\"}}]}"},
+                    // A registry of its own that a data pack fills, and what a reload listener of its reads.
+                    {"data/m/m/wood/oak.json", "{}"}, {"data/m/rituals/rain.json", "{}"},
                     {"data/m/advancement/x.json", "{}"},
                     {"data/c/tags/item/ingots.json", "{}"},
                     {"data/m/horizon/block/cube.json", "{}"},
@@ -428,13 +438,18 @@ final class SdkTest {
             }
             SdkPack.Filtered kept = SdkPack.filter(files, Set.of("m"), Map.of("m:crushing", "m:crushing", "m:mek_data", "minecraft:crafting", "m:melting", "minecraft:smelting"));
             c.same("kept", Set.of("data/m/recipe/plain.json", "data/m/recipe/crush.json", "data/m/recipe/kit.json", "data/m/loot_table/blocks/a.json", "data/c/tags/item/ingots.json",
-                    "data/m/horizon/block/cube.json", "data/m/damage_type/rad.json", "assets/m/lang/en_us.json"), kept.kept().keySet());
+                    "data/m/horizon/block/cube.json", "data/m/damage_type/rad.json", "assets/m/lang/en_us.json", "data/m/worldgen/structure/camp.json", "data/m/worldgen/structure_set/camp.json",
+                    "data/m/worldgen/template_pool/camp.json", "data/m/worldgen/processor_list/old.json", "data/m/structure/camp/tent.nbt", "data/m/m/wood/oak.json", "data/m/rituals/rain.json"), kept.kept().keySet());
             c.same("the serializers registered, each with its type", List.of(new SdkRust.Serializer("m:crushing", "m:crushing"), new SdkRust.Serializer("m:mek_data", "minecraft:crafting")), kept.serializers());
             c.same("left out, by why", Map.of(
                     "recipes of m:melting, whose type is minecraft:smelting: a kind of the mod's own for a type of the game's, not ported", List.of("data/m/recipe/melt.json"),
                     "recipes of m:unknown, whose recipe type the facts don't give", List.of("data/m/recipe/odd.json"),
                     "loot tables naming m:contents, which only the mod registers", List.of("data/m/loot_table/blocks/b.json"),
-                    "data/<namespace>/worldgen/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet", List.of("data/m/worldgen/structure/ore.json"),
+                    "data/<namespace>/worldgen/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet", List.of("data/m/worldgen/noise/ore.json"),
+                    "data/<namespace>/enchantment/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet", List.of("data/m/enchantment/sharp.json"),
+                    "structures naming m:level_jigsaw, which only the mod registers", List.of("data/m/worldgen/structure/tower.json"),
+                    "sets of structures made of what is left out or isn't there (m:tower)", List.of("data/m/worldgen/structure_set/tower.json"),
+                    "pools of structures made of what is left out or isn't there (m:lost)", List.of("data/m/worldgen/template_pool/lost.json"),
                     "advancements without criteria", List.of("data/m/advancement/x.json")),
                     kept.leftOut());
             String readme = SdkPack.readme("m", kept, List.of(), List.of());
@@ -519,15 +534,27 @@ final class SdkTest {
             c.yes("nor a class that isn't there", !SdkPack.declares(standIns, "m/Nowhere", "isBarVisible", SdkPack.BAR));
             Path lookFacts = Files.writeString(savedDir.resolve("look-facts.json"), "{\"items\": {\"m:block\": {\"class\": \"net.minecraft.world.item.BlockItem\"}, "
                     + "\"m:plain\": {\"class\": \"java.lang.Object\"}, \"minecraft:stick\": {\"class\": \"net.minecraft.world.item.Item\"}, \"m:nameless\": {}}}");
-            SdkPack.writeItemLooks(savedDir, lookFacts, standIns);
+            SdkPack.writeItemLooks(savedDir, lookFacts, standIns, savedDir);
             SdkPack.ItemLooks itemLooks = SdkPack.itemLooks(savedDir.resolve(SdkPack.ITEM_LOOKS), Set.of("m:block", "m:plain"));
             // Item's own but NeoForge's: useOn, use; how long, how, its ticks, let go, its end; carried, hit, dug with, on a living thing, after a hit; how fast it digs, what it harvests.
             int own = 1 | 2 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 16384 | 1 << 16 | 1 << 24;
             c.same("which ways of using it their code says, by their bits", Map.of("m:block", own), itemLooks.uses());
             // A bow's: what the stand-in of the game's class does of it, which no template of Horizon's gives a mod's (seen in the game: it wasn't drawn at all, 2026-12-25).
             ClassData bow = ClassData.parse(empty("m/Bow", "net/minecraft/world/item/BowItem"));
-            SdkPack.writeItemLooks(savedDir, Files.writeString(savedDir.resolve("bow-facts.json"), "{\"items\": {\"m:bow\": {\"class\": \"m.Bow\"}}}"), Map.of("m/Bow", bow));
+            SdkPack.writeItemLooks(savedDir, Files.writeString(savedDir.resolve("bow-facts.json"), "{\"items\": {\"m:bow\": {\"class\": \"m.Bow\"}}}"), Map.of("m/Bow", bow), savedDir);
             c.same("a bow used, for how long, how, and let go", Map.of("m:bow", 2 | 16 | 32 | 128), SdkPack.itemLooks(savedDir.resolve(SdkPack.ITEM_LOOKS), Set.of("m:bow")).uses());
+            // What its blocks do, by the template the content declares them on: a crop on a crop does nothing more, on a plain block all that its stand-in does.
+            Files.createDirectories(savedDir.resolve("data/m/horizon/block"));
+            Files.writeString(savedDir.resolve("data/m/horizon/block/flax.json"), "{\"template\": \"minecraft:dirt\"}");
+            Files.writeString(savedDir.resolve("data/m/horizon/block/corn.json"), "{\"template\": \"minecraft:wheat\"}");
+            String crop = "[\"net.minecraft.world.level.block.CropBlock\", \"net.minecraft.world.level.block.BushBlock\", \"" + Declarations.BLOCK + "\"]";
+            Path blockFacts = Files.writeString(savedDir.resolve("block-facts.json"), "{\"blocks\": {\"m:flax\": {\"class\": " + crop + "}, \"m:corn\": {\"class\": " + crop + "}, \"minecraft:wheat\": {\"class\": " + crop
+                    + "}, \"minecraft:dirt\": {\"class\": [\"" + Declarations.BLOCK + "\"]}}}");
+            SdkPack.writeItemLooks(savedDir, blockFacts, Map.of(), savedDir);
+            Map<String, Integer> does = SdkPack.itemLooks(savedDir.resolve(SdkPack.ITEM_LOOKS), Set.of()).does();
+            c.same("what a block does that its template doesn't", Map.of("m:flax", 1 << 1 | 1 << 3 | 1 << 8 | 1 << 10 | 1 << 15), does);
+            c.yes("in the types' table", SdkRust.types(List.of(), List.of(), List.of(), List.of(), hooked, List.of(), List.of(), new SdkPack.ItemLooks(List.of(), List.of(), Map.of(), Map.of(), List.of(), does), List.of(),
+                    List.of()).contains("pub const DOES: &[(&str, u32)] = &[\n    (\"m:flax\", 34058),\n];"));
             c.same("the mod's items with their own bar", List.of("m:block"), itemLooks.bars());
             c.same("and with their own tooltip lines", List.of("m:block"), itemLooks.tooltips());
             c.same("only those the content declares", List.of(), SdkPack.itemLooks(savedDir.resolve(SdkPack.ITEM_LOOKS), Set.of()).bars());

@@ -19,7 +19,7 @@ final class LooksRust {
             //! draws (`{MOD}:drawn`, a model loader), then for each stack drawn, for where it puts them (a special model of the same name); the models that change by
             //! numbers of the mod's are chosen by its Java (`{MOD}:overrides`). Written by horizon-port-neoforge.
             use mod_api::{
-                BakeModelLoaderEvent, BlockEntityDrawContext, ClientHost, Compound, ItemModelUpdateEvent, ItemStack, ModelLoaderQuad, SpecialModelPart, SpecialModelRenderer, Tag,
+                BakeModelLoaderEvent, BlockEntityDrawContext, ClientHost, Compound, ItemModelTransform, ItemModelUpdateEvent, ItemStack, ModelLoaderQuad, SpecialModelPart, SpecialModelQuad, SpecialModelRenderer, Tag,
                 TerrainMaterial, TerrainModelOptions, TerrainShade,
             };
 
@@ -28,6 +28,9 @@ final class LooksRust {
 
             pub const DRAWN: &str = "{MOD}:drawn";
             pub const OVERRIDES: &str = "{MOD}:overrides";
+            /// An item whose model the mod's own code makes (ItemModels, made): the same as it is held, and as it is used, which its faces may follow from frame to frame.
+            pub const MADE: &str = "{MOD}:made";
+            pub const USED: &str = "{MOD}:used";
             /// In how many heights a fluid in an item is drawn (ItemModels.HEIGHTS).
             const HEIGHTS: i32 = {HEIGHTS};
 
@@ -210,8 +213,75 @@ final class LooksRust {
                 }
             }
 
+            /// Who has the stack a node was last chosen for in use: whether this client's player, for how long still, and the seed its model is given.
+            static USING: std::sync::Mutex<(bool, i32, i32)> = std::sync::Mutex::new((false, 0, 0));
+
+            /// The faces of a model the mod's own code makes, where it is shown, turned as the mod turns it there.
+            pub struct Made;
+
+            impl SpecialModelRenderer for Made {
+                fn extract(&self, host: &dyn ClientHost, stack: &ItemStack, config: &Tag) -> Result<Vec<SpecialModelPart>, String> {
+                    let Some(tag) = stack.to_nbt(host) else {
+                        return Ok(Vec::new());
+                    };
+                    let display = text(config, "display").unwrap_or_default();
+                    let used = field(config, "type").is_some() && text(config, "type").as_deref() == Some(USED);
+                    let (local, remaining, seed) = if used { *USING.lock().unwrap_or_else(|e| e.into_inner()) } else { (false, 0, 0) };
+                    static FACES: crate::Looked<std::sync::Arc<Vec<Face>>> = crate::Looked::new();
+                    let key = format!("{display} {used} {local} {remaining} {seed} {tag:?}");
+                    let faces = FACES.get(key, || {
+                        std::sync::Arc::new(faces(&bridge::item_made(&tag, &display, (local, used, remaining), seed, &mut draws::client(host)).unwrap_or_default()))
+                    });
+                    let (mut quads, mut colors): (Vec<SpecialModelQuad>, Vec<u32>) = (Vec::new(), Vec::new());
+                    for face in faces.iter().filter(|f| f.sprite) {
+                        let tint = colors.iter().position(|c| *c == face.color).unwrap_or_else(|| {
+                            colors.push(face.color);
+                            colors.len() - 1
+                        });
+                        for turned in [false, true] {
+                            if turned && !face.both {
+                                continue;
+                            }
+                            let order = if turned { [0, 3, 2, 1] } else { [0, 1, 2, 3] };
+                            let mut quad = SpecialModelQuad::new(order.map(|k| face.at[k]), order.map(|k| face.uv[k]), draws::sprite(&face.picture));
+                            quad.tint_index = Some(tint as u32);
+                            quads.push(quad);
+                        }
+                    }
+                    Ok(vec![SpecialModelPart::from_quads(quads).with_tints(colors).with_item_transform(ItemModelTransform::IDENTITY)])
+                }
+            }
+
+            /// An item of the mod's whose code may make its model: whether it does is asked once of each; one that doesn't is drawn from its files.
+            fn made(host: &dyn ClientHost, event: &mut ItemModelUpdateEvent<'_>) {
+                static OURS: std::sync::Mutex<std::collections::BTreeMap<String, bool>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+                let Some(item) = text(event.config, "item") else {
+                    return;
+                };
+                let known = OURS.lock().unwrap_or_else(|e| e.into_inner()).get(&item).copied();
+                let ours = known.unwrap_or_else(|| {
+                    let ours = event.stack.to_nbt(host).is_some_and(|tag| bridge::item_made(&tag, "none", (false, false, 0), 0, &mut draws::client(host)).is_some());
+                    OURS.lock().unwrap_or_else(|e| e.into_inner()).insert(item, ours);
+                    ours
+                });
+                if !ours {
+                    event.models.push("plain".to_string());
+                    return;
+                }
+                let owner = event.owner.map_or((false, false, 0), |o| (o.is_local_player, o.using_this_item, o.use_item_remaining_ticks));
+                *USING.lock().unwrap_or_else(|e| e.into_inner()) = (owner.0, owner.2, event.seed);
+                let shown = event.display.name();
+                // A shelf, which 1.21.1 hasn't, shows it as a frame does.
+                let shown = if shown == "on_shelf" { "fixed" } else { shown };
+                event.models.push(if owner.1 { format!("{shown}_used") } else { shown.to_string() });
+            }
+
             /// A model that changes by numbers of the mod's: the last of its overrides those of this stack are enough for, as Minecraft 1.21.1 takes it; `base` where none is.
             pub fn choose(host: &dyn ClientHost, event: &mut ItemModelUpdateEvent<'_>) {
+                if event.kind == MADE {
+                    made(host, event);
+                    return;
+                }
                 if event.kind != OVERRIDES {
                     return;
                 }

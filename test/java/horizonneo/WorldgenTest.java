@@ -138,8 +138,8 @@ final class WorldgenTest {
             c.yes("without the config: left out, with why", String.valueOf(Worldgen.of(resources, Set.of("m"), Map.of()).leftOut().get("data/m/worldgen/configured_feature/tin_small.json")).contains("the facts don't have it"));
 
             SdkPack.Filtered packed = SdkPack.filter(resources, Set.of("m"), Map.of(), configs);
-            c.yes("the package writes them, a structure left out as ever", packed.rewritten().containsKey("data/m/worldgen/placed_feature/tin_small.json")
-                    && packed.leftOut().values().stream().anyMatch(l -> l.contains("data/m/worldgen/structure/hut.json")) && !packed.kept().containsKey("data/m/worldgen/configured_feature/plain.json")
+            c.yes("the package writes them, and has a structure of a type of the game's as it is (Structures)", packed.rewritten().containsKey("data/m/worldgen/placed_feature/tin_small.json")
+                    && packed.kept().containsKey("data/m/worldgen/structure/hut.json") && !packed.kept().containsKey("data/m/worldgen/configured_feature/plain.json")
                     && packed.rewritten().containsKey("data/m/worldgen/feature/plain.json") && !packed.rewritten().containsKey("data/m/worldgen/configured_feature/plain.json"));
         } finally {
             Checks.delete(dir);
