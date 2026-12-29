@@ -237,7 +237,7 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
 
     /** Its properties'. */
     public float getExplosionResistance() {
-        if (horizonOther()) {
+        if (horizonOther() || horizonCopies()) {
             String[] said = HorizonGameBlocks.said(defaultBlockState());
             if (said == null) throw new UnsupportedOperationException("the explosion resistance of " + this + " isn't known where no world answers (horizon-port-neoforge)");
             return Float.intBitsToFloat(Integer.parseInt(said[3]));

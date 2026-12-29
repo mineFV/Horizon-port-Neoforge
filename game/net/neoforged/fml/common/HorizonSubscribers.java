@@ -42,11 +42,11 @@ public final class HorizonSubscribers {
     }
 
     /**
-     * An event of the client's sent to the mod's @EventBusSubscriber classes for the client alone: this side
-     * registers none of them (the side is the dedicated server's), and what the mod's own screens need of them is asked so
-     * (HorizonScreens: which screen each menu type has).
+     * An event of the client's on the mod's bus: what its constructor added, then its @EventBusSubscriber classes for the client alone, as FML registers these once it has run. This side
+     * registers none of them on the bus (the side is the dedicated server's), and what the mod's own screens need of them is asked so (HorizonScreens: which screen each menu type has).
      */
-    public static void client(String modId, net.neoforged.bus.api.Event event) {
+    public static void client(String modId, IEventBus modBus, net.neoforged.bus.api.Event event) {
+        modBus.post(event);
         for (int i = 0, n = count(); i < n; i++) {
             int flags = flags(i);
             if ((flags & 11) != 9 || !modId.equals(modid(i))) continue;

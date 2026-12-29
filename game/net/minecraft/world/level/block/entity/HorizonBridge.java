@@ -1036,7 +1036,7 @@ public final class HorizonBridge {
         net.minecraft.client.gui.screens.HorizonScreens.registered(screens -> {
             if (own() == null) return;
             String mod = own().getModId();
-            net.neoforged.fml.common.HorizonSubscribers.client(mod, new net.neoforged.neoforge.client.event.RegisterMenuScreensEvent(screens));
+            net.neoforged.fml.common.HorizonSubscribers.client(mod, own().getEventBus(), new net.neoforged.neoforge.client.event.RegisterMenuScreensEvent(screens));
             net.minecraft.client.HorizonClient.looks(event -> client(mod, event));
         });
         return true;
@@ -1045,7 +1045,7 @@ public final class HorizonBridge {
     /** An event of the client's for what the mod's screens are drawn with: what its listeners do besides (its renderers in the world) may refuse, and is said. */
     private static void client(String mod, net.neoforged.bus.api.Event event) {
         try {
-            net.neoforged.fml.common.HorizonSubscribers.client(mod, event);
+            net.neoforged.fml.common.HorizonSubscribers.client(mod, own().getEventBus(), event);
         } catch (UnsupportedOperationException | LinkageError e) {
             com.mojang.logging.LogUtils.getLogger().warn(event.getClass().getSimpleName() + ": a listener of the mod's client stopped: " + net.minecraft.HorizonRefused.why(e));
         }
@@ -1305,7 +1305,8 @@ public final class HorizonBridge {
             stack.applyComponents(net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, whole).getComponentsPatch());
             any = true;
         }
-        if (!any || !(entity instanceof net.neoforged.neoforge.items.IItemHandlerModifiable handler)) return;
+        net.neoforged.neoforge.items.IItemHandlerModifiable handler = any ? own(entity) : null;
+        if (handler == null) return;
         // A stack is in the item when the item is another without it; one a loot function of the mod's own took may be anywhere, and no slot spills in NeoForge.
         boolean own = copies.indexOf('\n') >= 0;
         StringBuilder slots = new StringBuilder();
@@ -1341,11 +1342,24 @@ public final class HorizonBridge {
     // ---- its item slots, which Horizon keeps (the block's container) ----
 
     /**
-     * How many item slots the block entity has for Horizon's container: those of its own item handler with no side
-     * (NeoForge's IItemHandler, which Mekanism's machines are themselves), else none.
+     * The block entity's own slots, which Horizon's container keeps: its own as an item handler, which Mekanism's machines are themselves; else those of the game's container it is, as most furnaces and
+     * chests; else those of the handler it gives with no side, most often a field of its. Null where none of these lets a slot be set.
      */
+    private static net.neoforged.neoforge.items.IItemHandlerModifiable own(BlockEntity entity) {
+        if (entity instanceof net.neoforged.neoforge.items.IItemHandlerModifiable handler) return handler;
+        if (entity instanceof net.minecraft.world.Container container) return new net.neoforged.neoforge.items.wrapper.InvWrapper(container);
+        return sided(entity, -1) instanceof net.neoforged.neoforge.items.IItemHandlerModifiable handler ? handler : null;
+    }
+
+    /** As own, one whose slots can only be looked at too. */
+    private static net.neoforged.neoforge.items.IItemHandler looked(BlockEntity entity) {
+        return entity instanceof net.neoforged.neoforge.items.IItemHandler handler ? handler : own(entity);
+    }
+
+    /** How many item slots the block entity has for Horizon's container (own), none else. */
     public static int slots(BlockEntity entity) {
-        return entity instanceof net.neoforged.neoforge.items.IItemHandler h ? h.getSlots() : 0;
+        net.neoforged.neoforge.items.IItemHandler handler = looked(entity);
+        return handler == null ? 0 : handler.getSlots();
     }
 
     /**
@@ -1354,7 +1368,7 @@ public final class HorizonBridge {
      * takes one more: a hopper of Horizon's then finds room there as long as the mod's slot has some.
      */
     public static CompoundTag slotItem(BlockEntity entity, int slot) {
-        net.neoforged.neoforge.items.IItemHandler handler = (net.neoforged.neoforge.items.IItemHandler) entity;
+        net.neoforged.neoforge.items.IItemHandler handler = looked(entity);
         net.minecraft.world.item.ItemStack stack = handler.getStackInSlot(slot);
         int most = stack.getMaxStackSize();
         if (!stack.isEmpty() && stack.getCount() >= most) {
@@ -1371,7 +1385,8 @@ public final class HorizonBridge {
      * back there.
      */
     public static void slotChanged(BlockEntity entity, net.minecraft.world.item.ItemStack[] seen, int slot, CompoundTag was, CompoundTag now) {
-        if (!(entity instanceof net.neoforged.neoforge.items.IItemHandlerModifiable handler)) return;
+        net.neoforged.neoforge.items.IItemHandlerModifiable handler = own(entity);
+        if (handler == null) return;
         net.minecraft.world.item.ItemStack held = handler.getStackInSlot(slot), before = net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, was),
                 after = net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, now), kind = before.isEmpty() ? after : before;
         boolean one = held.getCount() != before.getCount() && (held.isEmpty() || net.minecraft.world.item.ItemStack.isSameItemSameComponents(held, kind))
@@ -1386,7 +1401,8 @@ public final class HorizonBridge {
 
     /** Its slots set to what they held when they were looked at (sawSlot). */
     public static void slotsBack(BlockEntity entity, net.minecraft.world.item.ItemStack[] seen) {
-        if (!(entity instanceof net.neoforged.neoforge.items.IItemHandlerModifiable handler)) return;
+        net.neoforged.neoforge.items.IItemHandlerModifiable handler = own(entity);
+        if (handler == null) return;
         for (int i = 0; i < seen.length; i++) handler.setStackInSlot(i, seen[i].copy());
     }
 
@@ -1397,7 +1413,7 @@ public final class HorizonBridge {
 
     /** The first slot from `from` on that no longer holds what it did, which is then what was seen of it; -1 when there is none. */
     public static int changedSlot(BlockEntity entity, net.minecraft.world.item.ItemStack[] seen, int from) {
-        net.neoforged.neoforge.items.IItemHandler handler = (net.neoforged.neoforge.items.IItemHandler) entity;
+        net.neoforged.neoforge.items.IItemHandler handler = looked(entity);
         for (int i = from; i < seen.length; i++) {
             net.minecraft.world.item.ItemStack now = handler.getStackInSlot(i), before = seen[i] == null ? net.minecraft.world.item.ItemStack.EMPTY : seen[i];
             if (net.minecraft.world.item.ItemStack.matches(before, now)) continue;
@@ -1405,6 +1421,14 @@ public final class HorizonBridge {
             return i;
         }
         return -1;
+    }
+
+    /** What the game's hoppers reach through a side: its item handler there, else the container it is, by its sides where it tells them apart. */
+    private static net.neoforged.neoforge.items.IItemHandler reached(BlockEntity entity, int side) {
+        net.neoforged.neoforge.items.IItemHandler handler = sided(entity, side);
+        if (handler != null || side < 0) return handler;
+        if (entity instanceof net.minecraft.world.WorldlyContainer container) return new net.neoforged.neoforge.items.wrapper.SidedInvWrapper(container, net.minecraft.core.Direction.values()[side]);
+        return entity instanceof net.minecraft.world.Container container ? new net.neoforged.neoforge.items.wrapper.InvWrapper(container) : null;
     }
 
     /** Its item handler through a side (Direction's number; -1: none in particular); null where it has none. */
@@ -1417,7 +1441,7 @@ public final class HorizonBridge {
      * that stack put there, how many of it went in; 4, `amount` taken out of it, how many came; 5, as 3, only tried; 6, as 3.
      */
     public static int sideItems(BlockEntity entity, int side, int what, int slot, CompoundTag tag, int amount) {
-        net.neoforged.neoforge.items.IItemHandler handler = sided(entity, side);
+        net.neoforged.neoforge.items.IItemHandler handler = reached(entity, side);
         if (handler == null) return -1;
         if (what == 0) return handler.getSlots();
         if (slot >= handler.getSlots()) return 0;
@@ -1435,7 +1459,7 @@ public final class HorizonBridge {
      * change which one it is ("slot"), how many more it would hold ("by") and one of them ("one"). Horizon's own slot changes instead, in its transaction, and the Java is given it.
      */
     public static CompoundTag sideMoves(BlockEntity entity, int side, int what, int slot, CompoundTag tag, int amount) {
-        net.neoforged.neoforge.items.IItemHandlerModifiable own = (net.neoforged.neoforge.items.IItemHandlerModifiable) entity;
+        net.neoforged.neoforge.items.IItemHandlerModifiable own = own(entity);
         net.minecraft.world.item.ItemStack[] before = new net.minecraft.world.item.ItemStack[own.getSlots()];
         for (int i = 0; i < before.length; i++) before[i] = own.getStackInSlot(i).copy();
         CompoundTag moves = new CompoundTag();
@@ -1456,7 +1480,7 @@ public final class HorizonBridge {
     /** What each of that handler's slots holds, by its number: one of it saved, and how many ("n" before the number). */
     public static CompoundTag sideHolds(BlockEntity entity, int side) {
         CompoundTag holds = new CompoundTag();
-        net.neoforged.neoforge.items.IItemHandler handler = sided(entity, side);
+        net.neoforged.neoforge.items.IItemHandler handler = reached(entity, side);
         for (int i = 0; handler != null && i < handler.getSlots(); i++) {
             net.minecraft.world.item.ItemStack stack = handler.getStackInSlot(i);
             if (stack.isEmpty()) continue;
@@ -1468,7 +1492,7 @@ public final class HorizonBridge {
 
     /** The slot looked at: what it holds now is what was seen of it. */
     public static void sawSlot(BlockEntity entity, net.minecraft.world.item.ItemStack[] seen, int slot) {
-        seen[slot] = ((net.neoforged.neoforge.items.IItemHandler) entity).getStackInSlot(slot).copy();
+        seen[slot] = looked(entity).getStackInSlot(slot).copy();
     }
 
     /**
@@ -1524,11 +1548,12 @@ public final class HorizonBridge {
 
     /**
      * Its slot `slot` set to the stack saved as `tag` (an empty compound: nothing), as its handler sets a slot
-     * (IItemHandlerModifiable.setStackInSlot, on the block entity itself: through its capability with no side,
-     * Mekanism's proxy is read-only); false when its handler sets none.
+     * (IItemHandlerModifiable.setStackInSlot, on its own slots: through its capability with no side,
+     * Mekanism's proxy is read-only); false when none of them can be set.
      */
     public static boolean setSlotItem(BlockEntity entity, int slot, CompoundTag tag) {
-        if (!(entity instanceof net.neoforged.neoforge.items.IItemHandlerModifiable h)) return false;
+        net.neoforged.neoforge.items.IItemHandlerModifiable h = own(entity);
+        if (h == null) return false;
         h.setStackInSlot(slot, net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag));
         return true;
     }

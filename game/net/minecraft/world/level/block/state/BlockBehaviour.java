@@ -180,6 +180,11 @@ public abstract class BlockBehaviour implements FeatureElement {
         return getCollisionShape(state, level, pos, context);
     }
 
+    /** Not the game's: whether its properties copy those of a block of the game's, which Horizon answers for. */
+    protected final boolean horizonCopies() {
+        return properties != null && properties.horizonFrom != null;
+    }
+
     /** Not the game's: its properties' resistance to explosions. */
     protected final float horizonResistance() {
         return properties.explosionResistance;
@@ -214,8 +219,13 @@ public abstract class BlockBehaviour implements FeatureElement {
         net.minecraft.world.level.material.PushReaction pushReaction;
         boolean noCollission, noOcclusion, noLootTable, liquid, replaceable, dynamicShape, requiresCorrectToolForDrops, isAir;
         net.minecraft.world.level.block.SoundType soundType;
-        /** The block of the game's whose properties these copy, which aren't known: its states refuse what they'd tell. */
-        String horizonUnknown;
+        /**
+         * The block of the game's whose properties these copy (its own aren't known here): what a block made of them says of itself is what Horizon says of that very block, which the package declares as NeoForge
+         * had it (`dump`), what the mod set since the copy among it.
+         */
+        net.minecraft.world.level.block.Block horizonFrom;
+        /** Whether the mod has said since what a piston does. */
+        boolean horizonPushed;
 
         public Properties sound(net.minecraft.world.level.block.SoundType soundType) {
             this.soundType = soundType;
@@ -224,15 +234,15 @@ public abstract class BlockBehaviour implements FeatureElement {
 
         /**
          * Observed (probe/BlockItemProbe.java, legacy): a copy of a block's properties, which its states answer as the
-         * block's do. A block of the game's (but air) has properties that aren't known: so has the copy.
+         * block's do. Those of a block of the game's (but air) are Horizon's to say (horizonFrom).
          */
         public static Properties ofLegacyCopy(BlockBehaviour block) {
             Properties from = block.properties;
             if (block instanceof net.minecraft.world.level.block.Block b && b.horizonOther()) {
                 if (!BlockStateBase.AIR.contains(String.valueOf(b.horizonId()))) {
-                    Properties unknown = new Properties();
-                    unknown.horizonUnknown = String.valueOf(b);
-                    return unknown;
+                    Properties theirs = new Properties();
+                    theirs.horizonFrom = b;
+                    return theirs;
                 }
                 from = BlockStateBase.AIR_PROPERTIES;
             }
@@ -252,7 +262,8 @@ public abstract class BlockBehaviour implements FeatureElement {
             copy.requiresCorrectToolForDrops = from.requiresCorrectToolForDrops;
             copy.isAir = from.isAir;
             copy.soundType = from.soundType;
-            copy.horizonUnknown = from.horizonUnknown;
+            copy.horizonFrom = from.horizonFrom;
+            copy.horizonPushed = from.horizonPushed;
             copy.randomTicks = from.randomTicks;
             copy.friction = from.friction;
             copy.speedFactor = from.speedFactor;
@@ -291,6 +302,7 @@ public abstract class BlockBehaviour implements FeatureElement {
 
         public Properties pushReaction(net.minecraft.world.level.material.PushReaction reaction) {
             pushReaction = reaction;
+            horizonPushed = true;
             return this;
         }
 
@@ -553,10 +565,6 @@ public abstract class BlockBehaviour implements FeatureElement {
                 if (AIR.contains(String.valueOf(owner.horizonId()))) return AIR_PROPERTIES;
                 throw new UnsupportedOperationException(what + " of " + owner + " isn't known: a block of the game's or of another mod's (horizon-port-neoforge)");
             }
-            if (owner.properties.horizonUnknown != null) {
-                throw new UnsupportedOperationException(what + " of " + owner + " isn't known: its properties copy those of " + owner.properties.horizonUnknown
-                        + ", a block of the game's (horizon-port-neoforge)");
-            }
             return owner.properties;
         }
 
@@ -568,24 +576,29 @@ public abstract class BlockBehaviour implements FeatureElement {
             return owner.horizonOther() && !AIR.contains(String.valueOf(owner.horizonId()));
         }
 
+        /** Whether Horizon is asked how hard it is, its light and whether it is replaced: others(), and a block of the mod's whose properties copy a block's of the game's. */
+        private boolean asked() {
+            return others() || !owner.horizonOther() && owner.properties.horizonFrom != null;
+        }
+
         /** What Horizon's world says of it ("stateinfo"), at a place; refused when no world answers. */
         private String said(int at, String what) {
             String[] said = net.minecraft.world.level.block.HorizonGameBlocks.said((BlockState) this);
-            if (said == null) own(what);
+            if (said == null) throw new UnsupportedOperationException(what + " of " + owner + " isn't known where no world answers: it is Horizon's to say (horizon-port-neoforge)");
             return said[at];
         }
 
         /** Observed: its block's say; a block of the game's by the rules its states follow (HorizonGameBlocks.fluid). */
         public net.minecraft.world.level.material.FluidState getFluidState() {
             if (others()) return net.minecraft.world.level.block.HorizonGameBlocks.fluid((BlockState) this);
-            own("its fluid");
             return owner.getFluidState((BlockState) this);
         }
 
         /** Observed (`standins --horizon-src`): Properties.air(); of the game's blocks, the three airs alone (essais' explore BlockFluids). */
         public boolean isAir() {
             if (others()) return false;
-            return own("whether it is air").isAir;
+            // Whatever its properties copy, it isn't air: a copy of the game's own is of a block that is there.
+            return owner.horizonOther() || owner.properties.isAir;
         }
 
         /**
@@ -595,7 +608,6 @@ public abstract class BlockBehaviour implements FeatureElement {
          */
         public boolean hasBlockEntity() {
             if (owner.horizonOther() && !AIR.contains(String.valueOf(owner.horizonId()))) return owner.horizonHasBlockEntity();
-            own("whether it has a block entity");
             return owner instanceof net.minecraft.world.level.block.EntityBlock;
         }
 
@@ -646,7 +658,7 @@ public abstract class BlockBehaviour implements FeatureElement {
 
         /** Observed: its block's destroy time, wherever it is; Horizon's for a block of its game's. */
         public float getDestroySpeed(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
-            if (others()) return Float.intBitsToFloat(Integer.parseInt(said(1, "its destroy speed")));
+            if (asked()) return Float.intBitsToFloat(Integer.parseInt(said(1, "its destroy speed")));
             return own("its destroy speed").destroyTime;
         }
 
@@ -658,19 +670,20 @@ public abstract class BlockBehaviour implements FeatureElement {
         /** Observed: Properties.liquid(); of the game's blocks, water, lava and a bubble column alone. */
         public boolean liquid() {
             if (others()) return net.minecraft.world.level.block.HorizonGameBlocks.liquid((BlockState) this);
-            return own("whether it is a liquid").liquid;
+            Properties p = own("whether it is a liquid");
+            return p.liquid || p.horizonFrom != null && p.horizonFrom.defaultBlockState().liquid();
         }
 
         /** Observed: unless Properties.noOcclusion() or noCollission(); of the game's blocks, by HorizonGameBlocks.occludes. */
         public boolean canOcclude() {
             if (others()) return net.minecraft.world.level.block.HorizonGameBlocks.occludes((BlockState) this);
             Properties p = own("whether it occludes");
-            return !p.noOcclusion && !p.noCollission;
+            return !p.noOcclusion && !p.noCollission && (p.horizonFrom == null || p.horizonFrom.defaultBlockState().canOcclude());
         }
 
         /** Observed: Properties.replaceable(); Horizon's for a block of its game's. */
         public boolean canBeReplaced() {
-            if (others()) return said(0, "whether it can be replaced").equals("true");
+            if (asked()) return said(0, "whether it can be replaced").equals("true");
             return own("whether it can be replaced").replaceable;
         }
 
@@ -689,7 +702,7 @@ public abstract class BlockBehaviour implements FeatureElement {
 
         /** Observed (probe/LightProbe.java): its properties' light (lightLevel), none when none was given; not its block's own in the world. */
         public int getLightEmission() {
-            if (others()) return Integer.parseInt(said(2, "its light"));
+            if (asked()) return Integer.parseInt(said(2, "its light"));
             Properties p = own("its light");
             return p.lightEmission.applyAsInt((BlockState) this);
         }
@@ -769,11 +782,14 @@ public abstract class BlockBehaviour implements FeatureElement {
             return others() ? net.minecraft.world.level.block.HorizonGameBlocks.replaced((BlockState) this, useContext.getItemInHand()) : owner.canBeReplaced((BlockState) this, useContext);
         }
 
-        /** What a piston does to it: its block's say, else its properties'; one of the game's isn't known. */
+        /** What a piston does to it: its block's say, else its properties'; one of the game's by HorizonGameBlocks.pushed. */
         public net.minecraft.world.level.material.PushReaction getPistonPushReaction() {
             net.minecraft.world.level.material.PushReaction says = getBlock().getPistonPushReaction((BlockState) this);
             if (says != null) return says;
-            net.minecraft.world.level.material.PushReaction set = own("what a piston does to it").pushReaction;
+            if (others()) return net.minecraft.world.level.block.HorizonGameBlocks.pushed(owner);
+            Properties p = own("what a piston does to it");
+            if (p.horizonFrom != null && !p.horizonPushed) return net.minecraft.world.level.block.HorizonGameBlocks.pushed(p.horizonFrom);
+            net.minecraft.world.level.material.PushReaction set = p.pushReaction;
             return set == null ? net.minecraft.world.level.material.PushReaction.NORMAL : set;
         }
 
