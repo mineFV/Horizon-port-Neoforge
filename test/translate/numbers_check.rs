@@ -203,7 +203,7 @@ fn main() {
         p("casts", n.to_string(), show(shapes__casts(n)));
         p("arrays", n.to_string(), show(shapes__arrays(n)));
         p("same", n.to_string(), show(shapes__same(n)));
-        p("callNever", n.to_string(), show(shapes__call_never(None, n)));
+        p("callNever", n.to_string(), show(shapes__call_never(&None, n)));
     }
     // The game's positions and directions, through the translator's stand-ins (game/).
     for a in INTS {
@@ -377,12 +377,18 @@ fn main() {
         p("turned", f(angle), both);
     }
     if let Ok(made) = std::env::var("HORIZONNEO_MADE") {
-        p("made", String::new(), text(folders__made(jstring(&made))));
+        p("made", String::new(), text(folders__made(&jstring(&made))));
     }
     for n in [1, 2, 5, 100] {
         p("ring", n.to_string(), show(rings__ring(n)));
         p("mixed", n.to_string(), text(rings__mixed(n)));
     }
+    for n in [0, 1, 4] {
+        p("loopHandler", n.to_string(), text(moves__loop_handler(n)));
+        p("reassigned", n.to_string(), text(moves__reassigned(n)));
+    }
+    p("twoThreads", "200".to_string(), text(moves__two_threads(200)));
+    p("allArrays", String::new(), text(moves__all_arrays()));
     std::thread::Builder::new().stack_size(1 << 20).spawn(cycles).unwrap().join().unwrap();
 }
 

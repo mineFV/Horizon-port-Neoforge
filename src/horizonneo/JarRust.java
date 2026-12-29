@@ -310,8 +310,22 @@ final class JarRust {
             }
             Map<Id, List<Need>> written = fewest(world, needs);
             Map<Id, String> names = names(written.keySet());
+            // BridgeRust and tests call HorizonBridge/HorizonMekanism with owned Ref arguments: keep a thin pub wrapper
+            // of the original name while translated code calls the borrowed `&Ref` body (`ji_*`).
+            Map<Id, String> internal = new HashMap<>(names);
+            Set<Id> wrapped = new TreeSet<>();
+            if (world.bridged) {
+                for (Id id : written.keySet()) {
+                    if (!id.owner().equals(BridgeRust.BRIDGE) && !id.owner().equals(BridgeRust.MEKANISM)) continue;
+                    ClassData.Method m = bodies.get(id);
+                    if (m == null || !m.isStatic()) continue;
+                    if (ClassData.parameters(id.descriptor()).stream().noneMatch(p -> JavaWorld.kind(p) == 'A')) continue;
+                    internal.put(id, "ji_" + names.get(id));
+                    wrapped.add(id);
+                }
+            }
             functionNames = names;
-            Writing w = new Writing(world, written, names);
+            Writing w = new Writing(world, written, internal);
             w.at.putAll(at);
             translated.clear();
             StringBuilder functions = new StringBuilder();
@@ -322,8 +336,8 @@ final class JarRust {
                 w.writing = id;
                 try {
                     boolean refusesWhole = whole.containsKey(id);
-                    MethodRust.Done done = refusesWhole ? MethodRust.writeRefusing(id.owner(), bodies.get(id), names.get(id), whole.get(id), world, w)
-                            : MethodRust.write(id.owner(), bodies.get(id), owners.get(id).pool, names.get(id), world, w);
+                    MethodRust.Done done = refusesWhole ? MethodRust.writeRefusing(id.owner(), bodies.get(id), internal.get(id), whole.get(id), world, w)
+                            : MethodRust.write(id.owner(), bodies.get(id), owners.get(id).pool, internal.get(id), world, w);
                     functions.append('\n').append(done.rust());
                     helpers.addAll(done.helpers());
                     if (world.jar.contains(id.owner())) {
@@ -347,7 +361,23 @@ final class JarRust {
             }
             w.writing = null;
             if (again) continue;
-            functions.append(exports(world, w, names));
+            functions.append(exports(world, w, internal));
+            for (Id id : wrapped) {
+                List<String> ps = ClassData.parameters(id.descriptor());
+                String r = ClassData.returns(id.descriptor());
+                StringBuilder sig = new StringBuilder(), args = new StringBuilder();
+                for (int k = 0; k < ps.size(); k++) {
+                    if (k > 0) {
+                        sig.append(", ");
+                        args.append(", ");
+                    }
+                    sig.append('p').append(k).append(": ").append(MethodRust.rust(ps.get(k)));
+                    args.append(JavaWorld.kind(ps.get(k)) == 'A' ? "&p" : "p").append(k);
+                }
+                functions.append("\n#[allow(dead_code, non_snake_case)]\npub fn ").append(names.get(id)).append('(').append(sig)
+                        .append(") -> JR<").append(r.equals("V") ? "()" : MethodRust.rust(r)).append("> {\n    ")
+                        .append(internal.get(id)).append('(').append(args).append(")\n}\n");
+            }
             rust = w.module(translated.size(), methods, fromModel, helpers, functions.toString());
             for (Id id : w.refusing) refusing.put(id, why.getOrDefault(id, "it isn't written: no translated method reaches it"));
             // The dispatchers are written with the module: which of their calls refuse on some classes, and who makes them.
@@ -409,14 +439,15 @@ final class JarRust {
         if (made == null) return "";
         String mod = made.owner();
         List<String> args = new ArrayList<>();
-        for (String p : ClassData.parameters(made.descriptor())) args.add(p.equals(BUS) ? "bus.clone()" : "container.clone()");
+        for (String p : ClassData.parameters(made.descriptor())) args.add(p.equals(BUS) ? "&bus" : "&container");
+        JavaWorld.Counts n = world.counts(mod);
         return "\n/// The mod's object (" + mod.replace('/', '.') + "), made as NeoForge makes it when it loads the mod: its class\n"
                 + "/// initialized, then its constructor run, given what it asks for of its event bus and its container. What the\n/// bridge calls first.\n"
                 + "#[allow(dead_code)]\npub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {\n"
                 + "    let _ = (&bus, &container);\n"
                 + "    " + w.init(mod) + "()?;\n"
-                + "    let o = jnew(" + w.id(mod) + ", b\"" + world.layout(mod) + "\");\n"
-                + "    " + names.get(made) + "(o.clone()" + (args.isEmpty() ? "" : ", " + String.join(", ", args)) + ")?;\n    Ok(o)\n}\n";
+                + "    let o = jnew(" + w.id(mod) + ", " + n.i() + ", " + n.j() + ", " + n.f() + ", " + n.a() + ");\n"
+                + "    " + names.get(made) + "(&o" + (args.isEmpty() ? "" : ", " + String.join(", ", args)) + ")?;\n    Ok(o)\n}\n";
     }
 
     /** The jar's one @Mod class a server makes; "" when it has none, or several. */
@@ -1131,6 +1162,9 @@ final class JarRust {
             parts.append("// library model's (horizon-port-neoforge's lib/, translated here too).\n");
             parts.append("// ").append(translated).append(" of ").append(methods).append(" methods of the mod, and ").append(fromModel)
                     .append(" of the library model; translation.md says why the others aren't.\n");
+            int maxId = 0;
+            for (int id : world.ids().values()) if (id > maxId) maxId = id;
+            parts.append("#[allow(dead_code)]\nconst JCLASS_COUNT: usize = ").append(maxId + 1).append(";\n");
             parts.append(RUNTIME);
             parts.append(CYCLES);
             parts.append(never());
@@ -1256,9 +1290,10 @@ final class JarRust {
             }
             JavaWorld.FieldAt idSlot = world.field(MethodRust.CLASS, "id", "I", false);
             if (idSlot.why() != null) throw new IllegalStateException("the library model's Class has no id field");
+            JavaWorld.Counts classCounts = world.counts(MethodRust.CLASS);
             return "\n// ---- class objects: one for each type, and their tables ----\n"
                     + "#[allow(dead_code)]\nconst JCLASS: u32 = " + world.id(MethodRust.CLASS) + ";\n"
-                    + "#[allow(dead_code)]\nconst JCLASS_LAYOUT: &[u8] = b\"" + world.layout(MethodRust.CLASS) + "\";\n"
+                    + "#[allow(dead_code)]\nconst JCLASS_COUNTS: (usize, usize, usize, usize) = (" + classCounts.i() + ", " + classCounts.j() + ", " + classCounts.f() + ", " + classCounts.a() + ");\n"
                     + "#[allow(dead_code)]\nconst JOBJECT: u32 = " + world.id(JavaWorld.OBJECT) + ";\n"
                     + "#[allow(dead_code)]\nconst JCLONEABLE: u32 = " + world.id("java/lang/Cloneable") + ";\n"
                     + "#[allow(dead_code)]\nconst JSERIALIZABLE: u32 = " + world.id("java/io/Serializable") + ";\n"
@@ -1313,14 +1348,13 @@ final class JarRust {
 
                     /// The one class object of a type.
                     #[allow(dead_code)]
+                    #[inline]
                     fn jclass_object(c: u32) -> Ref {
-                        static OBJECTS: LazyLock<Mutex<std::collections::HashMap<u32, Ref>>> = LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
-                        let mut objects = jlock(&*OBJECTS);
-                        objects
-                            .entry(c)
-                            .or_insert_with(|| {
-                                let o = jnew(JCLASS, JCLASS_LAYOUT);
-                                jset(&o, JCLASS_ID, Value::I(c as i32));
+                        static OBJECTS: LazyLock<Box<[OnceLock<Ref>]>> = LazyLock::new(|| (0..JCLASS_COUNT).map(|_| OnceLock::new()).collect());
+                        OBJECTS[c as usize]
+                            .get_or_init(|| {
+                                let o = jnew(JCLASS, JCLASS_COUNTS.0, JCLASS_COUNTS.1, JCLASS_COUNTS.2, JCLASS_COUNTS.3);
+                                jset_i(&o, JCLASS_ID, c as i32);
                                 o
                             })
                             .clone()
@@ -1398,9 +1432,10 @@ final class JarRust {
                 for (int i = 0; i < providers.size(); i++) {
                     String p = providers.get(i);
                     names.append("        (").append(s).append(", ").append(i).append(") => ").append(MethodRust.rustText(p.replace('/', '.'))).append(",\n");
+                    JavaWorld.Counts pc = world.counts(p);
                     make.append("        (").append(s).append(", ").append(i).append(") => {\n            ").append(init(p)).append("()?;\n            let o = jnew(")
-                            .append(world.id(p)).append(", b\"").append(world.layout(p)).append("\");\n            ").append(functions.get(new Id(p, "<init>", "()V")))
-                            .append("(o.clone())?;\n            Ok(o)\n        }\n");
+                            .append(world.id(p)).append(", ").append(pc.i()).append(", ").append(pc.j()).append(", ").append(pc.f()).append(", ").append(pc.a()).append(");\n            ").append(functions.get(new Id(p, "<init>", "()V")))
+                            .append("(&o)?;\n            Ok(o)\n        }\n");
                 }
             }
             return "\n// ---- ServiceLoader: the providers the jar lists (META-INF/services) ----\n"
@@ -1503,7 +1538,7 @@ final class JarRust {
                     + flags + "        _ => 0,\n    }\n}\n"
                     + "\n/// Its class's binary name, a dot and its name.\n#[allow(dead_code)]\nfn jsubscriber_name(id: i32) -> &'static str {\n    match id {\n"
                     + names + "        _ => \"?\",\n    }\n}\n"
-                    + "\n/// The method called with the event: on target, unless it is static.\n#[allow(dead_code, unused_variables)]\nfn jsubscriber_call(id: i32, target: Ref, event: Ref) -> JR<()> {\n    match id {\n"
+                    + "\n/// The method called with the event: on target, unless it is static.\n#[allow(dead_code, unused_variables)]\nfn jsubscriber_call(id: i32, target: &Ref, event: &Ref) -> JR<()> {\n    match id {\n"
                     + calls + "        _ => Ok(()),\n    }\n}\n"
                     + "\n/// The jar's @EventBusSubscriber classes, in the order of FML's scan.\n#[allow(dead_code)]\nconst JBUS_SUBSCRIBERS: &[u32] = &[" + types + "];\n"
                     + "\n/// 1: its sides hold the client; 2: the dedicated server; 8: it names a mod.\n#[allow(dead_code)]\nfn jbus_subscriber_flags(i: i32) -> i32 {\n    match i {\n"
@@ -1537,21 +1572,26 @@ final class JarRust {
             StringBuilder layouts = new StringBuilder();
             for (Map.Entry<String, String> e : Library.THROWN.entrySet()) {
                 b.append("#[allow(dead_code)]\nconst ").append(e.getKey()).append(": u32 = ").append(world.concrete(e.getValue()) ? world.id(e.getValue()) : 0).append(";\n");
-                if (world.concrete(e.getValue())) layouts.append("        ").append(e.getKey()).append(" => b\"").append(world.layout(e.getValue())).append("\",\n");
+                if (world.concrete(e.getValue())) {
+                    JavaWorld.Counts c = world.counts(e.getValue());
+                    layouts.append("        ").append(e.getKey()).append(" => (").append(c.i()).append(", ").append(c.j()).append(", ").append(c.f()).append(", ").append(c.a()).append("),\n");
+                }
             }
+            JavaWorld.Counts throwableCounts = world.counts("java/lang/Throwable");
             // Each exception the runtime makes has its class's fields (Throwable's suppressed ones among them).
-            b.append("\n/// The fields of an exception the runtime throws.\n#[allow(dead_code)]\nfn jthrown_layout(class: u32) -> &'static [u8] {\n    match class {\n")
-                    .append(layouts).append("        _ => b\"").append(world.layout("java/lang/Throwable")).append("\",\n    }\n}\n");
+            b.append("\n/// The field counts of an exception the runtime throws.\n#[allow(dead_code)]\nfn jthrown_counts(class: u32) -> (usize, usize, usize, usize) {\n    match class {\n")
+                    .append(layouts).append("        _ => (").append(throwableCounts.i()).append(", ").append(throwableCounts.j()).append(", ").append(throwableCounts.f()).append(", ").append(throwableCounts.a()).append("),\n    }\n}\n");
             String throwable = "java/lang/Throwable";
             JavaWorld.FieldAt message = world.field(throwable, "detailMessage", "Ljava/lang/String;", false);
             JavaWorld.FieldAt cause = world.field(throwable, "cause", "Ljava/lang/Throwable;", false);
             JavaWorld.FieldAt value = world.field(MethodRust.STRING, "value", "[C", false);
             if (message.why() != null || cause.why() != null || value.why() != null) throw new IllegalStateException("the library model lacks Throwable's or String's fields");
             String errorTest = typeTest("java/lang/Error");
+            JavaWorld.Counts stringCounts = world.counts(MethodRust.STRING);
             b.append("const JMESSAGE: usize = ").append(message.slot()).append(";\nconst JCAUSE: usize = ").append(cause.slot()).append(";\nconst JVALUE: usize = ")
                     .append(value.slot()).append(";\n");
             b.append("#[allow(dead_code)]\nconst JSTRING: u32 = ").append(world.id(MethodRust.STRING)).append(";\n");
-            b.append("#[allow(dead_code)]\nconst JSTRING_LAYOUT: &[u8] = b\"").append(world.layout(MethodRust.STRING)).append("\";\n");
+            b.append("#[allow(dead_code)]\nconst JSTRING_COUNTS: (usize, usize, usize, usize) = (").append(stringCounts.i()).append(", ").append(stringCounts.j()).append(", ").append(stringCounts.f()).append(", ").append(stringCounts.a()).append(");\n");
             b.append("\n/// Each class's binary name, as getClass().getName() gives it.\n#[allow(dead_code)]\nfn jclass_name(c: u32) -> &'static str {\n    match c {\n");
             for (Map.Entry<String, Integer> e : new TreeMap<>(world.ids()).entrySet()) {
                 String t = e.getKey();
@@ -1565,9 +1605,9 @@ final class JarRust {
                     /// A String of these UTF-16 units: a char array (class 3) in the model's String.
                     #[allow(dead_code)]
                     fn jstring_of(units: &[u16]) -> Ref {
-                        let chars = jobject(3, units.iter().map(|u| Value::I(*u as i32)).collect());
-                        let s = jnew(JSTRING, JSTRING_LAYOUT);
-                        jset(&s, JVALUE, Value::A(chars));
+                        let chars = jobject(3, JData::Char(units.iter().map(|u| AtomicU16::new(*u)).collect()));
+                        let s = jnew(JSTRING, JSTRING_COUNTS.0, JSTRING_COUNTS.1, JSTRING_COUNTS.2, JSTRING_COUNTS.3);
+                        %s(&s, JVALUE, chars);
                         s
                     }
 
@@ -1626,9 +1666,9 @@ final class JarRust {
                     /// A String's units.
                     #[allow(dead_code)]
                     fn jstring_units(s: &Ref) -> JR<Vec<u16>> {
-                        let chars = jga(jget(s, JVALUE)?);
-                        let units = jlock(&jobj(&chars)?.slots).iter().map(|v| jgi(v.clone()) as u16).collect();
-                        Ok(units)
+                        let chars = %s(s, JVALUE)?;
+                        let JData::Char(units) = &jobj(&chars)?.data else { unreachable!() };
+                        Ok(units.iter().map(|u| u.load(Ordering::Acquire)).collect())
                     }
 
                     /// A String as Rust text (unpaired surrogates as U+FFFD).
@@ -1656,9 +1696,10 @@ final class JarRust {
                     /// An exception the runtime throws, as its constructor with a message would make it: its cause not yet given.
                     #[allow(dead_code)]
                     fn jexception(class: u32, message: Option<&str>) -> Ref {
-                        let e = jnew(class, jthrown_layout(class));
-                        jset(&e, JMESSAGE, Value::A(message.map(jstring).unwrap_or(None)));
-                        jset(&e, JCAUSE, Value::A(e.clone()));
+                        let (ni, nj, nf, na) = jthrown_counts(class);
+                        let e = jnew(class, ni, nj, nf, na);
+                        jset_a(&e, JMESSAGE, message.map(jstring).unwrap_or(None));
+                        jset_a(&e, JCAUSE, e.clone());
                         e
                     }
 
@@ -1676,9 +1717,9 @@ final class JarRust {
                     #[allow(dead_code)]
                     fn jno_class(named: &str, binary: &str) -> Ref {
                         let cause = jexception(JID_CLASS_NOT_FOUND, Some(binary));
-                        jset(&cause, JCAUSE, Value::A(None));
+                        jset_a(&cause, JCAUSE, None);
                         let e = jexception(JID_NO_CLASS, Some(named));
-                        jset(&e, JCAUSE, Value::A(cause));
+                        jset_a(&e, JCAUSE, cause);
                         e
                     }
 
@@ -1689,8 +1730,8 @@ final class JarRust {
                             return e;
                         }
                         let x = jexception(JID_INITIALIZER, None);
-                        jset(&x, JMESSAGE, Value::A(None));
-                        jset(&x, JCAUSE, Value::A(e));
+                        jset_a(&x, JMESSAGE, None);
+                        jset_a(&x, JCAUSE, e);
                         x
                     }
 
@@ -1700,27 +1741,25 @@ final class JarRust {
                         let (mut said, mut now) = (String::new(), e.clone());
                         for _ in 0..8 {
                             let Some(o) = now else { break };
-                            let (message, cause) = {
-                                let slots = jlock(&o.slots);
-                                (slots.get(JMESSAGE).cloned(), slots.get(JCAUSE).cloned())
-                            };
+                            let message = o.jref_at(JMESSAGE);
+                            let cause = o.jref_at(JCAUSE);
                             if !said.is_empty() {
                                 said.push_str(", caused by ");
                             }
                             said.push_str(jclass_name(o.class));
-                            if let Some(Value::A(Some(m))) = message {
+                            if let Some(m) = message {
                                 said.push_str(": ");
                                 said.push_str(&jstring_text(&Some(m)));
                             }
                             // An exception with none is its own.
                             now = match cause {
-                                Some(Value::A(Some(c))) if !std::sync::Arc::ptr_eq(&c, &o) => Some(c),
+                                Some(c) if !std::sync::Arc::ptr_eq(&c, &o) => Some(c),
                                 _ => None,
                             };
                         }
                         if said.is_empty() { "null".to_string() } else { said }
                     }
-                    """.formatted(errorTest));
+                    """.formatted(value.once() ? "jset_af" : "jset_a", value.once() ? "jget_af" : "jget_a", errorTest));
             return b.toString();
         }
 
@@ -1805,23 +1844,25 @@ final class JarRust {
 
         String staticStore(String c) {
             StringBuilder b = new StringBuilder("\n/// The static fields of `" + c.replace('/', '.') + "`, as prepared before it initializes.\n");
-            b.append("static JSTATICS_").append(index(c)).append(": LazyLock<Mutex<Vec<Value>>> = LazyLock::new(|| Mutex::new(vec![");
-            List<String> values = new ArrayList<>();
+            b.append("static JSTATICS_").append(index(c)).append(": LazyLock<JStatics> = LazyLock::new(|| JStatics { i: Box::new([");
+            List<String> is = new ArrayList<>(), js = new ArrayList<>(), fs = new ArrayList<>(), as = new ArrayList<>();
             for (ClassData.Field f : world.statics(c)) {
                 char k = JavaWorld.kind(f.descriptor());
                 Object constant = f.constant();
-                if (constant instanceof String text) {
-                    values.add("Value::A(" + literal(text) + "())");
-                    continue;
+                switch (k) {
+                    case 'I' -> is.add("AtomicU32::new(" + (constant instanceof Number n ? bare(MethodRust.literal(n.intValue())) + " as u32" : "0") + ")");
+                    case 'F' -> is.add("AtomicU32::new(" + (constant instanceof Number n ? "f32::to_bits(" + bare(MethodRust.literal(n.floatValue())) + ")" : "0") + ")");
+                    case 'J' -> js.add("AtomicU64::new(" + (constant instanceof Number n ? bare(MethodRust.literal(n.longValue())) + " as u64" : "0") + ")");
+                    case 'D' -> js.add("AtomicU64::new(" + (constant instanceof Number n ? "f64::to_bits(" + bare(MethodRust.literal(n.doubleValue())) + ")" : "0") + ")");
+                    default -> {
+                        if (world.onceField(c, f)) fs.add(constant instanceof String text ? "OnceLock::from(" + literal(text) + "())" : "OnceLock::new()");
+                        else as.add(constant instanceof String text ? literal(text) + "()" : "None");
+                    }
                 }
-                values.add(constant instanceof Number n && k != 'A' ? MethodRust.wrap(k, bare(switch (k) {
-                    case 'J' -> MethodRust.literal(n.longValue());
-                    case 'F' -> MethodRust.literal(n.floatValue());
-                    case 'D' -> MethodRust.literal(n.doubleValue());
-                    default -> MethodRust.literal(n.intValue());
-                })) : "jzero(b'" + k + "')");
             }
-            b.append(String.join(", ", values)).append("]));\n");
+            b.append(String.join(", ", is)).append("]), j: Box::new([").append(String.join(", ", js))
+                    .append("]), f: Box::new([").append(String.join(", ", fs))
+                    .append("]), a: Mutex::new(Box::new([").append(String.join(", ", as)).append("])) });\n");
             return b.toString();
         }
 
@@ -1847,9 +1888,9 @@ final class JarRust {
             String owner = head.substring(0, head.lastIndexOf('.')), method = head.substring(head.lastIndexOf('.') + 1);
             List<String> params = ClassData.parameters(descriptor);
             String r = ClassData.returns(descriptor);
-            StringBuilder sig = new StringBuilder("this: Ref"), args = new StringBuilder("this");
+            StringBuilder sig = new StringBuilder("this: &Ref"), args = new StringBuilder("this");
             for (int k = 0; k < params.size(); k++) {
-                sig.append(", a").append(k).append(": ").append(MethodRust.rust(params.get(k)));
+                sig.append(", a").append(k).append(": ").append(MethodRust.rustParam(params.get(k)));
                 args.append(", a").append(k);
             }
             Map<String, List<Integer>> arms = new TreeMap<>();
@@ -1928,35 +1969,37 @@ final class JarRust {
                         pieces.add(literal(text.toString()) + "()");
                         text.setLength(0);
                         JavaWorld.FieldAt f = fields.get(k);
-                        String value = MethodRust.read("jget", f.kind()) + "(&this, " + f.slot() + ")?";
+                        String value = (f.once() ? "jget_af" : MethodRust.read("jget", f.kind())) + "(this, " + f.slot() + ")?";
                         String d = f.descriptor().length() == 1 && (f.descriptor().equals("B") || f.descriptor().equals("S")) ? "I" : f.descriptor();
-                        pieces.add(function(MethodRust.textOf(f.descriptor())) + "(" + Writing.toEdge(d, value) + ")?");
+                        String arg = f.kind() == 'A' ? "&" + value : Writing.toEdge(d, value);
+                        pieces.add(function(MethodRust.textOf(f.descriptor())) + "(" + arg + ")?");
                     }
                     text.append(']');
                     pieces.add(literal(text.toString()) + "()");
-                    b.append("fn ").append(name).append("(this: Ref) -> JR<Ref> {\n");
+                    b.append("fn ").append(name).append("(this: &Ref) -> JR<Ref> {\n");
                     b.append("    let parts = jnewarray(").append(world.id("[Ljava/lang/String;")).append(", b'A', ").append(pieces.size()).append(")?;\n");
-                    for (int k = 0; k < pieces.size(); k++) b.append("    japut(&parts, ").append(k).append(", Value::A(").append(pieces.get(k)).append("))?;\n");
-                    b.append("    ").append(function(MethodRust.CONCAT)).append("(parts)\n}\n");
+                    for (int k = 0; k < pieces.size(); k++) b.append("    japut_a(&parts, ").append(k).append(", ").append(pieces.get(k)).append(")?;\n");
+                    b.append("    ").append(function(MethodRust.CONCAT)).append("(&parts)\n}\n");
                 }
                 case "hashCode" -> {
-                    b.append("fn ").append(name).append("(this: Ref) -> JR<i32> {\n    let mut h: i32 = 0;\n");
+                    b.append("fn ").append(name).append("(this: &Ref) -> JR<i32> {\n    let mut h: i32 = 0;\n");
                     for (JavaWorld.FieldAt f : fields) {
-                        String value = MethodRust.read("jget", f.kind()) + "(&this, " + f.slot() + ")?";
+                        String value = (f.once() ? "jget_af" : MethodRust.read("jget", f.kind())) + "(this, " + f.slot() + ")?";
+                        String arg = f.kind() == 'A' ? "&" + value : Writing.toEdge(f.descriptor(), value);
                         b.append("    h = h.wrapping_mul(31).wrapping_add(").append(function(MethodRust.hashOf(f.descriptor()))).append('(')
-                                .append(Writing.toEdge(f.descriptor(), value)).append(")?);\n");
+                                .append(arg).append(")?);\n");
                     }
                     b.append("    Ok(h)\n}\n");
                 }
                 default -> {
-                    b.append("fn ").append(name).append("(this: Ref, o: Ref) -> JR<bool> {\n");
-                    b.append("    if jinstanceof(&o, ").append(typeTest(site.record())).append(") == 0 {\n        return Ok(false);\n    }\n");
+                    b.append("fn ").append(name).append("(this: &Ref, o: &Ref) -> JR<bool> {\n");
+                    b.append("    if jinstanceof(o, ").append(typeTest(site.record())).append(") == 0 {\n        return Ok(false);\n    }\n");
                     for (JavaWorld.FieldAt f : fields) {
-                        String g = MethodRust.read("jget", f.kind());
-                        String mine = g + "(&this, " + f.slot() + ")?", theirs = g + "(&o, " + f.slot() + ")?";
+                        String g = f.once() ? "jget_af" : MethodRust.read("jget", f.kind());
+                        String mine = g + "(this, " + f.slot() + ")?", theirs = g + "(o, " + f.slot() + ")?";
                         JarRust.Id eq = MethodRust.equalsOf(f.descriptor());
                         String differs = eq == null ? mine + " != " + theirs
-                                : f.kind() == 'A' ? "!" + function(eq) + "(" + mine + ", " + theirs + ")?"
+                                : f.kind() == 'A' ? "!" + function(eq) + "(&" + mine + ", &" + theirs + ")?"
                                 : function(eq) + "(" + mine + ", " + theirs + ")? != 0";
                         b.append("    if ").append(differs).append(" {\n        return Ok(false);\n    }\n");
                     }
@@ -1978,23 +2021,30 @@ final class JarRust {
             boolean direct = target != null && (target.access() & 0x0002) != 0;
             int kind = direct && (site.kind() == 5 || site.kind() == 9) ? 7 : site.kind();
             boolean runs = runs(site, kind, impl);
-            StringBuilder layout = new StringBuilder();
-            for (String c : captured) layout.append(JavaWorld.kind(c));
+            int ni = 0, nj = 0, na = 0;
+            int[] capSlot = new int[captured.size()];
+            for (int k = 0; k < captured.size(); k++) {
+                capSlot[k] = switch (JavaWorld.kind(captured.get(k))) {
+                    case 'I', 'F' -> ni++;
+                    case 'J', 'D' -> nj++;
+                    default -> na++;
+                };
+            }
             StringBuilder b = new StringBuilder("\n/// A lambda of `" + JavaWorld.type(ClassData.returns(site.site())).replace('/', '.')
                     + (runs ? "` that runs `" : "` that would run `") + site.owner().replace('/', '.') + "." + site.name() + site.descriptor()
                     + (runs ? "`.\n" : "`, which isn't translated: it refuses when run.\n"));
             b.append("#[allow(dead_code, non_snake_case, unused_parens)]\nfn jlambda_").append(id).append("_new(");
             for (int k = 0; k < captured.size(); k++) b.append(k == 0 ? "" : ", ").append("c").append(k).append(": ").append(MethodRust.rust(captured.get(k)));
-            b.append(") -> Ref {\n    let o = jnew(").append(id).append(", b\"").append(layout).append("\");\n");
+            b.append(") -> Ref {\n    let o = jnew(").append(id).append(", ").append(ni).append(", ").append(nj).append(", 0, ").append(na).append(");\n");
             for (int k = 0; k < captured.size(); k++) {
                 char held = JavaWorld.kind(captured.get(k));
-                b.append("    jset(&o, ").append(k).append(", ").append(MethodRust.wrap(held, fromEdge(captured.get(k), "c" + k))).append(");\n");
+                b.append("    ").append(MethodRust.read("jset", held)).append("(&o, ").append(capSlot[k]).append(", ").append(fromEdge(captured.get(k), "c" + k)).append(");\n");
             }
             b.append("    o\n}\n");
 
             String r = ClassData.returns(site.erased());
-            b.append("#[allow(dead_code, non_snake_case, unused_variables, unused_parens)]\nfn jlambda_").append(id).append("_call(this: Ref");
-            for (int k = 0; k < sam.size(); k++) b.append(", a").append(k).append(": ").append(MethodRust.rust(sam.get(k)));
+            b.append("#[allow(dead_code, non_snake_case, unused_variables, unused_parens)]\nfn jlambda_").append(id).append("_call(this: &Ref");
+            for (int k = 0; k < sam.size(); k++) b.append(", a").append(k).append(": ").append(MethodRust.rustParam(sam.get(k)));
             b.append(") -> JR<").append(r.equals("V") ? "()" : MethodRust.rust(r)).append("> {\n");
             if (!runs) {
                 // Made all the same, it refuses when run, naming what it would run.
@@ -2004,29 +2054,33 @@ final class JarRust {
                 return b.toString();
             }
             List<String> given = new ArrayList<>(), types = new ArrayList<>();
+            List<Boolean> borrowed = new ArrayList<>();
             for (int k = 0; k < captured.size(); k++) {
                 char held = JavaWorld.kind(captured.get(k));
                 b.append("    let c").append(k).append(": ").append(MethodRust.rust(captured.get(k))).append(" = ")
-                        .append(toEdge(captured.get(k), MethodRust.read("jget", held) + "(&this, " + k + ")?")).append(";\n");
+                        .append(toEdge(captured.get(k), MethodRust.read("jget", held) + "(this, " + capSlot[k] + ")?")).append(";\n");
                 given.add("c" + k);
                 types.add(captured.get(k));
+                borrowed.add(false);
             }
             for (int k = 0; k < sam.size(); k++) {
                 given.add("a" + k);
                 types.add(sam.get(k));
+                borrowed.add(JavaWorld.kind(sam.get(k)) == 'A');
             }
             List<String> taken = new ArrayList<>();
             if (site.kind() == 5 || site.kind() == 7 || site.kind() == 9) taken.add("L" + site.owner() + ";");
             taken.addAll(ClassData.parameters(site.descriptor()));
             List<String> args = new ArrayList<>();
-            for (int k = 0; k < given.size(); k++) args.add(adapt(given.get(k), types.get(k), taken.get(k)));
+            for (int k = 0; k < given.size(); k++) args.add(adaptArg(given.get(k), borrowed.get(k), types.get(k), taken.get(k)));
             String call;
             switch (kind) {
                 case 5, 9 -> call = dispatcher(site.owner(), site.name(), site.descriptor()) + "(" + String.join(", ", args) + ")?";
                 case 8 -> {
+                    JavaWorld.Counts oc = world.counts(site.owner());
                     b.append("    ").append(init(site.owner())).append("()?;\n");
-                    b.append("    let o = jnew(").append(world.id(site.owner())).append(", b\"").append(world.layout(site.owner())).append("\");\n");
-                    List<String> withThis = new ArrayList<>(List.of("o.clone()"));
+                    b.append("    let o = jnew(").append(world.id(site.owner())).append(", ").append(oc.i()).append(", ").append(oc.j()).append(", ").append(oc.f()).append(", ").append(oc.a()).append(");\n");
+                    List<String> withThis = new ArrayList<>(List.of("&o"));
                     withThis.addAll(args);
                     b.append("    ").append(function(impl)).append('(').append(String.join(", ", withThis)).append(")?;\n");
                     call = "o";
@@ -2038,6 +2092,27 @@ final class JarRust {
             else b.append("    Ok(").append(adapt(call, ir, r)).append(")\n");
             b.append("}\n");
             return b.toString();
+        }
+
+        /** Adapts an argument `e` (`borrowed`: already `&Ref`) for a callee parameter (`&Ref` when `to` is a reference). */
+        private String adaptArg(String e, boolean borrowed, String from, String to) {
+            boolean pf = MethodRust.primitive(from), pt = MethodRust.primitive(to);
+            if (pf && pt) return from.equals(to) ? e : "(" + e + " as " + MethodRust.rust(to) + ")";
+            if (!pf && !pt) {
+                String r = borrowed ? e : "&" + e;
+                return from.equals(to) || to.equals("Ljava/lang/Object;") ? r : "{ jcheck(" + r + ", " + typeTest(JavaWorld.type(to)) + ")?; " + r + " }";
+            }
+            if (pf) {
+                String b = MethodRust.box(from);
+                return "&" + function(new Id(b, "valueOf", "(" + from + ")L" + b + ";")) + "(" + e + ")?";
+            }
+            String held = MethodRust.unboxed(from);
+            String through = held != null ? held : to;
+            String b = MethodRust.box(through);
+            String r = borrowed ? e : "&" + e;
+            String value = held != null ? dispatcher(b, MethodRust.UNBOX.get(through), "()" + through) + "(" + r + ")?"
+                    : "{ jcheck(" + r + ", " + typeTest(b) + ")?; " + dispatcher(b, MethodRust.UNBOX.get(through), "()" + through) + "(" + r + ")? }";
+            return through.equals(to) ? value : "(" + value + " as " + MethodRust.rust(to) + ")";
         }
 
         /**
@@ -2077,7 +2152,7 @@ final class JarRust {
             String through = held != null ? held : to;
             String b = MethodRust.box(through);
             String object = held != null ? e : "jcheckcast(" + e + ", " + typeTest(b) + ")?";
-            String value = dispatcher(b, MethodRust.UNBOX.get(through), "()" + through) + "(" + object + ")?";
+            String value = dispatcher(b, MethodRust.UNBOX.get(through), "()" + through) + "(&" + object + ")?";
             return through.equals(to) ? value : "(" + value + " as " + MethodRust.rust(to) + ")";
         }
 
@@ -2214,11 +2289,11 @@ final class JarRust {
                 }
             }
 
-            /// A value about to go into a field or an array: its object noted the first time.
+            /// A reference about to go into a field or an array: its object noted the first time.
             #[allow(dead_code)]
             #[inline]
-            fn jnote(v: &Value) {
-                if let Value::A(Some(o)) = v {
+            fn jnote(v: &Ref) {
+                if let Some(o) = v {
                     if o.noted.load(Ordering::Relaxed) == 0 {
                         jnote_new(o);
                     }
@@ -2315,32 +2390,33 @@ final class JarRust {
                 for (i, o) in held.iter().enumerate() {
                     o.noted.store(JNOTED | (i as u32 + 1), Ordering::Relaxed);
                 }
-                let place = |v: &Value| match v {
-                    Value::A(Some(o)) => ((o.noted.load(Ordering::Relaxed) & !(JNOTED | JNEVER)) as usize).checked_sub(1),
-                    _ => None,
-                };
+                let place = |o: &Arc<Obj>| ((o.noted.load(Ordering::Relaxed) & !(JNOTED | JNEVER)) as usize).checked_sub(1);
                 // Less the one held here.
                 let mut elsewhere: Vec<usize> = held.iter().map(|o| Arc::strong_count(o) - 1).collect();
                 for o in &held {
-                    for i in jlock(&o.slots).iter().filter_map(place) {
-                        elsewhere[i] = elsewhere[i].saturating_sub(1);
-                    }
+                    o.jfor_refs(|child| {
+                        if let Some(i) = place(child) {
+                            elsewhere[i] = elsewhere[i].saturating_sub(1);
+                        }
+                    });
                 }
                 let mut lives: Vec<bool> = elsewhere.iter().map(|n| *n > 0).collect();
                 let mut todo: Vec<usize> = (0..held.len()).filter(|i| lives[*i]).collect();
                 while let Some(i) = todo.pop() {
-                    for k in jlock(&held[i].slots).iter().filter_map(place) {
-                        if !lives[k] {
-                            lives[k] = true;
-                            todo.push(k);
+                    held[i].jfor_refs(|child| {
+                        if let Some(k) = place(child) {
+                            if !lives[k] {
+                                lives[k] = true;
+                                todo.push(k);
+                            }
                         }
-                    }
+                    });
                 }
-                let mut slots = Vec::new();
+                let mut dead = Vec::new();
                 for (o, lives) in held.iter().zip(&lives) {
                     o.noted.store(JNOTED, Ordering::Relaxed);
                     if !lives {
-                        slots.push(std::mem::take(&mut *jlock(&o.slots)));
+                        o.jclear_refs(&mut dead);
                         *gone.entry(o.class).or_default() += 1;
                     }
                 }
@@ -2349,7 +2425,7 @@ final class JarRust {
                 // The objects first, emptied: what they held goes after them, one by one, however long their chain.
                 let counted = held.len();
                 drop(held);
-                drop(slots);
+                drop(dead);
                 if JHEAP_SAID.is_some() {
                     let mut by: Vec<(u64, &str)> = gone.iter().map(|(c, n)| (n - before.get(c).unwrap_or(&0), jclass_name(*c))).filter(|(n, _)| *n > 0).collect();
                     by.sort_by(|a, b| b.cmp(a));
@@ -2364,20 +2440,9 @@ final class JarRust {
     static final String RUNTIME = """
 
             #[allow(unused_imports)]
-            use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, Weak};
+            use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, OnceLock, Weak};
             #[allow(unused_imports)]
-            use std::sync::atomic::{AtomicU32, Ordering};
-
-            /// A field, a static field or an array element: one of Java's values.
-            #[derive(Clone, Debug)]
-            #[allow(dead_code)]
-            pub enum Value {
-                I(i32),
-                J(i64),
-                F(f32),
-                D(f64),
-                A(Ref),
-            }
+            use std::sync::atomic::{AtomicI8, AtomicI16, AtomicI32, AtomicI64, AtomicU8, AtomicU16, AtomicU32, AtomicU64, Ordering};
 
             /// A reference: None is null.
             pub type Ref = Option<Arc<Obj>>;
@@ -2392,118 +2457,436 @@ final class JarRust {
                 Return(T),
             }
 
-            /// An object: its class id, what the collector notes of it (below, "cycles"), and its fields (an array's elements)
-            /// in slots.
+            #[derive(Debug)]
+            #[allow(dead_code)]
+            struct JFields {
+                i: Box<[AtomicU32]>,
+                j: Box<[AtomicU64]>,
+                f: Box<[OnceLock<Ref>]>,
+                a: Mutex<Box<[Ref]>>,
+            }
+
+            /// An object's fields or an array's elements: primitives live in atomics (Acquire/Release, no mutex),
+            /// final leaf references in OnceLock (no mutex), mutable references behind a mutex; small objects sit inline.
+            #[derive(Debug)]
+            #[allow(dead_code)]
+            enum JData {
+                Small { i: [AtomicU32; 4], a: Mutex<[Ref; 5]> },
+                SmallF { i: [AtomicU32; 4], f: OnceLock<Ref>, a: Mutex<[Ref; 3]> },
+                SmallJ { i: [AtomicU32; 2], j: [AtomicU64; 2], a: Mutex<[Ref; 4]> },
+                Big(Box<JFields>),
+                Bool(Box<[AtomicU8]>),
+                Byte(Box<[AtomicI8]>),
+                Char(Box<[AtomicU16]>),
+                Short(Box<[AtomicI16]>),
+                Int(Box<[AtomicI32]>),
+                Long(Box<[AtomicI64]>),
+                Float(Box<[AtomicU32]>),
+                Double(Box<[AtomicU64]>),
+                Refs(u32, Mutex<Box<[Ref]>>),
+            }
+
+            /// A class's static fields, split by kind like an object's.
+            #[allow(dead_code)]
+            struct JStatics {
+                i: Box<[AtomicU32]>,
+                j: Box<[AtomicU64]>,
+                f: Box<[OnceLock<Ref>]>,
+                a: Mutex<Box<[Ref]>>,
+            }
+
+            /// An object: its class id, what the collector notes of it (below, "cycles"), and its fields or elements.
             #[derive(Debug)]
             pub struct Obj {
                 pub class: u32,
                 noted: AtomicU32,
-                pub slots: Mutex<Vec<Value>>,
+                data: JData,
             }
 
             #[allow(dead_code)]
-            fn jobject(class: u32, slots: Vec<Value>) -> Ref {
-                Some(Arc::new(Obj { class, noted: AtomicU32::new(0), slots: Mutex::new(slots) }))
+            impl Obj {
+                #[inline]
+                fn atom_i(&self, slot: usize) -> &AtomicU32 {
+                    match &self.data {
+                        JData::Small { i, .. } | JData::SmallF { i, .. } => &i[slot],
+                        JData::SmallJ { i, .. } => &i[slot],
+                        JData::Big(b) => &b.i[slot],
+                        _ => unreachable!(),
+                    }
+                }
+
+                #[inline]
+                fn atom_j(&self, slot: usize) -> &AtomicU64 {
+                    match &self.data {
+                        JData::SmallJ { j, .. } => &j[slot],
+                        JData::Big(b) => &b.j[slot],
+                        _ => unreachable!(),
+                    }
+                }
+
+                #[inline]
+                fn once_ref(&self, slot: usize) -> &OnceLock<Ref> {
+                    match &self.data {
+                        JData::SmallF { f, .. } => f,
+                        JData::Big(b) => &b.f[slot],
+                        _ => unreachable!(),
+                    }
+                }
+
+                fn jref_at(&self, slot: usize) -> Ref {
+                    match &self.data {
+                        JData::Small { a, .. } => jlock(a).get(slot).cloned().flatten(),
+                        JData::SmallF { a, .. } => jlock(a).get(slot).cloned().flatten(),
+                        JData::SmallJ { a, .. } => jlock(a).get(slot).cloned().flatten(),
+                        JData::Big(b) => jlock(&b.a).get(slot).cloned().flatten(),
+                        _ => None,
+                    }
+                }
+
+                fn jfor_refs(&self, mut f: impl FnMut(&Arc<Obj>)) {
+                    match &self.data {
+                        JData::Small { a, .. } => for r in jlock(a).iter().flatten() { f(r); },
+                        JData::SmallF { a, .. } => for r in jlock(a).iter().flatten() { f(r); },
+                        JData::SmallJ { a, .. } => for r in jlock(a).iter().flatten() { f(r); },
+                        JData::Big(b) => for r in jlock(&b.a).iter().flatten() { f(r); },
+                        JData::Refs(_, a) => for r in jlock(a).iter().flatten() { f(r); },
+                        _ => {}
+                    }
+                }
+
+                fn jclear_refs(&self, out: &mut Vec<Arc<Obj>>) {
+                    match &self.data {
+                        JData::Small { a, .. } => for r in jlock(a).iter_mut() { if let Some(x) = r.take() { out.push(x); } },
+                        JData::SmallF { a, .. } => for r in jlock(a).iter_mut() { if let Some(x) = r.take() { out.push(x); } },
+                        JData::SmallJ { a, .. } => for r in jlock(a).iter_mut() { if let Some(x) = r.take() { out.push(x); } },
+                        JData::Big(b) => for r in jlock(&b.a).iter_mut() { if let Some(x) = r.take() { out.push(x); } },
+                        JData::Refs(_, a) => for r in jlock(a).iter_mut() { if let Some(x) = r.take() { out.push(x); } },
+                        _ => {}
+                    }
+                }
             }
 
             #[allow(dead_code)]
+            #[inline]
+            fn jobject(class: u32, data: JData) -> Ref {
+                Some(Arc::new(Obj { class, noted: AtomicU32::new(0), data }))
+            }
+
+            #[allow(dead_code)]
+            #[inline]
             fn jlock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
                 m.lock().unwrap_or_else(|e| e.into_inner())
             }
 
             #[allow(dead_code)]
-            fn jzero(t: u8) -> Value {
-                match t {
-                    b'J' => Value::J(0),
-                    b'F' => Value::F(0.0),
-                    b'D' => Value::D(0.0),
-                    b'A' => Value::A(None),
-                    _ => Value::I(0),
-                }
-            }
-
-            #[allow(dead_code)]
-            fn jnew(class: u32, layout: &[u8]) -> Ref {
-                jobject(class, layout.iter().map(|t| jzero(*t)).collect())
+            #[inline]
+            fn jnew(class: u32, ni: usize, nj: usize, nf: usize, na: usize) -> Ref {
+                let data = if ni <= 4 && nj == 0 && nf == 0 && na <= 5 {
+                    JData::Small { i: [const { AtomicU32::new(0) }; 4], a: Mutex::new([const { None }; 5]) }
+                } else if ni <= 4 && nj == 0 && nf == 1 && na <= 3 {
+                    JData::SmallF { i: [const { AtomicU32::new(0) }; 4], f: OnceLock::new(), a: Mutex::new([const { None }; 3]) }
+                } else if ni <= 2 && nj <= 2 && nf == 0 && na <= 4 {
+                    JData::SmallJ { i: [const { AtomicU32::new(0) }; 2], j: [const { AtomicU64::new(0) }; 2], a: Mutex::new([const { None }; 4]) }
+                } else {
+                    JData::Big(Box::new(JFields {
+                        i: (0..ni).map(|_| AtomicU32::new(0)).collect(),
+                        j: (0..nj).map(|_| AtomicU64::new(0)).collect(),
+                        f: (0..nf).map(|_| OnceLock::new()).collect(),
+                        a: Mutex::new(vec![None; na].into_boxed_slice()),
+                    }))
+                };
+                jobject(class, data)
             }
 
             /// A slot of an object just made (never null).
             #[allow(dead_code)]
-            fn jset(r: &Ref, slot: usize, v: Value) {
+            #[inline]
+            fn jset_i(r: &Ref, slot: usize, v: i32) {
+                if let Some(o) = r { o.atom_i(slot).store(v as u32, Ordering::Release); }
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jset_j(r: &Ref, slot: usize, v: i64) {
+                if let Some(o) = r { o.atom_j(slot).store(v as u64, Ordering::Release); }
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jset_f(r: &Ref, slot: usize, v: f32) {
+                if let Some(o) = r { o.atom_i(slot).store(v.to_bits(), Ordering::Release); }
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jset_d(r: &Ref, slot: usize, v: f64) {
+                if let Some(o) = r { o.atom_j(slot).store(v.to_bits(), Ordering::Release); }
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jset_af(r: &Ref, slot: usize, v: Ref) {
+                if let Some(o) = r { let _ = o.once_ref(slot).set(v); }
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jset_a(r: &Ref, slot: usize, v: Ref) {
                 if let Some(o) = r {
                     jnote(&v);
-                    jlock(&o.slots)[slot] = v;
+                    match &o.data {
+                        JData::Small { a, .. } => jlock(a)[slot] = v,
+                        JData::SmallF { a, .. } => jlock(a)[slot] = v,
+                        JData::SmallJ { a, .. } => jlock(a)[slot] = v,
+                        JData::Big(b) => jlock(&b.a)[slot] = v,
+                        JData::Refs(_, a) => jlock(a)[slot] = v,
+                        _ => unreachable!(),
+                    }
                 }
             }
 
             #[allow(dead_code)]
+            #[cold]
+            fn jnull<T>() -> JR<T> {
+                Err(jexception(JID_NULL_POINTER, None))
+            }
+
+            #[allow(dead_code)]
+            #[inline]
             fn jobj(r: &Ref) -> JR<&Arc<Obj>> {
                 match r {
                     Some(o) => Ok(o),
-                    None => Err(jexception(JID_NULL_POINTER, None)),
+                    None => jnull(),
                 }
             }
 
             #[allow(dead_code)]
+            #[inline]
             fn jclass(r: &Ref) -> JR<u32> {
                 Ok(jobj(r)?.class)
             }
 
             #[allow(dead_code)]
-            fn jget(r: &Ref, slot: usize) -> JR<Value> {
-                Ok(jlock(&jobj(r)?.slots)[slot].clone())
+            #[inline]
+            fn jget_i(r: &Ref, slot: usize) -> JR<i32> {
+                Ok(jobj(r)?.atom_i(slot).load(Ordering::Acquire) as i32)
             }
 
             #[allow(dead_code)]
-            fn jput(r: &Ref, slot: usize, v: Value) -> JR<()> {
-                let o = jobj(r)?;
-                jnote(&v);
-                jlock(&o.slots)[slot] = v;
+            #[inline]
+            fn jput_i(r: &Ref, slot: usize, v: i32) -> JR<()> {
+                jobj(r)?.atom_i(slot).store(v as u32, Ordering::Release);
                 Ok(())
             }
 
             #[allow(dead_code)]
-            fn jgi(v: Value) -> i32 {
-                match v {
-                    Value::I(x) => x,
+            #[inline]
+            fn jget_j(r: &Ref, slot: usize) -> JR<i64> {
+                Ok(jobj(r)?.atom_j(slot).load(Ordering::Acquire) as i64)
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jput_j(r: &Ref, slot: usize, v: i64) -> JR<()> {
+                jobj(r)?.atom_j(slot).store(v as u64, Ordering::Release);
+                Ok(())
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jget_f(r: &Ref, slot: usize) -> JR<f32> {
+                Ok(f32::from_bits(jobj(r)?.atom_i(slot).load(Ordering::Acquire)))
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jput_f(r: &Ref, slot: usize, v: f32) -> JR<()> {
+                jobj(r)?.atom_i(slot).store(v.to_bits(), Ordering::Release);
+                Ok(())
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jget_d(r: &Ref, slot: usize) -> JR<f64> {
+                Ok(f64::from_bits(jobj(r)?.atom_j(slot).load(Ordering::Acquire)))
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jput_d(r: &Ref, slot: usize, v: f64) -> JR<()> {
+                jobj(r)?.atom_j(slot).store(v.to_bits(), Ordering::Release);
+                Ok(())
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jget_af(r: &Ref, slot: usize) -> JR<Ref> {
+                Ok(jobj(r)?.once_ref(slot).get().cloned().flatten())
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jput_af(r: &Ref, slot: usize, v: Ref) -> JR<()> {
+                let _ = jobj(r)?.once_ref(slot).set(v);
+                Ok(())
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jget_a(r: &Ref, slot: usize) -> JR<Ref> {
+                Ok(match &jobj(r)?.data {
+                    JData::Small { a, .. } => jlock(a)[slot].clone(),
+                    JData::SmallF { a, .. } => jlock(a)[slot].clone(),
+                    JData::SmallJ { a, .. } => jlock(a)[slot].clone(),
+                    JData::Big(b) => jlock(&b.a)[slot].clone(),
                     _ => unreachable!(),
+                })
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jput_a(r: &Ref, slot: usize, v: Ref) -> JR<()> {
+                let o = jobj(r)?;
+                jnote(&v);
+                match &o.data {
+                    JData::Small { a, .. } => jlock(a)[slot] = v,
+                    JData::SmallF { a, .. } => jlock(a)[slot] = v,
+                    JData::SmallJ { a, .. } => jlock(a)[slot] = v,
+                    JData::Big(b) => jlock(&b.a)[slot] = v,
+                    _ => unreachable!(),
+                }
+                Ok(())
+            }
+
+            #[allow(dead_code)]
+            fn jclone_once(x: &OnceLock<Ref>) -> OnceLock<Ref> {
+                match x.get() {
+                    Some(v) => OnceLock::from(v.clone()),
+                    None => OnceLock::new(),
+                }
+            }
+
+            /// Shallow copy of an object or array, for Object.clone and array.clone.
+            #[allow(dead_code)]
+            fn jclone_obj(o: &Arc<Obj>) -> Ref {
+                let data = match &o.data {
+                    JData::Small { i, a } => JData::Small {
+                        i: std::array::from_fn(|k| AtomicU32::new(i[k].load(Ordering::Acquire))),
+                        a: Mutex::new(jlock(a).clone()),
+                    },
+                    JData::SmallF { i, f, a } => JData::SmallF {
+                        i: std::array::from_fn(|k| AtomicU32::new(i[k].load(Ordering::Acquire))),
+                        f: jclone_once(f),
+                        a: Mutex::new(jlock(a).clone()),
+                    },
+                    JData::SmallJ { i, j, a } => JData::SmallJ {
+                        i: std::array::from_fn(|k| AtomicU32::new(i[k].load(Ordering::Acquire))),
+                        j: std::array::from_fn(|k| AtomicU64::new(j[k].load(Ordering::Acquire))),
+                        a: Mutex::new(jlock(a).clone()),
+                    },
+                    JData::Big(b) => JData::Big(Box::new(JFields {
+                        i: b.i.iter().map(|x| AtomicU32::new(x.load(Ordering::Acquire))).collect(),
+                        j: b.j.iter().map(|x| AtomicU64::new(x.load(Ordering::Acquire))).collect(),
+                        f: b.f.iter().map(jclone_once).collect(),
+                        a: Mutex::new(jlock(&b.a).clone()),
+                    })),
+                    JData::Bool(s) => JData::Bool(s.iter().map(|x| AtomicU8::new(x.load(Ordering::Acquire))).collect()),
+                    JData::Byte(s) => JData::Byte(s.iter().map(|x| AtomicI8::new(x.load(Ordering::Acquire))).collect()),
+                    JData::Char(s) => JData::Char(s.iter().map(|x| AtomicU16::new(x.load(Ordering::Acquire))).collect()),
+                    JData::Short(s) => JData::Short(s.iter().map(|x| AtomicI16::new(x.load(Ordering::Acquire))).collect()),
+                    JData::Int(s) => JData::Int(s.iter().map(|x| AtomicI32::new(x.load(Ordering::Acquire))).collect()),
+                    JData::Long(s) => JData::Long(s.iter().map(|x| AtomicI64::new(x.load(Ordering::Acquire))).collect()),
+                    JData::Float(s) => JData::Float(s.iter().map(|x| AtomicU32::new(x.load(Ordering::Acquire))).collect()),
+                    JData::Double(s) => JData::Double(s.iter().map(|x| AtomicU64::new(x.load(Ordering::Acquire))).collect()),
+                    JData::Refs(n, a) => JData::Refs(*n, Mutex::new(jlock(a).clone())),
+                };
+                jobject(o.class, data)
+            }
+
+            #[allow(dead_code)]
+            fn jarray_floats(r: &Ref) -> Vec<f32> {
+                match r.as_ref().map(|a| &a.data) {
+                    Some(JData::Float(s)) => s.iter().map(|x| f32::from_bits(x.load(Ordering::Acquire))).collect(),
+                    _ => Vec::new(),
                 }
             }
 
             #[allow(dead_code)]
-            fn jgj(v: Value) -> i64 {
-                match v {
-                    Value::J(x) => x,
-                    _ => unreachable!(),
+            fn jarray_ints(r: &Ref) -> Vec<i32> {
+                match r.as_ref().map(|a| &a.data) {
+                    Some(JData::Int(s)) => s.iter().map(|x| x.load(Ordering::Acquire)).collect(),
+                    _ => Vec::new(),
                 }
             }
 
             #[allow(dead_code)]
-            fn jgf(v: Value) -> f32 {
-                match v {
-                    Value::F(x) => x,
-                    _ => unreachable!(),
-                }
+            fn jatomic_i_swap(r: &Ref, v: i32) -> JR<i32> {
+                Ok(jobj(r)?.atom_i(0).swap(v as u32, Ordering::AcqRel) as i32)
             }
 
             #[allow(dead_code)]
-            fn jgd(v: Value) -> f64 {
-                match v {
-                    Value::D(x) => x,
-                    _ => unreachable!(),
-                }
+            fn jatomic_i_cas(r: &Ref, expected: i32, v: i32) -> JR<bool> {
+                Ok(jobj(r)?.atom_i(0).compare_exchange(expected as u32, v as u32, Ordering::AcqRel, Ordering::Acquire).is_ok())
             }
 
             #[allow(dead_code)]
-            fn jga(v: Value) -> Ref {
-                match v {
-                    Value::A(x) => x,
+            fn jatomic_i_add(r: &Ref, delta: i32) -> JR<i32> {
+                Ok(jobj(r)?.atom_i(0).fetch_add(delta as u32, Ordering::AcqRel) as i32)
+            }
+
+            #[allow(dead_code)]
+            fn jatomic_j_swap(r: &Ref, v: i64) -> JR<i64> {
+                Ok(jobj(r)?.atom_j(0).swap(v as u64, Ordering::AcqRel) as i64)
+            }
+
+            #[allow(dead_code)]
+            fn jatomic_j_cas(r: &Ref, expected: i64, v: i64) -> JR<bool> {
+                Ok(jobj(r)?.atom_j(0).compare_exchange(expected as u64, v as u64, Ordering::AcqRel, Ordering::Acquire).is_ok())
+            }
+
+            #[allow(dead_code)]
+            fn jatomic_j_add(r: &Ref, delta: i64) -> JR<i64> {
+                Ok(jobj(r)?.atom_j(0).fetch_add(delta as u64, Ordering::AcqRel) as i64)
+            }
+
+            #[allow(dead_code)]
+            fn jatomic_a_swap(r: &Ref, v: &Ref) -> JR<Ref> {
+                let o = jobj(r)?;
+                let v = (*v).clone();
+                jnote(&v);
+                Ok(match &o.data {
+                    JData::Small { a, .. } => std::mem::replace(&mut jlock(a)[0], v),
+                    JData::SmallF { a, .. } => std::mem::replace(&mut jlock(a)[0], v),
+                    JData::SmallJ { a, .. } => std::mem::replace(&mut jlock(a)[0], v),
+                    JData::Big(b) => std::mem::replace(&mut jlock(&b.a)[0], v),
                     _ => unreachable!(),
-                }
+                })
+            }
+
+            #[allow(dead_code)]
+            fn jatomic_a_cas(r: &Ref, expected: &Ref, v: &Ref) -> JR<bool> {
+                let o = jobj(r)?;
+                let cas = |slot: &mut Ref| {
+                    if !jsame(slot, expected) {
+                        return false;
+                    }
+                    let v = (*v).clone();
+                    jnote(&v);
+                    *slot = v;
+                    true
+                };
+                Ok(match &o.data {
+                    JData::Small { a, .. } => cas(&mut jlock(a)[0]),
+                    JData::SmallF { a, .. } => cas(&mut jlock(a)[0]),
+                    JData::SmallJ { a, .. } => cas(&mut jlock(a)[0]),
+                    JData::Big(b) => cas(&mut jlock(&b.a)[0]),
+                    _ => unreachable!(),
+                })
             }
 
             /// Java's == on references.
             #[allow(dead_code)]
+            #[inline]
             fn jsame(a: &Ref, b: &Ref) -> bool {
                 match (a, b) {
                     (None, None) => true,
@@ -2688,11 +3071,27 @@ final class JarRust {
             }
 
             #[allow(dead_code)]
+            fn jnewarray_len(class: u32, kind: u8, n: usize) -> Ref {
+                let data = match kind {
+                    b'Z' => JData::Bool((0..n).map(|_| AtomicU8::new(0)).collect()),
+                    b'B' => JData::Byte((0..n).map(|_| AtomicI8::new(0)).collect()),
+                    b'C' => JData::Char((0..n).map(|_| AtomicU16::new(0)).collect()),
+                    b'S' => JData::Short((0..n).map(|_| AtomicI16::new(0)).collect()),
+                    b'I' => JData::Int((0..n).map(|_| AtomicI32::new(0)).collect()),
+                    b'J' => JData::Long((0..n).map(|_| AtomicI64::new(0)).collect()),
+                    b'F' => JData::Float((0..n).map(|_| AtomicU32::new(0)).collect()),
+                    b'D' => JData::Double((0..n).map(|_| AtomicU64::new(0)).collect()),
+                    _ => JData::Refs(n as u32, Mutex::new(vec![None; n].into_boxed_slice())),
+                };
+                jobject(class, data)
+            }
+
+            #[allow(dead_code)]
             fn jnewarray(class: u32, kind: u8, n: i32) -> JR<Ref> {
                 if n < 0 {
                     return Err(jexception(JID_NEGATIVE_SIZE, Some(&n.to_string())));
                 }
-                Ok(jobject(class, vec![jzero(kind); n as usize]))
+                Ok(jnewarray_len(class, kind, n as usize))
             }
 
             /// multianewarray: every count is looked at first, the outermost dimension's first (a negative one throws
@@ -2709,123 +3108,331 @@ final class JarRust {
             /// their type's zero (null when the type has more dimensions than there are counts).
             #[allow(dead_code)]
             fn jdimensions(classes: &[u32], kind: u8, counts: &[i32]) -> Ref {
-                let made = (0..counts[0])
+                let n = counts[0] as usize;
+                if counts.len() == 1 {
+                    return jnewarray_len(classes[0], kind, n);
+                }
+                let made: Box<[Ref]> = (0..n)
                     .map(|_| {
-                        let v = if counts.len() > 1 { Value::A(jdimensions(&classes[1..], kind, &counts[1..])) } else { jzero(kind) };
+                        let v = jdimensions(&classes[1..], kind, &counts[1..]);
                         jnote(&v);
                         v
                     })
                     .collect();
-                jobject(classes[0], made)
+                jobject(classes[0], JData::Refs(n as u32, Mutex::new(made)))
             }
 
             #[allow(dead_code)]
+            #[cold]
+            fn jindex_err(len: usize, i: i32) -> JR<usize> {
+                Err(jexception(JID_ARRAY_INDEX, Some(&format!("Index {} out of bounds for length {}", i, len))))
+            }
+
+            #[allow(dead_code)]
+            #[inline]
             fn jindex(len: usize, i: i32) -> JR<usize> {
-                if i < 0 || i as usize >= len {
-                    return Err(jexception(JID_ARRAY_INDEX, Some(&format!("Index {} out of bounds for length {}", i, len))));
+                if (i as usize) >= len { jindex_err(len, i) } else { Ok(i as usize) }
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jalen(r: &Ref) -> JR<i32> {
+                Ok(match &jobj(r)?.data {
+                    JData::Bool(s) => s.len(),
+                    JData::Byte(s) => s.len(),
+                    JData::Char(s) => s.len(),
+                    JData::Short(s) => s.len(),
+                    JData::Int(s) => s.len(),
+                    JData::Long(s) => s.len(),
+                    JData::Float(s) => s.len(),
+                    JData::Double(s) => s.len(),
+                    JData::Refs(n, _) => *n as usize,
+                    _ => unreachable!(),
+                } as i32)
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jaget_b(r: &Ref, i: i32) -> JR<i32> {
+                match &jobj(r)?.data {
+                    JData::Bool(s) => Ok(s[jindex(s.len(), i)?].load(Ordering::Acquire) as i32),
+                    JData::Byte(s) => Ok(s[jindex(s.len(), i)?].load(Ordering::Acquire) as i32),
+                    _ => unreachable!(),
                 }
-                Ok(i as usize)
             }
 
             #[allow(dead_code)]
-            fn jaget(r: &Ref, i: i32) -> JR<Value> {
-                let s = jlock(&jobj(r)?.slots);
-                let k = jindex(s.len(), i)?;
-                Ok(s[k].clone())
+            #[inline]
+            fn jaget_c(r: &Ref, i: i32) -> JR<i32> {
+                let JData::Char(s) = &jobj(r)?.data else { unreachable!() };
+                Ok(s[jindex(s.len(), i)?].load(Ordering::Acquire) as i32)
             }
 
             #[allow(dead_code)]
-            fn japut(r: &Ref, i: i32, v: Value) -> JR<()> {
-                let mut s = jlock(&jobj(r)?.slots);
+            #[inline]
+            fn jaget_s(r: &Ref, i: i32) -> JR<i32> {
+                let JData::Short(s) = &jobj(r)?.data else { unreachable!() };
+                Ok(s[jindex(s.len(), i)?].load(Ordering::Acquire) as i32)
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jaget_i(r: &Ref, i: i32) -> JR<i32> {
+                let JData::Int(s) = &jobj(r)?.data else { unreachable!() };
+                Ok(s[jindex(s.len(), i)?].load(Ordering::Acquire))
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jaget_j(r: &Ref, i: i32) -> JR<i64> {
+                let JData::Long(s) = &jobj(r)?.data else { unreachable!() };
+                Ok(s[jindex(s.len(), i)?].load(Ordering::Acquire))
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jaget_f(r: &Ref, i: i32) -> JR<f32> {
+                let JData::Float(s) = &jobj(r)?.data else { unreachable!() };
+                Ok(f32::from_bits(s[jindex(s.len(), i)?].load(Ordering::Acquire)))
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jaget_d(r: &Ref, i: i32) -> JR<f64> {
+                let JData::Double(s) = &jobj(r)?.data else { unreachable!() };
+                Ok(f64::from_bits(s[jindex(s.len(), i)?].load(Ordering::Acquire)))
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jaget_a(r: &Ref, i: i32) -> JR<Ref> {
+                let JData::Refs(_, a) = &jobj(r)?.data else { unreachable!() };
+                let s = jlock(a);
+                Ok(s[jindex(s.len(), i)?].clone())
+            }
+
+            /// bastore: a boolean array keeps the lowest bit, a byte array the lowest byte.
+            #[allow(dead_code)]
+            #[inline]
+            fn jbastore(r: &Ref, i: i32, v: i32) -> JR<()> {
+                match &jobj(r)?.data {
+                    JData::Bool(s) => s[jindex(s.len(), i)?].store((v & 1) as u8, Ordering::Release),
+                    JData::Byte(s) => s[jindex(s.len(), i)?].store(v as i8, Ordering::Release),
+                    _ => unreachable!(),
+                }
+                Ok(())
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn japut_c(r: &Ref, i: i32, v: i32) -> JR<()> {
+                let JData::Char(s) = &jobj(r)?.data else { unreachable!() };
+                s[jindex(s.len(), i)?].store(v as u16, Ordering::Release);
+                Ok(())
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn japut_s(r: &Ref, i: i32, v: i32) -> JR<()> {
+                let JData::Short(s) = &jobj(r)?.data else { unreachable!() };
+                s[jindex(s.len(), i)?].store(v as i16, Ordering::Release);
+                Ok(())
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn japut_i(r: &Ref, i: i32, v: i32) -> JR<()> {
+                let JData::Int(s) = &jobj(r)?.data else { unreachable!() };
+                s[jindex(s.len(), i)?].store(v, Ordering::Release);
+                Ok(())
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn japut_j(r: &Ref, i: i32, v: i64) -> JR<()> {
+                let JData::Long(s) = &jobj(r)?.data else { unreachable!() };
+                s[jindex(s.len(), i)?].store(v, Ordering::Release);
+                Ok(())
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn japut_f(r: &Ref, i: i32, v: f32) -> JR<()> {
+                let JData::Float(s) = &jobj(r)?.data else { unreachable!() };
+                s[jindex(s.len(), i)?].store(v.to_bits(), Ordering::Release);
+                Ok(())
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn japut_d(r: &Ref, i: i32, v: f64) -> JR<()> {
+                let JData::Double(s) = &jobj(r)?.data else { unreachable!() };
+                s[jindex(s.len(), i)?].store(v.to_bits(), Ordering::Release);
+                Ok(())
+            }
+
+            /// Reference array store without type check (for internally constructed String[] in concat/ObjectMethods).
+            #[allow(dead_code)]
+            #[inline]
+            fn japut_a(r: &Ref, i: i32, v: Ref) -> JR<()> {
+                let JData::Refs(_, a) = &jobj(r)?.data else { unreachable!() };
+                let mut s = jlock(a);
                 let k = jindex(s.len(), i)?;
                 jnote(&v);
                 s[k] = v;
                 Ok(())
             }
 
-            #[allow(dead_code)]
-            fn jalen(r: &Ref) -> JR<i32> {
-                Ok(jlock(&jobj(r)?.slots).len() as i32)
-            }
-
-            /// bastore: a boolean array (class 1) keeps the lowest bit, a byte array the lowest byte.
-            #[allow(dead_code)]
-            fn jbastore(r: &Ref, i: i32, v: i32) -> JR<()> {
-                let boolean = jclass(r)? == 1;
-                japut(r, i, Value::I(if boolean { v & 1 } else { (v as i8) as i32 }))
-            }
-
             /// aastore: null first, then the index, then the store's type (ArrayStoreException, named by the value's class).
             #[allow(dead_code)]
+            #[inline]
             fn jaastore(r: &Ref, i: i32, v: Ref) -> JR<()> {
                 let o = jobj(r)?;
-                let mut s = jlock(&o.slots);
+                let JData::Refs(_, a) = &o.data else { unreachable!() };
+                let mut s = jlock(a);
                 let k = jindex(s.len(), i)?;
                 if let Some(x) = &v {
                     if !jaccepts(o.class, x.class) {
                         return Err(jexception(JID_ARRAY_STORE, Some(jclass_name(x.class))));
                     }
                 }
-                let v = Value::A(v);
                 jnote(&v);
                 s[k] = v;
                 Ok(())
             }
 
+            /// Copies elements between two already-validated arrays (System.arraycopy).
             #[allow(dead_code)]
-            fn jsget(s: &LazyLock<Mutex<Vec<Value>>>, slot: usize) -> Value {
-                jlock(&**s)[slot].clone()
+            fn jarraycopy_data(s: &Arc<Obj>, sp: usize, d: &Arc<Obj>, dp: usize, len: usize, sc: u32, dc: u32) -> JR<()> {
+                macro_rules! copy_prim {
+                    ($src:expr, $dst:expr) => {{
+                        if Arc::ptr_eq(s, d) && dp > sp {
+                            for k in (0..len).rev() { $dst[dp + k].store($src[sp + k].load(Ordering::Acquire), Ordering::Release); }
+                        } else {
+                            for k in 0..len { $dst[dp + k].store($src[sp + k].load(Ordering::Acquire), Ordering::Release); }
+                        }
+                    }};
+                }
+                match (&s.data, &d.data) {
+                    (JData::Bool(a), JData::Bool(b)) => copy_prim!(a, b),
+                    (JData::Byte(a), JData::Byte(b)) => copy_prim!(a, b),
+                    (JData::Char(a), JData::Char(b)) => copy_prim!(a, b),
+                    (JData::Short(a), JData::Short(b)) => copy_prim!(a, b),
+                    (JData::Int(a), JData::Int(b)) => copy_prim!(a, b),
+                    (JData::Long(a), JData::Long(b)) => copy_prim!(a, b),
+                    (JData::Float(a), JData::Float(b)) => copy_prim!(a, b),
+                    (JData::Double(a), JData::Double(b)) => copy_prim!(a, b),
+                    (JData::Refs(_, sa), JData::Refs(_, da)) => {
+                        let part: Vec<Ref> = jlock(sa)[sp..sp + len].to_vec();
+                        let (scomp, dcomp) = (jclass_component(sc), jclass_component(dc));
+                        let check = !(scomp == dcomp || jinstance_of(dcomp, scomp));
+                        let mut g = jlock(da);
+                        for (k, v) in part.into_iter().enumerate() {
+                            if check {
+                                if let Some(o) = &v {
+                                    if !jinstance_of(dcomp, o.class) {
+                                        return Err(jexception(JID_ARRAY_STORE, Some(&format!(
+                                            "arraycopy: element type mismatch: can not cast one of the elements of {}[] to the type of the destination array, {}",
+                                            jclass_name(scomp), jclass_name(dcomp)))));
+                                    }
+                                }
+                            }
+                            jnote(&v);
+                            g[dp + k] = v;
+                        }
+                    }
+                    _ => unreachable!(),
+                }
+                Ok(())
             }
 
             #[allow(dead_code)]
-            fn jsput(s: &LazyLock<Mutex<Vec<Value>>>, slot: usize, v: Value) {
-                jlock(&**s)[slot] = v;
+            #[inline]
+            fn jsget_i(s: &LazyLock<JStatics>, slot: usize) -> i32 {
+                s.i[slot].load(Ordering::Acquire) as i32
             }
 
-            /// A field (jget), an array's element (jaget) and a static (jsget) of one kind, as they are: nearly all a method does.
-            macro_rules! jread {
-                ($field:ident, $element:ident, $fixed:ident, $kind:ident, $t:ty) => {
-                    #[allow(dead_code)]
-                    fn $field(r: &Ref, slot: usize) -> JR<$t> {
-                        match &jlock(&jobj(r)?.slots)[slot] {
-                            Value::$kind(x) => Ok(x.clone()),
-                            _ => unreachable!(),
-                        }
-                    }
-
-                    #[allow(dead_code)]
-                    fn $element(r: &Ref, i: i32) -> JR<$t> {
-                        let s = jlock(&jobj(r)?.slots);
-                        match &s[jindex(s.len(), i)?] {
-                            Value::$kind(x) => Ok(x.clone()),
-                            _ => unreachable!(),
-                        }
-                    }
-
-                    #[allow(dead_code)]
-                    fn $fixed(s: &LazyLock<Mutex<Vec<Value>>>, slot: usize) -> $t {
-                        match &jlock(&**s)[slot] {
-                            Value::$kind(x) => x.clone(),
-                            _ => unreachable!(),
-                        }
-                    }
-                };
-            }
-
-            jread!(jget_i, jaget_i, jsget_i, I, i32);
-            jread!(jget_j, jaget_j, jsget_j, J, i64);
-            jread!(jget_f, jaget_f, jsget_f, F, f32);
-            jread!(jget_d, jaget_d, jsget_d, D, f64);
-            jread!(jget_a, jaget_a, jsget_a, A, Ref);
-
-            /// checkcast; a ClassCastException has no message here (the JDK's names class loaders).
             #[allow(dead_code)]
-            fn jcheckcast(r: Ref, ok: fn(u32) -> bool) -> JR<Ref> {
-                if let Some(o) = &r {
+            #[inline]
+            fn jsput_i(s: &LazyLock<JStatics>, slot: usize, v: i32) {
+                s.i[slot].store(v as u32, Ordering::Release);
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jsget_j(s: &LazyLock<JStatics>, slot: usize) -> i64 {
+                s.j[slot].load(Ordering::Acquire) as i64
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jsput_j(s: &LazyLock<JStatics>, slot: usize, v: i64) {
+                s.j[slot].store(v as u64, Ordering::Release);
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jsget_f(s: &LazyLock<JStatics>, slot: usize) -> f32 {
+                f32::from_bits(s.i[slot].load(Ordering::Acquire))
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jsput_f(s: &LazyLock<JStatics>, slot: usize, v: f32) {
+                s.i[slot].store(v.to_bits(), Ordering::Release);
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jsget_d(s: &LazyLock<JStatics>, slot: usize) -> f64 {
+                f64::from_bits(s.j[slot].load(Ordering::Acquire))
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jsput_d(s: &LazyLock<JStatics>, slot: usize, v: f64) {
+                s.j[slot].store(v.to_bits(), Ordering::Release);
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jsget_af(s: &LazyLock<JStatics>, slot: usize) -> Ref {
+                s.f[slot].get().cloned().flatten()
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jsput_af(s: &LazyLock<JStatics>, slot: usize, v: Ref) {
+                let _ = s.f[slot].set(v);
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jsget_a(s: &LazyLock<JStatics>, slot: usize) -> Ref {
+                jlock(&s.a)[slot].clone()
+            }
+
+            #[allow(dead_code)]
+            #[inline]
+            fn jsput_a(s: &LazyLock<JStatics>, slot: usize, v: Ref) {
+                jlock(&s.a)[slot] = v;
+            }
+
+            /// checkcast (borrowed, leaving the value on the stack); a ClassCastException has no message here.
+            #[allow(dead_code)]
+            fn jcheck(r: &Ref, ok: fn(u32) -> bool) -> JR<()> {
+                if let Some(o) = r {
                     if !ok(o.class) {
                         return Err(jexception(JID_CLASS_CAST, None));
                     }
                 }
+                Ok(())
+            }
+
+            /// checkcast; a ClassCastException has no message here (the JDK's names class loaders).
+            #[allow(dead_code)]
+            fn jcheckcast(r: Ref, ok: fn(u32) -> bool) -> JR<Ref> {
+                jcheck(&r, ok)?;
                 Ok(r)
             }
 
@@ -2873,8 +3480,8 @@ final class JarRust {
                         (3, _) => {
                             let e = jexception(JID_NO_CLASS, Some(&format!("Could not initialize class {}", name)));
                             let first = jexception(JID_INITIALIZER, Some(jlock(&i.why).as_str()));
-                            jset(&first, JCAUSE, Value::A(None));
-                            jset(&e, JCAUSE, Value::A(first));
+                            jset_a(&first, JCAUSE, None);
+                            jset_a(&e, JCAUSE, first);
                             return Err(e);
                         }
                         (1, Some(t)) if t == me => return Ok(()),
@@ -2890,8 +3497,8 @@ final class JarRust {
                 drop(s);
                 let result = run();
                 if let Err(Some(e)) = &result {
-                    let message = match jlock(&e.slots).get(JMESSAGE) {
-                        Some(Value::A(Some(m))) => format!(": {}", jstring_text(&Some(m.clone()))),
+                    let message = match e.jref_at(JMESSAGE) {
+                        Some(m) => format!(": {}", jstring_text(&Some(m))),
                         _ => String::new(),
                     };
                     *jlock(&i.why) = format!("Exception {}{} [in thread \\"{}\\"]", jclass_name(e.class), message, std::thread::current().name().unwrap_or("main"));

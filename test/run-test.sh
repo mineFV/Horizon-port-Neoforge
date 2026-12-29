@@ -672,7 +672,7 @@ cp "$TR/jar/META-INF/services/com.example.numbers.Services\$Greeter" "$TR/classe
 printf 'modLoader = "javafml"\nloaderVersion = "[4,)"\nlicense = "MIT"\n[[mods]]\nmodId = "numbers"\nversion = "1.0"\ndisplayName = "Numbers"\n' > "$TR/jar/META-INF/neoforge.mods.toml"
 jar --create --file "$B/jars/numbers.jar" -C "$TR/jar" . -C "$TR/classes" com
 exits 0 tool translate "$B/jars/numbers.jar" --out "$TR/out"
-says "$OUT" "numbers.jar: 741 of 743 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 756 of 758 methods translated from their bytecode"
 # A lambda whose method isn't translated is made all the same (its class initializer is translated), and refuses when run.
 says "$TR/out/translation.md" '- `com.example.numbers.Lazy.<clinit>()V` as `lazy__clinit`'
 says "$TR/out/translation.md" '## Lambdas made whose method isn'"'"'t translated'
@@ -689,7 +689,7 @@ says "$TR/out/translated.rs" ', 2) => "com.example.numbers.Services$Last",'
 # Class objects: an enum's valueOf (Enum.valueOf with a class constant), and their tables.
 says "$TR/out/translation.md" '- `com.example.numbers.Boxes$Color.valueOf(Ljava/lang/String;)Lcom/example/numbers/Boxes$Color;` as'
 says "$TR/out/translated.rs" 'fn jinstance_of(t: u32, a: u32) -> bool {'
-says "$TR/out/translated.rs" 'fn jnative_object_get_class(this: Ref) -> JR<Ref> {'
+says "$TR/out/translated.rs" 'fn jnative_object_get_class(this: &Ref) -> JR<Ref> {'
 # A static method initializes its class first, as invokestatic does: here, for its assertions' flag.
 if grep -A1 'pub fn gathered__checked(mut l0: i32) -> JR<Ref> {' "$TR/out/translated.rs" | grep -q '^    jinit_[0-9]*()?;$'; then
   echo "  ok: gathered__checked initializes its class first"
@@ -708,7 +708,7 @@ says "$TR/out/translated.rs" 'fn jfd_sin(a: f64) -> f64 {'
 says "$TR/out/translated.rs" 'fn jfd_pow(a: f64, b: f64) -> f64 {'
 says "$TR/out/translated.rs" 'mod jfdlibm {'
 says "$TR/out/translated.rs" 'fn jcmpg_f32(a: f32, b: f32) -> i32 {'
-says "$TR/out/translated.rs" 'pub fn numbers__instance(mut l0: Ref) -> JR<i32> {'
+says "$TR/out/translated.rs" 'pub fn numbers__instance(l0: &Ref) -> JR<i32> {'
 says "$TR/out/translated.rs" 'static JINIT_'
 says "$TR/out/translated.rs" '/// `com.example.numbers.Shapes$Area.twiceArea()I`, called virtually: the method each class selects.'
 says "$TR/out/translated.rs" 'that runs `com.example.numbers.Shapes$Square.<init>(I)V`'
@@ -720,12 +720,12 @@ says "$TR/out/translated.rs" 'fn jnative_double_text(d: f64) -> JR<Ref> {'
 lacks "$TR/out/translated.rs" '/// `java.lang.String.repeat'"'"'(Ljava'
 # Collections: the model's HashMap (the JDK's order), and Object's methods first on a lambda of Comparator.
 says "$TR/out/translated.rs" '/// `java.util.HashMap.insertAtTail(Ljava/lang/Object;Ljava/lang/Object;ZZ)Ljava/lang/Object;`, translated from its bytecode.'
-says "$TR/out/translated.rs" 'fn jnative_array_like(a: Ref, length: i32) -> JR<Ref> {'
+says "$TR/out/translated.rs" 'fn jnative_array_like(a: &Ref, length: i32) -> JR<Ref> {'
 # The flow as Rust's own loops and labelled blocks (Ramsey's structuring), not a match on the block in a loop.
 says "$TR/out/translated.rs" ": loop {"
 says "$TR/out/translated.rs" "break 'b"
 # A negative constant of the class file, as a whole argument: no parentheses (rustc warns of them).
-says "$TR/out/translated.rs" 'Value::F(-2.5f32)'
+says "$TR/out/translated.rs" 'f32::to_bits(-2.5f32)'
 lacks "$TR/out/translation.md" 'nothing implements equals(Ljava/lang/Object;)Z on java.util.Comparator'
 lacks "$TR/out/translation.md" 'several default methods could be getFirst'
 # --server: the supertypes of the game's classes, read from a server's libraries (a stand-in here).
@@ -847,7 +847,7 @@ says "$OUT" "  refusing when run: 1 methods written all the same, refusing when 
 says "$TR/absent-refusing/translation.md" '- `com.example.absent.Catcher.caught()I`: it catches an exception of another library or mod: com.othermod.Trouble'
 says "$TR/absent-refusing/translation.md" '- `com.example.absent.Guarded.call()Ljava/lang/Object;` at 0: it calls another library or mod: com.othermod.Gadget.value()I'
 exits 0 tool translate "$B/jars/numbers.jar" --refuse-when-run --out "$TR/out-refusing"
-says "$OUT" "numbers.jar: 743 of 743 methods translated from their bytecode"
+says "$OUT" "numbers.jar: 758 of 758 methods translated from their bytecode"
 says "$OUT" "  refusing when run: 0 methods written all the same, refusing when called; 6 instructions in 2 translated methods (translation.md lists them)"
 says "$TR/out-refusing/translation.md" '## Methods written all the same, refusing when called'
 # A virtual call that selects no translated method on the class of its object refuses there when it runs, though no
