@@ -146,6 +146,7 @@ public final class GameProbe {
             EffectProbe.run();
             FuelProbe.run();
             StorageProbe.run();
+            HandlerProbe.run();
             DataMapProbe.run();
             BlockItemProbe.run();
             RemovalProbe.run();

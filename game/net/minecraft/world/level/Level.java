@@ -230,11 +230,11 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
      * in a server, 2026-11-22), else the loaded chunk, one object for each position, its level and position its own
      * (observed in a server, 2026-12-10: a LevelChunk, the same object asked again). One unloaded and loaded again is
      * the same object here, where the game makes a new one.
-     * Making a chunk, or another status, isn't modelled: it refuses, saying so.
+     * Making a chunk that isn't there (create), or another status, isn't modelled: it refuses, saying so.
      */
     @Override
     public net.minecraft.world.level.chunk.ChunkAccess getChunk(int x, int z, net.minecraft.world.level.chunk.status.ChunkStatus status, boolean create) {
-        if (status != net.minecraft.world.level.chunk.status.ChunkStatus.FULL || create) {
+        if (status != net.minecraft.world.level.chunk.status.ChunkStatus.FULL || create && !hasChunk(x, z)) {
             throw new UnsupportedOperationException("a level's chunks as objects aren't modelled (horizon-port-neoforge): getChunk(" + x + ", " + z + ", " + status + ", " + create + ")");
         }
         return hasChunk(x, z) ? horizonChunk(x, z) : null;

@@ -1146,6 +1146,15 @@ What a mod keeps its things in, beside Mekanism's own (2026-12-29, StorageProbe,
 own slots; it says the container changed before it puts, not after), the game's WorldlyContainer, ContainerData and SimpleContainerData (a menu's numbers, 16 bits of each reaching a client), ContainerHelper and Containers,
 CustomData, a recipe's CachedCheck, DeferredRegister's Items, Blocks and DataComponents with their shorter ways of registering. An experience orb's award is asked of Horizon ("award"), which cuts it as the game does.
 
+NeoForge's ready-made stores (2026-12-29, HandlerProbe: about 500 random runs of each kind compared): ItemStackHandler, ForwardingItemHandler, RecipeWrapper and the empty one, FluidTank, FluidHandlerItemStack and its whole-or-nothing
+kin with what is left of them once emptied, SimpleFluidContent, ComponentEnergyStorage.
+
+Which slots Horizon keeps of a machine (HorizonBridge.own, 2026-12-29): its own where it is an item handler itself (Mekanism's), else those of the game's container it is (Iron Furnaces'), else those of the handler it gives with no
+side. A hopper that finds no handler reaches the container by its sides, as the game's does.
+
+Properties copied from a block of the game's (`ofFullCopy(Blocks.GOLD_BLOCK)`): how hard the mod's block is, its light and whether it is replaced are what Horizon says of that very block, which the package declares as NeoForge had
+it. What a piston does to each of the game's blocks: observed on all 1060 (essais' explore BlockNumbers).
+
 What isn't here, and what it costs: BlockPos's getCenter and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),
 TagType, ResourceLocation's codecs and its readers (StringReader), ByIdMap.sparse. A call to one isn't translated; and when a virtual call through a wider type (Object, List...) may reach

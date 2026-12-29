@@ -149,6 +149,47 @@ public final class FluidStack implements MutableDataComponentHolder {
         components.applyPatch(patch);
     }
 
+    /** Observed (HandlerProbe): so much taken out of it, as much as there is. */
+    public FluidStack split(int amount) {
+        int taken = Math.min(amount, getAmount());
+        FluidStack out = copyWithAmount(taken);
+        shrink(taken);
+        return out;
+    }
+
+    /** Observed: all of it taken out. */
+    public FluidStack copyAndClear() {
+        if (isEmpty()) return EMPTY;
+        FluidStack out = copy();
+        setAmount(0);
+        return out;
+    }
+
+    /** Observed: no more than that left of it. */
+    public void limitSize(int amount) {
+        if (!isEmpty() && getAmount() > amount) setAmount(amount);
+    }
+
+    public void applyComponents(net.minecraft.core.component.DataComponentPatch patch) {
+        components.applyPatch(patch);
+    }
+
+    public void applyComponents(net.minecraft.core.component.DataComponentMap map) {
+        components.setAll(map);
+    }
+
+    public String getDescriptionId() {
+        return getFluidType().getDescriptionId(this);
+    }
+
+    public boolean is(java.util.function.Predicate<net.minecraft.core.Holder<Fluid>> predicate) {
+        return predicate.test(getFluidHolder());
+    }
+
+    public boolean is(net.minecraft.core.HolderSet<Fluid> holders) {
+        return holders.contains(getFluidHolder());
+    }
+
     /** Observed: its type's description of it. */
     public net.minecraft.network.chat.Component getHoverName() {
         return getFluidType().getDescription(this);
