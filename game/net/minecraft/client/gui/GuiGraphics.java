@@ -309,7 +309,7 @@ public class GuiGraphics implements IGuiGraphicsExtension {
             width = Math.max(width, font.width(line));
             height += 10;
             if (lines.length() > 0) lines.append('\n');
-            lines.append(((HorizonLine) line).json());
+            lines.append(HorizonLine.of(line).json());
         }
         Vector2ic at = tooltipPositioner.positionTooltip(guiWidth(), guiHeight(), mouseX, mouseY, width, height);
         HorizonDrawing.draw(HorizonDrawing.TOOLTIP, lines.toString(), null, pose.last().pose(), new float[] {at.x(), at.y()}, width, height);

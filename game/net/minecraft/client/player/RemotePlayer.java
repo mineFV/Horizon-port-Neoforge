@@ -115,4 +115,11 @@ public class RemotePlayer extends AbstractClientPlayer {
     public void sendSystemMessage(Component component) {
         super.sendSystemMessage(component);
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public boolean shouldRenderAtSqrDistance(double a0) {
+        return super.shouldRenderAtSqrDistance(a0);
+    }
 }

@@ -80,6 +80,11 @@ public class Camera {
         return Minecraft.getInstance().player;
     }
 
+    /** Whether the player is seen from outside. */
+    public boolean isDetached() {
+        return Minecraft.getInstance().options.getCameraType() != CameraType.FIRST_PERSON;
+    }
+
     public final Vector3f getLookVector() {
         return forwards;
     }

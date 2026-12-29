@@ -7,4 +7,17 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
     public ClientPacketListener() {
         super(true);
     }
+
+    /** The registries its server told it of: the same as the server's own. */
+    public net.minecraft.core.RegistryAccess.Frozen registryAccess() {
+        return net.minecraft.core.HorizonAccess.INSTANCE;
+    }
+
+    public net.minecraft.client.multiplayer.ClientLevel getLevel() {
+        return net.minecraft.client.multiplayer.ClientLevel.HORIZON;
+    }
+
+    public net.minecraft.world.scores.Scoreboard scoreboard() {
+        return net.minecraft.client.multiplayer.ClientLevel.HORIZON.getScoreboard();
+    }
 }

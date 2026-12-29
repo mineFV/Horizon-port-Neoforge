@@ -85,6 +85,37 @@ public class KeyMapping implements Comparable<KeyMapping>, net.neoforged.neoforg
         isDown = value;
     }
 
+    public static final String CATEGORY_MOVEMENT = "key.categories.movement", CATEGORY_MISC = "key.categories.misc", CATEGORY_MULTIPLAYER = "key.categories.multiplayer",
+            CATEGORY_GAMEPLAY = "key.categories.gameplay", CATEGORY_INVENTORY = "key.categories.inventory", CATEGORY_INTERFACE = "key.categories.ui", CATEGORY_CREATIVE = "key.categories.creative";
+
+    /** How many times it was struck that no one has asked of yet. */
+    private int clickCount;
+
+    /** Not the game's: it was struck, no screen over the world. */
+    void horizonStruck() {
+        clickCount++;
+    }
+
+    public boolean consumeClick() {
+        if (clickCount == 0) return false;
+        clickCount--;
+        return true;
+    }
+
+    /** By its key, or by where it is on the keyboard for one that has no name. */
+    public boolean matches(int keysym, int scancode) {
+        InputConstants.Key key = getKey();
+        return keysym == InputConstants.UNKNOWN.getValue() ? key.getType() == InputConstants.Type.SCANCODE && key.getValue() == scancode : key.getType() == InputConstants.Type.KEYSYM && key.getValue() == keysym;
+    }
+
+    public boolean same(KeyMapping binding) {
+        return getKey().equals(binding.getKey());
+    }
+
+    public String saveString() {
+        return getKey().getName();
+    }
+
     public net.minecraft.network.chat.Component getTranslatedKeyMessage() {
         return keyModifier.getCombinedName(key, key::getDisplayName);
     }

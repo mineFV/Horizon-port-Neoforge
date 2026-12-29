@@ -84,12 +84,22 @@ public abstract class AbstractWidget implements Renderable, GuiEventListener, La
         renderScrollingString(guiGraphics, font, text, (minX + maxX) / 2, minX, minY, maxX, maxY, color);
     }
 
+    /** In its middle where there is room for it; else it slides, there and back, by the clock (after Horizon's screen_draw.rs, `scrolling_text` and `scroll_offset`; observed: probe/client/WidgetProbe). */
     protected static void renderScrollingString(GuiGraphics guiGraphics, Font font, Component text, int centerX, int minX, int minY, int maxX, int maxY, int color) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.gui.components.AbstractWidget.renderScrollingString");
+        int wide = font.width(text), y = (minY + maxY - 9) / 2 + 1, over = wide - (maxX - minX);
+        if (over <= 0) {
+            guiGraphics.drawCenteredString(font, text, net.minecraft.util.Mth.clamp(centerX, minX + wide / 2, maxX - wide / 2), y, color);
+            return;
+        }
+        double seconds = net.minecraft.Util.getMillis() / 1000.0, round = Math.max(over * 0.5, 3.0);
+        double along = Math.sin(Math.PI / 2 * Math.cos(Math.PI * 2 * seconds / round)) / 2.0 + 0.5;
+        guiGraphics.enableScissor(minX, minY, maxX, maxY);
+        guiGraphics.drawString(font, text, minX - (int) net.minecraft.util.Mth.lerp(along, 0.0, (double) over), y, color);
+        guiGraphics.disableScissor();
     }
 
     protected void renderScrollingString(GuiGraphics guiGraphics, Font font, int width, int color) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.client.gui.components.AbstractWidget.renderScrollingString");
+        renderScrollingString(guiGraphics, font, getMessage(), getX() + width, getY(), getX() + getWidth() - width, getY() + getHeight(), color);
     }
 
     public void onClick(double mouseX, double mouseY) {}

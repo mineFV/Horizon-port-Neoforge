@@ -121,6 +121,7 @@ public final class HorizonClient {
             Minecraft.getInstance().particleEngine.tick();
             Minecraft.getInstance().getSoundManager().tick(false);
             places();
+            net.minecraft.world.entity.HorizonCopies.tick();
             // While a screen of the mod's is open its frames count them.
             if (Minecraft.getInstance().screen == null) Minecraft.getInstance().gui.horizonTick();
         }
@@ -319,7 +320,11 @@ public final class HorizonClient {
                         : (held & 4) != 0 ? net.neoforged.neoforge.client.settings.KeyModifier.ALT : net.neoforged.neoforge.client.settings.KeyModifier.NONE;
                 k.horizonBound(with, number >= 1000 ? InputConstants.Type.MOUSE.getOrCreate(number - 1000) : InputConstants.Type.KEYSYM.getOrCreate(number));
             } else {
-                said("the key " + k.getName(), () -> k.setDown(w[0].equals("down")));
+                said("the key " + k.getName(), () -> {
+                    boolean down = w[0].equals("down");
+                    if (down && !k.isDown) k.horizonStruck();
+                    k.setDown(down);
+                });
             }
         }
     }

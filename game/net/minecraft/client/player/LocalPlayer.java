@@ -286,4 +286,51 @@ public class LocalPlayer extends AbstractClientPlayer {
     public boolean removeEffect(net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect) {
         return "true".equals(net.minecraft.world.level.HorizonAsk.ask("server removeeffect " + horizonKey() + " " + effect.unwrapKey().orElseThrow().location()));
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void move(net.minecraft.world.entity.MoverType a0, net.minecraft.world.phys.Vec3 a1) {
+        super.move(a0, a1);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    public void handleEntityEvent(byte a0) {
+        super.handleEntityEvent(a0);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected void actuallyHurt(net.minecraft.world.damagesource.DamageSource a0, float a1) {
+        super.actuallyHurt(a0, a1);
+    }
+
+    @Override
+    public boolean isSuppressingSlidingDownLadder() {
+        return super.isSuppressingSlidingDownLadder();
+    }
+
+    @Override
+    public boolean isEffectiveAi() {
+        return super.isEffectiveAi();
+    }
+
+    @Override
+    public void stopUsingItem() {
+        super.stopUsingItem();
+    }
+
+    @Override
+    protected void tickDeath() {
+        super.tickDeath();
+    }
+
+    /** Its own way of looking. */
+    @Override
+    public float getVisualRotationYInDegrees() {
+        return getYRot();
+    }
 }

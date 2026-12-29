@@ -73,6 +73,11 @@ final class HorizonEvents {
         ALL.put("fog", net.neoforged.neoforge.client.event.ViewportEvent.RenderFog.class);
         ALL.put("chunk_load", net.neoforged.neoforge.event.level.ChunkEvent.Load.class);
         ALL.put("chunk_unload", net.neoforged.neoforge.event.level.ChunkEvent.Unload.class);
+        ALL.put("damaged", net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post.class);
+        ALL.put("impact", net.neoforged.neoforge.event.entity.ProjectileImpactEvent.class);
+        ALL.put("picks_up", net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent.Pre.class);
+        ALL.put("fov", net.neoforged.neoforge.client.event.ComputeFovModifierEvent.class);
+        ALL.put("movement", net.neoforged.neoforge.client.event.MovementInputUpdateEvent.class);
         ALL.put("gui_layer", net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre.class);
     }
 
@@ -163,6 +168,44 @@ final class HorizonEvents {
                 LivingDeathEvent event = new LivingDeathEvent(dies, source(about));
                 send(event);
                 out.putBoolean("cancelled", event.isCanceled());
+            }
+            // Once it is over: told as the level's turn ends.
+            case "damaged" -> {
+                LivingEntity hit = living(about);
+                if (hit == null) return out;
+                DamageContainer container = new DamageContainer(source(about), about.getFloat("original"));
+                container.setNewDamage(about.getFloat("amount"));
+                container.setPostAttackInvulnerabilityTicks(about.getInt("ticks"));
+                container.horizonTook(about.getFloat("blocked"), about.getFloat("shield"), kind -> about.getFloat(kind.name()));
+                send(new net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post(hit, container));
+            }
+            // What an argument of the mod's commands may be (HorizonCommands.suggests), as someone types it.
+            case "suggests" -> {
+                HorizonPlayer types = about.contains("name") ? player(about) : null;
+                Vec3 there = types == null ? Vec3.ZERO : types.position();
+                out.putString("all", net.minecraft.commands.HorizonCommands.suggests(about.getInt("number"), new net.minecraft.commands.CommandSourceStack(there, HorizonBridge.serverLevel(), about.getInt("allowed"), types), about.getString("typed")));
+            }
+            // One of the game's is about to hit something: the mod's own say so themselves (EventHooks.onProjectileImpact).
+            case "impact" -> {
+                if (!(HorizonEntities.byNumber(about.getInt("entity")) instanceof net.minecraft.world.entity.projectile.Projectile shot)) return out;
+                Vec3 at = new Vec3(about.getDouble("x"), about.getDouble("y"), about.getDouble("z"));
+                net.minecraft.world.phys.HitResult ray = new BlockHitResult(at, Direction.from3DDataValue(about.getInt("face")), new BlockPos(about.getInt("bx"), about.getInt("by"), about.getInt("bz")), false);
+                if (about.contains("hit")) {
+                    net.minecraft.world.entity.Entity hit = HorizonEntities.byNumber(about.getInt("hit"));
+                    if (hit == null) return out;
+                    ray = new net.minecraft.world.phys.EntityHitResult(hit, at);
+                }
+                net.neoforged.neoforge.event.entity.ProjectileImpactEvent event = new net.neoforged.neoforge.event.entity.ProjectileImpactEvent(shot, ray);
+                send(event);
+                out.putBoolean("cancelled", event.isCanceled());
+            }
+            // A player over something on the ground: whether they take it.
+            case "picks_up" -> {
+                if (!(HorizonEntities.byNumber(about.getInt("item")) instanceof net.minecraft.world.entity.item.ItemEntity item)) return out;
+                net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent.Pre event = new net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent.Pre(player(about), item);
+                event.setCanPickup(net.neoforged.neoforge.common.util.TriState.valueOf(about.getString("can")));
+                send(event);
+                out.putString("can", event.canPickup().name());
             }
             case "logged_in" -> send(new PlayerEvent.PlayerLoggedInEvent(player(about)));
             case "logged_out" -> {
@@ -276,6 +319,28 @@ final class HorizonEvents {
                 out.putBoolean("cancelled", event.isCanceled());
             }
             // The fog about to be drawn, where the eye is: its colour; from where to where it is, the world's and the sky's.
+            case "fov" -> {
+                if (client.player == null) return;
+                net.neoforged.neoforge.client.event.ComputeFovModifierEvent event = new net.neoforged.neoforge.client.event.ComputeFovModifierEvent(client.player, about.getFloat("fov"));
+                send(event);
+                out.putFloat("fov", event.getNewFovModifier());
+            }
+            // The keys its player goes by, and how much they go each way by them; what the listeners left of them.
+            case "movement" -> {
+                if (client.player == null) return;
+                net.minecraft.client.player.Input input = client.player.input;
+                int keys = about.getInt("keys");
+                input.up = (keys & 1) != 0;
+                input.down = (keys & 2) != 0;
+                input.left = (keys & 4) != 0;
+                input.right = (keys & 8) != 0;
+                input.forwardImpulse = about.getFloat("forward");
+                input.leftImpulse = about.getFloat("strafe");
+                send(new net.neoforged.neoforge.client.event.MovementInputUpdateEvent(client.player, input));
+                out.putInt("keys", (input.up ? 1 : 0) | (input.down ? 2 : 0) | (input.left ? 4 : 0) | (input.right ? 8 : 0) | (input.jumping ? 16 : 0) | (input.shiftKeyDown ? 32 : 0));
+                out.putFloat("forward", input.forwardImpulse);
+                out.putFloat("strafe", input.leftImpulse);
+            }
             case "fog_color" -> {
                 net.neoforged.neoforge.client.event.ViewportEvent.ComputeFogColor event = new net.neoforged.neoforge.client.event.ViewportEvent.ComputeFogColor(
                         net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher.HORIZON.camera, about.getFloat("partial"), about.getFloat("r"), about.getFloat("g"), about.getFloat("b"));
