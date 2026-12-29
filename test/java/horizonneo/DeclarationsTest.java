@@ -54,7 +54,10 @@ final class DeclarationsTest {
 
         Map<String, Object> items = Map.of(
                 "m:machine", Map.of("class", "net.minecraft.world.item.BlockItem", "max_stack_size", 16L, "rarity", "rare", "block", "m:machine",
-                        "components", Map.of("minecraft:max_stack_size", 16L, "m:energy", Map.of())));
+                        "components", Map.of("minecraft:max_stack_size", 16L, "m:energy", Map.of())),
+                // One of another name than the block it puts, as seeds are.
+                "m:steps", Map.of("class", "net.minecraft.world.item.ItemNameBlockItem", "max_stack_size", 16L, "rarity", "common", "block", "m:stair"),
+                "m:other_steps", Map.of("class", "net.minecraft.world.item.ItemNameBlockItem", "max_stack_size", 64L, "rarity", "common", "block", "m:sticky"));
         Map<String, Object> facts = Map.of("blocks", blocks, "items", items);
 
         c.same("plain templates: Block itself with no state property, not air", List.of("minecraft:glass", "minecraft:soul_sand", "minecraft:stone"),
@@ -69,13 +72,15 @@ final class DeclarationsTest {
             Declarations.Made made = Declarations.declare(facts, dir, List.of("m:machine", "m:crowded", "m:frame", "m:stair", "m:sticky", "m:gone", "m:bench", "m:orb", "m:lamp"), Map.of(
                     "com/example/Bench", model.get("net/minecraft/world/level/block/BarrelBlock"), "com/example/Orb", model.get("net/minecraft/world/level/block/Blocks"),
                     "com/example/Lamp", model.get("net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase")));
-            c.same("declared: the plain ones", List.of("m:machine", "m:crowded", "m:frame", "m:bench", "m:orb", "m:lamp"), made.declared());
-            c.same("one made for a block entity, drawn as its model since its class says so", null, read(dir.resolve("data/m/horizon/block/bench.json")).get("render_shape"));
-            c.same("by its block entity alone when it says nothing", "INVISIBLE", read(dir.resolve("data/m/horizon/block/orb.json")).get("render_shape"));
-            c.yes("one whose class chooses is drawn as its model, which is said", !read(dir.resolve("data/m/horizon/block/lamp.json")).containsKey("render_shape")
+            c.same("declared: whatever the game's class above them is", List.of("m:machine", "m:crowded", "m:frame", "m:stair", "m:bench", "m:orb", "m:lamp"), made.declared());
+            c.same("with the item of another name that puts one, not one's of a block left out", List.of("m:steps"), made.items());
+            c.same("which puts it", Map.of("template", "minecraft:stick", "place_block", "m:stair", "components", Map.of("minecraft:max_stack_size", 16L)), read(dir.resolve("data/m/horizon/item/steps.json")));
+            c.same("one made for a block entity, drawn as its model since its class says so", null, shown(dir, "bench"));
+            c.same("by its block entity alone when it says nothing", "INVISIBLE", shown(dir, "orb"));
+            c.same("one of another class, as its model", null, shown(dir, "stair"));
+            c.yes("one whose class chooses is drawn as its model, which is said", shown(dir, "lamp") == null
                     && made.notes().get("m:lamp").stream().anyMatch(n -> n.contains("getRenderShape")));
-            c.yes("a block of a vanilla subclass stays left out, with why", String.valueOf(made.left().get("m:stair")).contains("StairBlock"));
-            c.yes("so does one no plain template has the factors of", String.valueOf(made.left().get("m:sticky")).contains("speed and jump factors"));
+            c.yes("a block no plain template has the factors of stays left out, with why", String.valueOf(made.left().get("m:sticky")).contains("speed and jump factors"));
             c.same("and one the facts don't have", "not in the facts", made.left().get("m:gone"));
 
             Map<String, Object> machine = read(dir.resolve("data/m/horizon/block/machine.json"));
@@ -116,11 +121,23 @@ final class DeclarationsTest {
                     List.of(0.0, 0.0, 0.0, 1.0, 0.5, 1.0), List.of(0.0, 0.5, 0.0, 0.5, 1.0, 1.0), List.of(0.5, 0.5, 0.0, 1.0, 1.0, 1.0)))), true));
             c.same("seventeen slabs stacked: a full cube too", false, Declarations.hollow(Map.of("", Map.of("outline", many)), true));
             c.same("no box: hollow", true, Declarations.hollow(Map.of("", Map.of("outline", List.of())), true));
-            c.yes("no file for a block left out", !Files.exists(dir.resolve("data/m/horizon/block/stair.json")));
+            c.yes("no file for a block left out", !Files.exists(dir.resolve("data/m/horizon/block/sticky.json")));
+
+            // What they do: the jar's classes', and the game's above them that the template hasn't, as their stand-ins do it.
+            Map<String, ClassData> jar = Map.of("com/example/Flax", model.get("net/minecraft/world/level/block/WebBlock"));
+            List<String> flax = List.of("com.example.Flax", "net.minecraft.world.level.block.CropBlock", "net.minecraft.world.level.block.BushBlock", Declarations.BLOCK, Declarations.BEHAVIOUR);
+            c.same("a crop on a plain template: what goes through it is its own to say, how it grows, is held and changed the stand-ins'", 1 << 3 | 1 << 1 | 1 << 8 | 1 << 10 | 1 << 15,
+                    SdkPack.does(jar, flax, List.of(Declarations.BLOCK, Declarations.BEHAVIOUR)));
+            c.same("on a crop of the game's: its own alone", 1 << 3, SdkPack.does(jar, flax, flax.subList(1, 5)));
         } finally {
             Checks.delete(dir);
         }
         System.exit(c.done());
+    }
+
+    /** How a declared block is drawn; null as its model. */
+    private static Object shown(Path dir, String name) throws Exception {
+        return Json.object(read(dir.resolve("data/m/horizon/block/" + name + ".json")).get("properties")).get("render_shape");
     }
 
     static List<Object> CUBE() {

@@ -21,8 +21,8 @@ import java.util.TreeMap;
  * give: its properties and default state, hardness, resistance, friction, tool need, map colour, sounds,
  * light by state, shapes by state, occlusion, random ticks, and its item's stack size and rarity.
  *
- * Only what the facts say is written, and only a block a plain template can stand for: one whose first
- * vanilla class is `Block` itself, or `BaseEntityBlock` (BASE_ENTITY), with the template's speed and jump factors. What the template can't
+ * Only what the facts say is written, and only a block a plain template can stand for: one with its speed and jump factors. What the game's class above it does (a crop's growth, what holds to a wall)
+ * is then the stand-ins' to do, with what the mod's own class does (blocks.rs, SdkPack.does), not the template's. What the template can't
  * carry (its own code, a value that differs between states where Horizon takes one, a shape of more than 16
  * boxes) is said for each block, never made up. A block that can't be declared stays left out, with why.
  */
@@ -35,10 +35,10 @@ final class Declarations {
     static final List<List<Double>> CUBE = List.of(List.of(0.0, 0.0, 0.0, 1.0, 1.0, 1.0));
 
     /**
-     * What was made. declared: the blocks declared, `namespace:name`. notes: for each, what its declaration
+     * What was made. declared: the blocks declared, `namespace:name`. items: the items of another name that put one of them. notes: for each, what its declaration
      * doesn't reproduce. left: the blocks still not declared, each with why.
      */
-    record Made(List<String> declared, Map<String, List<String>> notes, Map<String, String> left) {}
+    record Made(List<String> declared, List<String> items, Map<String, List<String>> notes, Map<String, String> left) {}
 
     /** Declares each of `blocks` (`namespace:name`) in the carried folder from the facts; `classes`: the jar's, which say how one is drawn (shown). */
     static Made declare(Map<String, Object> facts, Path carried, Collection<String> blocks, Map<String, ClassData> classes) throws IOException {
@@ -66,7 +66,32 @@ final class Declarations {
             declared.add(id);
             if (!why.isEmpty()) notes.put(id, why);
         }
-        return new Made(declared, notes, left);
+        List<String> puts = new ArrayList<>();
+        for (Map.Entry<String, Object> e : new TreeMap<>(items).entrySet()) {
+            Map<String, Object> item = Json.object(e.getValue());
+            if (e.getKey().equals(item.get("block")) || !declared.contains(String.valueOf(item.get("block"))) || !e.getKey().contains(":")) continue;
+            int colon = e.getKey().indexOf(':');
+            Path to = carried.resolve("data").resolve(e.getKey().substring(0, colon)).resolve("horizon/item").resolve(e.getKey().substring(colon + 1) + ".json");
+            if (Files.exists(to)) continue;
+            Map<String, Object> file = new LinkedHashMap<>();
+            file.put("template", "minecraft:stick");
+            file.put("place_block", item.get("block"));
+            Map<String, Object> components = components(item);
+            if (!components.isEmpty()) file.put("components", components);
+            Files.createDirectories(to.getParent());
+            Files.writeString(to, Json.write(file), StandardCharsets.UTF_8);
+            puts.add(e.getKey());
+        }
+        return new Made(declared, puts, notes, left);
+    }
+
+    /** What an item's stack has otherwise than any other's. */
+    private static Map<String, Object> components(Map<String, Object> item) {
+        Map<String, Object> components = new LinkedHashMap<>();
+        long stack = (long) number(item.get("max_stack_size"));
+        if (stack != 64) components.put("minecraft:max_stack_size", stack);
+        if (!"common".equals(item.get("rarity"))) components.put("minecraft:rarity", item.get("rarity"));
+        return components;
     }
 
     /** The vanilla blocks of `Block` itself with no state property, by id: what a block of its own can stand on. */
@@ -92,10 +117,6 @@ final class Declarations {
     private static Map<String, Object> block(String id, Map<String, Object> b, Map<String, Object> all, Map<String, Object> items,
                                              List<String> plain, Map<String, ClassData> jar, List<String> why) {
         List<Object> classes = Json.array(b.get("class"));
-        if (!vanillaClass(b).equals(BLOCK) && !vanillaClass(b).equals(BASE_ENTITY)) {
-            why.add("its vanilla class is " + vanillaClass(b) + ", whose behaviour a plain template doesn't have");
-            return null;
-        }
         Map<String, Object> states = Json.object(b.get("states"));
         Map<String, List<String>> properties = new TreeMap<>();
         for (Map.Entry<String, Object> p : Json.object(b.get("properties")).entrySet()) {
@@ -162,8 +183,8 @@ final class Declarations {
             why.add("its shape fills the cube in some states and not others; Horizon takes one answer, so it occludes as the template does");
         }
         file.put("properties", props);
-        String shown = vanillaClass(b).equals(BASE_ENTITY) ? shown(jar, String.valueOf(classes.get(0)).replace('.', '/'), why) : "MODEL";
-        if (!shown.equals("MODEL")) file.put("render_shape", shown);
+        String shown = shown(jar, String.valueOf(classes.get(0)).replace('.', '/'), vanillaClass(b).equals(BASE_ENTITY) ? "INVISIBLE" : "MODEL", why);
+        if (!shown.equals("MODEL")) props.put("render_shape", shown);
 
         if (!properties.isEmpty()) {
             Map<String, Object> declared = new LinkedHashMap<>();
@@ -200,10 +221,7 @@ final class Declarations {
             file.put("item", false);
             if (!"minecraft:air".equals(b.get("item"))) why.add("its item is " + b.get("item") + ", not one of the same id: declared without an item");
         } else {
-            Map<String, Object> components = new LinkedHashMap<>();
-            long stack = (long) number(item.get("max_stack_size"));
-            if (stack != 64) components.put("minecraft:max_stack_size", stack);
-            if (!"common".equals(item.get("rarity"))) components.put("minecraft:rarity", item.get("rarity"));
+            Map<String, Object> components = components(item);
             if (!components.isEmpty()) file.put("components", components);
             List<String> own = new ArrayList<>();
             for (String c : Json.object(item.get("components")).keySet()) if (!c.startsWith("minecraft:")) own.add(c);
@@ -215,8 +233,8 @@ final class Declarations {
 
     private static final String RENDER_SHAPE = "net/minecraft/world/level/block/RenderShape";
 
-    /** How a BaseEntityBlock is drawn: by its block entity alone, unless its class or one of the jar's above it says otherwise, as the one constant it answers (getRenderShape). */
-    private static String shown(Map<String, ClassData> jar, String cls, List<String> why) {
+    /** How a block is drawn: as the game's class above it is (a BaseEntityBlock by its block entity alone), unless its class or one of the jar's above it says otherwise, as the one constant it answers (getRenderShape). */
+    private static String shown(Map<String, ClassData> jar, String cls, String games, List<String> why) {
         for (ClassData c = jar.get(cls); c != null; c = c.superName == null ? null : jar.get(c.superName)) {
             for (ClassData.Method m : c.methods) {
                 if (!m.name().equals("getRenderShape") || !m.descriptor().endsWith(")L" + RENDER_SHAPE + ";") || m.body() == null) continue;
@@ -233,7 +251,7 @@ final class Declarations {
                 return "MODEL";
             }
         }
-        return "INVISIBLE";
+        return games;
     }
 
     // ---- values by state ----

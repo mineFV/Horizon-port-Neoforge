@@ -22,7 +22,10 @@ final class ItemContentTest {
             Files.writeString(file, "{\"template\":\"" + item[1] + "\"}");
             content.put("data/m/horizon/item/" + item[0] + ".json", file);
         }
+        Path seeds = Files.writeString(folder.resolve("seeds.json"), "{\"template\":\"minecraft:stick\",\"place_block\":\"m:flax\"}");
+        content.put("data/m/horizon/item/seeds.json", seeds);
         Map<String, byte[]> out = ItemContent.rewrite(said, content);
+        check("the block an item of another name puts, as the current Horizon names it", text(out, "seeds").contains("\"block\":\"m:flax\"") && !text(out, "seeds").contains("place_block"));
         check("an elytra is worn and flown with", text(out, "wings").contains("\"minecraft:glider\"") && text(out, "wings").contains("\"slot\":\"chest\""));
         check("what says itself whether one flies with it is a glider, no more", text(out, "suit").contains("\"minecraft:glider\"") && !text(out, "suit").contains("equippable"));
         check("a fuel burns as long as in NeoForge", text(out, "charcoal").contains("1600"));

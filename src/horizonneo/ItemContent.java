@@ -101,6 +101,11 @@ final class ItemContent {
             Map<String, Object> components = new LinkedHashMap<>(declared.get("components") instanceof Map<?, ?> c ? Json.object(c) : Map.of());
             String template = String.valueOf(declared.get("template"));
             boolean changed = false;
+            // The block an item of another name puts (Declarations: seeds): the content's tools know it by that name, the current Horizon by this one.
+            if (parts[3].equals("item") && declared.remove("place_block") instanceof String puts) {
+                declared.put("block", puts);
+                changed = true;
+            }
             if (parts[3].equals("item") && template.equals(STICK)) {
                 declared.put("template", template = PLAIN);
                 changed = true;

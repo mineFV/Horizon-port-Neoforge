@@ -244,6 +244,7 @@ final class Content {
             unknown.remove("block " + id);
             unknown.remove("item " + id);
         }
+        for (String id : made.items()) unknown.remove("item " + id);
         made.left().forEach((id, why) -> unknown.put("block " + id, unknown.get("block " + id) + "; " + why));
         Map<String, List<String>> differences = new TreeMap<>(oracle.differences());
         made.notes().forEach((id, what) -> differences.merge(id, what, (a, b) -> {
@@ -265,7 +266,7 @@ final class Content {
             } catch (Json.Invalid e) {
                 continue;
             }
-            if (result != null && made.declared().contains(result)) {
+            if (result != null && (made.declared().contains(result) || made.items().contains(result))) {
                 Path to = carried.resolve(path);
                 Files.createDirectories(to.getParent());
                 Files.move(file, to);
