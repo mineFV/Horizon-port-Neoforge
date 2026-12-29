@@ -7,6 +7,42 @@ import net.minecraft.core.BlockPos;
 public final class NbtUtils {
     private NbtUtils() {}
 
+    /** A state by its block's id and its properties (observed: probe/ArrowProbe). */
+    public static CompoundTag writeBlockState(net.minecraft.world.level.block.state.BlockState state) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("Name", net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+        if (!state.getValues().isEmpty()) {
+            CompoundTag has = new CompoundTag();
+            for (java.util.Map.Entry<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> e : state.getValues().entrySet()) has.putString(e.getKey().getName(), name(e.getKey(), e.getValue()));
+            tag.put("Properties", has);
+        }
+        return tag;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Comparable<T>> String name(net.minecraft.world.level.block.state.properties.Property<T> property, Comparable<?> value) {
+        return property.getName((T) value);
+    }
+
+    /** That of a compound: air for what isn't one. */
+    public static net.minecraft.world.level.block.state.BlockState readBlockState(net.minecraft.core.HolderGetter<net.minecraft.world.level.block.Block> blocks, CompoundTag tag) {
+        net.minecraft.world.level.block.state.BlockState air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        if (!tag.contains("Name", 8)) return air;
+        Optional<? extends net.minecraft.core.Holder<net.minecraft.world.level.block.Block>> named = blocks.get(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BLOCK, net.minecraft.resources.ResourceLocation.parse(tag.getString("Name"))));
+        if (named.isEmpty()) return air;
+        net.minecraft.world.level.block.state.BlockState state = named.get().value().defaultBlockState();
+        CompoundTag has = tag.getCompound("Properties");
+        for (String key : has.getAllKeys()) {
+            net.minecraft.world.level.block.state.properties.Property<?> property = named.get().value().getStateDefinition().getProperty(key);
+            if (property != null) state = with(state, property, has.getString(key));
+        }
+        return state;
+    }
+
+    private static <T extends Comparable<T>> net.minecraft.world.level.block.state.BlockState with(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.block.state.properties.Property<T> property, String value) {
+        return property.getValue(value).map(v -> state.setValue(property, v)).orElse(state);
+    }
+
     /** Observed: an IntArrayTag of x, y, z. */
     /** A structure's compound and its text: what Mekanism's answers to computers alone ask, of mods that aren't there. */
     public static String structureToSnbt(CompoundTag tag) {

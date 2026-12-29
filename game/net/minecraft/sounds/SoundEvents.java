@@ -1626,6 +1626,16 @@ public class SoundEvents {
         return sound;
     }
 
+    /** Not the game's: the one of that id its registry has; null for none. */
+    public static SoundEvent horizonKnown(ResourceLocation id) {
+        if (!id.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE)) return null;
+        synchronized (SoundEvents.class) {
+            SoundEvent sound = HORIZON.get(id.getPath());
+            if (sound != null) return sound;
+        }
+        return "true".equals(net.minecraft.world.level.HorizonAsk.ask("registered sound_event " + id)) ? horizonOf(id.getPath()) : null;
+    }
+
     /** One the game keeps by its holder. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Holder.Reference<SoundEvent> namedReference(String id) {

@@ -218,10 +218,7 @@ public final class HorizonEventBus implements IEventBus {
         addListener(EventPriority.NORMAL, receiveCanceled, type, listener);
     }
 
-    /**
-     * A target registered loses its listeners (observed); nothing was registered as it: nothing. Not modelled, and
-     * refused: a listener given to addListener taken away by unregistering it.
-     */
+    /** A target registered loses its listeners, a listener given to addListener is heard no more, however often it was given (observed: BeingMoreProbe); nothing was registered as it: nothing. */
     @Override
     public void unregister(Object target) {
         Integer group = targets.remove(target);
@@ -230,11 +227,7 @@ public final class HorizonEventBus implements IEventBus {
             steps = Map.of();
             return;
         }
-        for (Entry e : entries) {
-            if (e.target == null && e.listener.consumer() == target) {
-                throw new UnsupportedOperationException("unregistering a listener given to addListener isn't modelled (horizon-port-neoforge)");
-            }
-        }
+        if (entries.removeIf(e -> e.target == null && e.listener.consumer() == target)) steps = Map.of();
     }
 
     /**

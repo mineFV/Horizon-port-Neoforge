@@ -215,4 +215,86 @@ public class Vector3f implements java.io.Externalizable, Cloneable, Vector3fc {
     public void readExternal(java.io.ObjectInput in) {
         throw new UnsupportedOperationException("serializing a Vector3f isn't modelled (horizon-port-neoforge)");
     }
+
+    public float lengthSquared() {
+        return x * x + (y * y + z * z);
+    }
+
+    public float length() {
+        return (float) java.lang.Math.sqrt(x * x + (y * y + z * z));
+    }
+
+    public Vector3f div(float scalar) {
+        return div(scalar, this);
+    }
+
+    // Turned about an axis (JOML 1.10.5, MIT).
+
+    public Vector3f rotateX(float angle) {
+        return rotateX(angle, this);
+    }
+
+    public Vector3f rotateX(float angle, Vector3f dest) {
+        float sin = Math.sin(angle), cos = Math.cosFromSin(sin, angle), ny = y * cos - z * sin, nz = y * sin + z * cos;
+        dest.x = x;
+        dest.y = ny;
+        dest.z = nz;
+        return dest;
+    }
+
+    public Vector3f rotateY(float angle) {
+        return rotateY(angle, this);
+    }
+
+    public Vector3f rotateY(float angle, Vector3f dest) {
+        float sin = Math.sin(angle), cos = Math.cosFromSin(sin, angle), nx = x * cos + z * sin, nz = -x * sin + z * cos;
+        dest.x = nx;
+        dest.y = y;
+        dest.z = nz;
+        return dest;
+    }
+
+    public Vector3f rotateZ(float angle) {
+        return rotateZ(angle, this);
+    }
+
+    public Vector3f rotateZ(float angle, Vector3f dest) {
+        float sin = Math.sin(angle), cos = Math.cosFromSin(sin, angle), nx = x * cos - y * sin, ny = x * sin + y * cos;
+        dest.x = nx;
+        dest.y = ny;
+        dest.z = z;
+        return dest;
+    }
+
+    public Vector3f rotateAxis(float angle, float aX, float aY, float aZ) {
+        return rotateAxis(angle, aX, aY, aZ, this);
+    }
+
+    public Vector3f rotateAxis(float angle, float aX, float aY, float aZ, Vector3f dest) {
+        if (aY == 0.0F && aZ == 0.0F && one(aX)) return rotateX(aX * angle, dest);
+        if (aX == 0.0F && aZ == 0.0F && one(aY)) return rotateY(aY * angle, dest);
+        if (aX == 0.0F && aY == 0.0F && one(aZ)) return rotateZ(aZ * angle, dest);
+        float half = angle * 0.5F, sin = Math.sin(half), qx = aX * sin, qy = aY * sin, qz = aZ * sin, qw = Math.cosFromSin(sin, half);
+        float w2 = qw * qw, x2 = qx * qx, y2 = qy * qy, z2 = qz * qz, zw = qz * qw, xy = qx * qy, xz = qx * qz, yw = qy * qw, yz = qy * qz, xw = qx * qw;
+        float x = this.x, y = this.y, z = this.z;
+        dest.x = (w2 + x2 - z2 - y2) * x + (-zw + xy - zw + xy) * y + (yw + xz + xz + yw) * z;
+        dest.y = (xy + zw + zw + xy) * x + (y2 - z2 + w2 - x2) * y + (yz + yz - xw - xw) * z;
+        dest.z = (xz - yw + xz - yw) * x + (yz + yz + xw + xw) * y + (z2 - y2 - x2 + w2) * z;
+        return dest;
+    }
+
+    private static boolean one(float r) {
+        return (Float.floatToRawIntBits(r) & 0x7FFFFFFF) == 0x3F800000;
+    }
+
+    public Vector3f lerp(Vector3fc other, float t) {
+        return lerp(other, t, this);
+    }
+
+    public Vector3f lerp(Vector3fc other, float t, Vector3f dest) {
+        dest.x = (other.x() - x) * t + x;
+        dest.y = (other.y() - y) * t + y;
+        dest.z = (other.z() - z) * t + z;
+        return dest;
+    }
 }

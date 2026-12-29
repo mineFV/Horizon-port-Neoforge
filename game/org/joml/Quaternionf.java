@@ -215,4 +215,9 @@ public class Quaternionf implements java.io.Externalizable, java.lang.Cloneable,
         return set(Math.fma(w, px, Math.fma(x, pw, Math.fma(y, pz, -z * py))), Math.fma(w, py, Math.fma(-x, pz, Math.fma(y, pw, z * px))), Math.fma(w, pz, Math.fma(x, py, Math.fma(-y, px, z * pw))),
                 Math.fma(w, pw, Math.fma(-x, px, Math.fma(-y, py, -z * pz))));
     }
+
+    public Quaternionf setAngleAxis(double angle, double x, double y, double z) {
+        double s = Math.sin(angle * 0.5);
+        return set((float) (x * s), (float) (y * s), (float) (z * s), (float) Math.cosFromSin(s, angle * 0.5));
+    }
 }

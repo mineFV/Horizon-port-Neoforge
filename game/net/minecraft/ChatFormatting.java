@@ -82,6 +82,20 @@ public enum ChatFormatting implements StringRepresentable {
         return toString;
     }
 
+    /** By its name, whatever its case and what isn't a letter in it. */
+    public static ChatFormatting getByName(String friendlyName) {
+        if (friendlyName == null) return null;
+        String clean = clean(friendlyName);
+        for (ChatFormatting f : values()) if (clean(f.name).equals(clean)) return f;
+        return null;
+    }
+
+    private static String clean(String text) {
+        StringBuilder b = new StringBuilder();
+        for (char c : text.toLowerCase(java.util.Locale.ROOT).toCharArray()) if (c >= 'a' && c <= 'z') b.append(c);
+        return b.toString();
+    }
+
     public static ChatFormatting getById(int id) {
         if (id < 0) return RESET;
         for (ChatFormatting f : values()) if (f.id == id) return f;
@@ -97,5 +111,16 @@ public enum ChatFormatting implements StringRepresentable {
     @Override
     public String getSerializedName() {
         return getName();
+    }
+
+    /** A text without its marks of colour and style: each a section sign and the letter that names it, in either case. */
+    public static String stripFormatting(String text) {
+        if (text == null) return null;
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == PREFIX_CODE && i + 1 < text.length() && "0123456789abcdefklmnorABCDEFKLMNOR".indexOf(text.charAt(i + 1)) >= 0) i++;
+            else b.append(text.charAt(i));
+        }
+        return b.toString();
     }
 }

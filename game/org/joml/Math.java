@@ -55,4 +55,16 @@ public class Math {
     static boolean absEqualsOne(float r) {
         return (Float.floatToRawIntBits(r) & 0x7FFFFFFF) == 0x3F800000;
     }
+
+    public static double sin(double rad) {
+        return java.lang.Math.sin(rad);
+    }
+
+    public static double cosFromSin(double sin, double angle) {
+        double cos = java.lang.Math.sqrt(1.0 - sin * sin);
+        double a = angle + 1.5707963267948966;
+        double b = a - (int) (a / 6.283185307179586) * 6.283185307179586;
+        if (b < 0.0) b = 6.283185307179586 + b;
+        return b >= 3.141592653589793 ? -cos : cos;
+    }
 }

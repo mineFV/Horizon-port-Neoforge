@@ -41,4 +41,15 @@ public class StringUtil {
         }
         return kept.toString();
     }
+
+    /** So many ticks as minutes and seconds, the hours before them where there are any. */
+    public static String formatTickDuration(int ticks, float ticksPerSecond) {
+        int seconds = Mth.floor(ticks / ticksPerSecond), minutes = seconds / 60, hours = minutes / 60;
+        String rest = two(minutes % 60) + ":" + two(seconds % 60);
+        return hours > 0 ? two(hours) + ":" + rest : rest;
+    }
+
+    private static String two(int n) {
+        return n >= 0 && n < 10 ? "0" + n : Integer.toString(n);
+    }
 }
