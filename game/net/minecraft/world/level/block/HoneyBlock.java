@@ -12,7 +12,12 @@ public class HoneyBlock extends net.minecraft.world.level.block.HalfTransparentB
     }
 
     protected void entityInside(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HoneyBlock.entityInside");
+        if (HorizonTouch.theirs(this, p3)) {
+            super.entityInside(p0, p1, p2, p3);
+            return;
+        }
+        HorizonTouch.honey(p1, p2, p3);
+        super.entityInside(p0, p1, p2, p3);
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.world.phys.shapes.CollisionContext p3) {
@@ -20,7 +25,11 @@ public class HoneyBlock extends net.minecraft.world.level.block.HalfTransparentB
     }
 
     public void fallOn(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3, float p4) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HoneyBlock.fallOn");
+        if (HorizonTouch.theirs(this, p3)) {
+            super.fallOn(p0, p1, p2, p3, p4);
+            return;
+        }
+        HorizonTouch.onHoney(p0, p1, p2, p3, p4);
     }
 
     public static void showJumpParticles(net.minecraft.world.entity.Entity p0) {

@@ -39,7 +39,8 @@ public class TurtleEggBlock extends net.minecraft.world.level.block.Block {
     }
 
     public void stepOn(net.minecraft.world.level.Level p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.entity.Entity p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TurtleEggBlock.stepOn");
+        if (!horizonOther() && !p3.isSteppingCarefully()) HorizonTouch.breaksEgg(p0, p2, p1, p3, 100);
+        super.stepOn(p0, p1, p2, p3);
     }
 
     public void playerDestroy(net.minecraft.world.level.Level p0, net.minecraft.world.entity.player.Player p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, net.minecraft.world.level.block.entity.BlockEntity p4, net.minecraft.world.item.ItemStack p5) {
@@ -51,7 +52,12 @@ public class TurtleEggBlock extends net.minecraft.world.level.block.Block {
     }
 
     public void fallOn(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3, float p4) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TurtleEggBlock.fallOn");
+        if (HorizonTouch.theirs(this, p3)) {
+            super.fallOn(p0, p1, p2, p3, p4);
+            return;
+        }
+        if (!HorizonTouch.spares(p3)) HorizonTouch.breaksEgg(p0, p1, p2, p3, 3);
+        super.fallOn(p0, p1, p2, p3, p4);
     }
 
     protected void randomTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {

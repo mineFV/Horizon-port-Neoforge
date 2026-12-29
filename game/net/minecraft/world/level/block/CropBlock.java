@@ -1,101 +1,166 @@
 package net.minecraft.world.level.block;
 
-/** The stand-in for the game's CropBlock, from its signatures and what a server answered of it (essais' explore Kinds, tools/kinds.py): what it does besides refuses. */
-public class CropBlock extends net.minecraft.world.level.block.BushBlock implements net.minecraft.world.level.block.BonemealableBlock {
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.neoforged.neoforge.common.CommonHooks;
+import net.neoforged.neoforge.common.util.TriState;
+
+/** The stand-in for the game's CropBlock: what grows on farmland, in the light, the faster the better its soil (after Horizon's level/tick.rs and bonemeal.rs, MIT; compared: probe/PlantProbe). */
+public class CropBlock extends BushBlock implements BonemealableBlock {
+    public static final com.mojang.serialization.MapCodec<CropBlock> CODEC = com.mojang.serialization.HorizonCodecs.gameMap("CropBlock.codec");
     public static final int MAX_AGE = 7;
-    public static final net.minecraft.world.level.block.state.properties.IntegerProperty AGE = net.minecraft.world.level.block.state.properties.BlockStateProperties.AGE_7;
+    public static final IntegerProperty AGE = BlockStateProperties.AGE_7;
 
-    public CropBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
-        super(p0);
+    public CropBlock(BlockBehaviour.Properties properties) {
+        super(properties);
     }
 
-    protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
-        p0.add(net.minecraft.world.level.block.state.properties.BlockStateProperties.AGE_7);
+    @Override
+    public com.mojang.serialization.MapCodec<? extends CropBlock> codec() {
+        return CODEC;
     }
 
-    protected net.minecraft.world.phys.shapes.VoxelShape getShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.world.phys.shapes.CollisionContext p3) {
-        return net.minecraft.world.level.block.HorizonTurns.shape(p0, p1, p2, false);
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(AGE);
+    }
+
+    /** Two sixteenths higher with each age. */
+    @Override
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        if (horizonOther()) return HorizonTurns.shape(state, level, pos, false);
+        return Block.box(0.0, 0.0, 0.0, 16.0, 2.0 * (Math.min(getAge(state), 7) + 1), 16.0);
+    }
+
+    @Override
+    protected boolean mayPlaceOn(BlockState state, BlockGetter level, BlockPos pos) {
+        return state.is(Blocks.FARMLAND);
+    }
+
+    protected IntegerProperty getAgeProperty() {
+        return AGE;
     }
 
     public int getMaxAge() {
         return 7;
     }
 
-    public int getAge(net.minecraft.world.level.block.state.BlockState p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.getAge");
+    public int getAge(BlockState state) {
+        return state.getValue(getAgeProperty());
     }
 
-    public boolean isValidBonemealTarget(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.isValidBonemealTarget");
+    public BlockState getStateForAge(int age) {
+        return defaultBlockState().setValue(getAgeProperty(), age);
     }
 
-    public boolean isBonemealSuccess(net.minecraft.world.level.Level p0, net.minecraft.util.RandomSource p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.isBonemealSuccess");
+    public final boolean isMaxAge(BlockState state) {
+        return getAge(state) >= getMaxAge();
     }
 
-    public void performBonemeal(net.minecraft.server.level.ServerLevel p0, net.minecraft.util.RandomSource p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.performBonemeal");
+    @Override
+    protected boolean isRandomlyTicking(BlockState state) {
+        return !isMaxAge(state);
     }
 
-    protected boolean mayPlaceOn(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2) {
-        return false;
+    @Override
+    protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        if (!level.isAreaLoaded(pos, 1) || level.getRawBrightness(pos, 0) < 9) return;
+        int age = getAge(state);
+        if (age >= getMaxAge()) return;
+        float speed = getGrowthSpeed(state, level, pos);
+        if (!CommonHooks.canCropGrow(level, pos, state, random.nextInt((int) (25.0F / speed) + 1) == 0)) return;
+        level.setBlock(pos, getStateForAge(age + 1), 2);
+        CommonHooks.fireCropGrowPost(level, pos, state);
     }
 
-    public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.CropBlock> codec() {
-        return com.mojang.serialization.HorizonCodecs.gameMap("CropBlock.codec");
+    public void growCrops(Level level, BlockPos pos, BlockState state) {
+        level.setBlock(pos, getStateForAge(Math.min(getAge(state) + getBonemealAgeIncrease(level), getMaxAge())), 2);
     }
 
-    protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {
-        if (horizonOther()) return super.canSurvive(p0, p1, p2);
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.canSurvive");
+    protected int getBonemealAgeIncrease(Level level) {
+        return Mth.nextInt(level.random, 2, 5);
     }
 
-    protected void entityInside(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.entityInside");
+    /** By the soil under it and around, a wet one three times a dry one's, a quarter for those beside; half as fast among others of its kind but in one row. */
+    protected static float getGrowthSpeed(BlockState blockState, BlockGetter level, BlockPos pos) {
+        Block block = blockState.getBlock();
+        float speed = 1.0F;
+        BlockPos under = pos.below();
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                float gives = 0.0F;
+                BlockPos at = under.offset(x, 0, z);
+                BlockState soil = level.getBlockState(at);
+                TriState bears = soil.canSustainPlant(level, at, Direction.UP, blockState);
+                if (bears.isDefault() ? soil.is(Blocks.FARMLAND) : bears.isTrue()) gives = soil.isFertile(level, at) ? 3.0F : 1.0F;
+                speed += x == 0 && z == 0 ? gives : gives / 4.0F;
+            }
+        }
+        BlockPos north = pos.north(), south = pos.south(), west = pos.west(), east = pos.east();
+        boolean along = level.getBlockState(west).is(block) || level.getBlockState(east).is(block);
+        boolean across = level.getBlockState(north).is(block) || level.getBlockState(south).is(block);
+        if (along && across || level.getBlockState(west.north()).is(block) || level.getBlockState(east.north()).is(block) || level.getBlockState(east.south()).is(block)
+                || level.getBlockState(west.south()).is(block)) speed /= 2.0F;
+        return speed;
     }
 
-    public net.minecraft.world.item.ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {
-        if (horizonOther()) return super.getCloneItemStack(p0, p1, p2);
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.getCloneItemStack");
+    @Override
+    protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
+        if (horizonOther()) return super.canSurvive(state, level, pos);
+        return hasSufficientLight(level, pos) && super.canSurvive(state, level, pos);
     }
 
-    public boolean isMaxAge(net.minecraft.world.level.block.state.BlockState p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.isMaxAge");
+    protected static boolean hasSufficientLight(LevelReader level, BlockPos pos) {
+        return level.getRawBrightness(pos, 0) >= 8;
     }
 
-    protected boolean isRandomlyTicking(net.minecraft.world.level.block.state.BlockState p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.isRandomlyTicking");
+    /** A ravager tramples it, where the world lets mobs do so. */
+    @Override
+    protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
+        if (!horizonOther() && entity.getType() == EntityType.RAVAGER && net.neoforged.neoforge.event.EventHooks.canEntityGrief(level, entity)) level.destroyBlock(pos, true, entity);
+        super.entityInside(state, level, pos, entity);
     }
 
-    protected void randomTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.randomTick");
+    protected ItemLike getBaseSeedId() {
+        return Items.WHEAT_SEEDS;
     }
 
-    protected net.minecraft.world.level.block.state.properties.IntegerProperty getAgeProperty() {
-        return AGE;
+    @Override
+    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
+        return horizonOther() ? super.getCloneItemStack(level, pos, state) : new ItemStack(getBaseSeedId());
     }
 
-    public net.minecraft.world.level.block.state.BlockState getStateForAge(int p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.getStateForAge");
+    @Override
+    public boolean isValidBonemealTarget(LevelReader level, BlockPos pos, BlockState state) {
+        return !isMaxAge(state);
     }
 
-    protected static float getGrowthSpeed(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.getGrowthSpeed");
+    @Override
+    public boolean isBonemealSuccess(Level level, RandomSource random, BlockPos pos, BlockState state) {
+        return true;
     }
 
-    public void growCrops(net.minecraft.world.level.Level p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.growCrops");
-    }
-
-    protected int getBonemealAgeIncrease(net.minecraft.world.level.Level p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.getBonemealAgeIncrease");
-    }
-
-    public static boolean hasSufficientLight(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.hasSufficientLight");
-    }
-
-    protected net.minecraft.world.level.ItemLike getBaseSeedId() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.getBaseSeedId");
+    @Override
+    public void performBonemeal(ServerLevel level, RandomSource random, BlockPos pos, BlockState state) {
+        growCrops(level, pos, state);
     }
 }

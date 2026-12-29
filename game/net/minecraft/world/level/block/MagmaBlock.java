@@ -29,6 +29,7 @@ public class MagmaBlock extends net.minecraft.world.level.block.Block {
     }
 
     public void stepOn(net.minecraft.world.level.Level p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.entity.Entity p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.MagmaBlock.stepOn");
+        if (!horizonOther() && !p3.isSteppingCarefully() && p3 instanceof net.minecraft.world.entity.LivingEntity) p3.hurt(p0.damageSources().hotFloor(), 1.0F);
+        super.stepOn(p0, p1, p2, p3);
     }
 }

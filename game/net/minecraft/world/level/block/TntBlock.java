@@ -37,4 +37,11 @@ public class TntBlock extends Block {
     protected void onProjectileHit(net.minecraft.world.level.Level level, net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.phys.BlockHitResult hit, net.minecraft.world.entity.projectile.Projectile projectile) {
         if (projectile.isOnFire()) throw new UnsupportedOperationException("a burning projectile that lights TNT isn't modelled (horizon-port-neoforge)");
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected void onPlace(net.minecraft.world.level.block.state.BlockState a0, net.minecraft.world.level.Level a1, net.minecraft.core.BlockPos a2, net.minecraft.world.level.block.state.BlockState a3, boolean a4) {
+        super.onPlace(a0, a1, a2, a3, a4);
+    }
 }

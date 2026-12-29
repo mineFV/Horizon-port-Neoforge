@@ -13,6 +13,10 @@ public class HayBlock extends net.minecraft.world.level.block.RotatedPillarBlock
     }
 
     public void fallOn(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3, float p4) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HayBlock.fallOn");
+        if (HorizonTouch.theirs(this, p3)) {
+            super.fallOn(p0, p1, p2, p3, p4);
+            return;
+        }
+        HorizonTouch.softens(p0, p3, p4, 0.2F);
     }
 }

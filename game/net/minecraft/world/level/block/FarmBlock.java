@@ -45,7 +45,12 @@ public class FarmBlock extends net.minecraft.world.level.block.Block {
     }
 
     public void fallOn(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3, float p4) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.FarmBlock.fallOn");
+        if (HorizonTouch.theirs(this, p3)) {
+            super.fallOn(p0, p1, p2, p3, p4);
+            return;
+        }
+        if (HorizonTouch.treads(p0, p3, p4)) turnToDirt(p3, p1, p0, p2);
+        super.fallOn(p0, p1, p2, p3, p4);
     }
 
     protected boolean isPathfindable(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.pathfinder.PathComputationType p1) {
@@ -61,6 +66,8 @@ public class FarmBlock extends net.minecraft.world.level.block.Block {
     }
 
     public static void turnToDirt(net.minecraft.world.entity.Entity p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.Level p2, net.minecraft.core.BlockPos p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.FarmBlock.turnToDirt");
+        net.minecraft.world.level.block.state.BlockState earth = pushEntitiesUp(p1, net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState(), p2, p3);
+        p2.setBlock(p3, earth, 3);
+        p2.gameEvent(net.minecraft.world.level.gameevent.GameEvent.BLOCK_CHANGE, p3, net.minecraft.world.level.gameevent.GameEvent.Context.of(p0, earth));
     }
 }

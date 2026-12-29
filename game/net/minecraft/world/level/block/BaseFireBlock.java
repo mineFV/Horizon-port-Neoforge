@@ -68,4 +68,18 @@ public abstract class BaseFireBlock extends Block {
     public net.minecraft.world.level.block.state.BlockState playerWillDestroy(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.entity.player.Player player) {
         return super.playerWillDestroy(level, pos, state, player);
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected void entityInside(net.minecraft.world.level.block.state.BlockState a0, net.minecraft.world.level.Level a1, net.minecraft.core.BlockPos a2, net.minecraft.world.entity.Entity a3) {
+        super.entityInside(a0, a1, a2, a3);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected void onPlace(net.minecraft.world.level.block.state.BlockState a0, net.minecraft.world.level.Level a1, net.minecraft.core.BlockPos a2, net.minecraft.world.level.block.state.BlockState a3, boolean a4) {
+        super.onPlace(a0, a1, a2, a3, a4);
+    }
 }

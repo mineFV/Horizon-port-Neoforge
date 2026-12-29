@@ -26,6 +26,12 @@ final class HorizonSays {
         return out;
     }
 
+    /** What only does something. */
+    private static CompoundTag done(Runnable does) {
+        does.run();
+        return new CompoundTag();
+    }
+
     private static CompoundTag number(int number) {
         CompoundTag out = new CompoundTag();
         out.putInt("number", number);
@@ -116,6 +122,46 @@ final class HorizonSays {
                 out.put("stack", state.getCloneItemStack(hit, level, pos, player(about)).saveOptional(HorizonBridge.REGISTRIES));
                 yield out;
             }
+            // ---- what the game has it do (blocks.rs)
+            case "block_random" -> done(() -> state.randomTick((net.minecraft.server.level.ServerLevel) level, pos, level.random));
+            case "block_ticked" -> done(() -> state.tick((net.minecraft.server.level.ServerLevel) level, pos, level.random));
+            case "block_inside" -> {
+                net.minecraft.world.entity.Entity in = HorizonEntities.byNumber(about.getInt("entity"));
+                yield in == null ? new CompoundTag() : done(() -> state.entityInside(level, pos, in));
+            }
+            case "block_steps" -> {
+                net.minecraft.world.entity.Entity on = HorizonEntities.byNumber(about.getInt("entity"));
+                yield on == null ? new CompoundTag() : done(() -> state.getBlock().stepOn(level, pos, state, on));
+            }
+            case "block_falls" -> {
+                net.minecraft.world.entity.Entity fell = HorizonEntities.whoever(about.getInt("entity"));
+                if (fell == null) yield new CompoundTag();
+                float[] counts = net.minecraft.world.entity.HorizonFalls.of(fell, () -> state.getBlock().fallOn(level, state, pos, fell, about.getFloat("far")));
+                CompoundTag out = real(counts[1]);
+                out.putFloat("far", counts[0]);
+                yield out;
+            }
+            case "block_placed" -> done(() -> state.onPlace(level, pos, HorizonGameBlocks.state(about.getString("other")), about.getBoolean("moved")));
+            case "block_left" -> done(() -> state.onRemove(level, pos, HorizonGameBlocks.state(about.getString("other")), about.getBoolean("moved")));
+            case "block_hears" -> done(() -> state.handleNeighborChanged(level, pos, net.neoforged.neoforge.registries.HorizonRegistries.block(about.getString("block")),
+                    new BlockPos(about.getInt("ox"), about.getInt("oy"), about.getInt("oz")), about.getBoolean("moved")));
+            case "block_by" -> done(() -> state.getBlock().setPlacedBy(level, pos, state, about.contains("most") || about.contains("entity") ? living(about) : null, stack(about, "stack")));
+            case "block_taken" -> done(() -> state.getBlock().playerWillDestroy(level, pos, state, player(about)));
+            case "block_meal" -> yes(state.getBlock() instanceof net.minecraft.world.level.block.BonemealableBlock grows && grows.isValidBonemealTarget(level, pos, state));
+            case "block_meal_works" -> yes(state.getBlock() instanceof net.minecraft.world.level.block.BonemealableBlock grows && grows.isBonemealSuccess(level, level.random, pos, state));
+            case "block_grows" -> done(() -> {
+                if (state.getBlock() instanceof net.minecraft.world.level.block.BonemealableBlock grows) grows.performBonemeal((net.minecraft.server.level.ServerLevel) level, level.random, pos, state);
+            });
+            case "block_shot" -> {
+                net.minecraft.world.entity.Entity shot = HorizonEntities.byNumber(about.getInt("entity"));
+                yield shot instanceof net.minecraft.world.entity.projectile.Projectile projectile ? done(() -> state.onProjectileHit(level, state,
+                        new BlockHitResult(new Vec3(about.getDouble("hx"), about.getDouble("hy"), about.getDouble("hz")), side(about, "side"), pos, false), projectile)) : new CompoundTag();
+            }
+            // On a client's side: its smoke, its sparks.
+            case "block_animates" -> done(() -> {
+                HorizonBridge.clientLoad();
+                state.getBlock().animateTick(state, net.minecraft.client.multiplayer.ClientLevel.HORIZON, pos, net.minecraft.client.multiplayer.ClientLevel.HORIZON.random);
+            });
             case "block_resists" -> real(state.getExplosionResistance(level, pos, null));
             case "block_light" -> number(state.getLightEmission(level, pos));
             case "block_open" -> yes(state.isPathfindable(net.minecraft.world.level.pathfinder.PathComputationType.valueOf(about.getString("how"))));
@@ -137,8 +183,8 @@ final class HorizonSays {
     }
 
     private static CompoundTag entity(String name, CompoundTag about) {
-        // Whether one goes is asked where no world says anything of it.
-        net.minecraft.world.entity.Entity entity = name.equals("entity_goes") ? HorizonEntities.known(about.getInt("entity")) : HorizonEntities.byNumber(about.getInt("entity"));
+        // Whether one goes, and how much of a harm it lets through, are asked where no world says anything of it.
+        net.minecraft.world.entity.Entity entity = name.equals("entity_goes") || name.equals("entity_hurt") ? HorizonEntities.known(about.getInt("entity")) : HorizonEntities.byNumber(about.getInt("entity"));
         if (entity == null) return new CompoundTag();
         return switch (name) {
             // Whether one of the mod's goes when no player is near, by how far the nearest is, squared.
@@ -147,9 +193,13 @@ final class HorizonSays {
                 if (!(entity instanceof LivingEntity living)) yield new CompoundTag();
                 net.neoforged.neoforge.common.damagesource.DamageContainer container = new net.neoforged.neoforge.common.damagesource.DamageContainer(HorizonEvents.source(about), about.getFloat("original"));
                 container.setNewDamage(about.getFloat("amount"));
+                living.horizonHurt(container.getSource(), about.getFloat("original"), about.getFloat("amount"));
                 living.onDamageTaken(container);
                 yield yes(living.getHealth() > 0);
             }
+            // One is about to be harmed: by how much, as its class lets it; it dies: whether it does.
+            case "entity_hurt" -> entity instanceof LivingEntity living ? real(living.horizonLets(HorizonEvents.source(about), about.getFloat("amount"))) : new CompoundTag();
+            case "entity_dies" -> entity instanceof LivingEntity living ? yes(living.horizonDies(HorizonEvents.source(about))) : new CompoundTag();
             case "entity_picked" -> {
                 CompoundTag out = new CompoundTag();
                 ItemStack picked = entity.getPickedResult(new net.minecraft.world.phys.EntityHitResult(entity));

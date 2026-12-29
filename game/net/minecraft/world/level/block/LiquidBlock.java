@@ -102,4 +102,28 @@ public class LiquidBlock extends Block implements BucketPickup {
     protected boolean skipRendering(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.block.state.BlockState adjacentState, net.minecraft.core.Direction direction) {
         throw new UnsupportedOperationException("which faces of a fluid's block are drawn isn't modelled (horizon-port-neoforge)");
     }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected void onPlace(net.minecraft.world.level.block.state.BlockState a0, net.minecraft.world.level.Level a1, net.minecraft.core.BlockPos a2, net.minecraft.world.level.block.state.BlockState a3, boolean a4) {
+        super.onPlace(a0, a1, a2, a3, a4);
+    }
+
+    // ---- what the game's own says again of itself: here, as its supertype does
+
+    @Override
+    protected boolean isRandomlyTicking(net.minecraft.world.level.block.state.BlockState a0) {
+        return super.isRandomlyTicking(a0);
+    }
+
+    @Override
+    protected void randomTick(net.minecraft.world.level.block.state.BlockState a0, net.minecraft.server.level.ServerLevel a1, net.minecraft.core.BlockPos a2, net.minecraft.util.RandomSource a3) {
+        super.randomTick(a0, a1, a2, a3);
+    }
+
+    @Override
+    protected boolean propagatesSkylightDown(net.minecraft.world.level.block.state.BlockState a0, net.minecraft.world.level.BlockGetter a1, net.minecraft.core.BlockPos a2) {
+        return super.propagatesSkylightDown(a0, a1, a2);
+    }
 }

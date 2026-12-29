@@ -65,7 +65,13 @@ public class PointedDripstoneBlock extends net.minecraft.world.level.block.Block
     }
 
     public void fallOn(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3, float p4) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PointedDripstoneBlock.fallOn");
+        if (HorizonTouch.theirs(this, p3)) {
+            super.fallOn(p0, p1, p2, p3, p4);
+            return;
+        }
+        if (p1.getValue(TIP_DIRECTION) == net.minecraft.core.Direction.UP && p1.getValue(THICKNESS) == net.minecraft.world.level.block.state.properties.DripstoneThickness.TIP) {
+            p3.causeFallDamage(p4 + 2.0F, 2.0F, p0.damageSources().stalagmite());
+        } else super.fallOn(p0, p1, p2, p3, p4);
     }
 
     protected net.minecraft.world.level.material.FluidState getFluidState(net.minecraft.world.level.block.state.BlockState p0) {

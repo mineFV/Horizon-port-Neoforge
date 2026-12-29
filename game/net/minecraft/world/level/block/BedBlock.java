@@ -70,11 +70,20 @@ public class BedBlock extends net.minecraft.world.level.block.HorizontalDirectio
     }
 
     public void fallOn(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3, float p4) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BedBlock.fallOn");
+        if (HorizonTouch.theirs(this, p3)) {
+            super.fallOn(p0, p1, p2, p3, p4);
+            return;
+        }
+        super.fallOn(p0, p1, p2, p3, p4 * 0.5F);
     }
 
     public void updateEntityAfterFallOn(net.minecraft.world.level.BlockGetter p0, net.minecraft.world.entity.Entity p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BedBlock.updateEntityAfterFallOn");
+        if (HorizonTouch.theirs(this, p1)) {
+            super.updateEntityAfterFallOn(p0, p1);
+            return;
+        }
+        if (p1.isSuppressingBounce()) super.updateEntityAfterFallOn(p0, p1);
+        else HorizonTouch.bounces(p1, 0.66F);
     }
 
     protected boolean isPathfindable(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.pathfinder.PathComputationType p1) {

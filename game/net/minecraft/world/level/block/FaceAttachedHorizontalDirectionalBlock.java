@@ -1,35 +1,59 @@
 package net.minecraft.world.level.block;
 
-/** The stand-in for the game's FaceAttachedHorizontalDirectionalBlock, from its signatures and what a server answered of it (essais' explore Kinds, tools/kinds.py): what it does besides refuses. */
-public abstract class FaceAttachedHorizontalDirectionalBlock extends net.minecraft.world.level.block.HorizontalDirectionalBlock {
-    public static final net.minecraft.world.level.block.state.properties.EnumProperty<net.minecraft.world.level.block.state.properties.AttachFace> FACE = net.minecraft.world.level.block.state.properties.BlockStateProperties.ATTACH_FACE;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 
-    protected FaceAttachedHorizontalDirectionalBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
-        super(p0);
+/** The stand-in for the game's FaceAttachedHorizontalDirectionalBlock: what holds to a floor, a wall or a ceiling (after Horizon's level/place.rs and block_survival.rs, MIT; compared: probe/PlantProbe). */
+public abstract class FaceAttachedHorizontalDirectionalBlock extends HorizontalDirectionalBlock {
+    public static final EnumProperty<AttachFace> FACE = BlockStateProperties.ATTACH_FACE;
+
+    protected FaceAttachedHorizontalDirectionalBlock(BlockBehaviour.Properties properties) {
+        super(properties);
     }
 
-    protected abstract com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock> codec();
+    protected abstract com.mojang.serialization.MapCodec<? extends FaceAttachedHorizontalDirectionalBlock> codec();
 
-    protected net.minecraft.world.level.block.state.BlockState updateShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.core.Direction p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.LevelAccessor p3, net.minecraft.core.BlockPos p4, net.minecraft.core.BlockPos p5) {
-        if (horizonOther()) return super.updateShape(p0, p1, p2, p3, p4, p5);
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock.updateShape");
+    @Override
+    protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
+        if (horizonOther()) return super.canSurvive(state, level, pos);
+        return canAttach(level, pos, getConnectedDirection(state).getOpposite());
     }
 
-    protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {
-        if (horizonOther()) return super.canSurvive(p0, p1, p2);
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock.canSurvive");
+    public static boolean canAttach(LevelReader reader, BlockPos pos, Direction direction) {
+        BlockPos at = pos.relative(direction);
+        return reader.getBlockState(at).isFaceSturdy(reader, at, direction.getOpposite());
     }
 
-    public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
-        if (horizonOther()) return super.getStateForPlacement(p0);
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock.getStateForPlacement");
+    /** On the first face it can hold to, of those one looks at. */
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        if (horizonOther()) return super.getStateForPlacement(context);
+        for (Direction direction : context.getNearestLookingDirections()) {
+            BlockState state = direction.getAxis() == Direction.Axis.Y
+                    ? defaultBlockState().setValue(FACE, direction == Direction.UP ? AttachFace.CEILING : AttachFace.FLOOR).setValue(FACING, context.getHorizontalDirection())
+                    : defaultBlockState().setValue(FACE, AttachFace.WALL).setValue(FACING, direction.getOpposite());
+            if (state.canSurvive(context.getLevel(), context.getClickedPos())) return state;
+        }
+        return null;
     }
 
-    protected static net.minecraft.core.Direction getConnectedDirection(net.minecraft.world.level.block.state.BlockState p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock.getConnectedDirection");
+    @Override
+    protected BlockState updateShape(BlockState state, Direction facing, BlockState facingState, LevelAccessor level, BlockPos currentPos, BlockPos facingPos) {
+        if (horizonOther()) return super.updateShape(state, facing, facingState, level, currentPos, facingPos);
+        return getConnectedDirection(state).getOpposite() == facing && !state.canSurvive(level, currentPos) ? Blocks.AIR.defaultBlockState()
+                : super.updateShape(state, facing, facingState, level, currentPos, facingPos);
     }
 
-    public static boolean canAttach(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.core.Direction p2) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock.canAttach");
+    protected static Direction getConnectedDirection(BlockState state) {
+        AttachFace face = state.getValue(FACE);
+        return face == AttachFace.CEILING ? Direction.DOWN : face == AttachFace.FLOOR ? Direction.UP : state.getValue(FACING);
     }
 }

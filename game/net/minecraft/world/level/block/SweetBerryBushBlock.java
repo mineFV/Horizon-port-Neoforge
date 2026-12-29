@@ -34,7 +34,11 @@ public class SweetBerryBushBlock extends net.minecraft.world.level.block.BushBlo
     }
 
     protected void entityInside(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SweetBerryBushBlock.entityInside");
+        if (HorizonTouch.theirs(this, p3)) {
+            super.entityInside(p0, p1, p2, p3);
+            return;
+        }
+        HorizonTouch.berries(p0, p1, p3);
     }
 
     public net.minecraft.world.item.ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {

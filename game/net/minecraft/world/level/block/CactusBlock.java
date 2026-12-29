@@ -41,7 +41,8 @@ public class CactusBlock extends net.minecraft.world.level.block.Block {
     }
 
     protected void entityInside(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CactusBlock.entityInside");
+        if (horizonOther()) super.entityInside(p0, p1, p2, p3);
+        else p3.hurt(p1.damageSources().cactus(), 1.0F);
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.world.phys.shapes.CollisionContext p3) {

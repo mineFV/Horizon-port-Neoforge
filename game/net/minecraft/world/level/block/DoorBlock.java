@@ -1,6 +1,9 @@
 package net.minecraft.world.level.block;
 
-/** The stand-in for the game's DoorBlock, from its signatures and what a server answered of it (essais' explore Kinds, tools/kinds.py): what it does besides refuses. */
+/**
+ * The stand-in for the game's DoorBlock, from its signatures and what a server answered of it (essais' explore Kinds, tools/kinds.py); how one opens after Horizon's level/interact.rs and mobs/doors.rs (MIT;
+ * compared: probe/BeingMoreProbe): what it does besides refuses.
+ */
 public class DoorBlock extends net.minecraft.world.level.block.Block {
     public static final net.minecraft.world.level.block.state.properties.DirectionProperty FACING = net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING;
     public static final net.minecraft.world.level.block.state.properties.BooleanProperty OPEN = net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN;
@@ -103,15 +106,21 @@ public class DoorBlock extends net.minecraft.world.level.block.Block {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DoorBlock.useWithoutItem");
     }
 
+    /** Its other half follows as its neighbour does (Horizon's world). */
     public void setOpen(net.minecraft.world.entity.Entity p0, net.minecraft.world.level.Level p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.core.BlockPos p3, boolean p4) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DoorBlock.setOpen");
+        if (!p2.is(this) || isOpen(p2) == p4) return;
+        p1.setBlock(p3, p2.setValue(OPEN, p4), 10);
+        net.minecraft.sounds.SoundEvent sound = p4 ? type.doorOpen() : type.doorClose();
+        p1.playSound(p0 instanceof net.minecraft.world.entity.player.Player player ? player : null, p3, sound, net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, p1.getRandom().nextFloat() * 0.1F + 0.9F);
+        p1.gameEvent(p0, p4 ? net.minecraft.world.level.gameevent.GameEvent.BLOCK_OPEN : net.minecraft.world.level.gameevent.GameEvent.BLOCK_CLOSE, p3);
     }
 
     public static boolean isWoodenDoor(net.minecraft.world.level.Level p0, net.minecraft.core.BlockPos p1) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DoorBlock.isWoodenDoor");
+        return isWoodenDoor(p0.getBlockState(p1));
     }
 
+    /** One a hand opens. */
     public static boolean isWoodenDoor(net.minecraft.world.level.block.state.BlockState p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DoorBlock.isWoodenDoor");
+        return p0.getBlock() instanceof DoorBlock door && door.type().canOpenByHand();
     }
 }

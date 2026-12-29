@@ -21,11 +21,15 @@ public class PowderSnowBlock extends net.minecraft.world.level.block.Block imple
     }
 
     protected void entityInside(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PowderSnowBlock.entityInside");
+        if (HorizonTouch.theirs(this, p3)) {
+            super.entityInside(p0, p1, p2, p3);
+            return;
+        }
+        HorizonTouch.snow(this, p0, p1, p2, p3);
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.world.phys.shapes.CollisionContext p3) {
-        return net.minecraft.world.level.block.HorizonTurns.shape(p0, p1, p2, true);
+        return HorizonTouch.snowUnder(p2, p3, p3 instanceof net.minecraft.world.phys.shapes.EntityCollisionContext who ? who.getEntity() : null);
     }
 
     protected boolean skipRendering(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.Direction p2) {
@@ -34,7 +38,11 @@ public class PowderSnowBlock extends net.minecraft.world.level.block.Block imple
     }
 
     public void fallOn(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3, float p4) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PowderSnowBlock.fallOn");
+        if (HorizonTouch.theirs(this, p3)) {
+            super.fallOn(p0, p1, p2, p3, p4);
+            return;
+        }
+        HorizonTouch.onSnow(p3, p4);
     }
 
     protected boolean isPathfindable(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.pathfinder.PathComputationType p1) {
@@ -52,6 +60,7 @@ public class PowderSnowBlock extends net.minecraft.world.level.block.Block imple
     }
 
     public static boolean canEntityWalkOnPowderSnow(net.minecraft.world.entity.Entity p0) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PowderSnowBlock.canEntityWalkOnPowderSnow");
+        return p0.getType().is(net.minecraft.tags.EntityTypeTags.POWDER_SNOW_WALKABLE_MOBS)
+                || p0 instanceof net.minecraft.world.entity.LivingEntity living && living.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET).canWalkOnPowderedSnow(living);
     }
 }
