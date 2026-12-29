@@ -126,6 +126,7 @@ public final class GameProbe {
             ModFluidProbe.run();
             BucketProbe.run();
             TextProbe.run();
+            LettersProbe.run();
             TextCodecProbe.run();
             TagProbe.run();
             VirtualsProbe.run();
@@ -150,6 +151,7 @@ public final class GameProbe {
             ContainerProbe.run();
             KindProbe.run();
             ConstantProbe.run();
+            AllConstantsProbe.run();
             OwnKindProbe.run();
             ValueKindsProbe.run();
             DataMapProbe.run();

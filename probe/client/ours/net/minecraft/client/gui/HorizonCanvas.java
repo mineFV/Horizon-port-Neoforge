@@ -53,4 +53,9 @@ public final class HorizonCanvas {
         net.minecraft.Util.timeSource = () -> now * 1000000L;
         Minecraft.getInstance().horizonFrame(427, 240, 0.0F);
     }
+
+    /** What a renderer is made with. */
+    public static net.minecraft.client.renderer.entity.EntityRendererProvider.Context context() {
+        return new net.minecraft.client.renderer.entity.EntityRendererProvider.Context();
+    }
 }

@@ -42,6 +42,19 @@ final class GameBlocksProbe {
         "minecraft:seagrass ;minecraft:seagrass true 0 0 0",
         "minecraft:tall_seagrass half=upper|lower;minecraft:tall_seagrass[half=lower] true 0 0 0",
         "minecraft:powder_snow ;minecraft:powder_snow false 1048576000 0 0",
+        "minecraft:cobweb ;minecraft:cobweb false 1082130432 0 1082130432",
+        "minecraft:sweet_berry_bush age=0|1|2|3;minecraft:sweet_berry_bush[age=0] false 0 0 0",
+        "minecraft:honey_block ;minecraft:honey_block false 0 0 0",
+        "minecraft:slime_block ;minecraft:slime_block false 0 0 0",
+        "minecraft:hay_block axis=x|y|z;minecraft:hay_block[axis=y] false 1056964608 0 1056964608",
+        "minecraft:red_bed facing=north|south|west|east,occupied=true|false,part=head|foot;minecraft:red_bed[facing=north,occupied=false,part=foot] false 1045220557 0 1045220557",
+        "minecraft:farmland moisture=0|1|2|3|4|5|6|7;minecraft:farmland[moisture=0] false 1058642330 0 1058642330",
+        "minecraft:white_wool ;minecraft:white_wool false 1061997773 0 1061997773",
+        "minecraft:white_carpet ;minecraft:white_carpet false 1036831949 0 1036831949",
+        "minecraft:sand ;minecraft:sand false 1056964608 0 1056964608",
+        "minecraft:oak_planks ;minecraft:oak_planks false 1073741824 0 1077936128",
+        "minecraft:amethyst_block ;minecraft:amethyst_block false 1069547520 0 1069547520",
+        "minecraft:vine east=true|false,north=true|false,south=true|false,up=true|false,west=true|false;minecraft:vine[east=false,north=false,south=false,up=false,west=false] true 1045220557 0 1045220557",
         "minecraft:oak_stairs facing=north|south|west|east,half=top|bottom,shape=straight|inner_left|inner_right|outer_left|outer_right,waterlogged=true|false;minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] false 1073741824 0 0",
         "minecraft:barrier waterlogged=true|false;minecraft:barrier[waterlogged=false] false -1082130432 0 0",
         "minecraft:stone ;minecraft:stone false 1069547520 0 1086324736",
@@ -55,6 +68,14 @@ final class GameBlocksProbe {
         "minecraft:light level=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15,waterlogged=true|false;minecraft:light[level=15,waterlogged=false] true -1082130432 0 0",
         "minecraft:repeater delay=1|2|3|4,facing=north|south|west|east,locked=true|false,powered=true|false;minecraft:repeater[delay=1,facing=north,locked=false,powered=false] false 0 0 0",
         "minecraft:tall_grass half=upper|lower;minecraft:tall_grass[half=lower] true 0 0 0",
+        "minecraft:ice ;minecraft:ice false " + Float.floatToRawIntBits(0.5F) + " 0 0",
+        "minecraft:soul_sand ;minecraft:soul_sand false " + Float.floatToRawIntBits(0.5F) + " 0 0",
+        "minecraft:magma_block ;minecraft:magma_block false " + Float.floatToRawIntBits(0.5F) + " 3 0",
+        "minecraft:grass_block snowy=true|false;minecraft:grass_block[snowy=false] false " + Float.floatToRawIntBits(0.6F) + " 0 0",
+        "minecraft:dirt ;minecraft:dirt false " + Float.floatToRawIntBits(0.5F) + " 0 0",
+        "minecraft:oak_fence east=true|false,north=true|false,south=true|false,waterlogged=true|false,west=true|false;minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false] false " + Float.floatToRawIntBits(2.0F) + " 0 0",
+        "minecraft:oak_door facing=north|south|west|east,half=upper|lower,hinge=left|right,open=true|false,powered=true|false;minecraft:oak_door[facing=north,half=lower,hinge=left,open=false,powered=false] false " + Float.floatToRawIntBits(3.0F)
+                + " 0 0",
         "minecraft:fire age=0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15,east=true|false,north=true|false,south=true|false,up=true|false,west=true|false;minecraft:fire[age=0,east=false,north=false,south=false,up=false,west=false] true 0 15 0",
     };
 
@@ -83,7 +104,7 @@ final class GameBlocksProbe {
         try {
             if (GameProbe.LEVEL == null) {
                 world = Class.forName("net.minecraft.world.level.HorizonAsk");
-                world.getMethod("open", String[].class, String[].class, String[].class).invoke(null, java.util.stream.Stream.concat(java.util.Arrays.stream(BLOCKS), java.util.Arrays.stream(ToolStateProbe.BLOCKS)).toArray(String[]::new), RULES, FOODS);
+                world.getMethod("open", String[].class, String[].class, String[].class).invoke(null, java.util.stream.Stream.of(BLOCKS, ToolStateProbe.BLOCKS, PlantProbe.BLOCKS).flatMap(java.util.Arrays::stream).toArray(String[]::new), RULES, FOODS);
             }
             questions(GameProbe.level());
             foods();

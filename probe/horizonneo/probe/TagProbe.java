@@ -23,6 +23,8 @@ final class TagProbe {
 
     /** As the facts would list them: the tags holding the probe's values, a "c" tag whole, and the vanilla one asked. */
     static final String ITEM_TAGS = "horizonprobe:probed=horizonprobe:plain,minecraft:diamond;"
+            // What a bow takes (ShotProbe).
+            + "minecraft:arrows=minecraft:arrow,minecraft:tipped_arrow,minecraft:spectral_arrow;"
             // What is dyed, and the dyes (ValueKindsProbe).
             + "minecraft:dyeable=minecraft:leather_helmet,minecraft:leather_chestplate,minecraft:leather_leggings,minecraft:leather_boots,minecraft:leather_horse_armor,minecraft:wolf_armor;"
             + "c:dyes/white=minecraft:white_dye;c:dyes/orange=minecraft:orange_dye;c:dyes/magenta=minecraft:magenta_dye;c:dyes/light_blue=minecraft:light_blue_dye;c:dyes/yellow=minecraft:yellow_dye;c:dyes/lime=minecraft:lime_dye;c:dyes/pink=minecraft:pink_dye;c:dyes/gray=minecraft:gray_dye;c:dyes/light_gray=minecraft:light_gray_dye;c:dyes/cyan=minecraft:cyan_dye;c:dyes/purple=minecraft:purple_dye;c:dyes/blue=minecraft:blue_dye;c:dyes/brown=minecraft:brown_dye;c:dyes/green=minecraft:green_dye;c:dyes/red=minecraft:red_dye;c:dyes/black=minecraft:black_dye;"
@@ -37,6 +39,8 @@ final class TagProbe {
             known.invoke(null, "tags_item", ITEM_TAGS);
             known.invoke(null, "tags_block", BLOCK_TAGS);
             known.invoke(null, "tags_fluid", FLUID_TAGS);
+            // Of those an arrow asks (ArrowProbe), none of the probe's is in.
+            known.invoke(null, "tags_entity_type", "minecraft:redirectable_projectile=minecraft:fireball;minecraft:deflects_projectiles=minecraft:breeze");
             known.invoke(null, "namespaces", "horizonprobe");
         } catch (ClassNotFoundException e) {
             // The game's own tags.

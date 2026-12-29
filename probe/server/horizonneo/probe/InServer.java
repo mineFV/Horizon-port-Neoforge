@@ -37,6 +37,8 @@ public final class InServer {
         ComponentProbe.TYPES.register(bus);
         AttachmentProbe.Saved.TYPES.register(bus);
         OwnEntityProbe.DART.getId();
+        ArrowProbe.SHAFT.getId();
+        ShotProbe.BALL.getId();
         ShownProbe.PILLAR.getId();
         bus.addListener(net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent.class, OwnEntityProbe::attributes);
         EntityTypeProbe.ENTITIES.register(bus);
@@ -45,6 +47,7 @@ public final class InServer {
         BlockItemProbe.ITEMS.register(bus);
         BlockItemProbe.BLOCK_ENTITIES.register(bus);
         IntrusiveProbe.ENTRIES.register(bus);
+        PlantProbe.POINTS.register(bus);
         CapabilityProbe.BLOCKS.register(bus);
         BuiltInProbe.WORD_ENTRIES.register(bus);
         RegisterProbe.BY_ID.register(bus);

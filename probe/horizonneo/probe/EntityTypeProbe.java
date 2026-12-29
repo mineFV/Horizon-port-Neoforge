@@ -66,6 +66,8 @@ final class EntityTypeProbe {
      */
     private static void given() {
         OwnEntityProbe.DART.getId();
+        ArrowProbe.SHAFT.getId();
+        ShotProbe.BALL.getId();
         try {
             Class.forName("net.neoforged.neoforge.registries.HorizonRegistries").getMethod("known", String.class, String.class).invoke(null, "entity_type", GIVEN);
         } catch (ClassNotFoundException e) {
@@ -75,7 +77,7 @@ final class EntityTypeProbe {
         }
     }
 
-    /** Observed in the probe's server: the game's 130 types, then the probe's four, as the game iterates them. */
+    /** Observed in the probe's server: the game's 130 types, then the probe's own, as the game iterates them. */
     static final String GIVEN = String.join(";",
             "minecraft:allay=CREATURE,1,1,0,1,1051931443,1058642330,8,2",
             "minecraft:area_effect_cloud=MISC,1,1,1,1,1086324736,1056964608,10,2147483647",
@@ -210,7 +212,13 @@ final class EntityTypeProbe {
             "horizonprobe:thing=MONSTER,1,1,0,0,1058642330,1072064102,5,3",
             "horizonprobe:other=CREATURE,0,0,1,1,1069547520,1048576000,4,7",
             "horizonprobe:dart=MISC,1,1,0,1,1048576000,1048576000,5,3",
-            "horizonprobe:pet=MISC,1,1,0,1,1063675494,1068708659,5,3");
+            "horizonprobe:pet=MISC,1,1,0,1,1063675494,1068708659,5,3",
+            "horizonprobe:beast=CREATURE,1,1,0,1,1063675494,1068708659,5,3",
+            "horizonprobe:tamed=CREATURE,1,1,0,1,1058642330,1062836634,5,3",
+            "horizonprobe:foe=MONSTER,1,1,0,0,1058642330,1073322394,5,3",
+            "horizonprobe:shaft=MISC,1,1,0,1,1056964608,1056964608,4,20",
+            "horizonprobe:ball=MISC,1,1,0,1,1048576000,1048576000,4,10",
+            "horizonprobe:flame=MISC,1,1,0,1,1065353216,1065353216,4,10");
 
     private static String describe(EntityType<?> t) {
         return t.getCategory() + " " + t.canSerialize() + " " + t.canSummon() + " " + t.fireImmune() + " " + t.canSpawnFarFromPlayer() + " " + t.getWidth() + " " + t.getHeight()

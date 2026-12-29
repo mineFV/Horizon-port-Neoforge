@@ -48,6 +48,11 @@ public final class HorizonCanvas {
         for (int k : keys) org.lwjgl.glfw.GLFW.DOWN.add(k);
     }
 
+    /** What a renderer is made with. */
+    public static net.minecraft.client.renderer.entity.EntityRendererProvider.Context context() {
+        return new net.minecraft.client.renderer.entity.EntityRendererProvider.Context(null, null, null, null, null, null, null);
+    }
+
     public static Minecraft minecraft() {
         return minecraft;
     }
@@ -78,6 +83,7 @@ public final class HorizonCanvas {
         set(minecraft, Minecraft.class, "lastInputType", net.minecraft.client.InputType.MOUSE);
         set(minecraft, Minecraft.class, "narrator", made(Silent.class));
         minecraft.window = made(Window.class);
+        minecraft.sounds = made(Heard.class);
         minecraft.player = made(Somebody.class);
     }
 
@@ -126,8 +132,19 @@ public final class HorizonCanvas {
         }
     }
 
+    /** The sounds played, which nobody hears. */
+    private static final class Heard extends net.minecraft.client.sounds.SoundManager {
+        Heard() {
+            super(null);
+        }
+
+        @Override
+        public void play(net.minecraft.client.resources.sounds.SoundInstance sound) {}
+    }
+
     private static final class Quiet extends Minecraft {
         Window window;
+        Heard sounds;
 
         Quiet() {
             super(null);
@@ -140,7 +157,7 @@ public final class HorizonCanvas {
 
         @Override
         public net.minecraft.client.sounds.SoundManager getSoundManager() {
-            return null;
+            return sounds;
         }
 
         @Override

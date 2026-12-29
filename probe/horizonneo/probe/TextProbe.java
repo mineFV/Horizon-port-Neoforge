@@ -20,6 +20,29 @@ final class TextProbe {
 
     /** The server's English texts of the keys asked, as it gave them; the other keys asked have none. */
     static final String TEXTS = "item.minecraft.diamond=Diamond\nblock.minecraft.stone=Stone\ngui.done=Done\nchat.type.text=<%s> %s\nitem.minecraft.diamond_sword=Diamond Sword"
+            // What a command can't read (CommandProbe).
+            + "\nargument.double.big=Double must not be more than %s, found %s"
+            + "\nargument.double.low=Double must not be less than %s, found %s"
+            + "\nargument.float.big=Float must not be more than %s, found %s"
+            + "\nargument.float.low=Float must not be less than %s, found %s"
+            + "\nargument.integer.big=Integer must not be more than %s, found %s"
+            + "\nargument.integer.low=Integer must not be less than %s, found %s"
+            + "\nargument.long.big=Long must not be more than %s, found %s"
+            + "\nargument.long.low=Long must not be less than %s, found %s"
+            + "\nparsing.bool.expected=Expected boolean"
+            + "\nparsing.bool.invalid=Invalid boolean, expected 'true' or 'false' but found '%s'"
+            + "\nparsing.double.expected=Expected double"
+            + "\nparsing.double.invalid=Invalid double '%s'"
+            + "\nparsing.expected=Expected '%s'"
+            + "\nparsing.float.expected=Expected float"
+            + "\nparsing.float.invalid=Invalid float '%s'"
+            + "\nparsing.int.expected=Expected integer"
+            + "\nparsing.int.invalid=Invalid integer '%s'"
+            + "\nparsing.long.expected=Expected long"
+            + "\nparsing.long.invalid=Invalid long '%s'"
+            + "\nparsing.quote.escape=Invalid escape sequence '\\%s' in quoted string"
+            + "\nparsing.quote.expected.end=Unclosed quoted string"
+            + "\nparsing.quote.expected.start=Expected quote to start a string"
             // Effects and enchantments (EffectProbe, EnchantProbe).
             + "\neffect.minecraft.speed=Speed\neffect.minecraft.slowness=Slowness\neffect.minecraft.instant_health=Instant Health\neffect.minecraft.instant_damage=Instant Damage\neffect.minecraft.nausea=Nausea\neffect.minecraft.poison=Poison\neffect.minecraft.saturation=Saturation\neffect.minecraft.bad_omen=Bad Omen\neffect.minecraft.wither=Wither\neffect.minecraft.infested=Infested\neffect.minecraft.luck=Luck\nenchantment.minecraft.sharpness=Sharpness\nenchantment.minecraft.looting=Looting\nenchantment.minecraft.silk_touch=Silk Touch\nenchantment.minecraft.fortune=Fortune\nenchantment.minecraft.binding_curse=Curse of Binding\nenchantment.minecraft.flame=Flame\nenchantment.minecraft.mending=Mending";
 

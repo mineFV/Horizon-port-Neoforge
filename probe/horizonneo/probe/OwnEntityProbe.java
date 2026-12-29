@@ -59,9 +59,13 @@ final class OwnEntityProbe {
     static final DeferredHolder<EntityType<?>, EntityType<Pet>> PET = EntityTypeProbe.ENTITIES.register("pet",
             () -> EntityType.Builder.<Pet>of(Pet::new, MobCategory.MISC).sized(0.9F, 1.4F).eyeHeight(1.3F).build("pet"));
 
+    /** Named here so that they are registered with these. */
+    static final Object BEINGS = BeingProbe.BEAST;
+
     /** With the mod's other listeners (InServer); the stand-ins are given them by run(). */
     static void attributes(EntityAttributeCreationEvent event) {
         event.put(PET.get(), Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 7.0).add(Attributes.MOVEMENT_SPEED, 0.3F).build());
+        BeingProbe.attributes(event);
     }
 
     /** What was noted since last asked. */
@@ -356,12 +360,17 @@ final class OwnEntityProbe {
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.entity.EntityEvent.EntityConstructing.class, e -> {
             if (e.getEntity() instanceof Dart d) LOG.add("constructing " + d.held + (d.getEntityData() != null));
         });
+        BeingProbe.given();
         shown(level);
         serializers();
         aims(level);
         attributes(level);
         goals();
         inLevel(level);
+        ArrowProbe.run(level);
+        ShotProbe.run(level);
+        BeingProbe.run(level);
+        BeingProbe.taken();
     }
 
     private static void shown(ServerLevel level) {

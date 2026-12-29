@@ -65,7 +65,7 @@ final class InventoryProbe {
     }
 
     /** Where they are and look, given to the stand-ins' player as Horizon tells it (HorizonPlayer.at), their eyes as high as the game's are. */
-    private static void looking(Player player, Vec3 at, float yaw, float pitch) {
+    static void looking(Player player, Vec3 at, float yaw, float pitch) {
         try {
             player.getClass().getMethod("at", Vec3.class, float.class, float.class, float.class).invoke(player, at, yaw, pitch, 1.62F);
         } catch (NoSuchMethodException e) {
@@ -84,7 +84,7 @@ final class InventoryProbe {
     }
 
     /** Their inventory given to the stand-ins' player, as Horizon tells it (HorizonPlayer.having). */
-    private static void having(Player player) {
+    static void having(Player player) {
         try {
             player.getClass().getMethod("having", ItemStack[].class, int.class).invoke(player, new ItemStack[41], 0);
         } catch (NoSuchMethodException e) {

@@ -31,7 +31,7 @@ final class StandIns {
             "probe/horizonneo/probe/IdProbe.java", "probe/horizonneo/probe/MthProbe.java",
             "probe/horizonneo/probe/VecProbe.java",
             "probe/horizonneo/probe/EquipProbe.java", "probe/horizonneo/probe/InteractionProbe.java", "probe/horizonneo/probe/EitherProbe.java", "probe/horizonneo/probe/MenuSlotProbe.java",
-            "probe/horizonneo/probe/StorageProbe.java", "probe/horizonneo/probe/HandlerProbe.java", "probe/horizonneo/probe/ContainerProbe.java", "probe/horizonneo/probe/KindProbe.java", "probe/horizonneo/probe/ConstantProbe.java", "probe/horizonneo/probe/OwnKindProbe.java", "probe/horizonneo/probe/ValueKindsProbe.java", "probe/horizonneo/probe/LoadingProbe.java", "probe/horizonneo/probe/WiringProbe.java", "probe/horizonneo/probe/RegistryProbe.java", "probe/horizonneo/probe/WireProbe.java", "probe/horizonneo/probe/SaysProbe.java", "probe/horizonneo/probe/StreamCodecProbe.java", "probe/horizonneo/probe/TabsProbe.java", "probe/horizonneo/probe/ComponentProbe.java", "probe/horizonneo/probe/CapabilityProbe.java", "probe/horizonneo/probe/GearProbe.java", "probe/horizonneo/probe/ToolProbe.java", "probe/horizonneo/probe/ModFluidProbe.java", "probe/horizonneo/probe/BucketProbe.java", "probe/horizonneo/probe/TextProbe.java", "probe/horizonneo/probe/TextCodecProbe.java", "probe/horizonneo/probe/TagProbe.java", "probe/horizonneo/probe/LogProbe.java", "probe/horizonneo/probe/CodecProbe.java", "probe/horizonneo/probe/CodecRunProbe.java", "probe/horizonneo/probe/JsonProbe.java", "probe/horizonneo/probe/BuiltInProbe.java", "probe/horizonneo/probe/ConfigProbe.java", "probe/horizonneo/probe/ConfigFiles.java", "probe/horizonneo/probe/ColorProbe.java", "probe/horizonneo/probe/ArithProbe.java", "probe/horizonneo/probe/NameProbe.java", "probe/horizonneo/probe/FastutilProbe.java", "probe/horizonneo/probe/FastutilMoreProbe.java", "probe/horizonneo/probe/GuavaProbe.java", "probe/horizonneo/probe/BiMapProbe.java", "probe/horizonneo/probe/BoxProbe.java", "probe/horizonneo/probe/RandomProbe.java", "probe/horizonneo/probe/ShapeProbe.java", "probe/horizonneo/probe/ChunkProbe.java", "probe/horizonneo/probe/FluidTypeProbe.java", "probe/horizonneo/probe/EntityTypeProbe.java", "probe/horizonneo/probe/EntityProbe.java", "probe/horizonneo/probe/EntityKindProbe.java", "probe/horizonneo/probe/MatcherProbe.java", "probe/horizonneo/probe/EnchantProbe.java", "probe/horizonneo/probe/EffectProbe.java", "probe/horizonneo/probe/PlacingProbe.java", "probe/horizonneo/probe/OwnEntityProbe.java", "probe/horizonneo/probe/ShownProbe.java", "probe/horizonneo/probe/FuelProbe.java", "probe/horizonneo/probe/DataMapProbe.java", "probe/horizonneo/probe/BlockItemProbe.java", "probe/horizonneo/probe/RemovalProbe.java", "probe/horizonneo/probe/CompoundCodecProbe.java", "probe/horizonneo/probe/ShapedProbe.java", "probe/horizonneo/probe/InventoryProbe.java", "probe/horizonneo/probe/SavedDataProbe.java", "probe/horizonneo/probe/IntrusiveProbe.java", "probe/horizonneo/probe/AttributeProbe.java", "probe/horizonneo/probe/ArmorProbe.java",
+            "probe/horizonneo/probe/StorageProbe.java", "probe/horizonneo/probe/HandlerProbe.java", "probe/horizonneo/probe/ContainerProbe.java", "probe/horizonneo/probe/KindProbe.java", "probe/horizonneo/probe/ConstantProbe.java", "probe/horizonneo/probe/AllConstantsProbe.java", "probe/horizonneo/probe/OwnKindProbe.java", "probe/horizonneo/probe/ValueKindsProbe.java", "probe/horizonneo/probe/LoadingProbe.java", "probe/horizonneo/probe/WiringProbe.java", "probe/horizonneo/probe/ArrowProbe.java", "probe/horizonneo/probe/ShotProbe.java", "probe/horizonneo/probe/BeingProbe.java", "probe/horizonneo/probe/BeingMoreProbe.java", "probe/horizonneo/probe/RegistryProbe.java", "probe/horizonneo/probe/WireProbe.java", "probe/horizonneo/probe/SaysProbe.java", "probe/horizonneo/probe/StreamCodecProbe.java", "probe/horizonneo/probe/TabsProbe.java", "probe/horizonneo/probe/ComponentProbe.java", "probe/horizonneo/probe/CapabilityProbe.java", "probe/horizonneo/probe/GearProbe.java", "probe/horizonneo/probe/ToolProbe.java", "probe/horizonneo/probe/ModFluidProbe.java", "probe/horizonneo/probe/BucketProbe.java", "probe/horizonneo/probe/TextProbe.java", "probe/horizonneo/probe/TextCodecProbe.java", "probe/horizonneo/probe/TagProbe.java", "probe/horizonneo/probe/LogProbe.java", "probe/horizonneo/probe/CodecProbe.java", "probe/horizonneo/probe/CodecRunProbe.java", "probe/horizonneo/probe/JsonProbe.java", "probe/horizonneo/probe/BuiltInProbe.java", "probe/horizonneo/probe/ConfigProbe.java", "probe/horizonneo/probe/ConfigFiles.java", "probe/horizonneo/probe/ColorProbe.java", "probe/horizonneo/probe/ArithProbe.java", "probe/horizonneo/probe/NameProbe.java", "probe/horizonneo/probe/FastutilProbe.java", "probe/horizonneo/probe/FastutilMoreProbe.java", "probe/horizonneo/probe/GuavaProbe.java", "probe/horizonneo/probe/BiMapProbe.java", "probe/horizonneo/probe/BoxProbe.java", "probe/horizonneo/probe/RandomProbe.java", "probe/horizonneo/probe/ShapeProbe.java", "probe/horizonneo/probe/ChunkProbe.java", "probe/horizonneo/probe/FluidTypeProbe.java", "probe/horizonneo/probe/EntityTypeProbe.java", "probe/horizonneo/probe/EntityProbe.java", "probe/horizonneo/probe/EntityKindProbe.java", "probe/horizonneo/probe/MatcherProbe.java", "probe/horizonneo/probe/EnchantProbe.java", "probe/horizonneo/probe/EffectProbe.java", "probe/horizonneo/probe/PlacingProbe.java", "probe/horizonneo/probe/OwnEntityProbe.java", "probe/horizonneo/probe/ShownProbe.java", "probe/horizonneo/probe/FuelProbe.java", "probe/horizonneo/probe/DataMapProbe.java", "probe/horizonneo/probe/BlockItemProbe.java", "probe/horizonneo/probe/RemovalProbe.java", "probe/horizonneo/probe/CompoundCodecProbe.java", "probe/horizonneo/probe/ShapedProbe.java", "probe/horizonneo/probe/InventoryProbe.java", "probe/horizonneo/probe/SavedDataProbe.java", "probe/horizonneo/probe/IntrusiveProbe.java", "probe/horizonneo/probe/AttributeProbe.java", "probe/horizonneo/probe/ArmorProbe.java",
             "probe/horizonneo/probe/ModProbe.java",
             "probe/horizonneo/probe/ItemProbe.java", "probe/horizonneo/probe/AbsentProbe.java", "probe/horizonneo/probe/RegisterProbe.java", "probe/horizonneo/probe/ListProbe.java",
             "probe/horizonneo/probe/IntListProbe.java", "probe/horizonneo/probe/DoubleListProbe.java", "probe/horizonneo/probe/LongListProbe.java",
@@ -45,7 +45,7 @@ final class StandIns {
             "probe/horizonneo/probe/ExtraCodecProbe.java", "probe/horizonneo/probe/RegistryCodecProbe.java", "probe/horizonneo/probe/IngredientProbe.java",
             "probe/horizonneo/probe/RecipeProbe.java",
             "probe/horizonneo/probe/GameBlocksProbe.java", "probe/horizonneo/probe/MenuProbe.java", "probe/horizonneo/probe/ClickProbe.java",
-            "probe/horizonneo/probe/StationProbe.java");
+            "probe/horizonneo/probe/StationProbe.java", "probe/horizonneo/probe/PlantProbe.java", "probe/horizonneo/probe/SmallProbe.java", "probe/horizonneo/probe/LettersProbe.java", "probe/horizonneo/probe/TankProbe.java");
 
     /**
      * Classes of the probe deleted once it is compiled (AbsentProbe): what naming a class that isn't there does, and
@@ -56,9 +56,12 @@ final class StandIns {
 
     /** The client's probe: its questions, then the canvas that says what the game's classes draw, and the one for the stand-ins. */
     static final List<String> CLIENT_PROBE = List.of("probe/client/horizonneo/probe/ClientProbe.java", "probe/client/horizonneo/probe/DrawProbe.java",
-            "probe/client/horizonneo/probe/ModelProbe.java");
+            "probe/client/horizonneo/probe/ModelProbe.java", "probe/client/horizonneo/probe/BeingDrawnProbe.java",
+            "probe/client/horizonneo/probe/ArrowDrawnProbe.java", "probe/client/horizonneo/probe/WaysProbe.java", "probe/client/horizonneo/probe/HumanoidProbe.java", "probe/client/horizonneo/probe/FlatProbe.java",
+            "probe/client/horizonneo/probe/WidgetProbe.java");
     static final List<String> CLIENT_REAL = List.of("probe/client/real/net/minecraft/client/gui/HorizonCanvas.java", "probe/client/real/net/minecraft/client/renderer/texture/HorizonFiles.java",
-            "probe/client/real/org/lwjgl/opengl/GL11.java", "probe/client/real/org/lwjgl/glfw/GLFW.java");
+            "probe/client/real/org/lwjgl/opengl/GL11.java", "probe/client/real/org/lwjgl/opengl/GL14.java",
+            "probe/client/real/org/lwjgl/opengl/GL20.java", "probe/client/real/org/lwjgl/glfw/GLFW.java");
     static final List<String> CLIENT_OURS = List.of("probe/client/ours/net/minecraft/client/gui/HorizonCanvas.java", "probe/client/ours/net/minecraft/client/gui/HorizonPieces.java",
             "probe/client/ours/net/minecraft/client/renderer/texture/HorizonFiles.java", "probe/client/ours/net/minecraft/world/level/HorizonAsk.java", "probe/natives/HorizonLog.java");
 
@@ -346,6 +349,39 @@ final class StandIns {
                 Files.copy(in, classes.resolve(data));
             }
         }
+        Path constants = classes.resolve("horizonneo/probe/constants.txt");
+        Files.createDirectories(constants.getParent());
+        Files.writeString(constants, constants());
+    }
+
+    /** What of the stand-ins' constants can be told in words, by the type of their field: the rest is what the other probes ask. */
+    private static final java.util.Set<String> TOLD = java.util.Set.of("I", "J", "F", "D", "Z", "B", "S", "C", "Ljava/lang/String;", "Ljava/util/Optional;", "Lnet/minecraft/resources/ResourceKey;",
+            "Lnet/minecraft/tags/TagKey;", "Lnet/minecraft/resources/ResourceLocation;", "Lnet/minecraft/core/Holder;", "Lnet/minecraft/core/Holder$Reference;", "Lnet/neoforged/neoforge/registries/DeferredHolder;",
+            "Lnet/minecraft/world/level/block/Block;", "Lnet/minecraft/world/item/Item;", "Lnet/minecraft/world/level/material/Fluid;", "Lnet/minecraft/world/level/material/FlowingFluid;",
+            "Lnet/minecraft/world/entity/EntityType;", "Lnet/minecraft/world/effect/MobEffect;", "Lnet/minecraft/world/entity/ai/attributes/Attribute;", "Lnet/minecraft/sounds/SoundEvent;",
+            "Lnet/minecraft/world/level/block/SoundType;", "Lnet/minecraft/network/chat/Component;", "Lnet/minecraft/world/phys/shapes/VoxelShape;", "Lnet/minecraft/world/phys/Vec3;",
+            "Lnet/minecraft/core/Vec3i;", "Lnet/minecraft/core/BlockPos;", "Lnet/minecraft/world/phys/AABB;", "Lnet/minecraft/world/entity/EntityDimensions;", "Lnet/minecraft/core/Direction;",
+            "Lnet/minecraft/world/level/block/state/properties/BooleanProperty;", "Lnet/minecraft/world/level/block/state/properties/IntegerProperty;",
+            "Lnet/minecraft/world/level/block/state/properties/EnumProperty;", "Lnet/minecraft/world/level/block/state/properties/DirectionProperty;");
+
+    /** Every constant of the stand-ins that can be told in words, "class field" a line, for AllConstantsProbe: no class of the client's, which a server hasn't. */
+    private static String constants() throws IOException {
+        StringBuilder b = new StringBuilder();
+        try (InputStream index = StandIns.class.getResourceAsStream("/model/index.txt")) {
+            if (index == null) throw new IOException("this tool's jar carries no model (build it with build.sh)");
+            for (String line : new String(index.readAllBytes(), StandardCharsets.UTF_8).split("\n")) {
+                String name = line.strip();
+                if (name.isEmpty() || !Library.standIn(name) || Library.bridge(name) || !name.startsWith("net/") || name.contains("/client/")) continue;
+                try (InputStream in = StandIns.class.getResourceAsStream("/model/" + name)) {
+                    ClassData c = ClassData.parse(in.readAllBytes());
+                    if ((c.access & 1) == 0) continue;
+                    for (ClassData.Field f : c.fields) {
+                        if ((f.access() & 0x1019) == 0x19 && TOLD.contains(f.descriptor())) b.append(name, 0, name.length() - 6).append(' ').append(f.name()).append('\n');
+                    }
+                }
+            }
+        }
+        return b.toString().replace('/', '.');
     }
 
     /** The model's classes, out of this tool's jar, as a folder a JVM runs them from. */

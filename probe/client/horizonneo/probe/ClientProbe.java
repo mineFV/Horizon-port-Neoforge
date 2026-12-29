@@ -58,6 +58,7 @@ public final class ClientProbe {
         try {
             value = String.valueOf(call.call());
         } catch (Throwable e) {
+            if (key.equals(System.getProperty("horizonprobe.trace"))) e.printStackTrace();
             value = "threw " + e.getClass().getName();
         }
         System.out.println((key + ": " + value + HorizonCanvas.said()).replace("\n", "\\n"));
@@ -1053,5 +1054,11 @@ public final class ClientProbe {
         // What a mod's renderers draw with, out of any screen.
         DrawProbe.ask(ClientProbe::p);
         ModelProbe.ask(ClientProbe::p);
+        BeingDrawnProbe.ask(ClientProbe::p);
+        ArrowDrawnProbe.ask(ClientProbe::p);
+        WaysProbe.ask(ClientProbe::p);
+        HumanoidProbe.ask(ClientProbe::p);
+        FlatProbe.ask(ClientProbe::p);
+        WidgetProbe.ask(ClientProbe::p);
     }
 }

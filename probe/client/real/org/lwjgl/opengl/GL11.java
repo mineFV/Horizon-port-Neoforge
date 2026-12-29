@@ -1,8 +1,8 @@
 package org.lwjgl.opengl;
 
 /** The client probe's OpenGL: the switches a screen turns do nothing, there being no window. */
-public final class GL11 {
-    private GL11() {}
+public class GL11 {
+    protected GL11() {}
 
     public static void glEnable(int cap) {}
 
