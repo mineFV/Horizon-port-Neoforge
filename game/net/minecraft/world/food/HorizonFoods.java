@@ -50,7 +50,7 @@ public final class HorizonFoods {
     }
 
     /** How many effects eating it has: which, and how likely, isn't modelled. */
-    private static final class Effects extends java.util.AbstractList<Object> {
+    private static final class Effects extends java.util.AbstractList<FoodProperties.PossibleEffect> {
         private final int size;
 
         Effects(int size) {
@@ -63,7 +63,7 @@ public final class HorizonFoods {
         }
 
         @Override
-        public Object get(int i) {
+        public FoodProperties.PossibleEffect get(int i) {
             if (i < 0 || i >= size) throw new IndexOutOfBoundsException("Index " + i + " out of bounds for length " + size);
             throw new UnsupportedOperationException("a food's effects aren't modelled (horizon-port-neoforge)");
         }

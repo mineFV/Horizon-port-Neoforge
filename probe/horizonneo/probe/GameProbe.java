@@ -185,6 +185,7 @@ public final class GameProbe {
             RecipeProbe.run();
             StationProbe.run();
             SetupProbe.run();
+            LoadingProbe.run();
             AttachmentProbe.server();
         }
     }

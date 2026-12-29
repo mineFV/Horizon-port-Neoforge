@@ -126,6 +126,15 @@ public abstract class BlockBehaviour implements FeatureElement {
     /** Once broken, besides its drops: nothing; the game's own blocks', Horizon's (BlockStateBase). */
     protected void spawnAfterBreak(BlockState state, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, net.minecraft.world.item.ItemStack stack, boolean dropExperience) {}
 
+    /** The codec of a block that is made of its properties alone: its kind's, which only the game's own data generators read. */
+    public static <B extends net.minecraft.world.level.block.Block> com.mojang.serialization.MapCodec<B> simpleCodec(java.util.function.Function<Properties, B> factory) {
+        return com.mojang.serialization.HorizonCodecs.gameMap("BlockBehaviour.simpleCodec");
+    }
+
+    public static <B extends net.minecraft.world.level.block.Block> com.mojang.serialization.codecs.RecordCodecBuilder<B, Properties> propertiesCodec() {
+        return com.mojang.serialization.HorizonCodecs.<Properties>gameMap("BlockBehaviour.propertiesCodec").forGetter(block -> ((BlockBehaviour) block).properties);
+    }
+
     /** Whether it may stay there: yes. */
     protected boolean canSurvive(BlockState state, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos) {
         return true;

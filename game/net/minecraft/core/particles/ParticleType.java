@@ -1,9 +1,6 @@
 package net.minecraft.core.particles;
 
-/**
- * The stand-in for the game's ParticleType: whether it ignores the client's particle limit, observed in a server
- * (`standins --horizon-src`, probe/ChunkProbe.java). Not here: its codecs, the registry it is in.
- */
+/** The stand-in for the game's ParticleType: whether it ignores the client's particle limit, and what its options are read and written with (observed: ChunkProbe, LoadingProbe). */
 public abstract class ParticleType<T extends ParticleOptions> {
     private final boolean overrideLimiter;
 
@@ -14,4 +11,8 @@ public abstract class ParticleType<T extends ParticleOptions> {
     public boolean getOverrideLimiter() {
         return overrideLimiter;
     }
+
+    public abstract com.mojang.serialization.MapCodec<T> codec();
+
+    public abstract net.minecraft.network.codec.StreamCodec<Object, T> streamCodec();
 }

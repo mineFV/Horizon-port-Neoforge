@@ -10,4 +10,15 @@ public class SimpleParticleType extends ParticleType<SimpleParticleType> impleme
     public SimpleParticleType getType() {
         return this;
     }
+
+    /** Nothing: it is its own options. */
+    @Override
+    public com.mojang.serialization.MapCodec<SimpleParticleType> codec() {
+        return com.mojang.serialization.MapCodec.unit(this);
+    }
+
+    @Override
+    public net.minecraft.network.codec.StreamCodec<Object, SimpleParticleType> streamCodec() {
+        return net.minecraft.network.codec.StreamCodec.unit(this);
+    }
 }

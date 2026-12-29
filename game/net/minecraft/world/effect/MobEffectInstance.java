@@ -45,6 +45,13 @@ public class MobEffectInstance implements Comparable<MobEffectInstance> {
     public MobEffectInstance hiddenEffect;
     private final Set<net.neoforged.neoforge.common.EffectCure> cures;
 
+    /** Another like it, without the one it hides (observed: LoadingProbe). */
+    public MobEffectInstance(MobEffectInstance other) {
+        this(other.effect, other.duration, other.amplifier, other.ambient, other.visible, other.showIcon);
+        cures.clear();
+        cures.addAll(other.cures);
+    }
+
     public MobEffectInstance(Holder<MobEffect> effect) {
         this(effect, 0, 0);
     }

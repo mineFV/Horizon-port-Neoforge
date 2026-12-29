@@ -103,23 +103,85 @@ public class ParticleTypes {
     public static final SimpleParticleType OMINOUS_SPAWNING = namedAlways("ominous_spawning");
     public static final SimpleParticleType RAID_OMEN = named("raid_omen");
     public static final SimpleParticleType TRIAL_OMEN = named("trial_omen");
-    public static final ParticleType<DustParticleOptions> DUST = new ParticleType<DustParticleOptions>(false) {
-    };
+    public static final ParticleType<DustParticleOptions> DUST = known("dust", new HorizonParticleType<>(false, type -> com.mojang.serialization.codecs.RecordCodecBuilder.mapCodec(i -> i.group(
+            net.minecraft.util.ExtraCodecs.VECTOR3F.fieldOf("color").forGetter(DustParticleOptions::getColor), ScalableParticleOptionsBase.SCALE.fieldOf("scale").forGetter(dust -> dust.getScale())).apply(i, DustParticleOptions::new)), "dust"));
+    public static final ParticleType<BlockParticleOption> BLOCK = namedOfBlock("block"), BLOCK_MARKER = namedOfBlock("block_marker"), FALLING_DUST = namedOfBlock("falling_dust"), DUST_PILLAR = namedOfBlock("dust_pillar");
+    public static final ParticleType<ItemParticleOption> ITEM = namedOfItem("item");
+    public static final ParticleType<ColorParticleOption> ENTITY_EFFECT = namedOfColor("entity_effect");
+    // Those whose options aren't modelled.
+    public static final ParticleType<?> DUST_COLOR_TRANSITION = namedOther("dust_color_transition"), SCULK_CHARGE = namedOther("sculk_charge"), VIBRATION = namedOther("vibration"), SHRIEK = namedOther("shriek");
+    /** Any kind with its options, by its id ("type"). */
+    public static final com.mojang.serialization.Codec<ParticleOptions> CODEC = com.mojang.serialization.Codec.<ParticleType<?>>lazyInitialized(() -> net.minecraft.core.registries.BuiltInRegistries.PARTICLE_TYPE.byNameCodec())
+            .dispatch("type", ParticleOptions::getType, ParticleType::codec);
+    public static final net.minecraft.network.codec.StreamCodec<Object, ParticleOptions> STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("ParticleTypes.STREAM_CODEC");
+
+    /** The kinds that are their own options, and those of them that ignore how few particles a client shows (observed: essais' explore Constants, ChunkProbe). */
+    private static final java.util.Set<String> SIMPLE = java.util.Set.of(("angry_villager bubble cloud crit dragon_breath dripping_lava falling_lava landing_lava dripping_water falling_water effect enchanted_hit enchant end_rod small_gust " +
+            "firework fishing flame infested cherry_leaves sculk_soul soul_fire_flame soul flash happy_villager composter heart instant_effect item_slime item_cobweb item_snowball " +
+            "large_smoke lava mycelium note portal rain smoke white_smoke sneeze totem_of_undying underwater splash witch bubble_pop current_down bubble_column_up nautilus dolphin " +
+            "dripping_honey falling_honey landing_honey falling_nectar falling_spore_blossom ash crimson_spore warped_spore spore_blossom_air dripping_obsidian_tear " +
+            "falling_obsidian_tear landing_obsidian_tear reverse_portal white_ash small_flame snowflake dripping_dripstone_lava falling_dripstone_lava dripping_dripstone_water " +
+            "falling_dripstone_water egg_crack dust_plume raid_omen trial_omen").split(" "));
+    private static final java.util.Set<String> ALWAYS = java.util.Set.of(("damage_indicator elder_guardian explosion_emitter explosion gust gust_emitter_large gust_emitter_small sonic_boom sculk_charge_pop poof spit squid_ink sweep_attack " +
+            "campfire_cosy_smoke campfire_signal_smoke glow_squid_ink glow wax_on wax_off electric_spark scrape trial_spawner_detection trial_spawner_detection_ominous " +
+            "vault_connection ominous_spawning").split(" "));
 
     public ParticleTypes() {}
 
+    /** Not the game's: one of its kinds by its id, the constant's own; null for one that isn't there. */
+    public static ParticleType<?> horizonOf(net.minecraft.resources.ResourceLocation id) {
+        if (!id.getNamespace().equals("minecraft")) return null;
+        String name = id.getPath();
+        if (SIMPLE.contains(name)) return named(name);
+        if (ALWAYS.contains(name)) return namedAlways(name);
+        return switch (name) {
+            case "dust" -> DUST;
+            case "block", "block_marker", "falling_dust", "dust_pillar" -> namedOfBlock(name);
+            case "item" -> namedOfItem(name);
+            case "entity_effect" -> namedOfColor(name);
+            case "dust_color_transition", "sculk_charge", "vibration", "shriek" -> namedOther(name);
+            default -> null;
+        };
+    }
+
     private static SimpleParticleType named(String id) {
-        return known(id, new SimpleParticleType(false));
+        return there(id) instanceof SimpleParticleType made ? made : known(id, new SimpleParticleType(false));
     }
 
     private static SimpleParticleType namedAlways(String id) {
-        return known(id, new SimpleParticleType(true));
+        return there(id) instanceof SimpleParticleType made ? made : known(id, new SimpleParticleType(true));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ParticleType<BlockParticleOption> namedOfBlock(String id) {
+        return there(id) instanceof ParticleType<?> made ? (ParticleType<BlockParticleOption>) made : known(id, new HorizonParticleType<>(!id.equals("block") && !id.equals("falling_dust") && !id.equals("dust_pillar"), BlockParticleOption::codec, id));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ParticleType<ItemParticleOption> namedOfItem(String id) {
+        return there(id) instanceof ParticleType<?> made ? (ParticleType<ItemParticleOption>) made : known(id, new HorizonParticleType<>(false, ItemParticleOption::codec, id));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ParticleType<ColorParticleOption> namedOfColor(String id) {
+        return there(id) instanceof ParticleType<?> made ? (ParticleType<ColorParticleOption>) made : known(id, new HorizonParticleType<>(false, ColorParticleOption::codec, id));
+    }
+
+    private static ParticleType<?> namedOther(String id) {
+        return there(id) instanceof ParticleType<?> made ? made : known(id, new HorizonParticleType<ParticleOptions>(!id.equals("dust_color_transition") && !id.equals("shriek"), type -> com.mojang.serialization.HorizonCodecs.gameMap("ParticleTypes." + id), id));
+    }
+
+    private static Object there(String id) {
+        return net.neoforged.neoforge.registries.HorizonRegistries.get(key(id));
+    }
+
+    private static net.minecraft.resources.ResourceKey<?> key(String id) {
+        return net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.PARTICLE_TYPE, net.minecraft.resources.ResourceLocation.withDefaultNamespace(id));
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static SimpleParticleType known(String id, SimpleParticleType type) {
-        net.neoforged.neoforge.registries.HorizonRegistries.bind((net.minecraft.resources.ResourceKey) net.minecraft.resources.ResourceKey.create((net.minecraft.resources.ResourceKey) net.minecraft.core.registries.Registries.PARTICLE_TYPE,
-                net.minecraft.resources.ResourceLocation.withDefaultNamespace(id)), type);
+    private static <T extends ParticleType<?>> T known(String id, T type) {
+        net.neoforged.neoforge.registries.HorizonRegistries.bind((net.minecraft.resources.ResourceKey) key(id), type);
         return type;
     }
 }

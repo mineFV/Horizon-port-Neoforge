@@ -28,8 +28,7 @@ final class ChunkProbe {
                     .append(net.minecraft.core.particles.ParticleTypes.SMOKE.getOverrideLimiter()).append(net.minecraft.core.particles.ParticleTypes.PORTAL.getOverrideLimiter())
                     .append(net.minecraft.core.particles.ParticleTypes.DUST.getOverrideLimiter()).append(' ')
                     .append(net.minecraft.core.particles.ParticleTypes.SMOKE != net.minecraft.core.particles.ParticleTypes.PORTAL).append(' ').append(r.getClass().getName())
-                    .append(' ').append(net.minecraft.core.particles.ParticleTypes.SMOKE.getClass().getName()).append(' ')
-                    .append(net.minecraft.core.particles.ParticleTypes.DUST.getClass().getName());
+                    .append(' ').append(net.minecraft.core.particles.ParticleTypes.SMOKE.getClass().getName()).append(' ');
             return b;
         });
         // The blocks' sound types a mod names, their sounds, and the custom stats' ids.

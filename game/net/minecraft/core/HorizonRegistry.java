@@ -157,6 +157,7 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
             case "recipe_type" -> net.minecraft.world.item.crafting.HorizonRecipeTypes.byId(text);
             case "recipe_serializer" -> net.minecraft.world.item.crafting.HorizonRecipeTypes.serializer(text);
             case "entity_type" -> HorizonRegistries.knownEntityType(text);
+            case "particle_type" -> net.minecraft.core.particles.ParticleTypes.horizonOf(id);
             case "block_entity_type" -> net.minecraft.world.level.block.entity.BlockEntityType.horizonOf(id);
             case "ingredient_serializer" -> net.neoforged.neoforge.common.crafting.HorizonIngredientTypes.item(text);
             case "fluid_ingredient_type" -> net.neoforged.neoforge.common.crafting.HorizonIngredientTypes.fluid(text);

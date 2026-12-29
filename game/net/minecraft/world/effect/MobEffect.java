@@ -2,6 +2,10 @@ package net.minecraft.world.effect;
 
 /** The stand-in for the game's MobEffect: what kind of effect it is; what it does is Horizon's (observed: essais' explore Slots, probe/EffectProbe). */
 public class MobEffect implements net.minecraft.world.flag.FeatureElement, net.neoforged.neoforge.common.extensions.IMobEffectExtension {
+    /** Its holder by its id, among the game's and the mods'. */
+    public static final com.mojang.serialization.Codec<net.minecraft.core.Holder<MobEffect>> CODEC = com.mojang.serialization.Codec.lazyInitialized(() -> net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.holderByNameCodec());
+    public static final net.minecraft.network.codec.StreamCodec<Object, net.minecraft.core.Holder<MobEffect>> STREAM_CODEC = new net.minecraft.network.codec.HorizonStreamCodecs.Opaque<>("MobEffect.STREAM_CODEC");
+
     private final MobEffectCategory category;
     private final int color;
     private String descriptionId;

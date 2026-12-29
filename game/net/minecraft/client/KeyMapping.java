@@ -22,6 +22,22 @@ public class KeyMapping implements Comparable<KeyMapping>, net.neoforged.neoforg
         this(name, KeyConflictContext.UNIVERSAL, KeyModifier.NONE, type.getOrCreate(keyCode), category);
     }
 
+    public KeyMapping(String name, int keyCode, String category) {
+        this(name, InputConstants.Type.KEYSYM, keyCode, category);
+    }
+
+    public KeyMapping(String description, IKeyConflictContext keyConflictContext, InputConstants.Type inputType, int keyCode, String category) {
+        this(description, keyConflictContext, inputType.getOrCreate(keyCode), category);
+    }
+
+    public KeyMapping(String description, IKeyConflictContext keyConflictContext, InputConstants.Key keyCode, String category) {
+        this(description, keyConflictContext, KeyModifier.NONE, keyCode, category);
+    }
+
+    public KeyMapping(String description, IKeyConflictContext keyConflictContext, KeyModifier keyModifier, InputConstants.Type inputType, int keyCode, String category) {
+        this(description, keyConflictContext, keyModifier, inputType.getOrCreate(keyCode), category);
+    }
+
     public KeyMapping(String description, IKeyConflictContext keyConflictContext, KeyModifier keyModifier, InputConstants.Key keyCode, String category) {
         this.name = description;
         this.keyConflictContext = keyConflictContext;

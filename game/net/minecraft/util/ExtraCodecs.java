@@ -13,6 +13,12 @@ public class ExtraCodecs {
     public static final Codec<String> NON_EMPTY_STRING = Codec.STRING.validate(s -> s.isEmpty()
             ? com.mojang.serialization.DataResult.error(() -> "Expected non-empty string") : com.mojang.serialization.DataResult.success(s));
 
+    /** Observed (LoadingProbe): three floats, no more and no less. */
+    public static final Codec<org.joml.Vector3f> VECTOR3F = Codec.FLOAT.listOf().comapFlatMap(all -> all.size() == 3 ? com.mojang.serialization.DataResult.success(new org.joml.Vector3f(all.get(0), all.get(1), all.get(2)))
+            : com.mojang.serialization.DataResult.error(() -> "Input is not a list of 3 elements"), v -> List.of(v.x(), v.y(), v.z()));
+    /** Observed (LoadingProbe). */
+    public static final Codec<Float> POSITIVE_FLOAT = Codec.FLOAT.validate(f -> f > 0.0F && f <= Float.MAX_VALUE ? com.mojang.serialization.DataResult.success(f) : com.mojang.serialization.DataResult.error(() -> "Value must be positive: " + f));
+
     private static Codec<Integer> intFrom(int least, String message) {
         return Codec.INT.validate(n -> n >= least ? com.mojang.serialization.DataResult.success(n) : com.mojang.serialization.DataResult.error(() -> message + n));
     }
