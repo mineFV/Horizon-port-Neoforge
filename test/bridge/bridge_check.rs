@@ -159,7 +159,7 @@ fn world_says(question: &[u16]) -> Option<Vec<u16>> {
     let neighbour = NEIGHBOUR.load(std::sync::atomic::Ordering::Relaxed);
     // What a tick is told beforehand is asked before the Java runs.
     if !matches!(words[0], "time" | "block") && CALLS_BACK.swap(false, std::sync::atomic::Ordering::Relaxed) {
-        println!("called back while it waits: {:?}", bridge::item_bar(&Compound::new(), &mut |_| None));
+        println!("called back while it waits for {}: {:?}", words[0], bridge::item_bar(&Compound::new(), &mut |_| None));
     }
     if let Some(answer) = yard(&words, &q) {
         return Some(answer.encode_utf16().collect());
@@ -254,6 +254,8 @@ fn world_says(question: &[u16]) -> Option<Vec<u16>> {
         ["viewdistance"] => "10".to_string(),
         ["dimension"] => LEVEL.lock().unwrap().to_string(),
         ["section" | "sectionempty", ..] => section(&words, &q)?,
+        // What stone sounds like, which the helper walks on: how loud, how high (one, as the bits of a float), and its five sounds.
+        ["blocksound", _] => "1065353216 1065353216 minecraft:block.stone.break minecraft:block.stone.step minecraft:block.stone.place minecraft:block.stone.hit minecraft:block.stone.fall".to_string(),
         ["tag" | "registered" | "recipes" | "items" | "item", ..] => data(&words)?,
         _ => return None,
     };
@@ -285,6 +287,9 @@ struct Being {
 static YARD: std::sync::Mutex<std::collections::BTreeMap<u32, Being>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 static YARD_TOLD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+/// Which of the helper's ticks it is, the world's time then; 0 while it has none.
+static HELPED: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
 fn yard(words: &[&str], question: &str) -> Option<String> {
     // Where the spark says it is.
     if words.first() == Some(&"levelevent") && words.get(1).is_some_and(|n| n.starts_with("15")) {
@@ -306,6 +311,32 @@ fn yard(words: &[&str], question: &str) -> Option<String> {
         YARD_TOLD.lock().unwrap().push(format!("addown {kind} at {:?} going {:?}", being.at, being.motion));
         all.insert(id, being);
         return Some(id.to_string());
+    }
+    // The ground the helper walks on: stone under y = 50. A world of normal difficulty.
+    match words {
+        ["difficulty"] => return Some("normal".to_string()),
+        // How it would be hurt by a fall, asked wherever it comes down.
+        ["resource", "minecraft:damage_type/fall.json"] => return Some("={\"message_id\":\"fall\",\"scaling\":\"when_caused_by_living_non_player\",\"exhaustion\":0.0}".to_string()),
+        ["players"] => return Some(String::new()),
+        ["time"] if HELPED.load(std::sync::atomic::Ordering::Relaxed) > 0 => return Some(HELPED.load(std::sync::atomic::Ordering::Relaxed).to_string()),
+        ["shape", .., "minecraft:stone"] => return Some("0 0 0 1 1 1".to_string()),
+        ["shape", .., "minecraft:air"] => return Some(String::new()),
+        ["entitiesin", x, ..] if (0.0..10.0).contains(&number(x)) => return Some(String::new()),
+        ["boxes", _, low, _, x, _, _] if number(x) < 60.0 => return Some(if number(low) < 50.0 { "-16 49 -16 32 50 32".to_string() } else { String::new() }),
+        ["collides", x, ..] if number(x) < 60.0 => return Some("false".to_string()),
+        ["fluidsin", x, ..] if number(x) < 60.0 => return Some(String::new()),
+        ["block", _, y, _] if HELPED.load(std::sync::atomic::Ordering::Relaxed) > 0 => return Some(if number(y) < 50.0 { "minecraft:stone" } else { "minecraft:air" }.to_string()),
+        // Its steps, heard.
+        ["sound", what, ..] if HELPED.load(std::sync::atomic::Ordering::Relaxed) > 0 => {
+            YARD_TOLD.lock().unwrap().push(format!("sound {what}"));
+            return Some("true".to_string());
+        }
+        ["cube", x, y, _] if number(x) < 60.0 => {
+            let stone = (50 - y.parse::<i32>().unwrap()).clamp(0, 8) * 64;
+            let runs: Vec<String> = [(stone, 0), (512 - stone, 1)].iter().filter(|r| r.0 > 0).map(|(n, what)| format!("{n}:{what}")).collect();
+            return Some(format!("minecraft:stone;minecraft:air|{}", runs.join(",")));
+        }
+        _ => {}
     }
     // Of a place, not of one of them.
     if matches!(words[0], "block" | "blockentity" | "found" | "loaded" | "isloaded" | "bounds" | "set" | "setblock" | "removeblock" | "destroyblock" | "neighbours" | "neighbour" | "outputsignal" | "section" | "sectionempty" | "powered" | "signal") {
@@ -338,9 +369,15 @@ fn yard(words: &[&str], question: &str) -> Option<String> {
             bridge::entity_left(id);
             "true".to_string()
         }
-        ["navdone", _] => (YARD_TOLD.lock().unwrap().iter().filter(|t| t.starts_with("navto")).count() != 1).to_string(),
-        ["floats", _] => "false".to_string(),
-        ["nogoals" | "navfloat" | "navmalus" | "navto" | "navstop" | "lookat" | "jump", ..] => {
+        ["effects", _] => String::new(),
+        // Its Java moves it: its body is where that says it is.
+        ["follow", _, x, y, z, yaw, _, _, stands, vx, vy, vz] => {
+            being.at = [number(x), number(y), number(z)];
+            being.motion = [number(vx), number(vy), number(vz)];
+            YARD_TOLD.lock().unwrap().push(format!("follow {id} {:.3} {:.3} {:.3} turned {:.0} {stands}", being.at[0], being.at[1], being.at[2], number(yaw)));
+            "true".to_string()
+        }
+        ["puppet" | "size", ..] => {
             YARD_TOLD.lock().unwrap().push(question.to_string());
             "true".to_string()
         }
@@ -463,7 +500,8 @@ fn data(words: &[&str]) -> Option<String> {
         ["items"] => "minecraft:barrier,minecraft:diamond,minecraft:copper_nugget,counter:counter".to_string(),
         ["item", "minecraft:copper_nugget", _] => "- 30 - max_stack_size:64,rarity:rare".to_string(),
         ["tag", "item", "counter:counted"] => if first { "minecraft:diamond" } else { "minecraft:copper_nugget" }.to_string(),
-        ["tag", "item", _] => String::new(),
+        ["tag", ..] => String::new(),
+        ["intag", ..] => "false".to_string(),
         ["registered", "item", id] => (*id != "counter:counter").to_string(),
         ["recipes", "minecraft:crafting"] => String::new(),
         ["recipes", "counter:counting"] if first => concat!(
@@ -577,10 +615,16 @@ fn beings() {
     told("added");
     YARD.lock().unwrap().insert(52, Being { kind: "counter:helper".to_string(), uuid: (0, 52), at: [4.5, 50.0, 4.5], motion: [0.0; 3], saved: Compound::new() });
     let shown = |saved: Option<Compound>| saved.map_or("nothing".to_string(), |c| text(&c));
-    for _ in 0..6 {
+    // It falls the hair it stands above the ground, then goes twice three blocks further, its body where its Java has it.
+    for n in 0..100 {
+        HELPED.store(n + 1, std::sync::atomic::Ordering::Relaxed);
         let saved = shown(bridge::entity_tick(52, &mut world));
-        told(&format!("the helper ticks, saves {saved}"));
+        if n == 0 || saved != "nothing" || n % 25 == 24 {
+            told(&format!("the helper ticks {n}, saves {saved}"));
+        }
+        YARD_TOLD.lock().unwrap().clear();
     }
+    HELPED.store(0, std::sync::atomic::Ordering::Relaxed);
     println!("beings there: {:?}", YARD.lock().unwrap().keys().collect::<Vec<_>>());
 }
 
@@ -951,7 +995,6 @@ fn main() {
     for done in HERD.lock().unwrap().iter() {
         println!("herd   {done}");
     }
-    beings();
     // A counter whose thread looks through a chunk (Searcher) while the server ticks on: what that asks is answered as each tick ends,
     // a chunk's blocks sixteen high at a time.
     bridge::asides(&mut world);
@@ -1159,6 +1202,8 @@ fn main() {
     };
     println!("data: {}", data);
     println!("asked of the data: {}", DATA_ASKED.lock().unwrap().join("; "));
+    // One that lives, once the data is read: its ground's tags are looked at.
+    beings();
     spark();
     // What the mod adds to two of the game's creative tabs, and to the first as an operator sees it.
     for (tab, permissions) in [("minecraft:ingredients", 0), ("minecraft:combat", 0), ("minecraft:ingredients", 1)] {

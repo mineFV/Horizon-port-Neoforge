@@ -177,6 +177,8 @@ rm -rf "$B/tickers-run" && mkdir -p "$B/tickers-run"
 java -cp "build/classes:$B/classes" horizonneo.TickersTest "$B/tickers" "$B/tickers-run/DUMP_LAMBDA_PROXY_CLASS_FILES" "$B/tickers-run/names.txt" || failures=$((failures + 1))
 
 echo; echo "== metadata"
+# The README's progress bar matches progress.json.
+exits 0 python3 tools/progress.py --check
 exits 0 tool metadata "$J"
 says "$OUT" 'Pocket Compass 1.2.3 (`pocketcompass`), a NeoForge mod: pocketcompass.jar'
 says "$OUT" 'licence: MIT'
@@ -505,7 +507,7 @@ says "$OUT" "1 block entity type declared, 1 ticked by the mod's own Java, trans
 says "$OUT" "1 recipe serializer of the mod's registered raw (their recipes kept as JSON for the mod); 1 crafting kind of its own, whose recipes its Java crafts."
 says "$OUT" "Creative tab data/m/horizon/creative_tab/main.json, as NeoForge builds it; 1 item the content doesn't declare left out; 2 variants with components of their own left out (a tab lists ids)."
 says "$OUT" "note: 1 content file left out: recipes of m:melting, whose type is minecraft:smelting: a kind of the mod's own for a type of the game's, not ported (README.md lists them)."
-says "$OUT" "note: 1 content file left out: data/<namespace>/worldgen/: its types are NeoForge's or the mod's, which nothing registers in Horizon yet (README.md lists them)."
+says "$OUT" "note: 1 content file left out: structures that name no type (README.md lists them)."
 says "$OUT" "note: 1 content file: loot tables written without m:contents, which only the mod registers: what they drop lacks what it does (README.md lists them)."
 says "$OUT" "note: m:press left out: its block m:big_press isn't declared in the content."
 says "$OUT" "note: m:stolen left out: its block minecraft:furnace isn't the mod's, and the game refuses a type that claims another's block."
@@ -587,6 +589,9 @@ no_file "$K2/tagged/sdk/m/data/minecraft/tags/item/planks.json"
 says "$K2/tagged/sdk/m/README.md" "Tags of the mod's Minecraft that the game Horizon follows has no more, with what they held: minecraft:flowers (item)."
 exits 0 tool pack "$K2/tagged" --sdk "$K2/sdk"
 says "$OUT" "note: the game's own jar isn't beside that SDK"
+if grep -rqF "$K2" "$K2/tagged/sdk/m"; then
+  echo "  FAIL: a package goes to others, and names a folder of who made it: $(grep -rlF "$K2" "$K2/tagged/sdk/m" | head -n 3)"; failures=$((failures + 1))
+fi
 exits 0 tool pack "$K2/b" --sdk "$K2/sdk" --out "$K2/elsewhere"
 is_file "$K2/elsewhere/m.hmod"
 is_file "$K2/elsewhere/m/src/lib.rs"
@@ -1210,7 +1215,7 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
       echo "  FAIL: a counter comes and goes otherwise:"; grep '^goings\|^broken' "$BR/ran.txt" | head -20 || true; failures=$((failures + 1))
     fi
     # Horizon calling the bridge while the Java waits for its answer: not run (it would wait for ever), the tick going on.
-    says "$BR/ran.txt" "called back while it waits: None"
+    says "$BR/ran.txt" "called back while it waits for dimension: Some(None)"
     says "$BR/ran.txt" "called back: below=String(JavaString([])) capabilities=Int(1) seconds=Long(0) ticks=Int(1)"
     # A block with a menu and a screen of its own (DialBlock, DialScreen): opened by its own code, drawn, its button, its field and its
     # keys used, its message to the server handled at the server's next tick, a slot Horizon's menu has none of clicked, closed.
@@ -1270,12 +1275,13 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     # What it draws over a body (PlumeLayer): nothing over the player, bare-headed; a plume at the head of a zombie that wears something there.
     says "$BR/ran.txt" 'drawn: over the player: hidden [], arms [], 0 pieces'
     says "$BR/ran.txt" 'drawn: over the zombie: hidden [], arms [], 1 pieces'
-    says "$BR/ran.txt" 'drawn: over the zombie: 20 "counter:textures/entity/glow.png" stack None under  at 64.000 -0.500 0.000 0.000 0.000 64.000 -1.500 0.000 0.000 1.000 64.000 -1.500 1.000 1.000 1.000 64.000 -0.500 1.000 1.000 0.000 with [c, ffffffff, f000f0, ffffffff, f000f0, ffffffff, f000f0, ffffffff, f000f0]'
+    says "$BR/ran.txt" 'drawn: over the zombie: 20 "counter:textures/entity/glow.png" stack None under  at 64.000 -0.500 0.000 0.000 0.000 64.000 -1.500 0.000 0.000 1.000 64.000 -1.500 1.000 1.000 1.000 64.000 -0.500 1.000 1.000 0.000 with [c, ffffb2b2, f000f0, ffffb2b2, f000f0, ffffb2b2, f000f0, ffffb2b2, f000f0]'
     says "$BR/ran.txt" "drawn: the next: by itself 20 \"counter:textures/entity/glow.png\" stack None under  at 952.000 38.000 942.500 0.000 0.000 952.000 38.000 943.500"
     same_text "one that is its Java's alone goes on as its own level ticks, until it goes" "$(grep "^spark, " "$BR/ran.txt" | sed 's/^spark, //' | tr '\n' ';')" \
       "minecraft:the_nether ticks: ;minecraft:overworld ticks: levelevent 1501 1012 102 1000 10225;minecraft:overworld ticks: levelevent 1502 1012 102 1000 10225;minecraft:overworld ticks: levelevent 1503 1012 102 1000 10200;minecraft:overworld ticks: levelevent 1504 1013 101 1000 10150;minecraft:overworld ticks: ;"
-    says "$BR/ran.txt" "beings, the helper ticks, saves {trips:Int(1)}: nogoals 52; navfloat 52 true; navto 52 7.5 50 4.5 1.0"
-    says "$BR/ran.txt" "beings, the helper ticks, saves {trips:Int(2)}: navto 52 7.5 50 4.5 1.0"
+    # It falls the hair it stands above the ground, then goes twice three blocks further, on that ground all the way (an air that filled its place would have it jump to get out).
+    same_text "a being of the mod's walks where its goals send it, its body where its Java has it" "$(grep "^beings, the helper ticks " "$BR/ran.txt" | sed 's/^beings, the helper ticks //; s/"horizon:attributes":\[[^]]*\],//' | tr '\n' '|')" \
+      "0, saves {trips:Int(0)}: puppet 52; follow 52 4.500 50.000 4.500 turned 0 false|3, saves {trips:Int(1)}: follow 52 4.561 50.000 4.500 turned 270 true|17, saves {trips:Int(2)}: sound minecraft:block.stone.step; follow 52 6.267 50.000 4.500 turned 270 true|24, saves nothing: follow 52 7.171 50.000 4.500 turned 270 true|49, saves nothing: |74, saves nothing: |99, saves nothing: |"
     says "$BR/ran.txt" "beings there: [52]"
     # A thread the mod starts looks through a chunk (Searcher), answered as the server ticks, a chunk's blocks sixteen high at a time.
     says "$BR/ran.txt" "4351 stone, 3840 air, 1 others from BlockPos{x=16, y=31, z=26} Block{minecraft:lever}[face=floor,facing=east,powered=true] true true"
@@ -1332,11 +1338,17 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     # the item its data map names that isn't there, each time they are read, as the game says them, how many recipes were read, and the crafting recipe that can't be. Nothing else.
     SAID="[WARN] ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: a lambda's method isn't translated: com.example.counter.Counter.chance(Lnet/neoforged/neoforge/event/ModifyDefaultComponentsEvent;)V (horizon-port-neoforge)
 [ERROR] Tried to load invalid item: 'seconds below 0: -5 missed input: {\"counter:start\":{seconds:-5L}}'
-[counter] an item: its bar couldn't be drawn: java.lang.UnsupportedOperationException: an item's own bar is Horizon's: isBarVisible (horizon-port-neoforge)
 [WARN] ServerTickEvent.Pre: passed by, the others ran: two @SubscribeEvent methods of com.example.counter.ServerTicks\$Twins listen to net.neoforged.neoforge.event.tick.ServerTickEvent\$Pre at NORMAL: NeoForge calls them in the order getDeclaredMethods gives, which isn't known (horizon-port-neoforge)
 [WARN] the client's side of counter is made, on a DEDICATED_SERVER
 [WARN] and hears of its screens
+[WARN] the mod's plain armour isn't drawn over a drowned: java.lang.UnsupportedOperationException: the boxes of the game's model layer minecraft:drowned#chestplate isn't modelled (horizon-port-neoforge)
+[WARN] the mod's plain armour isn't drawn over a husk: java.lang.UnsupportedOperationException: the boxes of the game's model layer minecraft:husk#chestplate isn't modelled (horizon-port-neoforge)
+[WARN] the mod's plain armour isn't drawn over a piglin: java.lang.UnsupportedOperationException: the boxes of the game's model layer minecraft:piglin#chestplate isn't modelled (horizon-port-neoforge)
+[WARN] the mod's plain armour isn't drawn over a piglin_brute: java.lang.UnsupportedOperationException: the boxes of the game's model layer minecraft:piglin_brute#chestplate isn't modelled (horizon-port-neoforge)
+[WARN] the mod's plain armour isn't drawn over a skeleton: java.lang.UnsupportedOperationException: the boxes of the game's model layer minecraft:skeleton#chestplate isn't modelled (horizon-port-neoforge)
 [WARN] the mod's plain armour isn't drawn over a zombie: java.lang.UnsupportedOperationException: the boxes of the game's model layer minecraft:zombie#chestplate isn't modelled (horizon-port-neoforge)
+[WARN] the mod's plain armour isn't drawn over a zombie_villager: java.lang.UnsupportedOperationException: the boxes of the game's model layer minecraft:zombie_villager#chestplate isn't modelled (horizon-port-neoforge)
+[WARN] the mod's plain armour isn't drawn over a zombified_piglin: java.lang.UnsupportedOperationException: the boxes of the game's model layer minecraft:zombified_piglin#chestplate isn't modelled (horizon-port-neoforge)
 [ERROR] Parsing error loading recipe counter:broken: Value 0 outside of range [1:1000]
 [ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist
 [WARN] 4 of 5 recipes read

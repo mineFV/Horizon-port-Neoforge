@@ -106,7 +106,7 @@ final class Beings {
 
         @Override
         public boolean canUse() {
-            return helper.trips < 2;
+            return helper.trips < 2 && helper.onGround();
         }
 
         @Override
