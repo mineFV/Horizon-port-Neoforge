@@ -9,7 +9,7 @@ public class SculkShriekerBlock extends net.minecraft.world.level.block.BaseEnti
 
     public SculkShriekerBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.CAN_SUMMON, false).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.SHRIEKING, false).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.CAN_SUMMON, false).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.SHRIEKING, false).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false));
     }
 
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
@@ -17,6 +17,10 @@ public class SculkShriekerBlock extends net.minecraft.world.level.block.BaseEnti
     }
 
     protected void tick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        if (horizonOther()) {
+            super.tick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkShriekerBlock.tick");
     }
 
@@ -29,10 +33,12 @@ public class SculkShriekerBlock extends net.minecraft.world.level.block.BaseEnti
     }
 
     protected net.minecraft.world.level.block.state.BlockState updateShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.core.Direction p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.LevelAccessor p3, net.minecraft.core.BlockPos p4, net.minecraft.core.BlockPos p5) {
+        if (horizonOther()) return super.updateShape(p0, p1, p2, p3, p4, p5);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkShriekerBlock.updateShape");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkShriekerBlock.getStateForPlacement");
     }
 
@@ -45,6 +51,7 @@ public class SculkShriekerBlock extends net.minecraft.world.level.block.BaseEnti
     }
 
     public net.minecraft.world.level.block.entity.BlockEntityTicker getTicker(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.block.entity.BlockEntityType p2) {
+        if (horizonOther()) return super.getTicker(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkShriekerBlock.getTicker");
     }
 
@@ -53,14 +60,23 @@ public class SculkShriekerBlock extends net.minecraft.world.level.block.BaseEnti
     }
 
     public int getExpDrop(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelAccessor p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.entity.BlockEntity p3, net.minecraft.world.entity.Entity p4, net.minecraft.world.item.ItemStack p5) {
+        if (horizonOther()) return super.getExpDrop(p0, p1, p2, p3, p4, p5);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkShriekerBlock.getExpDrop");
     }
 
     protected void onRemove(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {
+        if (horizonOther()) {
+            super.onRemove(p0, p1, p2, p3, p4);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkShriekerBlock.onRemove");
     }
 
     protected void spawnAfterBreak(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.world.item.ItemStack p3, boolean p4) {
+        if (horizonOther()) {
+            super.spawnAfterBreak(p0, p1, p2, p3, p4);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkShriekerBlock.spawnAfterBreak");
     }
 
@@ -73,6 +89,7 @@ public class SculkShriekerBlock extends net.minecraft.world.level.block.BaseEnti
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getOcclusionShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getOcclusionShape(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkShriekerBlock.getOcclusionShape");
     }
 }

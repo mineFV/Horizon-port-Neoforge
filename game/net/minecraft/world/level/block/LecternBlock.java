@@ -8,7 +8,7 @@ public class LecternBlock extends net.minecraft.world.level.block.BaseEntityBloc
 
     public LecternBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HAS_BOOK, false).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HAS_BOOK, false).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED, false));
     }
 
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
@@ -20,6 +20,10 @@ public class LecternBlock extends net.minecraft.world.level.block.BaseEntityBloc
     }
 
     protected void tick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        if (horizonOther()) {
+            super.tick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LecternBlock.tick");
     }
 
@@ -40,6 +44,7 @@ public class LecternBlock extends net.minecraft.world.level.block.BaseEntityBloc
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LecternBlock.getStateForPlacement");
     }
 
@@ -56,14 +61,20 @@ public class LecternBlock extends net.minecraft.world.level.block.BaseEntityBloc
     }
 
     protected void onRemove(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {
+        if (horizonOther()) {
+            super.onRemove(p0, p1, p2, p3, p4);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LecternBlock.onRemove");
     }
 
     protected net.minecraft.world.InteractionResult useWithoutItem(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.player.Player p3, net.minecraft.world.phys.BlockHitResult p4) {
+        if (horizonOther()) return super.useWithoutItem(p0, p1, p2, p3, p4);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LecternBlock.useWithoutItem");
     }
 
     protected net.minecraft.world.ItemInteractionResult useItemOn(net.minecraft.world.item.ItemStack p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.Level p2, net.minecraft.core.BlockPos p3, net.minecraft.world.entity.player.Player p4, net.minecraft.world.InteractionHand p5, net.minecraft.world.phys.BlockHitResult p6) {
+        if (horizonOther()) return super.useItemOn(p0, p1, p2, p3, p4, p5, p6);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LecternBlock.useItemOn");
     }
 
@@ -80,6 +91,7 @@ public class LecternBlock extends net.minecraft.world.level.block.BaseEntityBloc
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getOcclusionShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getOcclusionShape(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LecternBlock.getOcclusionShape");
     }
 
@@ -88,14 +100,17 @@ public class LecternBlock extends net.minecraft.world.level.block.BaseEntityBloc
     }
 
     protected int getAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getAnalogOutputSignal(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LecternBlock.getAnalogOutputSignal");
     }
 
     protected int getSignal(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.core.Direction p3) {
+        if (horizonOther()) return super.getSignal(p0, p1, p2, p3);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LecternBlock.getSignal");
     }
 
     protected int getDirectSignal(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.core.Direction p3) {
+        if (horizonOther()) return super.getDirectSignal(p0, p1, p2, p3);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LecternBlock.getDirectSignal");
     }
 

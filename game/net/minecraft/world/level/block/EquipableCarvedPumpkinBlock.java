@@ -8,7 +8,7 @@ public class EquipableCarvedPumpkinBlock extends net.minecraft.world.level.block
     }
 
     public net.minecraft.world.entity.EquipmentSlot getEquipmentSlot() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.EquipableCarvedPumpkinBlock.getEquipmentSlot");
+        return net.minecraft.world.entity.EquipmentSlot.HEAD;
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.EquipableCarvedPumpkinBlock> codec() {

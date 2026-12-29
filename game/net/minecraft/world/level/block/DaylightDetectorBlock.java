@@ -7,7 +7,7 @@ public class DaylightDetectorBlock extends net.minecraft.world.level.block.BaseE
 
     public DaylightDetectorBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.INVERTED, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.INVERTED, false));
     }
 
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
@@ -27,6 +27,7 @@ public class DaylightDetectorBlock extends net.minecraft.world.level.block.BaseE
     }
 
     public net.minecraft.world.level.block.entity.BlockEntityTicker getTicker(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.block.entity.BlockEntityType p2) {
+        if (horizonOther()) return super.getTicker(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DaylightDetectorBlock.getTicker");
     }
 
@@ -35,6 +36,7 @@ public class DaylightDetectorBlock extends net.minecraft.world.level.block.BaseE
     }
 
     protected net.minecraft.world.InteractionResult useWithoutItem(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.player.Player p3, net.minecraft.world.phys.BlockHitResult p4) {
+        if (horizonOther()) return super.useWithoutItem(p0, p1, p2, p3, p4);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DaylightDetectorBlock.useWithoutItem");
     }
 

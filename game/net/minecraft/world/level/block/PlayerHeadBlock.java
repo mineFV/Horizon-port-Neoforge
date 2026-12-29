@@ -4,8 +4,8 @@ package net.minecraft.world.level.block;
 public class PlayerHeadBlock extends net.minecraft.world.level.block.SkullBlock {
 
     public PlayerHeadBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
-        super((net.minecraft.world.level.block.SkullBlock.Type) null, p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED, false));
+        super(net.minecraft.world.level.block.SkullBlock.Types.PLAYER, p0);
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED, false));
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.PlayerHeadBlock> codec() {

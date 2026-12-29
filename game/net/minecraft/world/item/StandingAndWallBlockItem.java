@@ -13,14 +13,23 @@ public class StandingAndWallBlockItem extends net.minecraft.world.item.BlockItem
     }
 
     public void registerBlocks(java.util.Map<net.minecraft.world.level.block.Block, net.minecraft.world.item.Item> p0, net.minecraft.world.item.Item p1) {
+        if (horizonGames()) {
+            super.registerBlocks(p0, p1);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.StandingAndWallBlockItem.registerBlocks");
     }
 
     protected net.minecraft.world.level.block.state.BlockState getPlacementState(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonGames()) return super.getPlacementState(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.StandingAndWallBlockItem.getPlacementState");
     }
 
     public void removeFromBlockToItemMap(java.util.Map<net.minecraft.world.level.block.Block, net.minecraft.world.item.Item> p0, net.minecraft.world.item.Item p1) {
+        if (horizonGames()) {
+            super.removeFromBlockToItemMap(p0, p1);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.StandingAndWallBlockItem.removeFromBlockToItemMap");
     }
 }

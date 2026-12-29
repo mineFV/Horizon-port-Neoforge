@@ -23,6 +23,9 @@ final class TagProbe {
 
     /** As the facts would list them: the tags holding the probe's values, a "c" tag whole, and the vanilla one asked. */
     static final String ITEM_TAGS = "horizonprobe:probed=horizonprobe:plain,minecraft:diamond;"
+            // What is dyed, and the dyes (ValueKindsProbe).
+            + "minecraft:dyeable=minecraft:leather_helmet,minecraft:leather_chestplate,minecraft:leather_leggings,minecraft:leather_boots,minecraft:leather_horse_armor,minecraft:wolf_armor;"
+            + "c:dyes/white=minecraft:white_dye;c:dyes/orange=minecraft:orange_dye;c:dyes/magenta=minecraft:magenta_dye;c:dyes/light_blue=minecraft:light_blue_dye;c:dyes/yellow=minecraft:yellow_dye;c:dyes/lime=minecraft:lime_dye;c:dyes/pink=minecraft:pink_dye;c:dyes/gray=minecraft:gray_dye;c:dyes/light_gray=minecraft:light_gray_dye;c:dyes/cyan=minecraft:cyan_dye;c:dyes/purple=minecraft:purple_dye;c:dyes/blue=minecraft:blue_dye;c:dyes/brown=minecraft:brown_dye;c:dyes/green=minecraft:green_dye;c:dyes/red=minecraft:red_dye;c:dyes/black=minecraft:black_dye;"
             + "horizonprobe:woods=minecraft:stripped_oak_wood,minecraft:oak_log,minecraft:stripped_oak_log,minecraft:oak_wood;c:gems/diamond=minecraft:diamond;"
             + "minecraft:beacon_payment_items=minecraft:diamond,minecraft:emerald,minecraft:gold_ingot,minecraft:iron_ingot,minecraft:netherite_ingot";
     static final String BLOCK_TAGS = "horizonprobe:blocks=horizonprobe:block";

@@ -34,6 +34,7 @@ public class HopperBlock extends net.minecraft.world.level.block.BaseEntityBlock
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HopperBlock.getStateForPlacement");
     }
 
@@ -46,6 +47,7 @@ public class HopperBlock extends net.minecraft.world.level.block.BaseEntityBlock
     }
 
     public net.minecraft.world.level.block.entity.BlockEntityTicker getTicker(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.block.entity.BlockEntityType p2) {
+        if (horizonOther()) return super.getTicker(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HopperBlock.getTicker");
     }
 
@@ -54,14 +56,23 @@ public class HopperBlock extends net.minecraft.world.level.block.BaseEntityBlock
     }
 
     protected void neighborChanged(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.Block p3, net.minecraft.core.BlockPos p4, boolean p5) {
+        if (horizonOther()) {
+            super.neighborChanged(p0, p1, p2, p3, p4, p5);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HopperBlock.neighborChanged");
     }
 
     protected void onRemove(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {
+        if (horizonOther()) {
+            super.onRemove(p0, p1, p2, p3, p4);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HopperBlock.onRemove");
     }
 
     protected net.minecraft.world.InteractionResult useWithoutItem(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.player.Player p3, net.minecraft.world.phys.BlockHitResult p4) {
+        if (horizonOther()) return super.useWithoutItem(p0, p1, p2, p3, p4);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HopperBlock.useWithoutItem");
     }
 
@@ -74,10 +85,12 @@ public class HopperBlock extends net.minecraft.world.level.block.BaseEntityBlock
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getInteractionShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getInteractionShape(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HopperBlock.getInteractionShape");
     }
 
     protected int getAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getAnalogOutputSignal(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HopperBlock.getAnalogOutputSignal");
     }
 }

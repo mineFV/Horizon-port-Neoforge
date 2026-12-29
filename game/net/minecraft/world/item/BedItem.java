@@ -8,6 +8,7 @@ public class BedItem extends net.minecraft.world.item.BlockItem {
     }
 
     protected boolean placeBlock(net.minecraft.world.item.context.BlockPlaceContext p0, net.minecraft.world.level.block.state.BlockState p1) {
+        if (horizonGames()) return super.placeBlock(p0, p1);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BedItem.placeBlock");
     }
 }

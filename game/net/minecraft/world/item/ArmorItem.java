@@ -14,7 +14,8 @@ public class ArmorItem extends Item implements Equipable {
         super(properties);
         this.material = material;
         this.type = type;
-        net.minecraft.world.level.block.DispenserBlock.registerBehavior(this, DISPENSE_ITEM_BEHAVIOR);
+        // How a dispenser deals with the game's own is Horizon's.
+        if (!horizonGames()) net.minecraft.world.level.block.DispenserBlock.registerBehavior(this, DISPENSE_ITEM_BEHAVIOR);
     }
 
     /**

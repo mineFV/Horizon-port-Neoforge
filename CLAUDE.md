@@ -870,6 +870,10 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
 - **A small thing done at each instruction is most of the time** (2026-12-29): a reference copied for each call, a lock taken for each number read, two allocations for an object. Lent, kept in atomics and made in one
   piece (MethodRust.moveRefs, JarRust's JData), the same Java takes a third of the time, a tick of Mekanism's 16 ms where it took 26.
 
+- **A class added to the stand-ins can make a wrong answer where there was a refusal** (2026-12-29): with PickaxeItem there, `instanceof PickaxeItem` was false of the game's own pickaxe, a plain Item here, and with DataComponents'
+  constants there, a stack's colour was null, its data being kept under another object of the same id. Before, both refused. What a new class or constant is asked about must be made of it too: OwnKindProbe and ConstantProbe ask it of
+  every item, block and constant at once.
+
 ## Not verified yet
 
 Say so rather than assume it works. As of 2026-12-29, with Mekanism 10.7.19 (NeoForge 21.1.266), which went all the way (`dump`, `port`, `pack --sdk`, the launcher's

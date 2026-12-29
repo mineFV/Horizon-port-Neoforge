@@ -1,6 +1,6 @@
 package net.minecraft.world.level.block.state.properties;
 
-/** The stand-in for the game's RailShape: its values and their names (observed). */
+/** The stand-in for the game's RailShape, from its signatures and what a server answered of it (essais' explore Kinds, tools/kinds.py). */
 public enum RailShape implements net.minecraft.util.StringRepresentable {
     NORTH_SOUTH("north_south"),
     EAST_WEST("east_west"),

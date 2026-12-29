@@ -30,7 +30,7 @@ public class BeetrootBlock extends net.minecraft.world.level.block.CropBlock {
     }
 
     protected net.minecraft.world.level.block.state.properties.IntegerProperty getAgeProperty() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BeetrootBlock.getAgeProperty");
+        return AGE;
     }
 
     protected int getBonemealAgeIncrease(net.minecraft.world.level.Level p0) {

@@ -8,8 +8,14 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** The stand-in for the game's BaseFireBlock: what fire goes where (observed: essais' explore Paths, probe/PlacingProbe). */
 public abstract class BaseFireBlock extends Block {
-    public BaseFireBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties properties) {
+    /** A sixteenth of a block high (observed: KindProbe). */
+    protected static final net.minecraft.world.phys.shapes.VoxelShape DOWN_AABB = box(0.0, 0.0, 0.0, 16.0, 1.0, 16.0);
+    /** What it does to what stands in it, which is Horizon's to do. */
+    private final float fireDamage;
+
+    public BaseFireBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties properties, float fireDamage) {
         super(properties);
+        this.fireDamage = fireDamage;
     }
 
     private static BlockState fire(String name) {
@@ -49,7 +55,7 @@ public abstract class BaseFireBlock extends Block {
 
     @Override
     protected net.minecraft.world.phys.shapes.VoxelShape getShape(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
-        return state.getShape(level, pos, context);
+        return DOWN_AABB;
     }
 
     @Override

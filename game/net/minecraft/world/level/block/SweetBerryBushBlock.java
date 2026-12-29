@@ -38,6 +38,7 @@ public class SweetBerryBushBlock extends net.minecraft.world.level.block.BushBlo
     }
 
     public net.minecraft.world.item.ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {
+        if (horizonOther()) return super.getCloneItemStack(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SweetBerryBushBlock.getCloneItemStack");
     }
 
@@ -46,10 +47,12 @@ public class SweetBerryBushBlock extends net.minecraft.world.level.block.BushBlo
     }
 
     protected net.minecraft.world.InteractionResult useWithoutItem(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.player.Player p3, net.minecraft.world.phys.BlockHitResult p4) {
+        if (horizonOther()) return super.useWithoutItem(p0, p1, p2, p3, p4);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SweetBerryBushBlock.useWithoutItem");
     }
 
     protected net.minecraft.world.ItemInteractionResult useItemOn(net.minecraft.world.item.ItemStack p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.Level p2, net.minecraft.core.BlockPos p3, net.minecraft.world.entity.player.Player p4, net.minecraft.world.InteractionHand p5, net.minecraft.world.phys.BlockHitResult p6) {
+        if (horizonOther()) return super.useItemOn(p0, p1, p2, p3, p4, p5, p6);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SweetBerryBushBlock.useItemOn");
     }
 

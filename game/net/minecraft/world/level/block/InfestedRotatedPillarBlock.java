@@ -5,7 +5,7 @@ public class InfestedRotatedPillarBlock extends net.minecraft.world.level.block.
 
     public InfestedRotatedPillarBlock(net.minecraft.world.level.block.Block p0, net.minecraft.world.level.block.state.BlockBehaviour.Properties p1) {
         super(p0, p1);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS, net.minecraft.core.Direction.Axis.Y));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS, net.minecraft.core.Direction.Axis.Y));
     }
 
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
@@ -21,6 +21,7 @@ public class InfestedRotatedPillarBlock extends net.minecraft.world.level.block.
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.InfestedRotatedPillarBlock.getStateForPlacement");
     }
 }

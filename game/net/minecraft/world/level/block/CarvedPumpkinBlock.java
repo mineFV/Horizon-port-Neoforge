@@ -17,6 +17,7 @@ public class CarvedPumpkinBlock extends net.minecraft.world.level.block.Horizont
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CarvedPumpkinBlock.getStateForPlacement");
     }
 

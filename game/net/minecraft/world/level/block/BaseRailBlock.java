@@ -23,14 +23,17 @@ public abstract class BaseRailBlock extends net.minecraft.world.level.block.Bloc
     protected abstract com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.BaseRailBlock> codec();
 
     protected net.minecraft.world.level.block.state.BlockState updateShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.core.Direction p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.LevelAccessor p3, net.minecraft.core.BlockPos p4, net.minecraft.core.BlockPos p5) {
+        if (horizonOther()) return super.updateShape(p0, p1, p2, p3, p4, p5);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BaseRailBlock.updateShape");
     }
 
     protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.canSurvive(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BaseRailBlock.canSurvive");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BaseRailBlock.getStateForPlacement");
     }
 
@@ -39,18 +42,31 @@ public abstract class BaseRailBlock extends net.minecraft.world.level.block.Bloc
     }
 
     protected net.minecraft.world.level.material.FluidState getFluidState(net.minecraft.world.level.block.state.BlockState p0) {
+        if (horizonOther()) return super.getFluidState(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BaseRailBlock.getFluidState");
     }
 
     protected void neighborChanged(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.Block p3, net.minecraft.core.BlockPos p4, boolean p5) {
+        if (horizonOther()) {
+            super.neighborChanged(p0, p1, p2, p3, p4, p5);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BaseRailBlock.neighborChanged");
     }
 
     protected void onRemove(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {
+        if (horizonOther()) {
+            super.onRemove(p0, p1, p2, p3, p4);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BaseRailBlock.onRemove");
     }
 
     public abstract net.minecraft.world.level.block.state.properties.Property<net.minecraft.world.level.block.state.properties.RailShape> getShapeProperty();
+
+    public net.minecraft.world.level.block.state.properties.RailShape getRailDirection(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.vehicle.AbstractMinecart p3) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BaseRailBlock.getRailDirection");
+    }
 
     public static boolean isRail(net.minecraft.world.level.block.state.BlockState p0) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BaseRailBlock.isRail");

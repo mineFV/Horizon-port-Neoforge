@@ -6,7 +6,7 @@ public class WallSkullBlock extends net.minecraft.world.level.block.AbstractSkul
 
     public WallSkullBlock(net.minecraft.world.level.block.SkullBlock.Type p0, net.minecraft.world.level.block.state.BlockBehaviour.Properties p1) {
         super(p0, p1);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED, false));
     }
 
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
@@ -31,10 +31,12 @@ public class WallSkullBlock extends net.minecraft.world.level.block.AbstractSkul
     }
 
     public java.lang.String getDescriptionId() {
+        if (horizonOther()) return super.getDescriptionId();
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WallSkullBlock.getDescriptionId");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WallSkullBlock.getStateForPlacement");
     }
 }

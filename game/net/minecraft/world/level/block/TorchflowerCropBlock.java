@@ -30,7 +30,7 @@ public class TorchflowerCropBlock extends net.minecraft.world.level.block.CropBl
     }
 
     protected net.minecraft.world.level.block.state.properties.IntegerProperty getAgeProperty() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TorchflowerCropBlock.getAgeProperty");
+        return AGE;
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForAge(int p0) {

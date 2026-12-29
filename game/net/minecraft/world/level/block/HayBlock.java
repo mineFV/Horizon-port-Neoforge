@@ -5,7 +5,7 @@ public class HayBlock extends net.minecraft.world.level.block.RotatedPillarBlock
 
     public HayBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS, net.minecraft.core.Direction.Axis.Y));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS, net.minecraft.core.Direction.Axis.Y));
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.HayBlock> codec() {

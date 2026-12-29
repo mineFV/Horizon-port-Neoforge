@@ -6,7 +6,7 @@ public class PressurePlateBlock extends net.minecraft.world.level.block.BasePres
 
     public PressurePlateBlock(net.minecraft.world.level.block.state.properties.BlockSetType p0, net.minecraft.world.level.block.state.BlockBehaviour.Properties p1) {
         super(p1, p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED, false));
     }
 
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {

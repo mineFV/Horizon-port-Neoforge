@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** What of the model goes with a mod's translation: of the game's constants, those alone that something reads. */
+/** What of the model goes with a mod's translation: of the game's constants, those alone that something reads; of the classes its things are of, those that something tells. */
 final class LibraryTest {
     private LibraryTest() {}
 
@@ -35,6 +35,18 @@ final class LibraryTest {
         c.same("the model itself isn't changed", all, made(model.get(BLOCKS)));
         c.yes("the initializer ends as it did", last(whole).equals("return") && last(fewer).equals("return"));
         c.yes("a class that holds no such constants is the same one", Library.named(model, Map.of()).get("java/lang/Integer") == model.get("java/lang/Integer"));
+
+        // Of the classes the game's own things are of, those alone that something tells from a plain one.
+        String items = "net/minecraft/world/item/HorizonItemKinds", blocks = "net/minecraft/world/level/block/HorizonBlockKinds", anvil = "net/minecraft/world/level/block/AnvilBlock";
+        Map<String, ClassData> bare = Library.kinds(model, Map.of());
+        c.yes("each of the game's pickaxes is a PickaxeItem", makes(model.get(items), "kindPickaxeItem"));
+        c.yes("but a plain item where nothing tells it from another", !makes(bare.get(items), "kindPickaxeItem") && !makes(bare.get(blocks), "kindAnvilBlock"));
+        // Equipable, which the stand-ins ask of what is worn.
+        c.yes("what a stand-in tells is there", makes(bare.get(items), "kindElytraItem") && makes(bare.get(blocks), "kindEquipableCarvedPumpkinBlock"));
+        c.yes("the model itself isn't changed", makes(model.get(items), "kindPickaxeItem"));
+        // A stand-in that casts to one, given as the mod's: what falls (FallingBlock) is told from the rest, and with it all that is one.
+        ClassData falling = model.get("net/minecraft/world/level/block/AnvilBlock");
+        c.yes("a class made on one doesn't tell it", !makes(Library.kinds(model, Map.of(anvil, falling)).get(blocks), "kindAnvilBlock"));
         System.exit(c.done());
     }
 
@@ -59,5 +71,10 @@ final class LibraryTest {
 
     private static List<String> methods(ClassData c) {
         return c.methods.stream().filter(m -> !m.name().equals("<clinit>")).map(m -> m.name() + m.descriptor() + (m.body() == null ? "" : java.util.Arrays.hashCode(m.body().code()))).toList();
+    }
+
+    /** Whether a kind's method makes one: it gives none once it is emptied. */
+    private static boolean makes(ClassData c, String method) {
+        return Bytecode.decode(c.methods.stream().filter(m -> m.name().equals(method)).findFirst().orElseThrow().body().code()).stream().anyMatch(i -> i.name().equals("new"));
     }
 }

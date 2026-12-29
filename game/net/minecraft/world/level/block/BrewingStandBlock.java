@@ -5,7 +5,7 @@ public class BrewingStandBlock extends net.minecraft.world.level.block.BaseEntit
 
     public BrewingStandBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HAS_BOTTLE_0, false).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HAS_BOTTLE_1, false).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HAS_BOTTLE_2, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HAS_BOTTLE_0, false).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HAS_BOTTLE_1, false).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HAS_BOTTLE_2, false));
     }
 
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
@@ -25,10 +25,15 @@ public class BrewingStandBlock extends net.minecraft.world.level.block.BaseEntit
     }
 
     public void animateTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        if (horizonOther()) {
+            super.animateTick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BrewingStandBlock.animateTick");
     }
 
     public net.minecraft.world.level.block.entity.BlockEntityTicker getTicker(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.block.entity.BlockEntityType p2) {
+        if (horizonOther()) return super.getTicker(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BrewingStandBlock.getTicker");
     }
 
@@ -37,10 +42,15 @@ public class BrewingStandBlock extends net.minecraft.world.level.block.BaseEntit
     }
 
     protected void onRemove(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {
+        if (horizonOther()) {
+            super.onRemove(p0, p1, p2, p3, p4);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BrewingStandBlock.onRemove");
     }
 
     protected net.minecraft.world.InteractionResult useWithoutItem(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.player.Player p3, net.minecraft.world.phys.BlockHitResult p4) {
+        if (horizonOther()) return super.useWithoutItem(p0, p1, p2, p3, p4);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BrewingStandBlock.useWithoutItem");
     }
 
@@ -53,6 +63,7 @@ public class BrewingStandBlock extends net.minecraft.world.level.block.BaseEntit
     }
 
     protected int getAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getAnalogOutputSignal(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BrewingStandBlock.getAnalogOutputSignal");
     }
 }

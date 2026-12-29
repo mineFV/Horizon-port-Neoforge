@@ -12,6 +12,10 @@ public class BannerPatternItem extends net.minecraft.world.item.Item {
     }
 
     public void appendHoverText(net.minecraft.world.item.ItemStack p0, net.minecraft.world.item.Item.TooltipContext p1, java.util.List<net.minecraft.network.chat.Component> p2, net.minecraft.world.item.TooltipFlag p3) {
+        if (horizonGames()) {
+            super.appendHoverText(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BannerPatternItem.appendHoverText");
     }
 

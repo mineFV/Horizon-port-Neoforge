@@ -68,6 +68,20 @@ public final class HorizonComponentCodecs {
         if (type == DataComponents.FIRE_RESISTANT) return com.mojang.serialization.Codec.unit(net.minecraft.util.Unit.INSTANCE);
         if (type == DataComponents.POTION_CONTENTS) return net.minecraft.world.item.alchemy.PotionContents.CODEC;
         if (type == DataComponents.CUSTOM_DATA) return net.minecraft.world.item.component.CustomData.CODEC;
+        if (type == DataComponents.UNBREAKABLE) return net.minecraft.world.item.component.Unbreakable.CODEC;
+        // 26.3 keeps a colour as its number alone, and what a model is chosen by as a list of numbers among others (Horizon's reading of an old world: datafix).
+        if (type == DataComponents.DYED_COLOR) {
+            return later ? com.mojang.serialization.Codec.INT.xmap(rgb -> new net.minecraft.world.item.component.DyedItemColor(rgb, true), net.minecraft.world.item.component.DyedItemColor::rgb) : net.minecraft.world.item.component.DyedItemColor.CODEC;
+        }
+        if (type == DataComponents.CUSTOM_MODEL_DATA) return later ? HorizonCarried.CODEC.xmap(HorizonComponentCodecs::modelData, HorizonComponentCodecs::modelData) : net.minecraft.world.item.component.CustomModelData.CODEC;
+        if (type == DataComponents.CHARGED_PROJECTILES) return net.minecraft.world.item.component.ChargedProjectiles.CODEC;
+        if (type == DataComponents.MAP_COLOR) return net.minecraft.world.item.component.MapItemColor.CODEC;
+        if (type == DataComponents.MAP_ID) return net.minecraft.world.level.saveddata.maps.MapId.CODEC;
+        if (type == DataComponents.ENCHANTMENT_GLINT_OVERRIDE) return com.mojang.serialization.Codec.BOOL;
+        if (type == DataComponents.INTANGIBLE_PROJECTILE) return com.mojang.serialization.Codec.unit(net.minecraft.util.Unit.INSTANCE);
+        if (type == DataComponents.OMINOUS_BOTTLE_AMPLIFIER) return net.minecraft.util.ExtraCodecs.intRange(0, 4);
+        if (type == DataComponents.NOTE_BLOCK_SOUND) return net.minecraft.resources.ResourceLocation.CODEC;
+        if (type == DataComponents.BASE_COLOR) return net.minecraft.util.StringRepresentable.fromEnum(net.minecraft.world.item.DyeColor::values);
         if (type == DataComponents.CONTAINER) return net.minecraft.world.item.component.ItemContainerContents.CODEC;
         if (type == DataComponents.LOCK) return net.minecraft.world.LockCode.CODEC;
         if (type == DataComponents.ENTITY_DATA || type == DataComponents.BUCKET_ENTITY_DATA || type == DataComponents.BLOCK_ENTITY_DATA) return net.minecraft.world.item.component.CustomData.CODEC_WITH_ID;
@@ -84,6 +98,22 @@ public final class HorizonComponentCodecs {
         return null;
     }
 
+    private static net.minecraft.world.item.component.CustomModelData modelData(HorizonCarried data) {
+        if (data.data() instanceof net.minecraft.nbt.NumericTag number) return new net.minecraft.world.item.component.CustomModelData(number.getAsInt());
+        if (data.data() instanceof CompoundTag tag && tag.get("floats") instanceof net.minecraft.nbt.CollectionTag<?> floats && !floats.isEmpty() && floats.get(0) instanceof net.minecraft.nbt.NumericTag number) {
+            return new net.minecraft.world.item.component.CustomModelData((int) number.getAsFloat());
+        }
+        return net.minecraft.world.item.component.CustomModelData.DEFAULT;
+    }
+
+    private static HorizonCarried modelData(net.minecraft.world.item.component.CustomModelData model) {
+        CompoundTag tag = new CompoundTag();
+        net.minecraft.nbt.ListTag floats = new net.minecraft.nbt.ListTag();
+        floats.add(net.minecraft.nbt.FloatTag.valueOf(model.value()));
+        tag.put("floats", floats);
+        return new HorizonCarried(tag);
+    }
+
     private static com.mojang.serialization.Codec<net.minecraft.network.chat.Component> text() {
         return later ? net.minecraft.network.chat.HorizonCarriedText.LATER : net.minecraft.network.chat.ComponentSerialization.FLAT_CODEC;
     }
@@ -95,8 +125,18 @@ public final class HorizonComponentCodecs {
 
     /** The types kept as they are (HorizonCarried), one for each id. */
     private static final Map<net.minecraft.resources.ResourceLocation, DataComponentType<HorizonCarried>> CARRIED = new java.util.HashMap<>();
+    /** The game's own by their ids: those DataComponents has made. */
+    private static final Map<net.minecraft.resources.ResourceLocation, DataComponentType<?>> GAME = new java.util.HashMap<>();
 
-    private static synchronized DataComponentType<?> carried(net.minecraft.resources.ResourceLocation id) {
+    static synchronized void known(net.minecraft.resources.ResourceLocation id, DataComponentType<?> type) {
+        GAME.put(id, type);
+    }
+
+    private static synchronized DataComponentType<?> game(net.minecraft.resources.ResourceLocation id) {
+        return GAME.get(id);
+    }
+
+    static synchronized DataComponentType<?> carried(net.minecraft.resources.ResourceLocation id) {
         DataComponentType<HorizonCarried> type = CARRIED.get(id);
         if (type == null) {
             type = DataComponentType.<HorizonCarried>builder().persistent(HorizonCarried.CODEC).build();
@@ -260,10 +300,10 @@ public final class HorizonComponentCodecs {
     }
 
     private static DataComponentType<?> byId(net.minecraft.resources.ResourceLocation id) {
-        DataComponentType<?>[] game = {DataComponents.MAX_STACK_SIZE, DataComponents.MAX_DAMAGE, DataComponents.DAMAGE, DataComponents.LORE, DataComponents.CUSTOM_NAME, DataComponents.ITEM_NAME,
-            DataComponents.ENCHANTMENTS, DataComponents.REPAIR_COST, DataComponents.ATTRIBUTE_MODIFIERS, DataComponents.RARITY, DataComponents.TOOL, DataComponents.FIRE_RESISTANT,
-            DataComponents.STORED_ENCHANTMENTS, DataComponents.POTION_CONTENTS};
-        for (DataComponentType<?> t : game) if (id.equals(DataComponentType.horizonId(t))) return t;
+        // The game's are made with the class that holds them.
+        DataComponentType<?> first = DataComponents.MAX_STACK_SIZE;
+        DataComponentType<?> game = game(id);
+        if (game != null) return game;
         Object own = net.neoforged.neoforge.registries.HorizonRegistries.get(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DATA_COMPONENT_TYPE, id));
         if (own instanceof DataComponentType<?> t) return t;
         // Another of the game's: kept as it is. So is one that only the later game has.

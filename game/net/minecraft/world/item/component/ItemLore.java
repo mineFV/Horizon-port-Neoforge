@@ -20,6 +20,11 @@ public record ItemLore(List<Component> lines, List<Component> styledLines) imple
         if (lines.size() > 256) throw new IllegalArgumentException("Got " + lines.size() + " lines, but maximum is 256");
     }
 
+    @Override
+    public void addToTooltip(net.minecraft.world.item.Item.TooltipContext context, java.util.function.Consumer<Component> tooltipAdder, net.minecraft.world.item.TooltipFlag tooltipFlag) {
+        for (Component line : styledLines) tooltipAdder.accept(line);
+    }
+
     private static List<Component> styled(List<Component> lines) {
         Style lore = Style.EMPTY.withColor(ChatFormatting.DARK_PURPLE).withItalic(true);
         java.util.List<Component> out = new java.util.ArrayList<>();

@@ -12,14 +12,26 @@ public abstract class AbstractCandleBlock extends net.minecraft.world.level.bloc
     protected abstract com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.AbstractCandleBlock> codec();
 
     public void animateTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        if (horizonOther()) {
+            super.animateTick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.AbstractCandleBlock.animateTick");
     }
 
     protected void onExplosionHit(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.Explosion p3, java.util.function.BiConsumer<net.minecraft.world.item.ItemStack, net.minecraft.core.BlockPos> p4) {
+        if (horizonOther()) {
+            super.onExplosionHit(p0, p1, p2, p3, p4);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.AbstractCandleBlock.onExplosionHit");
     }
 
     protected void onProjectileHit(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.phys.BlockHitResult p2, net.minecraft.world.entity.projectile.Projectile p3) {
+        if (horizonOther()) {
+            super.onProjectileHit(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.AbstractCandleBlock.onProjectileHit");
     }
 

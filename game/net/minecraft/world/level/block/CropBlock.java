@@ -46,6 +46,7 @@ public class CropBlock extends net.minecraft.world.level.block.BushBlock impleme
     }
 
     protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.canSurvive(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.canSurvive");
     }
 
@@ -54,6 +55,7 @@ public class CropBlock extends net.minecraft.world.level.block.BushBlock impleme
     }
 
     public net.minecraft.world.item.ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {
+        if (horizonOther()) return super.getCloneItemStack(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.getCloneItemStack");
     }
 
@@ -70,7 +72,7 @@ public class CropBlock extends net.minecraft.world.level.block.BushBlock impleme
     }
 
     protected net.minecraft.world.level.block.state.properties.IntegerProperty getAgeProperty() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.getAgeProperty");
+        return AGE;
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForAge(int p0) {

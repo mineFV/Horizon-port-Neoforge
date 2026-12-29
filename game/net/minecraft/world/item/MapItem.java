@@ -14,6 +14,10 @@ public class MapItem extends net.minecraft.world.item.ComplexItem {
     }
 
     public void appendHoverText(net.minecraft.world.item.ItemStack p0, net.minecraft.world.item.Item.TooltipContext p1, java.util.List<net.minecraft.network.chat.Component> p2, net.minecraft.world.item.TooltipFlag p3) {
+        if (horizonGames()) {
+            super.appendHoverText(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.MapItem.appendHoverText");
     }
 
@@ -22,15 +26,28 @@ public class MapItem extends net.minecraft.world.item.ComplexItem {
     }
 
     public net.minecraft.world.InteractionResult useOn(net.minecraft.world.item.context.UseOnContext p0) {
+        if (horizonGames()) return super.useOn(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.MapItem.useOn");
     }
 
     public void inventoryTick(net.minecraft.world.item.ItemStack p0, net.minecraft.world.level.Level p1, net.minecraft.world.entity.Entity p2, int p3, boolean p4) {
+        if (horizonGames()) {
+            super.inventoryTick(p0, p1, p2, p3, p4);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.MapItem.inventoryTick");
     }
 
     public void onCraftedPostProcess(net.minecraft.world.item.ItemStack p0, net.minecraft.world.level.Level p1) {
+        if (horizonGames()) {
+            super.onCraftedPostProcess(p0, p1);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.MapItem.onCraftedPostProcess");
+    }
+
+    public static net.minecraft.network.chat.Component getTooltipForId(net.minecraft.world.level.saveddata.maps.MapId p0) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.MapItem.getTooltipForId");
     }
 
     public static void lockMap(net.minecraft.world.level.Level p0, net.minecraft.world.item.ItemStack p1) {

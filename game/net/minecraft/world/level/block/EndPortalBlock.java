@@ -28,10 +28,15 @@ public class EndPortalBlock extends net.minecraft.world.level.block.BaseEntityBl
     }
 
     public void animateTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        if (horizonOther()) {
+            super.animateTick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.EndPortalBlock.animateTick");
     }
 
     public net.minecraft.world.item.ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {
+        if (horizonOther()) return super.getCloneItemStack(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.EndPortalBlock.getCloneItemStack");
     }
 

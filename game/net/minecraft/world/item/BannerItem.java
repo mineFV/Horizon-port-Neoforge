@@ -8,10 +8,14 @@ public class BannerItem extends net.minecraft.world.item.StandingAndWallBlockIte
     }
 
     public net.minecraft.world.item.DyeColor getColor() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BannerItem.getColor");
+        return ((net.minecraft.world.level.block.AbstractBannerBlock) getBlock()).getColor();
     }
 
     public void appendHoverText(net.minecraft.world.item.ItemStack p0, net.minecraft.world.item.Item.TooltipContext p1, java.util.List<net.minecraft.network.chat.Component> p2, net.minecraft.world.item.TooltipFlag p3) {
+        if (horizonGames()) {
+            super.appendHoverText(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BannerItem.appendHoverText");
     }
 

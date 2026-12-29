@@ -8,6 +8,10 @@ public class HangingEntityItem extends net.minecraft.world.item.Item {
     }
 
     public void appendHoverText(net.minecraft.world.item.ItemStack p0, net.minecraft.world.item.Item.TooltipContext p1, java.util.List<net.minecraft.network.chat.Component> p2, net.minecraft.world.item.TooltipFlag p3) {
+        if (horizonGames()) {
+            super.appendHoverText(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.HangingEntityItem.appendHoverText");
     }
 
@@ -16,6 +20,7 @@ public class HangingEntityItem extends net.minecraft.world.item.Item {
     }
 
     public net.minecraft.world.InteractionResult useOn(net.minecraft.world.item.context.UseOnContext p0) {
+        if (horizonGames()) return super.useOn(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.HangingEntityItem.useOn");
     }
 }

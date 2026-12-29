@@ -41,6 +41,7 @@ public abstract class CrossCollisionBlock extends net.minecraft.world.level.bloc
     }
 
     protected net.minecraft.world.level.material.FluidState getFluidState(net.minecraft.world.level.block.state.BlockState p0) {
+        if (horizonOther()) return super.getFluidState(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CrossCollisionBlock.getFluidState");
     }
 

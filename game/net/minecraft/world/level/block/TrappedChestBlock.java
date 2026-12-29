@@ -5,7 +5,7 @@ public class TrappedChestBlock extends net.minecraft.world.level.block.ChestBloc
 
     public TrappedChestBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(p0, (java.util.function.Supplier) null);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false));
     }
 
     public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(net.minecraft.core.BlockPos p0, net.minecraft.world.level.block.state.BlockState p1) {

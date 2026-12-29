@@ -8,6 +8,7 @@ public class ItemNameBlockItem extends net.minecraft.world.item.BlockItem {
     }
 
     public java.lang.String getDescriptionId() {
+        if (horizonGames()) return super.getDescriptionId();
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.ItemNameBlockItem.getDescriptionId");
     }
 }

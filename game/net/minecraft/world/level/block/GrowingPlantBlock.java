@@ -14,6 +14,10 @@ public abstract class GrowingPlantBlock extends net.minecraft.world.level.block.
     }
 
     protected void tick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        if (horizonOther()) {
+            super.tick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.GrowingPlantBlock.tick");
     }
 
@@ -24,6 +28,7 @@ public abstract class GrowingPlantBlock extends net.minecraft.world.level.block.
     protected abstract com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.GrowingPlantBlock> codec();
 
     protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.canSurvive(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.GrowingPlantBlock.canSurvive");
     }
 
@@ -32,6 +37,7 @@ public abstract class GrowingPlantBlock extends net.minecraft.world.level.block.
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.GrowingPlantBlock.getStateForPlacement");
     }
 

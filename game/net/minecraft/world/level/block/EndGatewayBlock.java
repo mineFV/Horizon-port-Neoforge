@@ -24,14 +24,20 @@ public class EndGatewayBlock extends net.minecraft.world.level.block.BaseEntityB
     }
 
     public void animateTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        if (horizonOther()) {
+            super.animateTick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.EndGatewayBlock.animateTick");
     }
 
     public net.minecraft.world.item.ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {
+        if (horizonOther()) return super.getCloneItemStack(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.EndGatewayBlock.getCloneItemStack");
     }
 
     public net.minecraft.world.level.block.entity.BlockEntityTicker getTicker(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.block.entity.BlockEntityType p2) {
+        if (horizonOther()) return super.getTicker(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.EndGatewayBlock.getTicker");
     }
 

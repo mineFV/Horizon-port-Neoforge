@@ -8,6 +8,7 @@ public class BundleItem extends net.minecraft.world.item.Item {
     }
 
     public net.minecraft.world.InteractionResultHolder<net.minecraft.world.item.ItemStack> use(net.minecraft.world.level.Level p0, net.minecraft.world.entity.player.Player p1, net.minecraft.world.InteractionHand p2) {
+        if (horizonGames()) return super.use(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BundleItem.use");
     }
 
@@ -16,6 +17,10 @@ public class BundleItem extends net.minecraft.world.item.Item {
     }
 
     public void appendHoverText(net.minecraft.world.item.ItemStack p0, net.minecraft.world.item.Item.TooltipContext p1, java.util.List<net.minecraft.network.chat.Component> p2, net.minecraft.world.item.TooltipFlag p3) {
+        if (horizonGames()) {
+            super.appendHoverText(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BundleItem.appendHoverText");
     }
 
@@ -24,18 +29,22 @@ public class BundleItem extends net.minecraft.world.item.Item {
     }
 
     public java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> getTooltipImage(net.minecraft.world.item.ItemStack p0) {
+        if (horizonGames()) return super.getTooltipImage(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BundleItem.getTooltipImage");
     }
 
     public boolean isBarVisible(net.minecraft.world.item.ItemStack p0) {
+        if (horizonGames()) return super.isBarVisible(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BundleItem.isBarVisible");
     }
 
     public int getBarWidth(net.minecraft.world.item.ItemStack p0) {
+        if (horizonGames()) return super.getBarWidth(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BundleItem.getBarWidth");
     }
 
     public int getBarColor(net.minecraft.world.item.ItemStack p0) {
+        if (horizonGames()) return super.getBarColor(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BundleItem.getBarColor");
     }
 

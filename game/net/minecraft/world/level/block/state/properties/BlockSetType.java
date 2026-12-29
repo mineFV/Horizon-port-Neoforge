@@ -39,6 +39,11 @@ public record BlockSetType(String name, boolean canOpenByHand, boolean canOpenBy
         return TYPES.values().stream();
     }
 
+    /** Not the game's: the one of a name. */
+    public static BlockSetType horizonOf(String name) {
+        return TYPES.get(name);
+    }
+
     public enum PressurePlateSensitivity {
         EVERYTHING, MOBS
     }

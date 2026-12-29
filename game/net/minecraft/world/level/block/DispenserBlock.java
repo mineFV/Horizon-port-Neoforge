@@ -13,7 +13,7 @@ public class DispenserBlock extends net.minecraft.world.level.block.BaseEntityBl
 
     public DispenserBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(p0);
-        registerDefaultState(getStateDefinition().any().setValue(FACING, net.minecraft.core.Direction.NORTH).setValue(TRIGGERED, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(FACING, net.minecraft.core.Direction.NORTH).setValue(TRIGGERED, false));
     }
 
     // Its states, how it turns, and that a comparator reads it (observed: KindProbe).
@@ -43,6 +43,10 @@ public class DispenserBlock extends net.minecraft.world.level.block.BaseEntityBl
     }
 
     protected void neighborChanged(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.Block p3, net.minecraft.core.BlockPos p4, boolean p5) {
+        if (horizonOther()) {
+            super.neighborChanged(p0, p1, p2, p3, p4, p5);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DispenserBlock.neighborChanged");
     }
     protected void onRemove(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {

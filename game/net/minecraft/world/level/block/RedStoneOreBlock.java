@@ -6,7 +6,7 @@ public class RedStoneOreBlock extends net.minecraft.world.level.block.Block {
 
     public RedStoneOreBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT, false));
     }
 
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
@@ -18,6 +18,10 @@ public class RedStoneOreBlock extends net.minecraft.world.level.block.Block {
     }
 
     public void animateTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        if (horizonOther()) {
+            super.animateTick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedStoneOreBlock.animateTick");
     }
 
@@ -26,6 +30,7 @@ public class RedStoneOreBlock extends net.minecraft.world.level.block.Block {
     }
 
     public int getExpDrop(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelAccessor p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.entity.BlockEntity p3, net.minecraft.world.entity.Entity p4, net.minecraft.world.item.ItemStack p5) {
+        if (horizonOther()) return super.getExpDrop(p0, p1, p2, p3, p4, p5);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedStoneOreBlock.getExpDrop");
     }
 
@@ -34,10 +39,15 @@ public class RedStoneOreBlock extends net.minecraft.world.level.block.Block {
     }
 
     protected void spawnAfterBreak(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.world.item.ItemStack p3, boolean p4) {
+        if (horizonOther()) {
+            super.spawnAfterBreak(p0, p1, p2, p3, p4);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedStoneOreBlock.spawnAfterBreak");
     }
 
     protected net.minecraft.world.ItemInteractionResult useItemOn(net.minecraft.world.item.ItemStack p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.Level p2, net.minecraft.core.BlockPos p3, net.minecraft.world.entity.player.Player p4, net.minecraft.world.InteractionHand p5, net.minecraft.world.phys.BlockHitResult p6) {
+        if (horizonOther()) return super.useItemOn(p0, p1, p2, p3, p4, p5, p6);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedStoneOreBlock.useItemOn");
     }
 
@@ -46,6 +56,10 @@ public class RedStoneOreBlock extends net.minecraft.world.level.block.Block {
     }
 
     protected void attack(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.player.Player p3) {
+        if (horizonOther()) {
+            super.attack(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedStoneOreBlock.attack");
     }
 }

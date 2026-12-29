@@ -11,7 +11,7 @@ public class PistonHeadBlock extends net.minecraft.world.level.block.Directional
 
     public PistonHeadBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.SHORT, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.SHORT, false));
     }
 
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
@@ -35,18 +35,22 @@ public class PistonHeadBlock extends net.minecraft.world.level.block.Directional
     }
 
     protected net.minecraft.world.level.block.state.BlockState updateShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.core.Direction p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.LevelAccessor p3, net.minecraft.core.BlockPos p4, net.minecraft.core.BlockPos p5) {
+        if (horizonOther()) return super.updateShape(p0, p1, p2, p3, p4, p5);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.piston.PistonHeadBlock.updateShape");
     }
 
     protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.canSurvive(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.piston.PistonHeadBlock.canSurvive");
     }
 
     public net.minecraft.world.level.block.state.BlockState playerWillDestroy(net.minecraft.world.level.Level p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.entity.player.Player p3) {
+        if (horizonOther()) return super.playerWillDestroy(p0, p1, p2, p3);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.piston.PistonHeadBlock.playerWillDestroy");
     }
 
     public net.minecraft.world.item.ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {
+        if (horizonOther()) return super.getCloneItemStack(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.piston.PistonHeadBlock.getCloneItemStack");
     }
 
@@ -55,10 +59,18 @@ public class PistonHeadBlock extends net.minecraft.world.level.block.Directional
     }
 
     protected void neighborChanged(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.Block p3, net.minecraft.core.BlockPos p4, boolean p5) {
+        if (horizonOther()) {
+            super.neighborChanged(p0, p1, p2, p3, p4, p5);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.piston.PistonHeadBlock.neighborChanged");
     }
 
     protected void onRemove(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {
+        if (horizonOther()) {
+            super.onRemove(p0, p1, p2, p3, p4);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.piston.PistonHeadBlock.onRemove");
     }
 

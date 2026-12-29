@@ -8,10 +8,11 @@ public class ScaffoldingBlockItem extends net.minecraft.world.item.BlockItem {
     }
 
     public net.minecraft.world.item.context.BlockPlaceContext updatePlacementContext(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonGames()) return super.updatePlacementContext(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.ScaffoldingBlockItem.updatePlacementContext");
     }
 
     protected boolean mustSurvive() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.ScaffoldingBlockItem.mustSurvive");
+        return false;
     }
 }

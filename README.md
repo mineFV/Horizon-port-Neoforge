@@ -47,7 +47,7 @@ scripts/port.sh path/to/Mod.jar
 
 It fetches what it needs (Horizon's source, a NeoForge server) into `work/`, converts the mod and says where its package
 is. It asks two things: whether you accept Minecraft's EULA, and whether to build the mod into the game, which is native
-code and isn't sandboxed. Mekanism takes some five minutes to convert, then half an hour and 11 GB of memory to build.
+code and isn't sandboxed. Mekanism takes some five minutes to convert, then some twenty and 11 GB of memory to build.
 
 Tests: `bash test/run-test.sh`. How it works and why: [CLAUDE.md](CLAUDE.md), and [game/README.md](game/README.md) for
 the game's classes.

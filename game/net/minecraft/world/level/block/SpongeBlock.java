@@ -22,6 +22,10 @@ public class SpongeBlock extends net.minecraft.world.level.block.Block {
     }
 
     protected void neighborChanged(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.Block p3, net.minecraft.core.BlockPos p4, boolean p5) {
+        if (horizonOther()) {
+            super.neighborChanged(p0, p1, p2, p3, p4, p5);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SpongeBlock.neighborChanged");
     }
 }

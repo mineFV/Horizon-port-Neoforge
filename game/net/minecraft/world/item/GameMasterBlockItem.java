@@ -8,6 +8,7 @@ public class GameMasterBlockItem extends net.minecraft.world.item.BlockItem {
     }
 
     protected net.minecraft.world.level.block.state.BlockState getPlacementState(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonGames()) return super.getPlacementState(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.GameMasterBlockItem.getPlacementState");
     }
 }

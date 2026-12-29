@@ -12,6 +12,6 @@ public class ComplexItem extends net.minecraft.world.item.Item {
     }
 
     public boolean isComplex() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.ComplexItem.isComplex");
+        return true;
     }
 }

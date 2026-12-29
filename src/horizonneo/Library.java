@@ -92,6 +92,75 @@ final class Library {
         return out;
     }
 
+    /** The two that make each of the game's own items and blocks of its own class: a method `kind...` for each class. */
+    private static final List<String> KINDS = List.of("net/minecraft/world/item/HorizonItemKinds", "net/minecraft/world/level/block/HorizonBlockKinds");
+    /** What the game's own things are made of when they are plain ones (HorizonRegistries, HorizonGameBlocks): what is told of these is told already. */
+    private static final List<String> PLAIN = List.of("net/minecraft/world/item/Item", "net/minecraft/world/item/BlockItem", "net/minecraft/world/item/BucketItem", "net/minecraft/world/item/SpawnEggItem",
+            "net/minecraft/world/level/block/Block", "net/minecraft/world/level/block/BucketPickup", "net/minecraft/world/level/block/LiquidBlockContainer", "net/minecraft/world/level/block/TntBlock");
+
+    /**
+     * The model with, of the classes the game's own items and blocks are of (HorizonItemKinds, HorizonBlockKinds), those alone that something tells from a plain item or block: that a class of the mod's, or of the model's own beside
+     * those kinds, tests, casts to or names as a Class, itself or one of what it is. The others' `kind...` method gives none: a plain one is made, which nothing here can tell from it, and none of its class is written.
+     */
+    static Map<String, ClassData> kinds(Map<String, ClassData> model, Map<String, ClassData> jar) {
+        java.util.Set<String> plain = new java.util.HashSet<>();
+        for (String name : PLAIN) supers(name, model, plain);
+        // Each kind's method, with all that its class is that a plain one isn't.
+        Map<String, java.util.Set<String>> told = new TreeMap<>();
+        java.util.Set<String> kinds = new java.util.HashSet<>(KINDS), all = new java.util.HashSet<>();
+        for (String holder : KINDS) {
+            if (!(model.get(holder) instanceof ClassData c)) continue;
+            for (ClassData.Method m : c.methods) {
+                if (!m.name().startsWith("kind")) continue;
+                String made = Bytecode.decode(m.body().code()).stream().filter(i -> i.name().equals("new")).map(i -> c.pool.className(i.index())).findFirst().orElseThrow();
+                java.util.Set<String> is = new java.util.HashSet<>();
+                supers(made, model, is);
+                is.removeAll(plain);
+                told.put(holder + "." + m.name(), is);
+                all.addAll(is);
+                kinds.add(made);
+            }
+        }
+        java.util.Set<String> tested = new java.util.HashSet<>();
+        for (Map<String, ClassData> classes : List.of(model, jar)) {
+            for (ClassData c : classes.values()) {
+                if (kinds.contains(c.name) || c.classRefs.stream().noneMatch(all::contains)) continue;
+                for (ClassData.Method m : c.methods) {
+                    if (m.body() == null) continue;
+                    try {
+                        for (Bytecode.Insn i : Bytecode.decode(m.body().code())) {
+                            switch (i.name()) {
+                                case "instanceof", "checkcast" -> tested.add(c.pool.className(i.index()).replaceAll("^\\[+L|;$", ""));
+                                case "ldc", "ldc_w" -> {
+                                    if (c.pool.constant(i.index()) instanceof ClassData.TypeName t) tested.add(t.descriptor().replaceAll("^\\[*L|;$", ""));
+                                }
+                                case "invokedynamic" -> tested.addAll(c.pool.named(i.index()));
+                                default -> {}
+                            }
+                        }
+                    } catch (Bytecode.Invalid | ClassData.Malformed e) {
+                        // One that doesn't decode isn't translated: it tests none.
+                    }
+                }
+            }
+        }
+        Map<String, ClassData> out = new TreeMap<>(model);
+        told.forEach((method, is) -> {
+            if (is.stream().anyMatch(tested::contains)) return;
+            int at = method.lastIndexOf('.');
+            // aconst_null, areturn
+            out.compute(method.substring(0, at), (name, c) -> c.with(method.substring(at + 1), new byte[] {0x01, (byte) 0xb0}));
+        });
+        return out;
+    }
+
+    /** All that a class of the model is: itself, its superclasses, their interfaces. */
+    private static void supers(String name, Map<String, ClassData> model, java.util.Set<String> into) {
+        if (name == null || !into.add(name) || !(model.get(name) instanceof ClassData c)) return;
+        supers(c.superName, model, into);
+        for (String i : c.interfaces) supers(i, model, into);
+    }
+
     /** Whether a class of the model stands in for the game's (game/), not for Java's library (lib/). */
     static boolean standIn(String name) {
         return !library(name) && !bridge(name);

@@ -16,6 +16,10 @@ public class RedstoneTorchBlock extends net.minecraft.world.level.block.BaseTorc
     }
 
     protected void tick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        if (horizonOther()) {
+            super.tick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedstoneTorchBlock.tick");
     }
 
@@ -28,6 +32,10 @@ public class RedstoneTorchBlock extends net.minecraft.world.level.block.BaseTorc
     }
 
     public void animateTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        if (horizonOther()) {
+            super.animateTick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedstoneTorchBlock.animateTick");
     }
 
@@ -36,18 +44,28 @@ public class RedstoneTorchBlock extends net.minecraft.world.level.block.BaseTorc
     }
 
     protected void neighborChanged(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.Block p3, net.minecraft.core.BlockPos p4, boolean p5) {
+        if (horizonOther()) {
+            super.neighborChanged(p0, p1, p2, p3, p4, p5);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedstoneTorchBlock.neighborChanged");
     }
 
     protected void onRemove(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {
+        if (horizonOther()) {
+            super.onRemove(p0, p1, p2, p3, p4);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedstoneTorchBlock.onRemove");
     }
 
     protected int getSignal(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.core.Direction p3) {
+        if (horizonOther()) return super.getSignal(p0, p1, p2, p3);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedstoneTorchBlock.getSignal");
     }
 
     protected int getDirectSignal(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.core.Direction p3) {
+        if (horizonOther()) return super.getDirectSignal(p0, p1, p2, p3);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedstoneTorchBlock.getDirectSignal");
     }
 

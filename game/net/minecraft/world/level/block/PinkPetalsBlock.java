@@ -44,10 +44,12 @@ public class PinkPetalsBlock extends net.minecraft.world.level.block.BushBlock i
     }
 
     public boolean canBeReplaced(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.item.context.BlockPlaceContext p1) {
+        if (horizonOther()) return super.canBeReplaced(p0, p1);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PinkPetalsBlock.canBeReplaced");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PinkPetalsBlock.getStateForPlacement");
     }
 }

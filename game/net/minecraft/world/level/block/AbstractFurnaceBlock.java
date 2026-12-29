@@ -24,14 +24,20 @@ public abstract class AbstractFurnaceBlock extends net.minecraft.world.level.blo
     protected abstract com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.AbstractFurnaceBlock> codec();
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.AbstractFurnaceBlock.getStateForPlacement");
     }
 
     protected void onRemove(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {
+        if (horizonOther()) {
+            super.onRemove(p0, p1, p2, p3, p4);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.AbstractFurnaceBlock.onRemove");
     }
 
     protected net.minecraft.world.InteractionResult useWithoutItem(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.player.Player p3, net.minecraft.world.phys.BlockHitResult p4) {
+        if (horizonOther()) return super.useWithoutItem(p0, p1, p2, p3, p4);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.AbstractFurnaceBlock.useWithoutItem");
     }
 
@@ -44,6 +50,7 @@ public abstract class AbstractFurnaceBlock extends net.minecraft.world.level.blo
     }
 
     protected int getAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getAnalogOutputSignal(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.AbstractFurnaceBlock.getAnalogOutputSignal");
     }
 

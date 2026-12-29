@@ -12,6 +12,7 @@ public class LeadItem extends net.minecraft.world.item.Item {
     }
 
     public net.minecraft.world.InteractionResult useOn(net.minecraft.world.item.context.UseOnContext p0) {
+        if (horizonGames()) return super.useOn(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.LeadItem.useOn");
     }
 

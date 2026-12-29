@@ -9,22 +9,30 @@ public class BrushItem extends net.minecraft.world.item.Item {
     }
 
     public void onUseTick(net.minecraft.world.level.Level p0, net.minecraft.world.entity.LivingEntity p1, net.minecraft.world.item.ItemStack p2, int p3) {
+        if (horizonGames()) {
+            super.onUseTick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BrushItem.onUseTick");
     }
 
     public int getUseDuration(net.minecraft.world.item.ItemStack p0, net.minecraft.world.entity.LivingEntity p1) {
+        if (horizonGames()) return super.getUseDuration(p0, p1);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BrushItem.getUseDuration");
     }
 
     public net.minecraft.world.item.UseAnim getUseAnimation(net.minecraft.world.item.ItemStack p0) {
+        if (horizonGames()) return super.getUseAnimation(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BrushItem.getUseAnimation");
     }
 
     public boolean canPerformAction(net.minecraft.world.item.ItemStack p0, net.neoforged.neoforge.common.ItemAbility p1) {
+        if (horizonGames()) return super.canPerformAction(p0, p1);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BrushItem.canPerformAction");
     }
 
     public net.minecraft.world.InteractionResult useOn(net.minecraft.world.item.context.UseOnContext p0) {
+        if (horizonGames()) return super.useOn(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.BrushItem.useOn");
     }
 }

@@ -29,7 +29,7 @@ public class LiquidBlock extends Block implements BucketPickup {
     public LiquidBlock(FlowingFluid fluid, BlockBehaviour.Properties properties) {
         super(properties);
         this.fluid = fluid;
-        registerDefaultState(getStateDefinition().any().setValue(LEVEL, 0));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(LEVEL, 0));
     }
 
     @Override
@@ -45,11 +45,14 @@ public class LiquidBlock extends Block implements BucketPickup {
 
     /** Horizon has it flow on. */
     @Override
-    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos fromPos, boolean isMoving) {}
+    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos fromPos, boolean isMoving) {
+        if (horizonOther()) super.neighborChanged(state, level, pos, block, fromPos, isMoving);
+    }
 
     /** A source, taken from where it is: its bucket. Nothing of what flows. */
     @Override
     public ItemStack pickupBlock(Player player, LevelAccessor level, BlockPos pos, BlockState state) {
+        if (horizonOther()) return HorizonGameBlocks.taken(player, level, pos, state);
         if (state.getValue(LEVEL) != 0) return ItemStack.EMPTY;
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 11);
         return new ItemStack(fluid.getBucket());

@@ -5,10 +5,11 @@ public class DropperBlock extends net.minecraft.world.level.block.DispenserBlock
 
     public DropperBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.TRIGGERED, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.TRIGGERED, false));
     }
 
     public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(net.minecraft.core.BlockPos p0, net.minecraft.world.level.block.state.BlockState p1) {
+        if (horizonOther()) return super.newBlockEntity(p0, p1);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DropperBlock.newBlockEntity");
     }
 

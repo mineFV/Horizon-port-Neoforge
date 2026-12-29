@@ -89,6 +89,7 @@ public interface DataComponentType<T> {
     /** HorizonRegistries' and DataComponents': the id this type was registered under. Not the game's API. */
     static void horizonRegistered(DataComponentType<?> type, net.minecraft.resources.ResourceLocation id) {
         if (type instanceof Builder.SimpleType<?> simple) simple.horizonId = id;
+        if (id.getNamespace().equals("minecraft")) HorizonComponentCodecs.known(id, type);
     }
 
     /** Its id, or null. Not the game's API. */

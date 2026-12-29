@@ -25,10 +25,12 @@ public class TurtleEggBlock extends net.minecraft.world.level.block.Block {
     }
 
     protected boolean canBeReplaced(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.item.context.BlockPlaceContext p1) {
+        if (horizonOther()) return super.canBeReplaced(p0, p1);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TurtleEggBlock.canBeReplaced");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TurtleEggBlock.getStateForPlacement");
     }
 
@@ -41,6 +43,10 @@ public class TurtleEggBlock extends net.minecraft.world.level.block.Block {
     }
 
     public void playerDestroy(net.minecraft.world.level.Level p0, net.minecraft.world.entity.player.Player p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, net.minecraft.world.level.block.entity.BlockEntity p4, net.minecraft.world.item.ItemStack p5) {
+        if (horizonOther()) {
+            super.playerDestroy(p0, p1, p2, p3, p4, p5);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TurtleEggBlock.playerDestroy");
     }
 

@@ -28,7 +28,10 @@ public abstract class BlockBehaviour implements FeatureElement {
      * What a block does when a neighbour changes: nothing, unless the block says otherwise (observed,
      * probe/BlockItemProbe.java, neighbours: a state's handleNeighborChanged runs it and returns, given no level).
      */
-    protected void neighborChanged(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block neighborBlock, net.minecraft.core.BlockPos neighborPos, boolean movedByPiston) {}
+    protected void neighborChanged(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block neighborBlock, net.minecraft.core.BlockPos neighborPos, boolean movedByPiston) {
+        // One of the game's own, whatever its class.
+        if (this instanceof net.minecraft.world.level.block.Block block && block.horizonOther()) net.minecraft.world.level.block.HorizonGameBlocks.told(block, state, level, pos, neighborBlock, movedByPiston);
+    }
 
     /** An event of its own (Level.blockEvent: a chest's lid, a bell) reaches it: not taken, unless the block says otherwise (observed: BlockItemProbe). */
     protected boolean triggerEvent(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, int id, int param) {

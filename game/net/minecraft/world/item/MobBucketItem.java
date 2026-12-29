@@ -8,10 +8,18 @@ public class MobBucketItem extends net.minecraft.world.item.BucketItem {
     }
 
     public void appendHoverText(net.minecraft.world.item.ItemStack p0, net.minecraft.world.item.Item.TooltipContext p1, java.util.List<net.minecraft.network.chat.Component> p2, net.minecraft.world.item.TooltipFlag p3) {
+        if (horizonGames()) {
+            super.appendHoverText(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.MobBucketItem.appendHoverText");
     }
 
     public void checkExtraContent(net.minecraft.world.entity.player.Player p0, net.minecraft.world.level.Level p1, net.minecraft.world.item.ItemStack p2, net.minecraft.core.BlockPos p3) {
+        if (horizonGames()) {
+            super.checkExtraContent(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.MobBucketItem.checkExtraContent");
     }
 

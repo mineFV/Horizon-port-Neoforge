@@ -8,7 +8,7 @@ public class NyliumBlock extends net.minecraft.world.level.block.Block implement
     }
 
     public net.minecraft.world.level.block.BonemealableBlock.Type getType() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.NyliumBlock.getType");
+        return net.minecraft.world.level.block.BonemealableBlock.Type.NEIGHBOR_SPREADER;
     }
 
     public boolean isValidBonemealTarget(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {

@@ -7,7 +7,7 @@ public class TallSeagrassBlock extends net.minecraft.world.level.block.DoublePla
 
     public TallSeagrassBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER));
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.world.phys.shapes.CollisionContext p3) {
@@ -15,11 +15,11 @@ public class TallSeagrassBlock extends net.minecraft.world.level.block.DoublePla
     }
 
     public boolean canPlaceLiquid(net.minecraft.world.entity.player.Player p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, net.minecraft.world.level.material.Fluid p4) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TallSeagrassBlock.canPlaceLiquid");
+        return false;
     }
 
     public boolean placeLiquid(net.minecraft.world.level.LevelAccessor p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.material.FluidState p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TallSeagrassBlock.placeLiquid");
+        return false;
     }
 
     protected boolean mayPlaceOn(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2) {
@@ -31,18 +31,22 @@ public class TallSeagrassBlock extends net.minecraft.world.level.block.DoublePla
     }
 
     protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.canSurvive(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TallSeagrassBlock.canSurvive");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TallSeagrassBlock.getStateForPlacement");
     }
 
     public net.minecraft.world.item.ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {
+        if (horizonOther()) return super.getCloneItemStack(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TallSeagrassBlock.getCloneItemStack");
     }
 
     protected net.minecraft.world.level.material.FluidState getFluidState(net.minecraft.world.level.block.state.BlockState p0) {
+        if (horizonOther()) return super.getFluidState(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TallSeagrassBlock.getFluidState");
     }
 }

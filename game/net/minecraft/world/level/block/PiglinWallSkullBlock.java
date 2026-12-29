@@ -4,8 +4,8 @@ package net.minecraft.world.level.block;
 public class PiglinWallSkullBlock extends net.minecraft.world.level.block.WallSkullBlock {
 
     public PiglinWallSkullBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
-        super((net.minecraft.world.level.block.SkullBlock.Type) null, p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED, false));
+        super(net.minecraft.world.level.block.SkullBlock.Types.PIGLIN, p0);
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED, false));
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.world.phys.shapes.CollisionContext p3) {

@@ -12,14 +12,20 @@ public class SwordItem extends net.minecraft.world.item.TieredItem {
     }
 
     public boolean hurtEnemy(net.minecraft.world.item.ItemStack p0, net.minecraft.world.entity.LivingEntity p1, net.minecraft.world.entity.LivingEntity p2) {
+        if (horizonGames()) return super.hurtEnemy(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.SwordItem.hurtEnemy");
     }
 
     public void postHurtEnemy(net.minecraft.world.item.ItemStack p0, net.minecraft.world.entity.LivingEntity p1, net.minecraft.world.entity.LivingEntity p2) {
+        if (horizonGames()) {
+            super.postHurtEnemy(p0, p1, p2);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.SwordItem.postHurtEnemy");
     }
 
     public boolean canPerformAction(net.minecraft.world.item.ItemStack p0, net.neoforged.neoforge.common.ItemAbility p1) {
+        if (horizonGames()) return super.canPerformAction(p0, p1);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.SwordItem.canPerformAction");
     }
 

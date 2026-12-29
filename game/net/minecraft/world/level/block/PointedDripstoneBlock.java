@@ -10,7 +10,7 @@ public class PointedDripstoneBlock extends net.minecraft.world.level.block.Block
 
     public PointedDripstoneBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.DRIPSTONE_THICKNESS, net.minecraft.world.level.block.state.properties.DripstoneThickness.TIP).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.DRIPSTONE_THICKNESS, net.minecraft.world.level.block.state.properties.DripstoneThickness.TIP).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false));
     }
 
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
@@ -18,6 +18,10 @@ public class PointedDripstoneBlock extends net.minecraft.world.level.block.Block
     }
 
     protected void tick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        if (horizonOther()) {
+            super.tick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PointedDripstoneBlock.tick");
     }
 
@@ -38,18 +42,25 @@ public class PointedDripstoneBlock extends net.minecraft.world.level.block.Block
     }
 
     protected net.minecraft.world.level.block.state.BlockState updateShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.core.Direction p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.LevelAccessor p3, net.minecraft.core.BlockPos p4, net.minecraft.core.BlockPos p5) {
+        if (horizonOther()) return super.updateShape(p0, p1, p2, p3, p4, p5);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PointedDripstoneBlock.updateShape");
     }
 
     protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.canSurvive(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PointedDripstoneBlock.canSurvive");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PointedDripstoneBlock.getStateForPlacement");
     }
 
     public void animateTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        if (horizonOther()) {
+            super.animateTick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PointedDripstoneBlock.animateTick");
     }
 
@@ -74,6 +85,7 @@ public class PointedDripstoneBlock extends net.minecraft.world.level.block.Block
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getOcclusionShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getOcclusionShape(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PointedDripstoneBlock.getOcclusionShape");
     }
 
@@ -82,6 +94,10 @@ public class PointedDripstoneBlock extends net.minecraft.world.level.block.Block
     }
 
     protected void onProjectileHit(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.phys.BlockHitResult p2, net.minecraft.world.entity.projectile.Projectile p3) {
+        if (horizonOther()) {
+            super.onProjectileHit(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PointedDripstoneBlock.onProjectileHit");
     }
 

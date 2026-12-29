@@ -17,7 +17,9 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
     public Block(BlockBehaviour.Properties properties) {
         super(properties);
         net.minecraft.world.level.block.state.StateDefinition.Builder<Block, BlockState> builder = new net.minecraft.world.level.block.state.StateDefinition.Builder<>(this);
-        createBlockStateDefinition(builder);
+        // One of the game's own (HorizonBlockKinds) has the states Horizon says, not those its class would give a mod's.
+        if (horizonOther) HorizonGameBlocks.add(builder);
+        else createBlockStateDefinition(builder);
         this.stateDefinition = builder.horizonCreate(BlockState::new);
         registerDefaultState(stateDefinition.any());
     }
@@ -120,7 +122,7 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
         registerDefaultState(states.any());
     }
 
-    private boolean horizonOther;
+    private boolean horizonOther = net.neoforged.neoforge.registries.HorizonRegistries.horizonMaking();
 
     /** HorizonRegistries': this block only stands for one of the game's or another mod's, whose properties aren't known. Not the game's API. */
     public void horizonOther(boolean other) {

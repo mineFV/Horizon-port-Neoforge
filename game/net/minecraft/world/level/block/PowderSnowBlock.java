@@ -8,6 +8,7 @@ public class PowderSnowBlock extends net.minecraft.world.level.block.Block imple
     }
 
     public net.minecraft.world.item.ItemStack pickupBlock(net.minecraft.world.entity.player.Player p0, net.minecraft.world.level.LevelAccessor p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3) {
+        if (horizonOther()) return HorizonGameBlocks.taken(p0, p1, p2, p3);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PowderSnowBlock.pickupBlock");
     }
 
@@ -28,6 +29,7 @@ public class PowderSnowBlock extends net.minecraft.world.level.block.Block imple
     }
 
     protected boolean skipRendering(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.Direction p2) {
+        if (horizonOther()) return super.skipRendering(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PowderSnowBlock.skipRendering");
     }
 
@@ -40,10 +42,12 @@ public class PowderSnowBlock extends net.minecraft.world.level.block.Block imple
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getOcclusionShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getOcclusionShape(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PowderSnowBlock.getOcclusionShape");
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getVisualShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.world.phys.shapes.CollisionContext p3) {
+        if (horizonOther()) return super.getVisualShape(p0, p1, p2, p3);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PowderSnowBlock.getVisualShape");
     }
 

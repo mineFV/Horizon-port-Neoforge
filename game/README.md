@@ -1160,11 +1160,22 @@ side. A hopper that finds no handler reaches the container by its sides, as the 
 Properties copied from a block of the game's (`ofFullCopy(Blocks.GOLD_BLOCK)`): how hard the mod's block is, its light and whether it is replaced are what Horizon says of that very block, which the package declares as NeoForge had
 it. What a piston does to each of the game's blocks: observed on all 1060 (essais' explore BlockNumbers).
 
-The game's kinds of blocks and items (2026-12-29): the 341 classes a mod's own extend or name that weren't here yet, written by a tool (essais' tools/kinds.py) from what a server answered of each (explore Kinds, KindsDo,
-Properties, Extras): their signatures, the properties of their states and the one they begin in, how they turn and are seen in a mirror, and each answer about a state that a simple rule tells on all of a kind's blocks and states
-(whether one finds a way through, whether a comparator reads it, its fluid). What no rule told refuses. A shape is what Horizon has of the mod's block, which is on that kind's own template (HorizonTurns). KindProbe makes one of 220
-kinds of blocks as a mod does and compares all of that. Written by hand: Tiers, BlockSetType, WoodType, TreeGrower, the skulls' kinds. With them BlockStateProperties' 114 properties, SoundType's 113 kinds of sounds
-(those a mod reads alone go with a translation) and Direction's planes. Left out: the smithing templates, minecarts and boats as items.
+The game's kinds of blocks and items (2026-12-29): the 387 classes a mod's own extend, name or test for that weren't here yet, written by a tool (essais' tools/kinds.py) from what a server answered of each (explore Kinds, KindsDo,
+KindsOf, Properties, Extras): their signatures, the properties of their states and the one they begin in, how they turn and are seen in a mirror, each answer about a state that a simple rule tells on all of a kind's blocks and
+states (whether one finds a way through, whether a comparator reads it, its fluid), and what each says of itself. What no rule told refuses. A shape is what Horizon has of the mod's block, which is on that kind's own template
+(HorizonTurns). KindProbe makes one of 225 kinds of blocks as a mod does and compares all of that. Written by hand: Tiers, BlockSetType, WoodType, TreeGrower, the skulls' kinds, boats' and minecarts' types (their entities refuse).
+
+Each of the game's own items and blocks is of its own class too (HorizonItemKinds, HorizonBlockKinds; tools/kinds_of.py), so that `stack.getItem() instanceof PickaxeItem` is true of a pickaxe: all that each of the 1333 items and
+1060 blocks is, to the last interface, is compared (OwnKindProbe). What one of them does stays Horizon's: a method its class would refuse to a mod's own answers for the game's as a plain block's or item's does. A translation has
+those classes alone that the mod, or a stand-in, tells from another (Library.kinds): elsewhere the thing is a plain one.
+
+The game's constants that aren't a plain id (2026-12-29, ConstantProbe; tools/constants2.py): its kinds of beings, game events, rules, registries and their keys, biomes, loot's parameters, data components, menus, statistics,
+armour materials, common texts, chunk statuses and tickets. A rule is asked of Horizon by Minecraft 26.3's name for it, from Horizon's own reading of an old world (its datafix). Every registry here is a DefaultedRegistry, which
+one without a default isn't in the game. A mod's own rules aren't modelled.
+
+What a stack may carry besides (2026-12-29, ValueKindsProbe): Unbreakable, CustomModelData, DyedItemColor (dyes mixed as Horizon does), ChargedProjectiles, MapItemColor, MapId, and the plain ones (a glint, a bottle's strength, a
+colour, a sound). Any other component of the game's is kept as its data are, and is the very one its constant names: a stack says whether it has one, and code that takes its value for the game's class fails there. Minecraft 26.3
+keeps a colour as a number alone and a model's number among others: read and written so (HorizonComponentCodecs).
 
 What isn't here, and what it costs: BlockPos's getCenter and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),

@@ -21,6 +21,10 @@ public enum DyeColor implements net.minecraft.util.StringRepresentable {
     RED(14, "red", -5231066, MapColor.COLOR_RED, 11743532, 16711680),
     BLACK(15, "black", -14869215, MapColor.COLOR_BLACK, 1973019, 0);
 
+    public static final net.minecraft.util.StringRepresentable.EnumCodec<DyeColor> CODEC = net.minecraft.util.StringRepresentable.fromEnum(DyeColor::values);
+    /** Its number, read as `byId` does. */
+    public static final net.minecraft.network.codec.StreamCodec<Object, DyeColor> STREAM_CODEC = net.minecraft.network.codec.ByteBufCodecs.VAR_INT.map(DyeColor::byId, DyeColor::getId);
+
     private final int id;
     private final String name;
     private final int textureDiffuseColor;
@@ -86,5 +90,26 @@ public enum DyeColor implements net.minecraft.util.StringRepresentable {
     @Override
     public String getSerializedName() {
         return name;
+    }
+
+    /** NeoForge's: the dyes of that colour. */
+    public net.minecraft.tags.TagKey<Item> getTag() {
+        return tag("dyes/");
+    }
+
+    /** NeoForge's: what is dyed that colour. */
+    public net.minecraft.tags.TagKey<Item> getDyedTag() {
+        return tag("dyed/");
+    }
+
+    private net.minecraft.tags.TagKey<Item> tag(String of) {
+        return net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("c", of + name));
+    }
+
+    /** NeoForge's: the colour of a dye, the game's or one its tag says; null for what isn't one (observed: ValueKindsProbe). */
+    public static DyeColor getColor(ItemStack stack) {
+        if (stack.getItem() instanceof DyeItem dye) return dye.getDyeColor();
+        for (DyeColor color : values()) if (stack.is(color.getTag())) return color;
+        return null;
     }
 }

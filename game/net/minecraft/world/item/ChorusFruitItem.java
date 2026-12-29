@@ -8,6 +8,7 @@ public class ChorusFruitItem extends net.minecraft.world.item.Item {
     }
 
     public net.minecraft.world.item.ItemStack finishUsingItem(net.minecraft.world.item.ItemStack p0, net.minecraft.world.level.Level p1, net.minecraft.world.entity.LivingEntity p2) {
+        if (horizonGames()) return super.finishUsingItem(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.ChorusFruitItem.finishUsingItem");
     }
 }

@@ -156,4 +156,10 @@ public class ItemEnchantments implements TooltipProvider {
             return new ItemEnchantments(enchantments, showInTooltip);
         }
     }
+
+    /** Horizon writes them in a stack's tooltip itself. */
+    @Override
+    public void addToTooltip(net.minecraft.world.item.Item.TooltipContext context, java.util.function.Consumer<net.minecraft.network.chat.Component> tooltipAdder, net.minecraft.world.item.TooltipFlag tooltipFlag) {
+        throw new UnsupportedOperationException("the lines of a stack's enchantments aren't modelled (horizon-port-neoforge)");
+    }
 }

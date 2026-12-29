@@ -7,7 +7,8 @@ package net.minecraft.world.item;
 public class ElytraItem extends Item implements Equipable {
     public ElytraItem(Item.Properties properties) {
         super(properties);
-        net.minecraft.world.level.block.DispenserBlock.registerBehavior(this, ArmorItem.DISPENSE_ITEM_BEHAVIOR);
+        // How a dispenser deals with the game's own is Horizon's.
+        if (!horizonGames()) net.minecraft.world.level.block.DispenserBlock.registerBehavior(this, ArmorItem.DISPENSE_ITEM_BEHAVIOR);
     }
 
     public net.minecraft.world.entity.EquipmentSlot getEquipmentSlot() {

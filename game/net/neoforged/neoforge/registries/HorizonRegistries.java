@@ -52,6 +52,25 @@ public final class HorizonRegistries {
     }
 
     private static final Map<String, net.minecraft.world.item.Item> ITEMS = new HashMap<>();
+    /** Who makes one of the game's own now (an item or a block of one of its classes); null when no one does. */
+    private static volatile Thread making;
+
+    /** Whether what is being made here is one of the game's own: it registers nothing, and has the states Horizon says. */
+    public static boolean horizonMaking() {
+        return making == Thread.currentThread();
+    }
+
+    /** One of the game's blocks made of its class; null for a plain one. */
+    public static net.minecraft.world.level.block.Block horizonMade(String id) {
+        Thread before = making;
+        making = Thread.currentThread();
+        try {
+            return net.minecraft.world.level.block.HorizonBlockKinds.make(id);
+        } finally {
+            making = before;
+        }
+    }
+
     private static final Map<String, net.minecraft.world.level.material.Fluid> FLUIDS = new HashMap<>();
 
     /** The item registered under an id: the mod's own, else one made for that id (the game's), the same each time. */
@@ -69,7 +88,13 @@ public final class HorizonRegistries {
                 net.minecraft.world.item.Item there = ITEMS.get(id);
                 if (there != null) return there;
                 net.minecraft.world.level.material.Fluid content = bucket(id);
-                other = content != null ? new net.minecraft.world.item.BucketItem(content, new net.minecraft.world.item.Item.Properties())
+                making = Thread.currentThread();
+                try {
+                    other = net.minecraft.world.item.HorizonItemKinds.make(id, down);
+                } finally {
+                    making = null;
+                }
+                if (other == null) other = content != null ? new net.minecraft.world.item.BucketItem(content, new net.minecraft.world.item.Item.Properties())
                         : FISHES.contains(id) ? new net.minecraft.world.item.HorizonFishBucket(fluid("minecraft:water"))
                         : net.minecraft.world.item.SpawnEggItem.horizonEgg(id) ? net.minecraft.world.item.SpawnEggItem.horizonOf(new net.minecraft.world.item.Item.Properties()) : blockId == null ? new net.minecraft.world.item.Item(new net.minecraft.world.item.Item.Properties())
                         : new net.minecraft.world.item.BlockItem(down, new net.minecraft.world.item.Item.Properties());
@@ -466,6 +491,7 @@ public final class HorizonRegistries {
                 default -> complete = false;
             }
         }
+        if (!complete) net.minecraft.core.component.HorizonOwnComponents.put(id, values);
         return new net.minecraft.core.component.HorizonGivenComponents(id, values, complete);
     }
 

@@ -179,7 +179,8 @@ public final class HorizonGameBlocks {
         making = said == null ? List.of() : properties(said);
         try {
             boolean logged = said == null ? waterlogged.contains(id) : making.contains(WATERLOGGED);
-            Block made = id.equals("minecraft:tnt") ? new Tnt() : logged ? new Logged() : GIVES.contains(id) ? new Giving() : TAKES.contains(id) ? new Taking() : new Theirs();
+            Block made = HorizonRegistries.horizonMade(id);
+            if (made == null) made = id.equals("minecraft:tnt") ? new Tnt() : logged ? new Logged() : GIVES.contains(id) ? new Giving() : TAKES.contains(id) ? new Taking() : new Theirs();
             if (said != null) settle(made, said);
             made.horizonUnstated = said == null;
             if (said != null) HorizonRegistries.metBlock(id);
@@ -189,7 +190,7 @@ public final class HorizonGameBlocks {
         }
     }
 
-    private static void add(StateDefinition.Builder<Block, BlockState> builder) {
+    static void add(StateDefinition.Builder<Block, BlockState> builder) {
         for (Property<?> p : making) builder.add(p);
     }
 
@@ -366,7 +367,7 @@ public final class HorizonGameBlocks {
     // ---- what a bucket takes and gives ----
 
     /** The bucket of a block's fluid taken out of the world, the block without it left there; an empty stack when it has none to give (observed). */
-    private static ItemStack taken(Player player, LevelAccessor level, BlockPos pos, BlockState state) {
+    static ItemStack taken(Player player, LevelAccessor level, BlockPos pos, BlockState state) {
         String id = String.valueOf(state.getBlock().horizonId());
         BlockState air = HorizonRegistries.block("minecraft:air").defaultBlockState();
         if (id.equals("minecraft:powder_snow")) throw new UnsupportedOperationException("taking powder snow up isn't modelled (horizon-port-neoforge)");
@@ -383,7 +384,7 @@ public final class HorizonGameBlocks {
     }
 
     /** Observed: water alone, whether it holds some already or not; a barrier's, a creative player's. */
-    private static boolean takes(Player player, BlockState state, Fluid fluid) {
+    static boolean takes(Player player, BlockState state, Fluid fluid) {
         return state.hasProperty(WATERLOGGED) && fluid == Fluids.WATER && !(player == null && String.valueOf(state.getBlock().horizonId()).equals("minecraft:barrier"));
     }
 
@@ -391,12 +392,19 @@ public final class HorizonGameBlocks {
      * Observed: false for one that doesn't take it or holds some already. TODO taking it: the game sets it waterlogged and
      * asks for the water's next step there, which no hook of Horizon's schedules from a block entity's tick.
      */
-    private static boolean placed(BlockState state, FluidState fluid) {
+    static boolean placed(BlockState state, FluidState fluid) {
         if (!takes(null, state, fluid.getType()) || state.getValue(WATERLOGGED)) return false;
         throw new UnsupportedOperationException(fluid.getType() + " put into " + state + " isn't modelled: its next step can't be scheduled (horizon-port-neoforge)");
     }
 
-    /** One of the game's: what it does when a block beside it changes is Horizon's to run. */
+    /** What one of the game's does when a block beside it changes is Horizon's to run. */
+    public static void told(Block block, BlockState state, net.minecraft.world.level.Level level, BlockPos pos, Block neighborBlock, boolean movedByPiston) {
+        if (level == null || String.valueOf(block.horizonId()).equals("minecraft:air")) return;
+        if (movedByPiston) throw new UnsupportedOperationException(state + " told of a block a piston moved isn't modelled (horizon-port-neoforge)");
+        HorizonWorld.neighbour(level, pos, neighborBlock);
+    }
+
+    /** One of the game's of no class a mod names. */
     static class Theirs extends Block {
         Theirs() {
             super(BlockBehaviour.Properties.of());
@@ -414,9 +422,7 @@ public final class HorizonGameBlocks {
         /** Told of a block beside it, as the level tells it (Level.neighborChanged): the state is the one there, which a mod has just read. */
         @Override
         protected void neighborChanged(BlockState state, net.minecraft.world.level.Level level, BlockPos pos, Block neighborBlock, BlockPos neighborPos, boolean movedByPiston) {
-            if (level == null || is("minecraft:air")) return;
-            if (movedByPiston) throw new UnsupportedOperationException(state + " told of a block a piston moved isn't modelled (horizon-port-neoforge)");
-            HorizonWorld.neighbour(level, pos, neighborBlock);
+            told(this, state, level, pos, neighborBlock, movedByPiston);
         }
 
         /** Observed on every state (essais' explore WeakChanges): a comparator alone hears a change through a solid block. */

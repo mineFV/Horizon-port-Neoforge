@@ -5,7 +5,7 @@ public class MangroveLeavesBlock extends net.minecraft.world.level.block.LeavesB
 
     public MangroveLeavesBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.DISTANCE, 7).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.PERSISTENT, false).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.DISTANCE, 7).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.PERSISTENT, false).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false));
     }
 
     public boolean isValidBonemealTarget(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {

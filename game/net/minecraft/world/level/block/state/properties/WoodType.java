@@ -30,4 +30,9 @@ public record WoodType(String name, BlockSetType setType, net.minecraft.world.le
     public static java.util.stream.Stream<WoodType> values() {
         return TYPES.values().stream();
     }
+
+    /** Not the game's: the one of a name. */
+    public static WoodType horizonOf(String name) {
+        return TYPES.get(name);
+    }
 }

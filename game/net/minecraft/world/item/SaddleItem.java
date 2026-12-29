@@ -8,6 +8,7 @@ public class SaddleItem extends net.minecraft.world.item.Item {
     }
 
     public net.minecraft.world.InteractionResult interactLivingEntity(net.minecraft.world.item.ItemStack p0, net.minecraft.world.entity.player.Player p1, net.minecraft.world.entity.LivingEntity p2, net.minecraft.world.InteractionHand p3) {
+        if (horizonGames()) return super.interactLivingEntity(p0, p1, p2, p3);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.SaddleItem.interactLivingEntity");
     }
 }

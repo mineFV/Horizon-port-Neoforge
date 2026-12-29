@@ -8,11 +8,11 @@ public class KelpBlock extends net.minecraft.world.level.block.GrowingPlantHeadB
     }
 
     public boolean canPlaceLiquid(net.minecraft.world.entity.player.Player p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, net.minecraft.world.level.material.Fluid p4) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.KelpBlock.canPlaceLiquid");
+        return false;
     }
 
     public boolean placeLiquid(net.minecraft.world.level.LevelAccessor p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.material.FluidState p3) {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.KelpBlock.placeLiquid");
+        return false;
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.KelpBlock> codec() {
@@ -20,10 +20,12 @@ public class KelpBlock extends net.minecraft.world.level.block.GrowingPlantHeadB
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
+        if (horizonOther()) return super.getStateForPlacement(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.KelpBlock.getStateForPlacement");
     }
 
     protected net.minecraft.world.level.material.FluidState getFluidState(net.minecraft.world.level.block.state.BlockState p0) {
+        if (horizonOther()) return super.getFluidState(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.KelpBlock.getFluidState");
     }
 

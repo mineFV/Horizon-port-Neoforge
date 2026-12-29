@@ -12,6 +12,7 @@ public class HalfTransparentBlock extends net.minecraft.world.level.block.Block 
     }
 
     protected boolean skipRendering(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.Direction p2) {
+        if (horizonOther()) return super.skipRendering(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HalfTransparentBlock.skipRendering");
     }
 }

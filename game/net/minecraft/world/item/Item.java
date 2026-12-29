@@ -31,6 +31,8 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
     }
 
     private net.minecraft.resources.ResourceLocation horizonId;
+    /** Whether it is one of the game's own (HorizonItemKinds), said before its id is. */
+    private final boolean horizonMade = net.neoforged.neoforge.registries.HorizonRegistries.horizonMaking();
 
     private net.minecraft.core.component.DataComponentMap components;
 
@@ -178,8 +180,8 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
             "baked_potato", "poisonous_potato", "golden_carrot", "pumpkin_pie", "rabbit", "cooked_rabbit", "rabbit_stew", "mutton", "cooked_mutton", "chorus_fruit", "beetroot", "beetroot_soup", "splash_potion",
             "lingering_potion", "suspicious_stew", "sweet_berries", "glow_berries", "ominous_bottle");
 
-    private boolean horizonGames() {
-        return horizonId != null && horizonId.getNamespace().equals("minecraft");
+    protected final boolean horizonGames() {
+        return horizonMade || horizonId != null && horizonId.getNamespace().equals("minecraft");
     }
 
     /** Whether it shines: enchanted, or one that always does. */

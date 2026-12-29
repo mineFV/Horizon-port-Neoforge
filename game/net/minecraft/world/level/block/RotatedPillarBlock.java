@@ -13,7 +13,7 @@ public class RotatedPillarBlock extends Block {
 
     public RotatedPillarBlock(BlockBehaviour.Properties properties) {
         super(properties);
-        registerDefaultState(defaultBlockState().setValue(AXIS, Direction.Axis.Y));
+        if (!horizonOther()) registerDefaultState(defaultBlockState().setValue(AXIS, Direction.Axis.Y));
     }
 
     @Override

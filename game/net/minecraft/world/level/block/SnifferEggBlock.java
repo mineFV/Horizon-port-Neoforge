@@ -14,6 +14,10 @@ public class SnifferEggBlock extends net.minecraft.world.level.block.Block {
     }
 
     public void tick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
+        if (horizonOther()) {
+            super.tick(p0, p1, p2, p3);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SnifferEggBlock.tick");
     }
 

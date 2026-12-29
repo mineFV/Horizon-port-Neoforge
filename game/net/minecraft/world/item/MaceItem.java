@@ -14,10 +14,15 @@ public class MaceItem extends net.minecraft.world.item.Item {
     }
 
     public boolean hurtEnemy(net.minecraft.world.item.ItemStack p0, net.minecraft.world.entity.LivingEntity p1, net.minecraft.world.entity.LivingEntity p2) {
+        if (horizonGames()) return super.hurtEnemy(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.MaceItem.hurtEnemy");
     }
 
     public void postHurtEnemy(net.minecraft.world.item.ItemStack p0, net.minecraft.world.entity.LivingEntity p1, net.minecraft.world.entity.LivingEntity p2) {
+        if (horizonGames()) {
+            super.postHurtEnemy(p0, p1, p2);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.MaceItem.postHurtEnemy");
     }
 
@@ -26,11 +31,12 @@ public class MaceItem extends net.minecraft.world.item.Item {
     }
 
     public boolean isValidRepairItem(net.minecraft.world.item.ItemStack p0, net.minecraft.world.item.ItemStack p1) {
+        if (horizonGames()) return super.isValidRepairItem(p0, p1);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.MaceItem.isValidRepairItem");
     }
 
     public int getEnchantmentValue() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.MaceItem.getEnchantmentValue");
+        return 15;
     }
 
     public static net.minecraft.world.item.component.Tool createToolProperties() {

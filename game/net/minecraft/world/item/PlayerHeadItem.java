@@ -8,6 +8,7 @@ public class PlayerHeadItem extends net.minecraft.world.item.StandingAndWallBloc
     }
 
     public net.minecraft.network.chat.Component getName(net.minecraft.world.item.ItemStack p0) {
+        if (horizonGames()) return super.getName(p0);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.PlayerHeadItem.getName");
     }
 

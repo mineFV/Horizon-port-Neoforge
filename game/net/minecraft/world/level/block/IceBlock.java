@@ -12,6 +12,10 @@ public class IceBlock extends net.minecraft.world.level.block.HalfTransparentBlo
     }
 
     public void playerDestroy(net.minecraft.world.level.Level p0, net.minecraft.world.entity.player.Player p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, net.minecraft.world.level.block.entity.BlockEntity p4, net.minecraft.world.item.ItemStack p5) {
+        if (horizonOther()) {
+            super.playerDestroy(p0, p1, p2, p3, p4, p5);
+            return;
+        }
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.IceBlock.playerDestroy");
     }
 

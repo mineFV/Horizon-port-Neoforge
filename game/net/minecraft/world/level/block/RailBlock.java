@@ -6,7 +6,7 @@ public class RailBlock extends net.minecraft.world.level.block.BaseRailBlock {
 
     public RailBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties p0) {
         super(false, p0);
-        registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false));
+        if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false));
     }
 
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
@@ -14,10 +14,12 @@ public class RailBlock extends net.minecraft.world.level.block.BaseRailBlock {
     }
 
     protected net.minecraft.world.level.block.state.BlockState rotate(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.block.Rotation p1) {
+        if (horizonOther()) return super.rotate(p0, p1);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RailBlock.rotate");
     }
 
     protected net.minecraft.world.level.block.state.BlockState mirror(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.block.Mirror p1) {
+        if (horizonOther()) return super.mirror(p0, p1);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RailBlock.mirror");
     }
 
