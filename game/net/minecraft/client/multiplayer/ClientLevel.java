@@ -84,6 +84,10 @@ public class ClientLevel extends net.minecraft.world.level.Level {
         return getDayTime();
     }
 
+    /** For this player alone. TODO: silent for now (SimpleSoundInstance with a place isn't modelled). */
+    @Override
+    public void playLocalSound(double x, double y, double z, net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource category, float volume, float pitch, boolean distanceDelay) {}
+
     /** Heard by the server's level alone. */
     @SuppressWarnings("rawtypes")
     public void gameEvent(net.minecraft.core.Holder gameEvent, net.minecraft.world.phys.Vec3 pos, net.minecraft.world.level.gameevent.GameEvent.Context context) {}

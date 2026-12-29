@@ -4,6 +4,14 @@ package net.minecraft.world.inventory;
 public abstract class DataSlot {
     private int before;
 
+    public static DataSlot forContainer(ContainerData data, int index) {
+        return new HorizonDataNumber(data, index);
+    }
+
+    public static DataSlot shared(int[] data, int index) {
+        return new HorizonSharedNumber(data, index);
+    }
+
     public static DataSlot standalone() {
         return new HorizonNumber();
     }

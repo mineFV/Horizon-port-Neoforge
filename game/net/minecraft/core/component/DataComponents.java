@@ -28,6 +28,12 @@ public class DataComponents {
     public static final DataComponentType<net.minecraft.network.chat.Component> CUSTOM_NAME = register("custom_name");
     public static final DataComponentType<net.minecraft.network.chat.Component> ITEM_NAME = register("item_name");
     public static final DataComponentType<net.minecraft.world.item.component.Tool> TOOL = register("tool");
+    /** What anyone keeps on a stack, on what it makes and on the block entity it puts down. */
+    public static final DataComponentType<net.minecraft.world.item.component.CustomData> CUSTOM_DATA = register("custom_data");
+    public static final DataComponentType<net.minecraft.world.item.component.CustomData> ENTITY_DATA = register("entity_data");
+    public static final DataComponentType<net.minecraft.world.item.component.CustomData> BUCKET_ENTITY_DATA = register("bucket_entity_data");
+    public static final DataComponentType<net.minecraft.world.item.component.CustomData> BLOCK_ENTITY_DATA = register("block_entity_data");
+    public static final DataComponentType<net.minecraft.world.food.FoodProperties> FOOD = register("food");
 
     /** Observed in a server: their types and values, in this order. */
     public static final DataComponentMap COMMON_ITEM_COMPONENTS = DataComponentMap.builder()

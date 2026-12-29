@@ -66,6 +66,16 @@ public class RecipeManager extends net.minecraft.server.packs.resources.SimpleJs
         return Optional.empty();
     }
 
+    /** What finds a type's recipes and looks at the last one it found first. */
+    public interface CachedCheck<I extends RecipeInput, T extends Recipe<I>> {
+        Optional<RecipeHolder<T>> getRecipeFor(I input, Level level);
+    }
+
+    /** Observed (StorageProbe): the last one found is looked at first, by its id among the level's recipes, once one was. */
+    public static <I extends RecipeInput, T extends Recipe<I>> CachedCheck<I, T> createCheck(RecipeType<T> type) {
+        return new HorizonCheck<>(type);
+    }
+
     /** Observed: that one as long as it matches, before any other. */
     public <I extends RecipeInput, T extends Recipe<I>> Optional<RecipeHolder<T>> getRecipeFor(RecipeType<T> type, I input, Level level, RecipeHolder<T> lastRecipe) {
         if (input.isEmpty()) return Optional.empty();

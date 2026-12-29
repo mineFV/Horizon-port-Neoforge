@@ -14,6 +14,17 @@ import net.neoforged.neoforge.common.util.BlockSnapshot;
  * and none that a mod tried so far has listens to these: none refuses (observed in a server without another mod: probe/PlacingProbe).
  */
 public class EventHooks {
+    /** How long a stack burns, as those who listen say (observed: StorageProbe). */
+    public static int getItemBurnTime(net.minecraft.world.item.ItemStack itemStack, int burnTime, net.minecraft.world.item.crafting.RecipeType<?> recipeType) {
+        net.neoforged.neoforge.event.furnace.FurnaceFuelBurnTimeEvent event = new net.neoforged.neoforge.event.furnace.FurnaceFuelBurnTimeEvent(itemStack, burnTime, recipeType);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event);
+        return event.getBurnTime();
+    }
+
+    public static void firePlayerSmeltedEvent(net.minecraft.world.entity.player.Player player, net.minecraft.world.item.ItemStack smelted) {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.player.PlayerEvent.ItemSmeltedEvent(player, smelted));
+    }
+
     public static boolean onBlockPlace(Entity entity, BlockSnapshot blockSnapshot, Direction direction) {
         return false;
     }

@@ -17,6 +17,29 @@ public final class NbtUtils {
         throw net.minecraft.HorizonRefused.of("net.minecraft.nbt.NbtUtils.snbtToStructure");
     }
 
+    /**
+     * Whether what `asked` says is in `tag` (observed: StorageProbe): each of a compound's keys, within what is there; with `compareListTag`, each of a list's in one of its, an empty list in an empty one alone; anything else the same.
+     */
+    public static boolean compareNbt(Tag asked, Tag tag, boolean compareListTag) {
+        if (asked == tag || asked == null) return true;
+        if (tag == null || asked.getClass() != tag.getClass()) return false;
+        if (asked instanceof CompoundTag all) {
+            for (String key : all.getAllKeys()) if (!compareNbt(all.get(key), ((CompoundTag) tag).get(key), compareListTag)) return false;
+            return true;
+        }
+        if (compareListTag && asked instanceof ListTag all) {
+            ListTag there = (ListTag) tag;
+            if (all.isEmpty()) return there.isEmpty();
+            for (Tag one : all) {
+                boolean found = false;
+                for (int i = 0; i < there.size() && !found; i++) found = compareNbt(one, there.get(i), true);
+                if (!found) return false;
+            }
+            return true;
+        }
+        return asked.equals(tag);
+    }
+
     public static Tag writeBlockPos(BlockPos pos) {
         return new IntArrayTag(new int[] {pos.getX(), pos.getY(), pos.getZ()});
     }

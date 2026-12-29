@@ -84,6 +84,17 @@ public abstract class BlockEntity extends AttachmentHolder implements IBlockEnti
         return tag;
     }
 
+    /** What the mod saves, alone (observed: StorageProbe). */
+    public final CompoundTag saveCustomOnly(HolderLookup.Provider registries) {
+        CompoundTag tag = new CompoundTag();
+        saveAdditional(tag, registries);
+        return tag;
+    }
+
+    public final void loadCustomOnly(CompoundTag tag, HolderLookup.Provider registries) {
+        loadAdditional(tag, registries);
+    }
+
     /**
      * What a block entity takes of the components it is given (applyComponents): a mod's own (Mekanism's energy,
      * configuration, upgrades...). The game's takes none.

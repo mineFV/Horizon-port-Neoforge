@@ -137,6 +137,20 @@ public final class ItemStack implements DataComponentHolder, MutableDataComponen
      * item's name for it. Where its item's components aren't all modelled, one among them can't be ruled out, and asking
      * says so.
      */
+    /** Observed (StorageProbe): no more than that many. */
+    public void limitSize(int maxSize) {
+        if (!isEmpty() && getCount() > maxSize) setCount(maxSize);
+    }
+
+    /** Observed (StorageProbe): its name between brackets, in its rarity's colour. TODO: the stack shown where it is pointed at (its hover event). */
+    public net.minecraft.network.chat.Component getDisplayName() {
+        net.minecraft.network.chat.MutableComponent name = net.minecraft.network.chat.Component.empty().append(getHoverName());
+        if (has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) name.withStyle(net.minecraft.ChatFormatting.ITALIC);
+        net.minecraft.network.chat.MutableComponent shown = net.minecraft.network.chat.ComponentUtils.wrapInSquareBrackets(name);
+        if (!isEmpty()) shown.withStyle(getRarity().color());
+        return shown;
+    }
+
     public net.minecraft.network.chat.Component getHoverName() {
         net.minecraft.network.chat.Component custom = get(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
         if (custom != null) return custom;

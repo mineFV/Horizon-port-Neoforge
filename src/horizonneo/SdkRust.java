@@ -2010,6 +2010,8 @@ final class SdkRust {
                                 let state = level.block_state(&*host, pos)?;
                                 level.update_neighbors(&mut *host, pos, state, NeighbourUpdate::OutputSignal).ok()?.to_string()
                             }
+                            // So much experience at a point, in orbs of the game's sizes (ExperienceOrb.award).
+                            ["award", x, y, z, amount] => level.award_experience(&mut *host, x.parse().ok()?, y.parse().ok()?, z.parse().ok()?, amount.parse().ok()?).to_string(),
                             ["checklight", x, y, z] => level.check_light(&mut *host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
                             ["dimension"] => dimension?.to_string(),
                             _ => there(&*host, level, &words)?,

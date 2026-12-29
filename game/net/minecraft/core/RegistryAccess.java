@@ -5,6 +5,9 @@ import net.minecraft.resources.ResourceKey;
 
 /** The stand-in for the game's RegistryAccess: the registries of a server and its levels, by their keys (HorizonAccess). */
 public interface RegistryAccess extends HolderLookup.Provider {
+    /** One that has no registry. */
+    Frozen EMPTY = new HorizonNoRegistries();
+
     <E> Optional<Registry<E>> registry(ResourceKey<? extends Registry<? extends E>> key);
 
     /** Observed (RegistryCodecProbe): a registry's own lookup (Registry.asLookup). */

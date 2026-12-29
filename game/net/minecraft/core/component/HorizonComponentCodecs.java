@@ -67,6 +67,8 @@ public final class HorizonComponentCodecs {
         if (type == DataComponents.RARITY) return net.minecraft.util.StringRepresentable.fromEnum(net.minecraft.world.item.Rarity::values);
         if (type == DataComponents.FIRE_RESISTANT) return com.mojang.serialization.Codec.unit(net.minecraft.util.Unit.INSTANCE);
         if (type == DataComponents.POTION_CONTENTS) return net.minecraft.world.item.alchemy.PotionContents.CODEC;
+        if (type == DataComponents.CUSTOM_DATA) return net.minecraft.world.item.component.CustomData.CODEC;
+        if (type == DataComponents.ENTITY_DATA || type == DataComponents.BUCKET_ENTITY_DATA || type == DataComponents.BLOCK_ENTITY_DATA) return net.minecraft.world.item.component.CustomData.CODEC_WITH_ID;
         if (type == DataComponents.ENCHANTMENTS || type == DataComponents.STORED_ENCHANTMENTS) {
             if (!later) return net.minecraft.world.item.enchantment.ItemEnchantments.CODEC;
             return HorizonCarried.CODEC.xmap(c -> net.minecraft.world.item.enchantment.ItemEnchantments.horizonCarried(c.data()), e -> new HorizonCarried(e.horizonData(true)));
