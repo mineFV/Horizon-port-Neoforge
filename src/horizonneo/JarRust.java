@@ -427,7 +427,9 @@ final class JarRust {
         }
     }
 
-    static final String MOD = "Lnet/neoforged/fml/common/Mod;", BUS = "Lnet/neoforged/bus/api/IEventBus;";
+    static final String MOD = "Lnet/neoforged/fml/common/Mod;", BUS = "Lnet/neoforged/bus/api/IEventBus;", CONTAINER = "Lnet/neoforged/fml/ModContainer;", DIST = "Lnet/neoforged/api/distmarker/Dist;";
+    /** Which side's process it is (HorizonBridge.side), for a constructor that asks. */
+    private static final Id SIDE = new Id(BridgeRust.BRIDGE, "side", "()" + DIST);
 
     /**
      * What Horizon's side of the bridge (BridgeRust) calls that Java can't name: `jexport_mod`, which makes the mod's
@@ -437,42 +439,64 @@ final class JarRust {
     static String exports(JavaWorld world, Writing w, Map<Id, String> names) {
         Id made = modConstructor(world, names::containsKey);
         if (made == null) return "";
-        String mod = made.owner();
-        List<String> args = new ArrayList<>();
-        for (String p : ClassData.parameters(made.descriptor())) args.add(p.equals(BUS) ? "&bus" : "&container");
-        JavaWorld.Counts n = world.counts(mod);
-        return "\n/// The mod's object (" + mod.replace('/', '.') + "), made as NeoForge makes it when it loads the mod: its class\n"
+        return "\n/// The mod's object (" + made.owner().replace('/', '.') + "), made as NeoForge makes it when it loads the mod: its class\n"
                 + "/// initialized, then its constructor run, given what it asks for of its event bus and its container. What the\n/// bridge calls first.\n"
                 + "#[allow(dead_code)]\npub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {\n"
                 + "    let _ = (&bus, &container);\n"
-                + "    " + w.init(mod) + "()?;\n"
-                + "    let o = jnew(" + w.id(mod) + ", " + n.i() + ", " + n.j() + ", " + n.f() + ", " + n.a() + ");\n"
-                + "    " + names.get(made) + "(&o" + (args.isEmpty() ? "" : ", " + String.join(", ", args)) + ")?;\n    Ok(o)\n}\n";
+                + "    " + making(world, w, names, made).replace("\n", "\n    ") + "\n    Ok(o)\n}\n";
+    }
+
+    /** The lines that make `o`, an object of a @Mod class, by that constructor, from `bus` and `container`. */
+    private static String making(JavaWorld world, Writing w, Map<Id, String> names, Id made) {
+        List<String> args = new ArrayList<>();
+        for (String p : ClassData.parameters(made.descriptor())) args.add(p.equals(BUS) ? "&bus" : p.equals(CONTAINER) ? "&container" : "&" + names.get(SIDE) + "()?");
+        JavaWorld.Counts n = world.counts(made.owner());
+        return w.init(made.owner()) + "()?;\n"
+                + "let o = jnew(" + w.id(made.owner()) + ", " + n.i() + ", " + n.j() + ", " + n.f() + ", " + n.a() + ");\n"
+                + names.get(made) + "(&o" + (args.isEmpty() ? "" : ", " + String.join(", ", args)) + ")?;";
     }
 
     /** The jar's one @Mod class a server makes; "" when it has none, or several. */
     static String modClass(JavaWorld world) {
         if (world.modClass != null) return world.modClass;
-        List<String> mods = new ArrayList<>();
-        for (String c : world.jar) {
-            ClassData.Annotation mod = world.cls(c).annotation(MOD);
-            // A @Mod class whose dist doesn't hold the dedicated server isn't made on a server (Mekanism's MekanismClient,
-            // dist = CLIENT): NeoForge makes only the others.
-            if (mod != null && (mod.values().get("dist") == null || mod.list("dist").stream()
-                    .anyMatch(d -> d instanceof ClassData.EnumConstant e && e.name().equals("DEDICATED_SERVER")))) mods.add(c);
-        }
+        // A @Mod class whose dist doesn't hold the dedicated server isn't made on a server (Mekanism's MekanismClient, dist = CLIENT): NeoForge makes only the others.
+        List<String> mods = mods(world, "DEDICATED_SERVER");
         return world.modClass = mods.size() == 1 ? mods.get(0) : "";
     }
 
-    /**
-     * The constructor that makes the mod's object (`exports`), of those `there` are; null when it can't be made. NeoForge
-     * gives a mod's constructor what it asks for among the bus and the container, in either order.
-     */
+    private static List<String> mods(JavaWorld world, String side) {
+        List<String> mods = new ArrayList<>();
+        for (String c : world.jar) {
+            ClassData.Annotation mod = world.cls(c).annotation(MOD);
+            if (mod != null && (mod.values().get("dist") == null || mod.list("dist").stream().anyMatch(d -> d instanceof ClassData.EnumConstant e && e.name().equals(side)))) mods.add(c);
+        }
+        return mods;
+    }
+
+    /** The jar's @Mod classes for a client alone, which NeoForge makes there after the mod's own: made once the client's side is asked for (HorizonSubscribers.clientMods). */
+    static List<String> clientMods(JavaWorld world) {
+        if (world.clientMods == null) {
+            List<String> mods = mods(world, "CLIENT");
+            mods.removeAll(mods(world, "DEDICATED_SERVER"));
+            world.clientMods = mods;
+        }
+        return world.clientMods;
+    }
+
+    /** The constructor that makes the mod's object (`exports`), of those `there` are; null when it can't be made. */
     static Id modConstructor(JavaWorld world, java.util.function.Predicate<Id> there) {
-        String mod = modClass(world), container = "Lnet/neoforged/fml/ModContainer;";
-        if (mod.isEmpty() || !world.concrete(mod)) return null;
-        for (String descriptor : List.of("(" + BUS + container + ")V", "(" + container + BUS + ")V", "(" + BUS + ")V", "(" + container + ")V", "()V")) {
-            Id init = new Id(mod, "<init>", descriptor);
+        String mod = modClass(world);
+        return mod.isEmpty() ? null : constructor(world, mod, there);
+    }
+
+    /** NeoForge gives a @Mod class's constructor what it asks for among the bus, the container and the side, in any order. */
+    private static Id constructor(JavaWorld world, String mod, java.util.function.Predicate<Id> there) {
+        if (!world.concrete(mod)) return null;
+        for (ClassData.Method m : world.cls(mod).methods) {
+            if (!m.name().equals("<init>")) continue;
+            List<String> asks = ClassData.parameters(m.descriptor());
+            if (new java.util.HashSet<>(asks).size() != asks.size() || !List.of(BUS, CONTAINER, DIST).containsAll(asks) || asks.contains(DIST) && !there.test(SIDE)) continue;
+            Id init = new Id(mod, "<init>", m.descriptor());
             if (there.test(init)) return init;
         }
         return null;
@@ -705,6 +729,7 @@ final class JarRust {
         // The mod's object, which the bridge makes (exports): no method of the mod's does, and its own are called on it.
         Id mod = modConstructor(world, needs::containsKey);
         if (mod != null) classes.add(mod.owner());
+        for (String client : clientMods(world)) if (constructor(world, client, needs::containsKey) != null) classes.add(client);
         boolean services = false;
         for (List<Need> list : needs.values()) {
             for (Need n : list) {
@@ -801,7 +826,7 @@ final class JarRust {
      */
     private static boolean poisonable(JavaWorld world, String instance) {
         // The mod's object: the bridge makes it, no method does.
-        if (instance.equals(modClass(world))) return false;
+        if (instance.equals(modClass(world)) || clientMods(world).contains(instance)) return false;
         String owner = instance.startsWith(JavaWorld.LAMBDA) ? instance.substring(JavaWorld.LAMBDA.length(), instance.indexOf('#')) : instance;
         if (world.jar.contains(owner) || (world.cls(owner) != null && Library.standIn(owner))) return true;
         // The model's own classes too (java.*), but those the runtime makes itself (no method of it is their maker): a
@@ -1529,7 +1554,17 @@ final class JarRust {
                 }
                 i++;
             }
+            StringBuilder clients = new StringBuilder();
+            List<String> clientMods = clientMods(world);
+            for (int k = 0; k < clientMods.size(); k++) {
+                Id made = constructor(world, clientMods.get(k), functions::containsKey);
+                clients.append("        ").append(k).append(" => ");
+                if (made != null) clients.append("{\n            ").append(making(world, this, functions, made).replace("\n", "\n            ")).append("\n            Ok(())\n        }\n");
+                else clients.append("Err(jexception(JID_UNSUPPORTED, Some(").append(MethodRust.rustText(clientMods.get(k).replace('/', '.') + ": what its constructor asks for isn't given here, or it isn't translated (horizon-port-neoforge)")).append("))),\n");
+            }
             return "\n// ---- the jar's @SubscribeEvent methods and @EventBusSubscriber classes ----\n"
+                    + "\n/// How many @Mod classes it has for a client alone; and one of them made, as the mod's own object is.\n#[allow(dead_code)]\nconst JCLIENT_MODS: i32 = " + clientMods.size() + ";\n"
+                    + "#[allow(dead_code, unused_variables)]\nfn jclient_mod(i: i32, bus: &Ref, container: &Ref) -> JR<()> {\n    match i {\n" + clients + "        _ => Ok(()),\n    }\n}\n"
                     + "\n/// The ids of the @SubscribeEvent methods a class declares, in its class file's order.\n#[allow(dead_code)]\nfn jsubscribers(c: u32) -> &'static [i32] {\n    match c {\n"
                     + ofClass + "        _ => &[],\n    }\n}\n"
                     + "\n/// A @SubscribeEvent method's one parameter's class (0: it hasn't one parameter of a class).\n#[allow(dead_code)]\nfn jsubscriber_event(id: i32) -> u32 {\n    match id {\n"

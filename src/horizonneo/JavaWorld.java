@@ -92,6 +92,8 @@ final class JavaWorld {
 
     /** The jar's one @Mod class a server makes, "" for none (JarRust.modClass); null until it is asked. */
     String modClass;
+    /** The jar's @Mod classes for a client alone (JarRust.clientMods); null until they are looked for. */
+    List<String> clientMods;
 
     /**
      * The providers ServiceLoader makes of a service of the jar's: each listed once, in order; null when that isn't

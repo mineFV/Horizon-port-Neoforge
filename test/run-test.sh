@@ -1053,7 +1053,8 @@ echo; echo "== bridge"
 # Horizon's NBT (test/bridge/) and run as Horizon's block-entity tick runs it: the mod's own Java counts the ticks and saves them.
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
 # All but Counter.chance, which calls Math.random: the model refuses it, its method reference refusing when run.
-says "$OUT" "counter.jar: 347 of 348 methods translated from their bytecode"
+says "$OUT" "counter.jar: 349 of 350 methods translated from their bytecode"
+says "$BR/out/translated.rs" "const JCLIENT_MODS: i32 = 1;"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
@@ -1326,13 +1327,15 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     says "$BR/ran.txt" 'one nugget short: nothing'
     says "$BR/ran.txt" 'a recipe that can'\''t be read: nothing'
     # The bridge's words: Counter's listener whose lambda refuses (Counter.chance), passed by; the stack whose start its
-    # codec refuses, as the game says it reading such a stack (ItemStack.parse); the call made while it waited, of an item whose bar is Horizon's; the server ticks' two of one class whose
+    # codec refuses, as the game says it reading such a stack (ItemStack.parse); the call made while it waited, of an item whose bar is Horizon's; its client's class, made once and hearing of the client's events on the mod's bus; the server ticks' two of one class whose
     # order is unknown, said once; the armour's boxes over a mob, which this test's client doesn't give; a menu left open by one the test's world says nothing of as it stops; the recipe its serializer refuses and
     # the item its data map names that isn't there, each time they are read, as the game says them, how many recipes were read, and the crafting recipe that can't be. Nothing else.
     SAID="[WARN] ModifyDefaultComponentsEvent: 1 listener passed by, the others ran: a lambda's method isn't translated: com.example.counter.Counter.chance(Lnet/neoforged/neoforge/event/ModifyDefaultComponentsEvent;)V (horizon-port-neoforge)
 [ERROR] Tried to load invalid item: 'seconds below 0: -5 missed input: {\"counter:start\":{seconds:-5L}}'
 [counter] an item: its bar couldn't be drawn: java.lang.UnsupportedOperationException: an item's own bar is Horizon's: isBarVisible (horizon-port-neoforge)
 [WARN] ServerTickEvent.Pre: passed by, the others ran: two @SubscribeEvent methods of com.example.counter.ServerTicks\$Twins listen to net.neoforged.neoforge.event.tick.ServerTickEvent\$Pre at NORMAL: NeoForge calls them in the order getDeclaredMethods gives, which isn't known (horizon-port-neoforge)
+[WARN] the client's side of counter is made, on a DEDICATED_SERVER
+[WARN] and hears of its screens
 [WARN] the mod's plain armour isn't drawn over a zombie: java.lang.UnsupportedOperationException: the boxes of the game's model layer minecraft:zombie#chestplate isn't modelled (horizon-port-neoforge)
 [ERROR] Parsing error loading recipe counter:broken: Value 0 outside of range [1:1000]
 [ERROR] Object with ID counter:lost specified in data map for registry minecraft:item doesn't exist
@@ -1374,7 +1377,7 @@ echo; echo "== from the jar to the package"
 # `port` on made-up facts of the Counter mod, then `pack` on a stand-in for an SDK's folder.
 if [ -x "$TOOLS/horizon-port-pack" ] && [ -x "$TOOLS/cargo-horizon-mod" ]; then
   exits 0 tool port "$B/jars/counter.jar" --horizon-tools "$TOOLS" --facts test/fixture/facts/counter.json --refuse-when-run --out "$BR/ported"
-  says "$OUT" 'Java: 348 of 348 methods translated to Rust'
+  says "$OUT" 'Java: 350 of 350 methods translated to Rust'
   says "$OUT" "Machines: 1 block with a block entity; 1 type ticked by the mod's own Java (report/machines.md)"
   says "$OUT" 'Content: counter.hmod'
   for f in sdk/java.rs sdk/bridge.rs sdk/types.json sdk/recipes.json sdk/configs.json content/horizon-mod.toml report/translation.md; do is_file "$BR/ported/$f"; done

@@ -1031,10 +1031,31 @@ public final class HorizonBridge {
         }
     }
 
+    /** Which side's process this is, for a mod's constructor that asks. */
+    public static net.neoforged.api.distmarker.Dist side() {
+        return net.neoforged.fml.loading.FMLEnvironment.dist;
+    }
+
+    private static boolean clientMade;
+
+    /** The mod's @Mod classes for a client alone, made once, before the first of the client's events: NeoForge makes them with the mod's own object, whose registering is done by then. */
+    private static void clientMods() {
+        if (clientMade) return;
+        clientMade = true;
+        for (int i = 0; i < net.neoforged.fml.common.HorizonSubscribers.clientMods(); i++) {
+            try {
+                net.neoforged.fml.common.HorizonSubscribers.clientMod(i, own().getEventBus(), own());
+            } catch (UnsupportedOperationException | LinkageError e) {
+                com.mojang.logging.LogUtils.getLogger().warn("the mod's object of the client's side couldn't be made: " + net.minecraft.HorizonRefused.why(e));
+            }
+        }
+    }
+
     /** Whether the mod has a screen of its own for the menu that player has open. */
     private static boolean screens() {
         net.minecraft.client.gui.screens.HorizonScreens.registered(screens -> {
             if (own() == null) return;
+            clientMods();
             String mod = own().getModId();
             net.neoforged.fml.common.HorizonSubscribers.client(mod, own().getEventBus(), new net.neoforged.neoforge.client.event.RegisterMenuScreensEvent(screens));
             net.minecraft.client.HorizonClient.looks(event -> client(mod, event));
@@ -1082,6 +1103,7 @@ public final class HorizonBridge {
         if (clientLoaded) return net.minecraft.client.HorizonClient.drawn();
         // Asked for by whichever comes first, an icon drawn or the world: its setup, which gives its listeners, happens once.
         clientLoaded = true;
+        clientMods();
         String mod = own().getModId();
         net.neoforged.fml.DeferredWorkQueue queue = new net.neoforged.fml.DeferredWorkQueue("Client setup");
         client(mod, new net.neoforged.fml.event.lifecycle.FMLClientSetupEvent(own(), queue));

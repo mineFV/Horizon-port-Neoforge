@@ -402,6 +402,20 @@ final class Library {
                         jsubscriber_call(id, target, event)
                     }
                     """)),
+            Map.entry("net/neoforged/fml/common/HorizonSubscribers.clientMods()I", new Native("jnative_horizon_subscriber_client_mods", """
+                    /// HorizonSubscribers.clientMods: how many @Mod classes the jar has for a client alone.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_subscriber_client_mods() -> JR<i32> {
+                        Ok(JCLIENT_MODS)
+                    }
+                    """)),
+            Map.entry("net/neoforged/fml/common/HorizonSubscribers.clientMod(ILnet/neoforged/bus/api/IEventBus;Lnet/neoforged/fml/ModContainer;)V", new Native("jnative_horizon_subscriber_client_mod", """
+                    /// HorizonSubscribers.clientMod: the i-th of them made, given what it asks for.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_subscriber_client_mod(i: i32, bus: &Ref, container: &Ref) -> JR<()> {
+                        jclient_mod(i, bus, container)
+                    }
+                    """)),
             Map.entry("net/neoforged/fml/common/HorizonSubscribers.count()I", new Native("jnative_horizon_bus_subscriber_count", """
                     /// HorizonSubscribers.count: how many @EventBusSubscriber classes the jar has.
                     #[allow(dead_code)]

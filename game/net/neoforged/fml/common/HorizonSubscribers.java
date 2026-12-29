@@ -2,6 +2,7 @@ package net.neoforged.fml.common;
 
 import java.util.function.Consumer;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 
 /**
  * Not FML's: what FML does with a mod's @EventBusSubscriber classes once its constructor has run (observed with a trace
@@ -54,6 +55,12 @@ public final class HorizonSubscribers {
             net.neoforged.bus.api.HorizonEventBus.call(type(i), event);
         }
     }
+
+    /** How many @Mod classes the jar has for a client alone (`dist = Dist.CLIENT`). */
+    public static native int clientMods();
+
+    /** The i-th of them made, its class initialized first, its constructor given what it asks for of the mod's bus, its container and the side. */
+    public static native void clientMod(int i, IEventBus bus, ModContainer container);
 
     /** How many @EventBusSubscriber classes the jar has. */
     static native int count();
