@@ -1208,6 +1208,10 @@ What goes between a tank and a hand (2026-12-29; TankProbe): NeoForge's FluidUti
 Small things (2026-12-29; SmallProbe, FlatProbe): buffers whole, potions' contents, durations, changes of attributes told, bosses' bars, titles, teams, what a loot table is told and gives (Horizon rolls it), Guava's cache, flat pictures given
 their depth as items have.
 
+What mods ask as they load (2026-12-29; LoadProbe): a config made in every way its builder has, by its class (configure), lists that may be empty or not, ends the wrong way round refused; a creative tab made and filled by the mod's own code
+(CreativeModeTab: in the game Horizon draws the tabs, from what `dump` read of them); the features a thing needs (none of the game's any but every world's); a value put in a registry by Registry.register, its holders by number and by chance; the loader's
+own context, process and list of files (FMLLoader, LoadingModList, ModLoadingContext); Apache commons' pairs; Util's small tools; I18n.
+
 What isn't here, and what it costs: BlockPos's getCenter and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),
 TagType, ResourceLocation's codecs and its readers (StringReader), ByIdMap.sparse. A call to one isn't translated; and when a virtual call through a wider type (Object, List...) may reach
