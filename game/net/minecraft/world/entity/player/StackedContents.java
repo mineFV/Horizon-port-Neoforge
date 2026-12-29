@@ -5,4 +5,9 @@ public class StackedContents {
     public StackedContents() {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.entity.player.StackedContents.<init>");
     }
+
+    /** Not modelled: the recipe book's own count of what a grid holds. */
+    public void accountStack(net.minecraft.world.item.ItemStack stack) {
+        throw net.minecraft.HorizonRefused.of("net.minecraft.world.entity.player.StackedContents.accountStack");
+    }
 }

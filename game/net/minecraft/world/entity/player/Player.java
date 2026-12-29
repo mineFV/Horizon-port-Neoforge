@@ -216,6 +216,11 @@ public abstract class Player extends net.minecraft.world.entity.LivingEntity imp
 
     // ---- what the game's own says again of itself: here, as its supertype does (Horizon's own answer, for one of its world's)
 
+    /** A sound for this player alone, where they are. TODO: those near hear it too, Horizon playing none for one player. */
+    public void playNotifySound(net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource source, float volume, float pitch) {
+        level().playSound(null, getX(), getY(), getZ(), sound, source, volume, pitch);
+    }
+
     @Override
     public void playSound(net.minecraft.sounds.SoundEvent sound, float volume, float pitch) {
         super.playSound(sound, volume, pitch);

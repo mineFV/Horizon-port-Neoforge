@@ -501,6 +501,7 @@ public final class HorizonRegistries {
         if (value instanceof net.minecraft.world.effect.MobEffect effect && net.minecraft.world.effect.HorizonEffects.id(effect) != null) return net.minecraft.world.effect.HorizonEffects.id(effect);
         if (value instanceof net.minecraft.world.item.alchemy.Potion potion && net.minecraft.world.item.alchemy.HorizonPotions.id(potion) != null) return net.minecraft.world.item.alchemy.HorizonPotions.id(potion);
         if (value instanceof net.minecraft.world.item.crafting.RecipeType<?>) return net.minecraft.world.item.crafting.HorizonRecipeTypes.idOf(value);
+        if (value instanceof net.minecraft.world.level.block.entity.BlockEntityType<?> type) return type.horizonId();
         if (value instanceof net.minecraft.world.item.crafting.RecipeSerializer<?>) return net.minecraft.world.item.crafting.HorizonRecipeTypes.serializerId(value);
         return null;
     }

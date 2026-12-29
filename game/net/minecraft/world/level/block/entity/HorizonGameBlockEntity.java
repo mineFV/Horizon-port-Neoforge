@@ -30,7 +30,52 @@ public final class HorizonGameBlockEntity extends BlockEntity {
 
     /** That of the game's block there; null when it has none. */
     static BlockEntity at(Level level, BlockPos pos, BlockState state) {
-        return has(state.getBlock().horizonId()) ? new HorizonGameBlockEntity(level, pos, state) : null;
+        if (!has(state.getBlock().horizonId())) return null;
+        BaseContainerBlockEntity holds = switch (state.getBlock().horizonId().toString()) {
+            case "minecraft:furnace" -> new FurnaceBlockEntity(pos, state);
+            case "minecraft:blast_furnace" -> new BlastFurnaceBlockEntity(pos, state);
+            case "minecraft:smoker" -> new SmokerBlockEntity(pos, state);
+            case "minecraft:chest" -> new ChestBlockEntity(pos, state);
+            case "minecraft:trapped_chest" -> new TrappedChestBlockEntity(pos, state);
+            case "minecraft:barrel" -> new BarrelBlockEntity(pos, state);
+            case "minecraft:dispenser" -> new DispenserBlockEntity(pos, state);
+            case "minecraft:dropper" -> new DropperBlockEntity(pos, state);
+            case "minecraft:hopper" -> new HopperBlockEntity(pos, state);
+            default -> null;
+        };
+        if (holds == null) return new HorizonGameBlockEntity(level, pos, state);
+        holds.level = level;
+        holds.horizonThere = true;
+        return holds;
+    }
+
+    // ---- of one of these that holds stacks, what Horizon has of it now
+
+    static String idOf(Level level, BlockPos pos) {
+        return known(level, pos).getString("id");
+    }
+
+    private static CompoundTag known(Level level, BlockPos pos) {
+        CompoundTag saved = saved(level, pos);
+        if (saved == null) throw new UnsupportedOperationException("Horizon doesn't say what the block at " + pos + " holds (horizon-port-neoforge)");
+        return saved;
+    }
+
+    /** What it saves besides what every block entity does, added to `tag`. */
+    static void saved(Level level, BlockPos pos, CompoundTag tag) {
+        CompoundTag saved = known(level, pos);
+        for (String key : saved.getAllKeys()) if (!key.equals("id") && !key.equals("x") && !key.equals("y") && !key.equals("z") && !key.equals("components")) tag.put(key, saved.get(key));
+    }
+
+    /** Its stacks, a list of the caller's own. */
+    static net.minecraft.core.NonNullList<ItemStack> items(Level level, BlockPos pos, int size) {
+        net.minecraft.core.NonNullList<ItemStack> items = net.minecraft.core.NonNullList.withSize(size, ItemStack.EMPTY);
+        net.minecraft.world.ContainerHelper.loadAllItems(known(level, pos), items, HorizonAccess.INSTANCE);
+        return items;
+    }
+
+    static void hold(Level level, BlockPos pos, net.minecraft.core.NonNullList<ItemStack> items) {
+        write(level, pos, net.minecraft.world.ContainerHelper.saveAllItems(new CompoundTag(), items, HorizonAccess.INSTANCE));
     }
 
     /** None where no world says so. */

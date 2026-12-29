@@ -255,4 +255,9 @@ public abstract class ServerPlayer extends net.minecraft.world.entity.player.Pla
     public void giveExperienceLevels(int levels) {
         super.giveExperienceLevels(levels);
     }
+
+    @Override
+    public void playNotifySound(net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource source, float volume, float pitch) {
+        super.playNotifySound(sound, source, volume, pitch);
+    }
 }

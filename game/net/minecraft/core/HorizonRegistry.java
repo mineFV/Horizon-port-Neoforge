@@ -7,7 +7,7 @@ import net.neoforged.neoforge.registries.HorizonRegistries;
 
 /**
  * Not the game's: a registry of BuiltInRegistries. An id's value is the mod's registration, else the game's (items,
- * blocks, fluids, component types and entity types, as given: HorizonRegistries; the game's seven recipe types); a value's id the one it was registered under. A
+ * blocks, fluids, component types and entity types, as given: HorizonRegistries; the game's seven recipe types, its kinds of block entities); a value's id the one it was registered under. A
  * defaulted registry gives its default for an unknown id and value. The game's values of the other registries (menus,
  * sounds...) aren't modelled, nor the whole of one of the game's (its keys, entries, size, numbers) but the entity types'
  * order (a mod iterating them, observed): asking says so. A registry the mod made holds its registrations alone
@@ -157,6 +157,7 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
             case "recipe_type" -> net.minecraft.world.item.crafting.HorizonRecipeTypes.byId(text);
             case "recipe_serializer" -> net.minecraft.world.item.crafting.HorizonRecipeTypes.serializer(text);
             case "entity_type" -> HorizonRegistries.knownEntityType(text);
+            case "block_entity_type" -> net.minecraft.world.level.block.entity.BlockEntityType.horizonOf(id);
             case "ingredient_serializer" -> net.neoforged.neoforge.common.crafting.HorizonIngredientTypes.item(text);
             case "fluid_ingredient_type" -> net.neoforged.neoforge.common.crafting.HorizonIngredientTypes.fluid(text);
             default -> throw new UnsupportedOperationException("the game's values of the registry " + key.location() + " aren't modelled (horizon-port-neoforge)");

@@ -34,6 +34,9 @@ public class DataComponents {
     public static final DataComponentType<net.minecraft.world.item.component.CustomData> BUCKET_ENTITY_DATA = register("bucket_entity_data");
     public static final DataComponentType<net.minecraft.world.item.component.CustomData> BLOCK_ENTITY_DATA = register("block_entity_data");
     public static final DataComponentType<net.minecraft.world.food.FoodProperties> FOOD = register("food");
+    /** What a container that kept its items has in it, and what opens it. */
+    public static final DataComponentType<net.minecraft.world.item.component.ItemContainerContents> CONTAINER = register("container");
+    public static final DataComponentType<net.minecraft.world.LockCode> LOCK = register("lock");
 
     /** Observed in a server: their types and values, in this order. */
     public static final DataComponentMap COMMON_ITEM_COMPONENTS = DataComponentMap.builder()

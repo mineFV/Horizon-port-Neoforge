@@ -227,6 +227,16 @@ public abstract class BlockEntity extends AttachmentHolder implements IBlockEnti
     /** What of its data its components stand for, taken out of them: none, unless its class says. */
     public void removeComponentsFromTag(CompoundTag tag) {}
 
+    /** A name as it is saved; none, which is said, where it can't be read (observed: ContainerProbe). */
+    public static net.minecraft.network.chat.Component parseCustomNameSafe(String name, HolderLookup.Provider registries) {
+        try {
+            return net.minecraft.network.chat.Component.Serializer.fromJson(name, registries);
+        } catch (Exception e) {
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to parse custom name from string '{}', discarding", name, e);
+            return null;
+        }
+    }
+
     /** The stand-in for BlockEntity.ComponentHelper: its components among its data, under "components". */
     static class ComponentHelper {
         public static final com.mojang.serialization.Codec<net.minecraft.core.component.DataComponentMap> COMPONENTS_CODEC = net.minecraft.core.component.DataComponentMap.CODEC.optionalFieldOf("components",

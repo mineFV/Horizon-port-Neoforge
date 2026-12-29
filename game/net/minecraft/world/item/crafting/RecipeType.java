@@ -9,8 +9,8 @@ package net.minecraft.world.item.crafting;
 public interface RecipeType<T extends Recipe<?>> {
     RecipeType<CraftingRecipe> CRAFTING = make("crafting");
     RecipeType<SmeltingRecipe> SMELTING = make("smelting");
-    RecipeType<?> BLASTING = make("blasting");
-    RecipeType<?> SMOKING = make("smoking");
+    RecipeType<AbstractCookingRecipe> BLASTING = make("blasting");
+    RecipeType<AbstractCookingRecipe> SMOKING = make("smoking");
     RecipeType<?> CAMPFIRE_COOKING = make("campfire_cooking");
     RecipeType<?> STONECUTTING = make("stonecutting");
     RecipeType<?> SMITHING = make("smithing");

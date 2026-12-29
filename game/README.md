@@ -1149,6 +1149,11 @@ CustomData, a recipe's CachedCheck, DeferredRegister's Items, Blocks and DataCom
 NeoForge's ready-made stores (2026-12-29, HandlerProbe: about 500 random runs of each kind compared): ItemStackHandler, ForwardingItemHandler, RecipeWrapper and the empty one, FluidTank, FluidHandlerItemStack and its whole-or-nothing
 kin with what is left of them once emptied, SimpleFluidContent, ComponentEnergyStorage.
 
+The game's containers, as mods build theirs on them (2026-12-29, ContainerProbe: some 300 random runs): BaseContainerBlockEntity and RandomizableContainerBlockEntity (a name, a lock, what they save and take of an item's
+components), the chests, barrel, dispensers and hopper, SimpleContainer's ways of adding and taking out, ItemContainerContents, ChestMenu, a stack put in by a side as a hopper does. Where such a block is one of the game's own in the
+world, the object the mod gets of it reads and writes what Horizon holds there (HorizonGameBlockEntity), a furnace being a FurnaceBlockEntity. Not modelled: filling one from a loot table, a mod's own furnace on the game's class
+cooking (AbstractFurnaceBlockEntity.serverTick), the menus of the game's furnaces, dispensers and hoppers. The game's kinds of block entities, with their blocks: BlockEntityType's constants (essais' explore BlockEntityTypes).
+
 Which slots Horizon keeps of a machine (HorizonBridge.own, 2026-12-29): its own where it is an item handler itself (Mekanism's), else those of the game's container it is (Iron Furnaces'), else those of the handler it gives with no
 side. A hopper that finds no handler reaches the container by its sides, as the game's does.
 

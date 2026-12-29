@@ -159,6 +159,11 @@ public class LocalPlayer extends AbstractClientPlayer {
     }
 
     @Override
+    public void playNotifySound(net.minecraft.sounds.SoundEvent sound, net.minecraft.sounds.SoundSource source, float volume, float pitch) {
+        level().playLocalSound(getX(), getY(), getZ(), sound, source, volume, pitch, false);
+    }
+
+    @Override
     public void playSound(net.minecraft.sounds.SoundEvent sound, float volume, float pitch) {
         of.playSound(sound, volume, pitch);
     }
