@@ -39,7 +39,7 @@ public class SeaPickleBlock extends net.minecraft.world.level.block.BushBlock im
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.SeaPickleBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SeaPickleBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("SeaPickleBlock.codec");
     }
 
     protected boolean canBeReplaced(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.item.context.BlockPlaceContext p1) {

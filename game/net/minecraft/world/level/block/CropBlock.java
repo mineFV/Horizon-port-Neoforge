@@ -42,7 +42,7 @@ public class CropBlock extends net.minecraft.world.level.block.BushBlock impleme
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.CropBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CropBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("CropBlock.codec");
     }
 
     protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {

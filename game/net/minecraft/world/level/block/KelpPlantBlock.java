@@ -16,7 +16,7 @@ public class KelpPlantBlock extends net.minecraft.world.level.block.GrowingPlant
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.KelpPlantBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.KelpPlantBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("KelpPlantBlock.codec");
     }
 
     protected net.minecraft.world.level.material.FluidState getFluidState(net.minecraft.world.level.block.state.BlockState p0) {

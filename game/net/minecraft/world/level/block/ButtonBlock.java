@@ -32,7 +32,7 @@ public class ButtonBlock extends net.minecraft.world.level.block.FaceAttachedHor
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.ButtonBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.ButtonBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("ButtonBlock.codec");
     }
 
     protected void playSound(net.minecraft.world.entity.player.Player p0, net.minecraft.world.level.LevelAccessor p1, net.minecraft.core.BlockPos p2, boolean p3) {

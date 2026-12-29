@@ -19,7 +19,7 @@ public class TrialSpawnerBlock extends net.minecraft.world.level.block.BaseEntit
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.TrialSpawnerBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TrialSpawnerBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("TrialSpawnerBlock.codec");
     }
 
     public void appendHoverText(net.minecraft.world.item.ItemStack p0, net.minecraft.world.item.Item.TooltipContext p1, java.util.List<net.minecraft.network.chat.Component> p2, net.minecraft.world.item.TooltipFlag p3) {

@@ -31,7 +31,7 @@ public class VineBlock extends net.minecraft.world.level.block.Block implements 
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.VineBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.VineBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("VineBlock.codec");
     }
 
     protected boolean canBeReplaced(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.item.context.BlockPlaceContext p1) {

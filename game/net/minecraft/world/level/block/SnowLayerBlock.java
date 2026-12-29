@@ -19,7 +19,7 @@ public class SnowLayerBlock extends net.minecraft.world.level.block.Block {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.SnowLayerBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SnowLayerBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("SnowLayerBlock.codec");
     }
 
     protected boolean canBeReplaced(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.item.context.BlockPlaceContext p1) {

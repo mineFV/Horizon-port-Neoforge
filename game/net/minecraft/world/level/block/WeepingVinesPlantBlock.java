@@ -8,7 +8,7 @@ public class WeepingVinesPlantBlock extends net.minecraft.world.level.block.Grow
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.WeepingVinesPlantBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WeepingVinesPlantBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("WeepingVinesPlantBlock.codec");
     }
 
     protected net.minecraft.world.level.block.GrowingPlantHeadBlock getHeadBlock() {

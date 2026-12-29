@@ -8,7 +8,7 @@ public class DropExperienceBlock extends net.minecraft.world.level.block.Block {
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.DropExperienceBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DropExperienceBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("DropExperienceBlock.codec");
     }
 
     public int getExpDrop(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelAccessor p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.entity.BlockEntity p3, net.minecraft.world.entity.Entity p4, net.minecraft.world.item.ItemStack p5) {

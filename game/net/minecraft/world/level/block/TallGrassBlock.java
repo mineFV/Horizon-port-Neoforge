@@ -25,6 +25,6 @@ public class TallGrassBlock extends net.minecraft.world.level.block.BushBlock im
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.TallGrassBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TallGrassBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("TallGrassBlock.codec");
     }
 }

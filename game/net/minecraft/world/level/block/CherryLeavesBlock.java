@@ -9,7 +9,7 @@ public class CherryLeavesBlock extends net.minecraft.world.level.block.LeavesBlo
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.CherryLeavesBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CherryLeavesBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("CherryLeavesBlock.codec");
     }
 
     public void animateTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {

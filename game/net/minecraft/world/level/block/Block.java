@@ -24,6 +24,11 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
         registerDefaultState(stateDefinition.any());
     }
 
+    @Override
+    protected com.mojang.serialization.MapCodec<? extends Block> codec() {
+        return simpleCodec(Block::new);
+    }
+
     /** The properties its states have: none here, a mod's block adds its own. */
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<Block, BlockState> builder) {}
 

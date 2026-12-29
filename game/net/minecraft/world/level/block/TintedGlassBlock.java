@@ -8,7 +8,7 @@ public class TintedGlassBlock extends net.minecraft.world.level.block.Transparen
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.TintedGlassBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TintedGlassBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("TintedGlassBlock.codec");
     }
 
     protected int getLightBlock(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2) {

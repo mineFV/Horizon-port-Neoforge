@@ -40,7 +40,7 @@ public class PinkPetalsBlock extends net.minecraft.world.level.block.BushBlock i
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.PinkPetalsBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PinkPetalsBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("PinkPetalsBlock.codec");
     }
 
     public boolean canBeReplaced(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.item.context.BlockPlaceContext p1) {

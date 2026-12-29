@@ -8,7 +8,7 @@ public class TwistingVinesBlock extends net.minecraft.world.level.block.GrowingP
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.TwistingVinesBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TwistingVinesBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("TwistingVinesBlock.codec");
     }
 
     protected boolean canGrowInto(net.minecraft.world.level.block.state.BlockState p0) {

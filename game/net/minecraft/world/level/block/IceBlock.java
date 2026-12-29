@@ -8,7 +8,7 @@ public class IceBlock extends net.minecraft.world.level.block.HalfTransparentBlo
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.IceBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.IceBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("IceBlock.codec");
     }
 
     public void playerDestroy(net.minecraft.world.level.Level p0, net.minecraft.world.entity.player.Player p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, net.minecraft.world.level.block.entity.BlockEntity p4, net.minecraft.world.item.ItemStack p5) {

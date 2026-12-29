@@ -1188,6 +1188,12 @@ public final class HorizonBridge {
 
     /** A block entity of the mod's drawn by its own renderer, in that light: what it draws is written down (HorizonDrawing). */
     public static boolean clientBlock(BlockEntity blockEntity, float partialTick, int light) {
+        if (own() != null && (net.neoforged.neoforge.network.registration.HorizonPayloads.away || CLIENTS.contains(blockEntity.getBlockState().getBlock()))) {
+            String mod = own().getModId();
+            net.minecraft.client.HorizonClient.colours(event -> client(mod, event));
+            int[] tints = net.minecraft.client.HorizonClient.tints(blockEntity);
+            net.minecraft.client.gui.HorizonDrawing.world(net.minecraft.client.gui.HorizonDrawing.WORLD_TINT, null, null, null, null, tints == null ? new int[0] : tints);
+        }
         return net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher.HORIZON.horizonRender(blockEntity, partialTick, light);
     }
 
@@ -1247,6 +1253,13 @@ public final class HorizonBridge {
         return entityBlock.getTicker(LEVEL, state, entity.getType());
     }
 
+    /** The one whose turn it is, which Horizon has out of its chunk meanwhile (LevelChunk.getBlockEntities); null between two. */
+    private static BlockEntity turn;
+
+    public static BlockEntity ticking() {
+        return turn;
+    }
+
     /** One tick of a block entity with its ticker, as the level runs it. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static void tickWith(BlockEntityTicker ticker, BlockEntity entity) {
@@ -1257,7 +1270,13 @@ public final class HorizonBridge {
         // Told when it is another alone, as a chunk tells it: what the mod does then isn't little (Mekanism's looks at all its sides).
         if (state.getBlock() != own.getBlock()) state = own;
         else if (state != own) entity.setBlockState(state);
-        ticker.tick(LEVEL, entity.getBlockPos(), state, entity);
+        BlockEntity before = turn;
+        turn = entity;
+        try {
+            ticker.tick(LEVEL, entity.getBlockPos(), state, entity);
+        } finally {
+            turn = before;
+        }
     }
 
     public static CompoundTag save(BlockEntity entity) {
@@ -1275,8 +1294,18 @@ public final class HorizonBridge {
         if (own() == null || !net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) return null;
         String mod = own().getModId();
         net.minecraft.client.HorizonClient.colours(event -> client(mod, event));
-        return net.minecraft.client.HorizonClient.tints(entity);
+        if (CLIENTS.contains(entity.getBlockState().getBlock())) return null;
+        try {
+            return net.minecraft.client.HorizonClient.tints(entity);
+        } catch (UnsupportedOperationException ex) {
+            // By the biome, or by what the game colours: the client asks for them as it draws it (clientBlock).
+            CLIENTS.add(entity.getBlockState().getBlock());
+            return null;
+        }
     }
+
+    /** The mod's blocks whose colours a server can't tell. */
+    private static final java.util.Set<net.minecraft.world.level.block.Block> CLIENTS = new java.util.HashSet<>();
 
     /**
      * What the item a broken block drops takes of its block entity, as the block's loot table copies it (`copies`, commas

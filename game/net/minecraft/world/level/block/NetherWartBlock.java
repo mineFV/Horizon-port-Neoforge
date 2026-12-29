@@ -22,7 +22,7 @@ public class NetherWartBlock extends net.minecraft.world.level.block.BushBlock {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.NetherWartBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.NetherWartBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("NetherWartBlock.codec");
     }
 
     public net.minecraft.world.item.ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {

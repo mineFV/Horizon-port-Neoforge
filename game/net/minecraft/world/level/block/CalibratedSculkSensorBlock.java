@@ -27,7 +27,7 @@ public class CalibratedSculkSensorBlock extends net.minecraft.world.level.block.
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.CalibratedSculkSensorBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CalibratedSculkSensorBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("CalibratedSculkSensorBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

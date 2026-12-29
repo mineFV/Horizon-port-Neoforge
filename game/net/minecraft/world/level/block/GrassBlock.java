@@ -25,6 +25,6 @@ public class GrassBlock extends net.minecraft.world.level.block.SpreadingSnowyDi
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.GrassBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.GrassBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("GrassBlock.codec");
     }
 }

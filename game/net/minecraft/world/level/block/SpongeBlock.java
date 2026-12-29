@@ -14,7 +14,7 @@ public class SpongeBlock extends net.minecraft.world.level.block.Block {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.SpongeBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SpongeBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("SpongeBlock.codec");
     }
 
     protected void onPlace(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {

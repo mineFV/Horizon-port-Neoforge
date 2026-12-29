@@ -17,6 +17,6 @@ public class RootsBlock extends net.minecraft.world.level.block.BushBlock {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.RootsBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RootsBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("RootsBlock.codec");
     }
 }

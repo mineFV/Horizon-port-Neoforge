@@ -12,6 +12,6 @@ public class BaseCoralFanBlock extends net.minecraft.world.level.block.BaseCoral
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.BaseCoralFanBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BaseCoralFanBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("BaseCoralFanBlock.codec");
     }
 }

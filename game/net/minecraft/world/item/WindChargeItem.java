@@ -16,6 +16,10 @@ public class WindChargeItem extends net.minecraft.world.item.Item implements net
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.WindChargeItem.asProjectile");
     }
 
+    public net.minecraft.world.item.ProjectileItem.DispenseConfig createDispenseConfig() {
+        return net.minecraft.world.item.ProjectileItem.DispenseConfig.builder().positionFunction((source, direction) -> net.minecraft.world.level.block.DispenserBlock.getDispensePosition(source, 1.0, net.minecraft.world.phys.Vec3.ZERO)).uncertainty(6.6666665F).power(1.0F).overrideDispenseEvent(1051).build();
+    }
+
     public void shoot(net.minecraft.world.entity.projectile.Projectile p0, double p1, double p2, double p3, float p4, float p5) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.WindChargeItem.shoot");
     }

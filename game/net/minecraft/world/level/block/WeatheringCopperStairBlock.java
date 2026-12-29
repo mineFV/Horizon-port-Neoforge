@@ -16,7 +16,7 @@ public class WeatheringCopperStairBlock extends net.minecraft.world.level.block.
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.WeatheringCopperStairBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WeatheringCopperStairBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("WeatheringCopperStairBlock.codec");
     }
 
     protected boolean isRandomlyTicking(net.minecraft.world.level.block.state.BlockState p0) {

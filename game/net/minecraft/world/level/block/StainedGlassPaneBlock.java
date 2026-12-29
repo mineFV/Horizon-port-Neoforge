@@ -12,7 +12,7 @@ public class StainedGlassPaneBlock extends net.minecraft.world.level.block.IronB
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.StainedGlassPaneBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.StainedGlassPaneBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("StainedGlassPaneBlock.codec");
     }
 
     public net.minecraft.world.item.DyeColor getColor() {

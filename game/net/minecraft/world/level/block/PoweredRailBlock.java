@@ -34,7 +34,7 @@ public class PoweredRailBlock extends net.minecraft.world.level.block.BaseRailBl
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.PoweredRailBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PoweredRailBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("PoweredRailBlock.codec");
     }
 
     protected void registerDefaultState() {

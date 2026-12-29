@@ -35,7 +35,7 @@ public class BarrelBlock extends net.minecraft.world.level.block.BaseEntityBlock
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.BarrelBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BarrelBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("BarrelBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

@@ -22,7 +22,7 @@ public class StandingSignBlock extends net.minecraft.world.level.block.SignBlock
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.StandingSignBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.StandingSignBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("StandingSignBlock.codec");
     }
 
     protected net.minecraft.world.level.block.state.BlockState updateShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.core.Direction p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.LevelAccessor p3, net.minecraft.core.BlockPos p4, net.minecraft.core.BlockPos p5) {

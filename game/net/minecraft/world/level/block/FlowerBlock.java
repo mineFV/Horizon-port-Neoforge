@@ -17,7 +17,7 @@ public class FlowerBlock extends net.minecraft.world.level.block.BushBlock imple
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.FlowerBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.FlowerBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("FlowerBlock.codec");
     }
 
     public net.minecraft.world.item.component.SuspiciousStewEffects getSuspiciousEffects() {

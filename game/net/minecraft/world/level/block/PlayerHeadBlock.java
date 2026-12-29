@@ -9,6 +9,6 @@ public class PlayerHeadBlock extends net.minecraft.world.level.block.SkullBlock 
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.PlayerHeadBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PlayerHeadBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("PlayerHeadBlock.codec");
     }
 }

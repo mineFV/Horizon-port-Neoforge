@@ -21,7 +21,7 @@ public class CakeBlock extends net.minecraft.world.level.block.Block {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.CakeBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CakeBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("CakeBlock.codec");
     }
 
     protected static net.minecraft.world.InteractionResult eat(net.minecraft.world.level.LevelAccessor p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.entity.player.Player p3) {

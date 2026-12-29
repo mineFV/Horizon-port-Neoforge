@@ -24,7 +24,7 @@ public class RedstoneTorchBlock extends net.minecraft.world.level.block.BaseTorc
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.RedstoneTorchBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedstoneTorchBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("RedstoneTorchBlock.codec");
     }
 
     protected void onPlace(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {

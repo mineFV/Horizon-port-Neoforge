@@ -26,7 +26,7 @@ public class ChiseledBookShelfBlock extends net.minecraft.world.level.block.Base
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.ChiseledBookShelfBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.ChiseledBookShelfBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("ChiseledBookShelfBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

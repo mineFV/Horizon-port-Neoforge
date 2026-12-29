@@ -46,6 +46,9 @@ public final class HorizonDrawing {
     /** A block drawn as its model is, under a whole matrix: its id, then a line of what its block entity's data says; its light. */
     public static final int WORLD_BLOCK = 24;
 
+    /** The colours of the faces of a block entity's block, by their tint index, which only a client knows (HorizonBridge.tints): numbers. */
+    public static final int WORLD_TINT = 25;
+
     /** Where a block entity's renderer draws, from its block's corner: min x, y, z then max x, y, z. */
     public static final int BOUNDS = 23;
 

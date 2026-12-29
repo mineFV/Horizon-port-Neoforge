@@ -12,7 +12,7 @@ public class EndGatewayBlock extends net.minecraft.world.level.block.BaseEntityB
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.EndGatewayBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.EndGatewayBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("EndGatewayBlock.codec");
     }
 
     protected boolean canBeReplaced(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.material.Fluid p1) {

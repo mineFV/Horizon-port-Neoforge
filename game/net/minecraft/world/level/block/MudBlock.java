@@ -8,7 +8,7 @@ public class MudBlock extends net.minecraft.world.level.block.Block {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.MudBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.MudBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("MudBlock.codec");
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.world.phys.shapes.CollisionContext p3) {

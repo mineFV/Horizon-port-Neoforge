@@ -8,7 +8,7 @@ public class SculkBlock extends net.minecraft.world.level.block.DropExperienceBl
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.SculkBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("SculkBlock.codec");
     }
 
     public boolean canChangeBlockStateOnSpread() {

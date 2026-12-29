@@ -26,7 +26,7 @@ public class ComparatorBlock extends net.minecraft.world.level.block.DiodeBlock 
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.ComparatorBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.ComparatorBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("ComparatorBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState updateShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.core.Direction p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.LevelAccessor p3, net.minecraft.core.BlockPos p4, net.minecraft.core.BlockPos p5) {

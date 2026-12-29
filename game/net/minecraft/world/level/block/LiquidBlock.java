@@ -26,6 +26,12 @@ public class LiquidBlock extends Block implements BucketPickup {
     public static final IntegerProperty LEVEL = BlockStateProperties.LEVEL;
     public final FlowingFluid fluid;
 
+    /** Read by the game's data generators alone (BlockBehaviour.simpleCodec). */
+    @Override
+    public com.mojang.serialization.MapCodec<LiquidBlock> codec() {
+        return com.mojang.serialization.HorizonCodecs.gameMap("LiquidBlock.codec");
+    }
+
     public LiquidBlock(FlowingFluid fluid, BlockBehaviour.Properties properties) {
         super(properties);
         this.fluid = fluid;

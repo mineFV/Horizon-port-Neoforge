@@ -52,7 +52,7 @@ public class ChestBlock extends net.minecraft.world.level.block.AbstractChestBlo
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.ChestBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.ChestBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("ChestBlock.codec");
     }
 
     protected net.minecraft.world.level.block.state.BlockState updateShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.core.Direction p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.LevelAccessor p3, net.minecraft.core.BlockPos p4, net.minecraft.core.BlockPos p5) {
@@ -100,6 +100,7 @@ public class ChestBlock extends net.minecraft.world.level.block.AbstractChestBlo
     }
 
     protected net.minecraft.world.MenuProvider getMenuProvider(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getMenuProvider(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.ChestBlock.getMenuProvider");
     }
 

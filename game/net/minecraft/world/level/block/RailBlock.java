@@ -28,7 +28,7 @@ public class RailBlock extends net.minecraft.world.level.block.BaseRailBlock {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.RailBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RailBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("RailBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.properties.Property<net.minecraft.world.level.block.state.properties.RailShape> getShapeProperty() {

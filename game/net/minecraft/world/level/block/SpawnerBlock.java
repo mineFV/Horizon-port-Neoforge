@@ -12,7 +12,7 @@ public class SpawnerBlock extends net.minecraft.world.level.block.BaseEntityBloc
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.SpawnerBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SpawnerBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("SpawnerBlock.codec");
     }
 
     public void appendHoverText(net.minecraft.world.item.ItemStack p0, net.minecraft.world.item.Item.TooltipContext p1, java.util.List<net.minecraft.network.chat.Component> p2, net.minecraft.world.item.TooltipFlag p3) {

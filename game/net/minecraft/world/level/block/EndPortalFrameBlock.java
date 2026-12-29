@@ -27,7 +27,7 @@ public class EndPortalFrameBlock extends net.minecraft.world.level.block.Block {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.EndPortalFrameBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.EndPortalFrameBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("EndPortalFrameBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

@@ -33,7 +33,7 @@ public class DetectorRailBlock extends net.minecraft.world.level.block.BaseRailB
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.DetectorRailBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DetectorRailBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("DetectorRailBlock.codec");
     }
 
     protected void registerDefaultState() {

@@ -12,6 +12,6 @@ public class ColoredFallingBlock extends net.minecraft.world.level.block.Falling
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.ColoredFallingBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.ColoredFallingBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("ColoredFallingBlock.codec");
     }
 }

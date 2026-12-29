@@ -10,7 +10,7 @@ public class TorchBlock extends net.minecraft.world.level.block.BaseTorchBlock {
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.TorchBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TorchBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("TorchBlock.codec");
     }
 
     public void animateTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {

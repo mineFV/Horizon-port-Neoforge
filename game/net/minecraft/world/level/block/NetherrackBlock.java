@@ -24,6 +24,6 @@ public class NetherrackBlock extends net.minecraft.world.level.block.Block imple
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.NetherrackBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.NetherrackBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("NetherrackBlock.codec");
     }
 }

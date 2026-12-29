@@ -8,7 +8,7 @@ public class PoweredBlock extends net.minecraft.world.level.block.Block {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.PoweredBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PoweredBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("PoweredBlock.codec");
     }
 
     protected boolean isSignalSource(net.minecraft.world.level.block.state.BlockState p0) {

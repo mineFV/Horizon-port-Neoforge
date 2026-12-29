@@ -875,7 +875,7 @@ final class BridgeRust {
             /// A piece of what a renderer of the mod's drew (HorizonPainter): `kind` 20 corners (`text` their texture, or "atlas" and a
             /// sprite's name for each four; `places` x, y, z, u, v for each; `numbers` how they are drawn, then a colour and a light for
             /// each), 21 a stack under a matrix (`text` how it is shown; its light, its seed), 22 a text under a matrix (`places` where;
-            /// its colour, its flags, what is behind it, its light), 23 how far what is drawn goes (`places`).
+            /// its colour, its flags, what is behind it, its light), 23 how far what is drawn goes (`places`), 25 the colours of its block's faces (`numbers`).
             #[derive(Clone, Debug)]
             pub struct Painted {
                 pub kind: i32,

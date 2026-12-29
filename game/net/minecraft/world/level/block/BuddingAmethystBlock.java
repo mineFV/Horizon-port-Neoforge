@@ -9,7 +9,7 @@ public class BuddingAmethystBlock extends net.minecraft.world.level.block.Amethy
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.BuddingAmethystBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BuddingAmethystBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("BuddingAmethystBlock.codec");
     }
 
     protected void randomTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {

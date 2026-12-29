@@ -2057,6 +2057,12 @@ final class SdkRust {
                     .chunk_ref(host, [x.parse().ok()?, z.parse().ok()?])
                     .is_some_and(|chunk| chunk.loaded(host))
                     .to_string(),
+                ["blockentities", x, z] => {
+                    let (x, z) = (x.parse::<i32>().ok()? << 4, z.parse::<i32>().ok()? << 4);
+                    let (low, height) = level.height(host)?;
+                    let all = level.block_entities(host, [x, low, z], [x + 16, low + height, z + 16])?;
+                    all.iter().map(|b| format!("{} {} {}", b.pos[0], b.pos[1], b.pos[2])).collect::<Vec<_>>().join(";")
+                }
                 ["isloaded", x, y, z] => level.is_loaded(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).to_string(),
                 ["bounds", x, y, z] => level.in_world_bounds(host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?])?.to_string(),
                 ["height"] => {
@@ -3681,7 +3687,9 @@ final class SdkRust {
                     } else if let Some(tinted) = types::TINTED.iter().find(|t| t.0 == event.block) {
                         let states = host.block_states();
                         let of = |name: &str| event.state.property(&states, name).ok().flatten().map(str::to_string);
-                        if looks::draw_tinted(&mut *event.draw, tinted.1, &of, &event.entity.nbt) && own != Some(true) {
+                        // Its server said no colour: this client's own Java may, by the biome or by what the game colours.
+                        let (here, known) = if event.entity.nbt.get(&key("horizon:tint")).is_some() { (None, true) } else { let (here, known) = draws::tints(event); (Some(here), known) };
+                        if looks::draw_tinted(&mut *event.draw, tinted.1, &of, &event.entity.nbt, here) && known && own != Some(true) {
                             event.draw.keep();
                         }
                     } else if let Some(&(block, layer, sprite, parts)) = types::LAYERED.iter().find(|l| l.0 == event.block).filter(|_| own != Some(true)) {

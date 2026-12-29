@@ -28,7 +28,7 @@ public class VaultBlock extends net.minecraft.world.level.block.BaseEntityBlock 
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.VaultBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.VaultBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("VaultBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

@@ -28,7 +28,7 @@ public class SkullBlock extends net.minecraft.world.level.block.AbstractSkullBlo
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.SkullBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SkullBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("SkullBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

@@ -15,7 +15,7 @@ public class LayeredCauldronBlock extends net.minecraft.world.level.block.Abstra
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.LayeredCauldronBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LayeredCauldronBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("LayeredCauldronBlock.codec");
     }
 
     protected void entityInside(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3) {

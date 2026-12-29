@@ -12,7 +12,7 @@ public class GlazedTerracottaBlock extends net.minecraft.world.level.block.Horiz
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.GlazedTerracottaBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.GlazedTerracottaBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("GlazedTerracottaBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

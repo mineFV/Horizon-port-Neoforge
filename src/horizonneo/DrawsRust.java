@@ -56,6 +56,8 @@ final class DrawsRust {
                 drawn: HashMap<[i32; 3], Vec<Made>>,
                 /// How far each draws from its block's corner.
                 bounds: HashMap<[i32; 3], [f32; 6]>,
+                /// The colours the mod's Java gives a block's faces here, where its server couldn't say them (HorizonBridge.tints); whether they were asked for since they were last drawn.
+                tints: HashMap<[i32; 3], (Vec<i32>, bool)>,
                 /// The mod's own entities Horizon drew in this frame, for the next, by its number; what was drawn of each; and where each was
                 /// at the last two ticks of the client's.
                 seen: BTreeMap<u32, Seen>,
@@ -321,6 +323,9 @@ final class DrawsRust {
                     }
                     if let Some(b) = now.iter().find(|p| p.kind == 23).and_then(|p| p.places.first_chunk::<6>()) {
                         w.bounds.insert(pos, *b);
+                    }
+                    if let Some(t) = now.iter().find(|p| p.kind == 25) {
+                        w.tints.insert(pos, (t.numbers.clone(), true));
                     }
                     w.drawn.insert(pos, now.into_iter().filter_map(|p| made(host, p)).collect());
                 }
@@ -740,6 +745,23 @@ final class DrawsRust {
                 }
             }
 
+            /// The colours of a block's faces by their tint index, as the mod's Java gives them on this client; and whether they are of now: asked for again in the next frame otherwise.
+            pub fn tints(event: &BlockEntitySubmitEvent<'_>) -> (Vec<i32>, bool) {
+                let light = event.draw.light();
+                let mut kept = world();
+                let Some(w) = kept.as_mut() else {
+                    return (Vec::new(), false);
+                };
+                let known = w.tints.get_mut(&event.pos).map(|(tints, fresh)| (tints.clone(), std::mem::take(fresh)));
+                match known {
+                    Some((tints, true)) => (tints, true),
+                    old => {
+                        w.wanted.insert(event.pos, ours(light));
+                        (old.unwrap_or_default().0, false)
+                    }
+                }
+            }
+
             /// A piece as it is drawn when Horizon asks, what only the client can read of it read.
             enum Made {
                 Faces(Painted),
@@ -960,6 +982,11 @@ final class DrawsRust {
                             let id = host.block_entity(level, pos)?.kind(host)?.id(host);
                             bridge::found(state.split('[').next()?.to_string(), id, Compound::new());
                             "true".to_string()
+                        }
+                        // The colour this client gives the faces of a state there, as its biome and the player's options have it.
+                        ["blocktint", x, y, z, index, state] => {
+                            let state = host.block_state_id(&crate::ours(state))?;
+                            host.block_tint_color(state, index.parse().ok()?, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?]).map_or(-1, |rgb| rgb as i32).to_string()
                         }
                         ["surface", map, x, z] => {
                             let heights = host.client_surface_heights(&[(x.parse().ok()?, z.parse().ok()?)], crate::heightmap(map)?).ok()?;

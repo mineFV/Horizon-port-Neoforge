@@ -14,7 +14,7 @@ public class PressurePlateBlock extends net.minecraft.world.level.block.BasePres
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.PressurePlateBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PressurePlateBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("PressurePlateBlock.codec");
     }
 
     protected int getSignalForState(net.minecraft.world.level.block.state.BlockState p0) {

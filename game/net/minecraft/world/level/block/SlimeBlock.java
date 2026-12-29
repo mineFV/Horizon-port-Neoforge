@@ -8,7 +8,7 @@ public class SlimeBlock extends net.minecraft.world.level.block.HalfTransparentB
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.SlimeBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SlimeBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("SlimeBlock.codec");
     }
 
     public void stepOn(net.minecraft.world.level.Level p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.entity.Entity p3) {

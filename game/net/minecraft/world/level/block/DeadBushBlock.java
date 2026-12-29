@@ -17,6 +17,6 @@ public class DeadBushBlock extends net.minecraft.world.level.block.BushBlock imp
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.DeadBushBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DeadBushBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("DeadBushBlock.codec");
     }
 }

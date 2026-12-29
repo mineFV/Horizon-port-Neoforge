@@ -16,7 +16,7 @@ public class EnchantingTableBlock extends net.minecraft.world.level.block.BaseEn
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.EnchantingTableBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.EnchantingTableBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("EnchantingTableBlock.codec");
     }
 
     public void animateTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {
@@ -50,6 +50,7 @@ public class EnchantingTableBlock extends net.minecraft.world.level.block.BaseEn
     }
 
     protected net.minecraft.world.MenuProvider getMenuProvider(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getMenuProvider(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.EnchantingTableBlock.getMenuProvider");
     }
 

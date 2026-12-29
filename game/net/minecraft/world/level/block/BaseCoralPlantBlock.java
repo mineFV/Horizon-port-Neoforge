@@ -13,6 +13,6 @@ public class BaseCoralPlantBlock extends net.minecraft.world.level.block.BaseCor
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.BaseCoralPlantBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BaseCoralPlantBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("BaseCoralPlantBlock.codec");
     }
 }

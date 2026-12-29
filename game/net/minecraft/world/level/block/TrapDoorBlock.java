@@ -29,7 +29,7 @@ public class TrapDoorBlock extends net.minecraft.world.level.block.HorizontalDir
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.TrapDoorBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TrapDoorBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("TrapDoorBlock.codec");
     }
 
     protected void playSound(net.minecraft.world.entity.player.Player p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, boolean p3) {

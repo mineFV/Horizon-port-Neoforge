@@ -9,7 +9,7 @@ public class HayBlock extends net.minecraft.world.level.block.RotatedPillarBlock
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.HayBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HayBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("HayBlock.codec");
     }
 
     public void fallOn(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3, float p4) {

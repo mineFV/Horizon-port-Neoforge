@@ -310,8 +310,8 @@ final class LooksRust {
             }
 
             /// Such a block's coloured faces, drawn by its block entity: those of its state's variant, turned as its blockstate turns its model, each in its model's own way, in the colour the
-            /// mod's Java gave (HorizonBridge.save: by the faces' tint index, the first it gives one for); in none, as they are. Whether all were.
-            pub fn draw_tinted(draw: &mut dyn BlockEntityDrawContext, faces: &[(&str, &str, &str, i32, i32)], state: &dyn Fn(&str) -> Option<String>, nbt: &Compound) -> bool {
+            /// mod's Java gave (HorizonBridge.save, or on this client, `here`: by the faces' tint index, the first it gives one for); in none, as they are. Whether all were.
+            pub fn draw_tinted(draw: &mut dyn BlockEntityDrawContext, faces: &[(&str, &str, &str, i32, i32)], state: &dyn Fn(&str) -> Option<String>, nbt: &Compound, here: Option<Vec<i32>>) -> bool {
                 let its = |key: &str| key.is_empty() || key.split(',').all(|pair| pair.split_once('=').is_some_and(|(name, value)| state(name).as_deref() == Some(value)));
                 let Some(&(_, model, other, x, y)) = faces.iter().find(|f| its(f.0)) else {
                     return true;
@@ -325,10 +325,12 @@ final class LooksRust {
                     return false;
                 };
                 let mut options = TerrainModelOptions::default();
-                if let Some(Tag::IntArray(colors)) = nbt.get(&crate::key("horizon:tint")) {
-                    if let Some(color) = colors.iter().find(|c| **c != -1) {
-                        options = options.with_tint(*color as u32 & 0xFFFFFF);
-                    }
+                let told = match nbt.get(&crate::key("horizon:tint")) {
+                    Some(Tag::IntArray(colors)) => Some(colors.clone()),
+                    _ => here,
+                };
+                if let Some(color) = told.iter().flatten().find(|c| **c != -1) {
+                    options = options.with_tint(*color as u32 & 0xFFFFFF);
                 }
                 draw.push();
                 draw.rotate_about([0.0, 1.0, 0.0], -y as f32, [0.5; 3]);

@@ -35,7 +35,7 @@ public class PistonBaseBlock extends net.minecraft.world.level.block.Directional
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.piston.PistonBaseBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.piston.PistonBaseBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("PistonBaseBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

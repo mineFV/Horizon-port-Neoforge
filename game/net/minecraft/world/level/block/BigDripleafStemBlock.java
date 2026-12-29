@@ -41,7 +41,7 @@ public class BigDripleafStemBlock extends net.minecraft.world.level.block.Horizo
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.BigDripleafStemBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BigDripleafStemBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("BigDripleafStemBlock.codec");
     }
 
     protected net.minecraft.world.level.block.state.BlockState updateShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.core.Direction p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.LevelAccessor p3, net.minecraft.core.BlockPos p4, net.minecraft.core.BlockPos p5) {

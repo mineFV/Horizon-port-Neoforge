@@ -25,6 +25,6 @@ public class MangroveLeavesBlock extends net.minecraft.world.level.block.LeavesB
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.MangroveLeavesBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.MangroveLeavesBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("MangroveLeavesBlock.codec");
     }
 }

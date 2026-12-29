@@ -8,7 +8,7 @@ public class WebBlock extends net.minecraft.world.level.block.Block implements n
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.WebBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WebBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("WebBlock.codec");
     }
 
     protected void entityInside(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3) {

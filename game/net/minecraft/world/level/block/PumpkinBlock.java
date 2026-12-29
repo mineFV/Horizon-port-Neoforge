@@ -8,7 +8,7 @@ public class PumpkinBlock extends net.minecraft.world.level.block.Block {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.PumpkinBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PumpkinBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("PumpkinBlock.codec");
     }
 
     protected net.minecraft.world.ItemInteractionResult useItemOn(net.minecraft.world.item.ItemStack p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.Level p2, net.minecraft.core.BlockPos p3, net.minecraft.world.entity.player.Player p4, net.minecraft.world.InteractionHand p5, net.minecraft.world.phys.BlockHitResult p6) {

@@ -25,7 +25,7 @@ public class GrindstoneBlock extends net.minecraft.world.level.block.FaceAttache
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.GrindstoneBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.GrindstoneBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("GrindstoneBlock.codec");
     }
 
     protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {
@@ -51,6 +51,7 @@ public class GrindstoneBlock extends net.minecraft.world.level.block.FaceAttache
     }
 
     protected net.minecraft.world.MenuProvider getMenuProvider(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getMenuProvider(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.GrindstoneBlock.getMenuProvider");
     }
 }

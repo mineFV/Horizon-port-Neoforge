@@ -17,7 +17,7 @@ public class InfestedRotatedPillarBlock extends net.minecraft.world.level.block.
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.InfestedRotatedPillarBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.InfestedRotatedPillarBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("InfestedRotatedPillarBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

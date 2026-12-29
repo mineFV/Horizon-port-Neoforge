@@ -16,7 +16,7 @@ public class DragonEggBlock extends net.minecraft.world.level.block.FallingBlock
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.DragonEggBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DragonEggBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("DragonEggBlock.codec");
     }
 
     protected boolean isPathfindable(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.pathfinder.PathComputationType p1) {

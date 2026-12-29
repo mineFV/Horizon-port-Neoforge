@@ -26,7 +26,7 @@ public class SculkCatalystBlock extends net.minecraft.world.level.block.BaseEnti
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.SculkCatalystBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkCatalystBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("SculkCatalystBlock.codec");
     }
 
     public net.minecraft.world.level.block.entity.BlockEntityTicker getTicker(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.block.entity.BlockEntityType p2) {

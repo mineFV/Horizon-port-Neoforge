@@ -2,6 +2,11 @@ package net.minecraft.world.level.block;
 
 /** The stand-in for the game's TntBlock: which block of the game's it is (HorizonGameBlocks); lit, it is Horizon's (IBlockExtension.onCaughtFire). */
 public class TntBlock extends Block {
+    @Override
+    public com.mojang.serialization.MapCodec<TntBlock> codec() {
+        return simpleCodec(TntBlock::new);
+    }
+
     public TntBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties properties) {
         super(properties);
     }

@@ -13,7 +13,7 @@ public class CarvedPumpkinBlock extends net.minecraft.world.level.block.Horizont
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.CarvedPumpkinBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CarvedPumpkinBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("CarvedPumpkinBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

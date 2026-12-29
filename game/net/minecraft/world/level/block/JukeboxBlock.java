@@ -18,7 +18,7 @@ public class JukeboxBlock extends net.minecraft.world.level.block.BaseEntityBloc
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.JukeboxBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.JukeboxBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("JukeboxBlock.codec");
     }
 
     public void setPlacedBy(net.minecraft.world.level.Level p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.entity.LivingEntity p3, net.minecraft.world.item.ItemStack p4) {

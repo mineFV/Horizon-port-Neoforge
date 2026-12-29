@@ -20,7 +20,7 @@ public class LightBlock extends net.minecraft.world.level.block.Block implements
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.LightBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LightBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("LightBlock.codec");
     }
 
     public static net.minecraft.world.item.ItemStack setLightOnStack(net.minecraft.world.item.ItemStack p0, int p1) {

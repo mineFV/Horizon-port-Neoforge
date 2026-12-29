@@ -16,7 +16,7 @@ public class EndPortalBlock extends net.minecraft.world.level.block.BaseEntityBl
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.EndPortalBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.EndPortalBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("EndPortalBlock.codec");
     }
 
     protected boolean canBeReplaced(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.material.Fluid p1) {

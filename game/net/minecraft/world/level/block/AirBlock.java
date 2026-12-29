@@ -12,7 +12,7 @@ public class AirBlock extends net.minecraft.world.level.block.Block {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.AirBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.AirBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("AirBlock.codec");
     }
 
     protected net.minecraft.world.level.block.RenderShape getRenderShape(net.minecraft.world.level.block.state.BlockState p0) {

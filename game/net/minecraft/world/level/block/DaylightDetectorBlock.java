@@ -23,7 +23,7 @@ public class DaylightDetectorBlock extends net.minecraft.world.level.block.BaseE
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.DaylightDetectorBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DaylightDetectorBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("DaylightDetectorBlock.codec");
     }
 
     public net.minecraft.world.level.block.entity.BlockEntityTicker getTicker(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.level.block.entity.BlockEntityType p2) {

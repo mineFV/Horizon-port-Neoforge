@@ -26,7 +26,7 @@ public class CaveVinesBlock extends net.minecraft.world.level.block.GrowingPlant
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.CaveVinesBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CaveVinesBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("CaveVinesBlock.codec");
     }
 
     public net.minecraft.world.item.ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2) {

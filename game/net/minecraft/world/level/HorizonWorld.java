@@ -269,6 +269,26 @@ public final class HorizonWorld {
         return all;
     }
 
+    /** Where the block entities of a chunk are ("blockentities": three numbers each); none while it isn't loaded. */
+    public static java.util.List<BlockPos> blockEntities(BlockGetter level, int x, int z) {
+        String said = ask(level, "blockentities " + x + " " + z);
+        java.util.List<BlockPos> all = new java.util.ArrayList<>();
+        if (said == null) throw new UnsupportedOperationException("no world says what block entities a chunk has (horizon-port-neoforge)");
+        for (String one : said.split(";")) {
+            if (one.isEmpty()) continue;
+            String[] w = one.split(" ");
+            all.add(new BlockPos(Integer.parseInt(w[0]), Integer.parseInt(w[1]), Integer.parseInt(w[2])));
+        }
+        return all;
+    }
+
+    /** The colour Horizon's client gives the faces of that index of a state, were it there ("blocktint"): -1, none. */
+    public static int tint(BlockGetter level, BlockPos pos, String state, int index) {
+        String said = ask(level, "blocktint " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " " + index + " " + state);
+        if (said == null) throw new UnsupportedOperationException("a biome's colours are the client's to say (horizon-port-neoforge)");
+        return Integer.parseInt(said);
+    }
+
     /** Whether the block there holds what is put on that face of it ("sturdy"). */
     public static boolean sturdy(BlockGetter level, BlockPos pos, net.minecraft.core.Direction face) {
         return did(level, "sturdy " + at(pos) + " " + face.getSerializedName());

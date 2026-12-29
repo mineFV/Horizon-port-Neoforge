@@ -48,7 +48,7 @@ public class ComposterBlock extends net.minecraft.world.level.block.Block implem
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.ComposterBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.ComposterBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("ComposterBlock.codec");
     }
 
     protected void onPlace(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3, boolean p4) {

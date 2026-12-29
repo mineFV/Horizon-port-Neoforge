@@ -11,6 +11,11 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 public class RotatedPillarBlock extends Block {
     public static final EnumProperty<Direction.Axis> AXIS = net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS;
 
+    @Override
+    public com.mojang.serialization.MapCodec<? extends RotatedPillarBlock> codec() {
+        return simpleCodec(RotatedPillarBlock::new);
+    }
+
     public RotatedPillarBlock(BlockBehaviour.Properties properties) {
         super(properties);
         if (!horizonOther()) registerDefaultState(defaultBlockState().setValue(AXIS, Direction.Axis.Y));

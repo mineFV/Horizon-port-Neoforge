@@ -8,7 +8,7 @@ public class AmethystBlock extends net.minecraft.world.level.block.Block {
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.AmethystBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.AmethystBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("AmethystBlock.codec");
     }
 
     protected void onProjectileHit(net.minecraft.world.level.Level p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.world.phys.BlockHitResult p2, net.minecraft.world.entity.projectile.Projectile p3) {

@@ -38,7 +38,7 @@ public class MovingPistonBlock extends net.minecraft.world.level.block.BaseEntit
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.piston.MovingPistonBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.piston.MovingPistonBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("MovingPistonBlock.codec");
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.world.phys.shapes.CollisionContext p3) {

@@ -24,6 +24,6 @@ public class MossBlock extends net.minecraft.world.level.block.Block implements 
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.MossBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.MossBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("MossBlock.codec");
     }
 }

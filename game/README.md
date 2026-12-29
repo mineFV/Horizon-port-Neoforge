@@ -1177,6 +1177,13 @@ What a stack may carry besides (2026-12-29, ValueKindsProbe): Unbreakable, Custo
 colour, a sound). Any other component of the game's is kept as its data are, and is the very one its constant names: a stack says whether it has one, and code that takes its value for the game's class fails there. Minecraft 26.3
 keeps a colour as a number alone and a model's number among others: read and written so (HorizonComponentCodecs).
 
+What most mods make as they load (2026-12-29, LoadingProbe, WiringProbe): a food and its effects, bounds of numbers, places of interest, the particles' kinds with a block's, an item's or a colour, every way to make a key; a block
+entity's ticker by its kind (BaseEntityBlock.createTickerHelper), a dispenser that throws what an item is thrown as, a stack's components from a patch, the block entities of a chunk ("blockentities": Horizon has the one whose turn
+it is out of its chunk meanwhile, and it is put back in). A block's codec is made and never read: the game's own data generators alone do.
+
+The colour of a biome's grass, leaves or water, or the one the game gives a block (BiomeColors, BlockColors), is the client's to say: a block of the mod's that has a block entity and is tinted so has its colours asked as the client
+draws it (HorizonBridge.tints and clientBlock, "blocktint"), any other as its server saves it. One without a block entity isn't tinted yet.
+
 What isn't here, and what it costs: BlockPos's getCenter and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),
 TagType, ResourceLocation's codecs and its readers (StringReader), ByIdMap.sparse. A call to one isn't translated; and when a virtual call through a wider type (Object, List...) may reach

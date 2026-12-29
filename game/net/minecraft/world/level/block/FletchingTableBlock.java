@@ -8,7 +8,7 @@ public class FletchingTableBlock extends net.minecraft.world.level.block.Craftin
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.FletchingTableBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.FletchingTableBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("FletchingTableBlock.codec");
     }
 
     protected net.minecraft.world.InteractionResult useWithoutItem(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.player.Player p3, net.minecraft.world.phys.BlockHitResult p4) {

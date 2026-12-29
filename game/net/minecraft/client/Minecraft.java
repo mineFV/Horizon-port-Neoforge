@@ -94,6 +94,15 @@ public class Minecraft extends net.minecraft.util.thread.ReentrantBlockableEvent
         return net.minecraft.client.resources.model.HorizonAssets.MANAGER;
     }
 
+    /** The mod's colours, and the game's by them. */
+    public net.minecraft.client.color.block.BlockColors getBlockColors() {
+        return HorizonClient.blockColors();
+    }
+
+    public net.minecraft.client.color.item.ItemColors getItemColors() {
+        return HorizonClient.itemColors();
+    }
+
     public net.minecraft.client.renderer.entity.ItemRenderer getItemRenderer() {
         return net.minecraft.client.renderer.entity.ItemRenderer.HORIZON;
     }

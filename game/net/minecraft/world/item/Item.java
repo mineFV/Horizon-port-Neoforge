@@ -244,6 +244,19 @@ public class Item implements FeatureElement, ItemLike, IItemExtension {
             return component(net.minecraft.core.component.DataComponents.FIRE_RESISTANT, net.minecraft.util.Unit.INSTANCE);
         }
 
+        public Properties food(net.minecraft.world.food.FoodProperties food) {
+            return component(net.minecraft.core.component.DataComponents.FOOD, food);
+        }
+
+        public Properties attributes(net.minecraft.world.item.component.ItemAttributeModifiers attributes) {
+            return component(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS, attributes);
+        }
+
+        /** Every feature a mod's item asks for is there: Horizon has the game's whole. */
+        public Properties requiredFeatures(net.minecraft.world.flag.FeatureFlag... requiredFeatures) {
+            return this;
+        }
+
         public Properties craftRemainder(Item item) {
             craftingRemainingItem = item;
             return this;

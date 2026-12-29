@@ -71,4 +71,16 @@ public class LevelChunk extends net.minecraft.world.level.chunk.ChunkAccess impl
     public boolean isEmpty() {
         return false;
     }
+
+    /** Those there now, the mod's and the game's, by where they are ("blockentities"). */
+    public java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.entity.BlockEntity> getBlockEntities() {
+        java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.entity.BlockEntity> all = new java.util.HashMap<>();
+        for (net.minecraft.core.BlockPos pos : net.minecraft.world.level.HorizonWorld.blockEntities(level, getPos().x, getPos().z)) {
+            net.minecraft.world.level.block.entity.BlockEntity there = getBlockEntity(pos);
+            if (there != null) all.put(pos, there);
+        }
+        net.minecraft.world.level.block.entity.BlockEntity own = net.minecraft.world.level.block.entity.HorizonBridge.ticking();
+        if (own != null && !own.isRemoved() && own.getLevel() == level && getPos().equals(new net.minecraft.world.level.ChunkPos(own.getBlockPos()))) all.put(own.getBlockPos().immutable(), own);
+        return all;
+    }
 }

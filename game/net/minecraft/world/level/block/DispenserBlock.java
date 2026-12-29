@@ -16,6 +16,11 @@ public class DispenserBlock extends net.minecraft.world.level.block.BaseEntityBl
         if (!horizonOther()) registerDefaultState(getStateDefinition().any().setValue(FACING, net.minecraft.core.Direction.NORTH).setValue(TRIGGERED, false));
     }
 
+    @Override
+    public com.mojang.serialization.MapCodec<? extends DispenserBlock> codec() {
+        return simpleCodec(DispenserBlock::new);
+    }
+
     // Its states, how it turns, and that a comparator reads it (observed: KindProbe).
     @Override
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, net.minecraft.world.level.block.state.BlockState> p0) {
@@ -56,6 +61,20 @@ public class DispenserBlock extends net.minecraft.world.level.block.BaseEntityBl
         synchronized (REGISTERED) {
             REGISTERED.put(p0.asItem(), p1);
         }
+    }
+
+    public static void registerProjectileBehavior(net.minecraft.world.level.ItemLike item) {
+        registerBehavior(item, new net.minecraft.core.dispenser.ProjectileDispenseBehavior(item.asItem()));
+    }
+
+    /** Before its mouth (Horizon's dispenser.rs, `dispense_position`; observed: LoadingProbe). */
+    public static net.minecraft.core.Position getDispensePosition(net.minecraft.core.dispenser.BlockSource source) {
+        return getDispensePosition(source, 0.7, net.minecraft.world.phys.Vec3.ZERO);
+    }
+
+    public static net.minecraft.core.Position getDispensePosition(net.minecraft.core.dispenser.BlockSource source, double multiplier, net.minecraft.world.phys.Vec3 offset) {
+        net.minecraft.core.Direction facing = source.state().getValue(FACING);
+        return source.center().add(multiplier * facing.getStepX() + offset.x(), multiplier * facing.getStepY() + offset.y(), multiplier * facing.getStepZ() + offset.z());
     }
 
     /** Not the game's API: the items one was registered for, by their ids' order. */

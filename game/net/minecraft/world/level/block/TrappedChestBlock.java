@@ -13,7 +13,7 @@ public class TrappedChestBlock extends net.minecraft.world.level.block.ChestBloc
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.TrappedChestBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TrappedChestBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("TrappedChestBlock.codec");
     }
 
     protected boolean isSignalSource(net.minecraft.world.level.block.state.BlockState p0) {

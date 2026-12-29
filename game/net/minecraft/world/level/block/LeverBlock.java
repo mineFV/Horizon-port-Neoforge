@@ -25,7 +25,7 @@ public class LeverBlock extends net.minecraft.world.level.block.FaceAttachedHori
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.LeverBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LeverBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("LeverBlock.codec");
     }
 
     protected static void playSound(net.minecraft.world.entity.player.Player p0, net.minecraft.world.level.LevelAccessor p1, net.minecraft.core.BlockPos p2, net.minecraft.world.level.block.state.BlockState p3) {

@@ -9,7 +9,7 @@ public class WitherSkullBlock extends net.minecraft.world.level.block.SkullBlock
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.WitherSkullBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WitherSkullBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("WitherSkullBlock.codec");
     }
 
     public void setPlacedBy(net.minecraft.world.level.Level p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.entity.LivingEntity p3, net.minecraft.world.item.ItemStack p4) {

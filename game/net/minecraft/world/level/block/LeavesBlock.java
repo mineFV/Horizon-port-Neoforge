@@ -33,7 +33,7 @@ public class LeavesBlock extends net.minecraft.world.level.block.Block implement
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.LeavesBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LeavesBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("LeavesBlock.codec");
     }
 
     protected net.minecraft.world.level.block.state.BlockState updateShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.core.Direction p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.LevelAccessor p3, net.minecraft.core.BlockPos p4, net.minecraft.core.BlockPos p5) {

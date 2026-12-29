@@ -13,6 +13,9 @@ public abstract class BaseFireBlock extends Block {
     /** What it does to what stands in it, which is Horizon's to do. */
     private final float fireDamage;
 
+    @Override
+    protected abstract com.mojang.serialization.MapCodec<? extends BaseFireBlock> codec();
+
     public BaseFireBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties properties, float fireDamage) {
         super(properties);
         this.fireDamage = fireDamage;

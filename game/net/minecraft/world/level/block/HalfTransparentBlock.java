@@ -8,7 +8,7 @@ public class HalfTransparentBlock extends net.minecraft.world.level.block.Block 
     }
 
     protected com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.HalfTransparentBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HalfTransparentBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("HalfTransparentBlock.codec");
     }
 
     protected boolean skipRendering(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.Direction p2) {

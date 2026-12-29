@@ -30,7 +30,7 @@ public class WallTorchBlock extends net.minecraft.world.level.block.TorchBlock {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.WallTorchBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WallTorchBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("WallTorchBlock.codec");
     }
 
     public java.lang.String getDescriptionId() {

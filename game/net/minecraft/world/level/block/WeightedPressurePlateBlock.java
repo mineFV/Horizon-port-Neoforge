@@ -13,7 +13,7 @@ public class WeightedPressurePlateBlock extends net.minecraft.world.level.block.
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.WeightedPressurePlateBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WeightedPressurePlateBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("WeightedPressurePlateBlock.codec");
     }
 
     protected int getSignalForState(net.minecraft.world.level.block.state.BlockState p0) {

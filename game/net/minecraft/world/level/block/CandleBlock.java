@@ -26,7 +26,7 @@ public class CandleBlock extends net.minecraft.world.level.block.AbstractCandleB
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.CandleBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CandleBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("CandleBlock.codec");
     }
 
     protected boolean canBeReplaced(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.item.context.BlockPlaceContext p1) {

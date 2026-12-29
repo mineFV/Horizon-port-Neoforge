@@ -37,7 +37,7 @@ public class CrafterBlock extends net.minecraft.world.level.block.BaseEntityBloc
     }
 
     protected com.mojang.serialization.MapCodec<net.minecraft.world.level.block.CrafterBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CrafterBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("CrafterBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

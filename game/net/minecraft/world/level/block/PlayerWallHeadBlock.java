@@ -9,6 +9,6 @@ public class PlayerWallHeadBlock extends net.minecraft.world.level.block.WallSku
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.PlayerWallHeadBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PlayerWallHeadBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("PlayerWallHeadBlock.codec");
     }
 }

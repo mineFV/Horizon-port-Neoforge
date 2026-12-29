@@ -8,7 +8,7 @@ public class SmithingTableBlock extends net.minecraft.world.level.block.Crafting
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.SmithingTableBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SmithingTableBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("SmithingTableBlock.codec");
     }
 
     protected net.minecraft.world.InteractionResult useWithoutItem(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.player.Player p3, net.minecraft.world.phys.BlockHitResult p4) {
@@ -17,6 +17,7 @@ public class SmithingTableBlock extends net.minecraft.world.level.block.Crafting
     }
 
     protected net.minecraft.world.MenuProvider getMenuProvider(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getMenuProvider(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SmithingTableBlock.getMenuProvider");
     }
 }

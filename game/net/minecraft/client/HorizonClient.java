@@ -170,6 +170,14 @@ public final class HorizonClient {
 
     private static boolean coloured;
 
+    static BlockColors blockColors() {
+        return BLOCK_COLORS;
+    }
+
+    static ItemColors itemColors() {
+        return ITEM_COLORS;
+    }
+
     /** The colours the mod gives its blocks (RegisterColorHandlersEvent.Block), asked once: as it is first drawn, or before, as one of its block entities is saved. */
     public static void colours(Consumer<Event> post) {
         if (coloured) return;

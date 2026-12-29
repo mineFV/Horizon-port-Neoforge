@@ -39,7 +39,7 @@ public class BedBlock extends net.minecraft.world.level.block.HorizontalDirectio
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.BedBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BedBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("BedBlock.codec");
     }
 
     public net.minecraft.world.item.DyeColor getColor() {

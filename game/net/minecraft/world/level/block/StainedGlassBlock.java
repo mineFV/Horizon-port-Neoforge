@@ -11,7 +11,7 @@ public class StainedGlassBlock extends net.minecraft.world.level.block.Transpare
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.StainedGlassBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.StainedGlassBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("StainedGlassBlock.codec");
     }
 
     public net.minecraft.world.item.DyeColor getColor() {

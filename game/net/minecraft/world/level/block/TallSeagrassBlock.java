@@ -27,7 +27,7 @@ public class TallSeagrassBlock extends net.minecraft.world.level.block.DoublePla
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.TallSeagrassBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TallSeagrassBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("TallSeagrassBlock.codec");
     }
 
     protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {

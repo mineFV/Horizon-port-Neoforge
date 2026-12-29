@@ -29,7 +29,7 @@ public class ScaffoldingBlock extends net.minecraft.world.level.block.Block impl
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.ScaffoldingBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.ScaffoldingBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("ScaffoldingBlock.codec");
     }
 
     protected boolean canBeReplaced(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.item.context.BlockPlaceContext p1) {

@@ -29,7 +29,7 @@ public class WallSignBlock extends net.minecraft.world.level.block.SignBlock {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.WallSignBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WallSignBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("WallSignBlock.codec");
     }
 
     public java.lang.String getDescriptionId() {

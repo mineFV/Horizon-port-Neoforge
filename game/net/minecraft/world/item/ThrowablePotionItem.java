@@ -15,4 +15,8 @@ public class ThrowablePotionItem extends net.minecraft.world.item.PotionItem imp
     public net.minecraft.world.entity.projectile.Projectile asProjectile(net.minecraft.world.level.Level p0, net.minecraft.core.Position p1, net.minecraft.world.item.ItemStack p2, net.minecraft.core.Direction p3) {
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.item.ThrowablePotionItem.asProjectile");
     }
+
+    public net.minecraft.world.item.ProjectileItem.DispenseConfig createDispenseConfig() {
+        return net.minecraft.world.item.ProjectileItem.DispenseConfig.builder().uncertainty(DispenseConfig.DEFAULT.uncertainty() * 0.5F).power(DispenseConfig.DEFAULT.power() * 1.25F).build();
+    }
 }

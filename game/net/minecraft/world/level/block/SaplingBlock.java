@@ -36,7 +36,7 @@ public class SaplingBlock extends net.minecraft.world.level.block.BushBlock impl
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.SaplingBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SaplingBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("SaplingBlock.codec");
     }
 
     protected void randomTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {

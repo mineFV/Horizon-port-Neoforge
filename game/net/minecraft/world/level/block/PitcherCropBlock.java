@@ -36,7 +36,7 @@ public class PitcherCropBlock extends net.minecraft.world.level.block.DoublePlan
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.PitcherCropBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PitcherCropBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("PitcherCropBlock.codec");
     }
 
     public boolean canBeReplaced(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.item.context.BlockPlaceContext p1) {

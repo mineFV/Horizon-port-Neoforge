@@ -17,6 +17,13 @@ public final class PatchedDataComponentMap implements DataComponentMap {
     private Reference2ObjectArrayMap<DataComponentType<?>, Optional<?>> patch;
     private boolean copyOnWrite;
 
+    /** Those of a prototype, changed as a patch says. */
+    public static PatchedDataComponentMap fromPatch(DataComponentMap prototype, DataComponentPatch patch) {
+        PatchedDataComponentMap made = new PatchedDataComponentMap(prototype);
+        made.applyPatch(patch);
+        return made;
+    }
+
     public PatchedDataComponentMap(DataComponentMap prototype) {
         this(prototype, new Reference2ObjectArrayMap<>(), false);
     }

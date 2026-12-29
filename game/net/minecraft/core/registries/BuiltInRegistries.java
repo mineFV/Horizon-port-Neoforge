@@ -9,20 +9,20 @@ import net.minecraft.resources.ResourceLocation;
 public class BuiltInRegistries {
     /** The registries there are: those modelled, then the mod's own; asked past them, it says that the others aren't (a mod looks in each for a value). */
     public static final Registry<Registry<?>> REGISTRY = new HorizonRegistry<>(net.minecraft.resources.ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace("root")), null);
-    public static final DefaultedRegistry<net.minecraft.world.level.material.Fluid> FLUID = new HorizonRegistry<>(Registries.FLUID, ResourceLocation.withDefaultNamespace("empty"));
-    public static final DefaultedRegistry<net.minecraft.world.level.block.Block> BLOCK = new HorizonRegistry<>(Registries.BLOCK, ResourceLocation.withDefaultNamespace("air"));
-    public static final DefaultedRegistry<net.minecraft.world.entity.EntityType<?>> ENTITY_TYPE = new HorizonRegistry<>(Registries.ENTITY_TYPE, ResourceLocation.withDefaultNamespace("pig"));
-    public static final DefaultedRegistry<net.minecraft.world.item.Item> ITEM = new HorizonRegistry<>(Registries.ITEM, ResourceLocation.withDefaultNamespace("air"));
-    public static final Registry<net.minecraft.world.level.block.entity.BlockEntityType<?>> BLOCK_ENTITY_TYPE = new HorizonRegistry<>(Registries.BLOCK_ENTITY_TYPE, null);
+    public static final DefaultedRegistry<net.minecraft.world.level.material.Fluid> FLUID = HorizonRegistry.horizonGame(Registries.FLUID, ResourceLocation.withDefaultNamespace("empty"));
+    public static final DefaultedRegistry<net.minecraft.world.level.block.Block> BLOCK = HorizonRegistry.horizonGame(Registries.BLOCK, ResourceLocation.withDefaultNamespace("air"));
+    public static final DefaultedRegistry<net.minecraft.world.entity.EntityType<?>> ENTITY_TYPE = HorizonRegistry.horizonGame(Registries.ENTITY_TYPE, ResourceLocation.withDefaultNamespace("pig"));
+    public static final DefaultedRegistry<net.minecraft.world.item.Item> ITEM = HorizonRegistry.horizonGame(Registries.ITEM, ResourceLocation.withDefaultNamespace("air"));
+    public static final Registry<net.minecraft.world.level.block.entity.BlockEntityType<?>> BLOCK_ENTITY_TYPE = HorizonRegistry.horizonGame(Registries.BLOCK_ENTITY_TYPE, null);
     /** The mod's own alone: the game's are Horizon's. */
-    public static final Registry<net.minecraft.core.particles.ParticleType<?>> PARTICLE_TYPE = new HorizonRegistry<>(Registries.PARTICLE_TYPE, null);
-    public static final Registry<Object> MENU = new HorizonRegistry<>(Registries.MENU, null);
-    public static final Registry<net.minecraft.world.item.crafting.RecipeType<?>> RECIPE_TYPE = new HorizonRegistry<>(Registries.RECIPE_TYPE, null);
-    public static final Registry<net.minecraft.world.item.crafting.RecipeSerializer<?>> RECIPE_SERIALIZER = new HorizonRegistry<>(Registries.RECIPE_SERIALIZER, null);
-    public static final Registry<net.minecraft.core.component.DataComponentType<?>> DATA_COMPONENT_TYPE = new HorizonRegistry<>(Registries.DATA_COMPONENT_TYPE, null);
-    public static final Registry<net.minecraft.world.effect.MobEffect> MOB_EFFECT = new HorizonRegistry<>(Registries.MOB_EFFECT, null);
-    public static final Registry<net.minecraft.world.item.CreativeModeTab> CREATIVE_MODE_TAB = new HorizonRegistry<>(Registries.CREATIVE_MODE_TAB, null);
-    public static final Registry<net.minecraft.world.item.alchemy.Potion> POTION = new HorizonRegistry<>(Registries.POTION, null);
+    public static final Registry<net.minecraft.core.particles.ParticleType<?>> PARTICLE_TYPE = HorizonRegistry.horizonGame(Registries.PARTICLE_TYPE, null);
+    public static final Registry<Object> MENU = HorizonRegistry.horizonGame(Registries.MENU, null);
+    public static final Registry<net.minecraft.world.item.crafting.RecipeType<?>> RECIPE_TYPE = HorizonRegistry.horizonGame(Registries.RECIPE_TYPE, null);
+    public static final Registry<net.minecraft.world.item.crafting.RecipeSerializer<?>> RECIPE_SERIALIZER = HorizonRegistry.horizonGame(Registries.RECIPE_SERIALIZER, null);
+    public static final Registry<net.minecraft.core.component.DataComponentType<?>> DATA_COMPONENT_TYPE = HorizonRegistry.horizonGame(Registries.DATA_COMPONENT_TYPE, null);
+    public static final Registry<net.minecraft.world.effect.MobEffect> MOB_EFFECT = HorizonRegistry.horizonGame(Registries.MOB_EFFECT, null);
+    public static final Registry<net.minecraft.world.item.CreativeModeTab> CREATIVE_MODE_TAB = HorizonRegistry.horizonGame(Registries.CREATIVE_MODE_TAB, null);
+    public static final Registry<net.minecraft.world.item.alchemy.Potion> POTION = HorizonRegistry.horizonGame(Registries.POTION, null);
     // The others (observed: essais' explore Constants2), those a mod reads alone going with its translation (Library.named).
     public static final DefaultedRegistry<?> GAME_EVENT = namedDefaulted("game_event step");
     public static final Registry<?> SOUND_EVENT = named("sound_event");
@@ -93,11 +93,11 @@ public class BuiltInRegistries {
     private BuiltInRegistries() {}
 
     private static Registry<?> named(String id) {
-        return new HorizonRegistry<>(net.minecraft.resources.ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace(id)), null);
+        return HorizonRegistry.horizonGame(net.minecraft.resources.ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace(id)), null);
     }
 
     private static DefaultedRegistry<?> namedDefaulted(String idAndDefault) {
         String[] of = idAndDefault.split(" ");
-        return new HorizonRegistry<>(net.minecraft.resources.ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace(of[0])), ResourceLocation.withDefaultNamespace(of[1]));
+        return HorizonRegistry.horizonGame(net.minecraft.resources.ResourceKey.createRegistryKey(ResourceLocation.withDefaultNamespace(of[0])), ResourceLocation.withDefaultNamespace(of[1]));
     }
 }

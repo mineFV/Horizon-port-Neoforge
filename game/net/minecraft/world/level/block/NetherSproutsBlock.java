@@ -16,6 +16,6 @@ public class NetherSproutsBlock extends net.minecraft.world.level.block.BushBloc
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.NetherSproutsBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.NetherSproutsBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("NetherSproutsBlock.codec");
     }
 }

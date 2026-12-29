@@ -42,7 +42,7 @@ public class SculkSensorBlock extends net.minecraft.world.level.block.BaseEntity
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.SculkSensorBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkSensorBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("SculkSensorBlock.codec");
     }
 
     protected net.minecraft.world.level.block.state.BlockState updateShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.core.Direction p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.LevelAccessor p3, net.minecraft.core.BlockPos p4, net.minecraft.core.BlockPos p5) {

@@ -31,7 +31,7 @@ public class PistonHeadBlock extends net.minecraft.world.level.block.Directional
     }
 
     protected com.mojang.serialization.MapCodec<net.minecraft.world.level.block.piston.PistonHeadBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.piston.PistonHeadBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("PistonHeadBlock.codec");
     }
 
     protected net.minecraft.world.level.block.state.BlockState updateShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.core.Direction p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.level.LevelAccessor p3, net.minecraft.core.BlockPos p4, net.minecraft.core.BlockPos p5) {

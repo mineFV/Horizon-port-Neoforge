@@ -8,7 +8,7 @@ public class TransparentBlock extends net.minecraft.world.level.block.HalfTransp
     }
 
     protected com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.TransparentBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TransparentBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("TransparentBlock.codec");
     }
 
     protected boolean propagatesSkylightDown(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2) {

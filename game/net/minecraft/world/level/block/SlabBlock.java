@@ -27,7 +27,7 @@ public class SlabBlock extends net.minecraft.world.level.block.Block implements 
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.SlabBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SlabBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("SlabBlock.codec");
     }
 
     protected boolean canBeReplaced(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.item.context.BlockPlaceContext p1) {

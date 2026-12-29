@@ -14,7 +14,7 @@ public class DropperBlock extends net.minecraft.world.level.block.DispenserBlock
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.DropperBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.DropperBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("DropperBlock.codec");
     }
 
     protected void dispenseFrom(net.minecraft.server.level.ServerLevel p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.BlockPos p2) {

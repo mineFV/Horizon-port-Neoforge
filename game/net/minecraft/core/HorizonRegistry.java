@@ -137,6 +137,38 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
         return asLookup();
     }
 
+    /** The game's own registries, by their names, with the default of those that have one (observed: essais' explore Constants2). */
+    private static final String GAMES = "root game_event=step sound_event fluid=empty mob_effect block=air entity_type=pig item=air potion particle_type block_entity_type custom_stat chunk_status=empty " +
+            "rule_test rule_block_entity_modifier pos_rule_test menu recipe_type recipe_serializer attribute position_source_type command_argument_type stat_type villager_type=plains " +
+            "villager_profession=none point_of_interest_type memory_module_type=dummy sensor_type=dummy schedule activity loot_pool_entry_type loot_function_type loot_condition_type " +
+            "loot_number_provider_type loot_nbt_provider_type loot_score_provider_type float_provider_type int_provider_type height_provider_type block_predicate_type worldgen/carver " +
+            "worldgen/feature worldgen/structure_placement worldgen/structure_piece worldgen/structure_type worldgen/placement_modifier_type worldgen/block_state_provider_type " +
+            "worldgen/foliage_placer_type worldgen/trunk_placer_type worldgen/root_placer_type worldgen/tree_decorator_type worldgen/feature_size_type worldgen/biome_source " +
+            "worldgen/chunk_generator worldgen/material_condition worldgen/material_rule worldgen/density_function_type block_type worldgen/structure_processor " +
+            "worldgen/structure_pool_element worldgen/pool_alias_binding cat_variant frog_variant instrument decorated_pot_pattern creative_mode_tab trigger_type number_format_type " +
+            "armor_material data_component_type entity_sub_predicate_type item_sub_predicate_type map_decoration_type enchantment_effect_component_type " +
+            "enchantment_level_based_value_type enchantment_entity_effect_type enchantment_location_based_effect_type enchantment_value_effect_type enchantment_provider_type root";
+    private static final java.util.Map<ResourceLocation, HorizonRegistry<?>> MADE = new java.util.HashMap<>();
+
+    /** One of the game's own, the same object each time: BuiltInRegistries' constant. */
+    @SuppressWarnings("unchecked")
+    public static synchronized <T> HorizonRegistry<T> horizonGame(ResourceKey<?> key, ResourceLocation defaultKey) {
+        HorizonRegistry<?> made = MADE.get(key.location());
+        if (made == null) MADE.put(key.location(), made = new HorizonRegistry<>(key, defaultKey));
+        return (HorizonRegistry<T>) made;
+    }
+
+    /** One of the game's by its id; null when the game has none of that id. */
+    private static HorizonRegistry<?> horizonGame(ResourceLocation id) {
+        if (!id.getNamespace().equals("minecraft")) return null;
+        for (String one : GAMES.split(" ")) {
+            int at = one.indexOf('=');
+            if (!id.getPath().equals(at < 0 ? one : one.substring(0, at))) continue;
+            return horizonGame(ResourceKey.createRegistryKey(id), at < 0 ? null : ResourceLocation.withDefaultNamespace(one.substring(at + 1)));
+        }
+        return null;
+    }
+
     /** The value of an id, without the default; null when there is none. */
     @SuppressWarnings("unchecked")
     private T find(ResourceLocation id) {
@@ -146,6 +178,7 @@ public final class HorizonRegistry<T> implements DefaultedRegistry<T> {
         if (this.own) return null;
         String text = id.toString();
         return (T) switch (kind) {
+            case "root" -> horizonGame(id);
             case "item" -> HorizonRegistries.knownItem(text);
             case "block" -> HorizonRegistries.knownBlock(text);
             case "fluid" -> HorizonRegistries.knownFluid(text);

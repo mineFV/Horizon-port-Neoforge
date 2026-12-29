@@ -33,7 +33,7 @@ public class ShulkerBoxBlock extends net.minecraft.world.level.block.BaseEntityB
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.ShulkerBoxBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.ShulkerBoxBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("ShulkerBoxBlock.codec");
     }
 
     public net.minecraft.world.item.DyeColor getColor() {

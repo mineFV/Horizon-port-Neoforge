@@ -12,7 +12,7 @@ public class PotatoBlock extends net.minecraft.world.level.block.CropBlock {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.PotatoBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PotatoBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("PotatoBlock.codec");
     }
 
     protected net.minecraft.world.level.ItemLike getBaseSeedId() {

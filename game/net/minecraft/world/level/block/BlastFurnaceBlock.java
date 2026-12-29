@@ -13,7 +13,7 @@ public class BlastFurnaceBlock extends net.minecraft.world.level.block.AbstractF
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.BlastFurnaceBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BlastFurnaceBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("BlastFurnaceBlock.codec");
     }
 
     public void animateTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {

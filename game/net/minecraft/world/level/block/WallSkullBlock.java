@@ -27,7 +27,7 @@ public class WallSkullBlock extends net.minecraft.world.level.block.AbstractSkul
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.WallSkullBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WallSkullBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("WallSkullBlock.codec");
     }
 
     public java.lang.String getDescriptionId() {

@@ -28,7 +28,7 @@ public class JigsawBlock extends net.minecraft.world.level.block.Block implement
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.JigsawBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.JigsawBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("JigsawBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

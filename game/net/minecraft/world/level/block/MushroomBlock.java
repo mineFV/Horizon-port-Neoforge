@@ -29,7 +29,7 @@ public class MushroomBlock extends net.minecraft.world.level.block.BushBlock imp
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.MushroomBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.MushroomBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("MushroomBlock.codec");
     }
 
     protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {

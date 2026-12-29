@@ -14,7 +14,7 @@ public class SculkVeinBlock extends net.minecraft.world.level.block.MultifaceBlo
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.SculkVeinBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SculkVeinBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("SculkVeinBlock.codec");
     }
 
     protected boolean canBeReplaced(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.item.context.BlockPlaceContext p1) {

@@ -29,7 +29,7 @@ public class AnvilBlock extends net.minecraft.world.level.block.FallingBlock {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.AnvilBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.AnvilBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("AnvilBlock.codec");
     }
 
     public static net.minecraft.world.level.block.state.BlockState damage(net.minecraft.world.level.block.state.BlockState p0) {
@@ -51,6 +51,7 @@ public class AnvilBlock extends net.minecraft.world.level.block.FallingBlock {
     }
 
     protected net.minecraft.world.MenuProvider getMenuProvider(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getMenuProvider(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.AnvilBlock.getMenuProvider");
     }
 }

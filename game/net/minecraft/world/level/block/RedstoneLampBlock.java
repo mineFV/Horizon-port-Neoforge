@@ -22,7 +22,7 @@ public class RedstoneLampBlock extends net.minecraft.world.level.block.Block {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.RedstoneLampBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedstoneLampBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("RedstoneLampBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

@@ -13,7 +13,7 @@ public class EndRodBlock extends net.minecraft.world.level.block.RodBlock {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.EndRodBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.EndRodBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("EndRodBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

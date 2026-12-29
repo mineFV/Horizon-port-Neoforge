@@ -21,6 +21,6 @@ public class TallFlowerBlock extends net.minecraft.world.level.block.DoublePlant
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.TallFlowerBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.TallFlowerBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("TallFlowerBlock.codec");
     }
 }

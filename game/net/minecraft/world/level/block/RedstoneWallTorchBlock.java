@@ -27,7 +27,7 @@ public class RedstoneWallTorchBlock extends net.minecraft.world.level.block.Reds
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.RedstoneWallTorchBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RedstoneWallTorchBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("RedstoneWallTorchBlock.codec");
     }
 
     public java.lang.String getDescriptionId() {

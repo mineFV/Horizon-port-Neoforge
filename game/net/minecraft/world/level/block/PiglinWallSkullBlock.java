@@ -13,6 +13,6 @@ public class PiglinWallSkullBlock extends net.minecraft.world.level.block.WallSk
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.PiglinWallSkullBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.PiglinWallSkullBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("PiglinWallSkullBlock.codec");
     }
 }

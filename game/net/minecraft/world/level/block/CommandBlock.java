@@ -35,7 +35,7 @@ public class CommandBlock extends net.minecraft.world.level.block.BaseEntityBloc
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.CommandBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CommandBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("CommandBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

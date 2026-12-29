@@ -16,7 +16,7 @@ public class WeatheringCopperDoorBlock extends net.minecraft.world.level.block.D
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.WeatheringCopperDoorBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WeatheringCopperDoorBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("WeatheringCopperDoorBlock.codec");
     }
 
     protected boolean isRandomlyTicking(net.minecraft.world.level.block.state.BlockState p0) {

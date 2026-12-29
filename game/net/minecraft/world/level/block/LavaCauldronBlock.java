@@ -8,7 +8,7 @@ public class LavaCauldronBlock extends net.minecraft.world.level.block.AbstractC
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.LavaCauldronBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LavaCauldronBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("LavaCauldronBlock.codec");
     }
 
     protected void entityInside(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3) {

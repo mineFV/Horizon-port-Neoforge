@@ -28,6 +28,6 @@ public class AzaleaBlock extends net.minecraft.world.level.block.BushBlock imple
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.AzaleaBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.AzaleaBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("AzaleaBlock.codec");
     }
 }

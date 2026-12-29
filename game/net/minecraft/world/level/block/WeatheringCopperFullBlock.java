@@ -15,7 +15,7 @@ public class WeatheringCopperFullBlock extends net.minecraft.world.level.block.B
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.WeatheringCopperFullBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WeatheringCopperFullBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("WeatheringCopperFullBlock.codec");
     }
 
     protected boolean isRandomlyTicking(net.minecraft.world.level.block.state.BlockState p0) {

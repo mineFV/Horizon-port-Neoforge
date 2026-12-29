@@ -24,6 +24,6 @@ public class RootedDirtBlock extends net.minecraft.world.level.block.Block imple
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.RootedDirtBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RootedDirtBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("RootedDirtBlock.codec");
     }
 }

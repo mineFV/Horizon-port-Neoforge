@@ -12,7 +12,7 @@ public class CarrotBlock extends net.minecraft.world.level.block.CropBlock {
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.CarrotBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.CarrotBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("CarrotBlock.codec");
     }
 
     protected net.minecraft.world.level.ItemLike getBaseSeedId() {

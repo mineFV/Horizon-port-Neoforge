@@ -19,7 +19,7 @@ public class WoolCarpetBlock extends net.minecraft.world.level.block.CarpetBlock
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.WoolCarpetBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WoolCarpetBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("WoolCarpetBlock.codec");
     }
 
     public net.minecraft.world.item.DyeColor getColor() {

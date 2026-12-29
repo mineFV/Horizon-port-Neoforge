@@ -12,7 +12,7 @@ public class LoomBlock extends net.minecraft.world.level.block.HorizontalDirecti
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.LoomBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LoomBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("LoomBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
@@ -26,6 +26,7 @@ public class LoomBlock extends net.minecraft.world.level.block.HorizontalDirecti
     }
 
     protected net.minecraft.world.MenuProvider getMenuProvider(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getMenuProvider(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LoomBlock.getMenuProvider");
     }
 }

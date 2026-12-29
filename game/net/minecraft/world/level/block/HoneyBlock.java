@@ -8,7 +8,7 @@ public class HoneyBlock extends net.minecraft.world.level.block.HalfTransparentB
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.HoneyBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.HoneyBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("HoneyBlock.codec");
     }
 
     protected void entityInside(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3) {

@@ -40,7 +40,7 @@ public class LecternBlock extends net.minecraft.world.level.block.BaseEntityBloc
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.LecternBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LecternBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("LecternBlock.codec");
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
@@ -96,6 +96,7 @@ public class LecternBlock extends net.minecraft.world.level.block.BaseEntityBloc
     }
 
     protected net.minecraft.world.MenuProvider getMenuProvider(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2) {
+        if (horizonOther()) return super.getMenuProvider(p0, p1, p2);
         throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.LecternBlock.getMenuProvider");
     }
 

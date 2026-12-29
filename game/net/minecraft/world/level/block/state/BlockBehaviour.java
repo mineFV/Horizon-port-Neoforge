@@ -126,6 +126,13 @@ public abstract class BlockBehaviour implements FeatureElement {
     /** Once broken, besides its drops: nothing; the game's own blocks', Horizon's (BlockStateBase). */
     protected void spawnAfterBreak(BlockState state, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, net.minecraft.world.item.ItemStack stack, boolean dropExperience) {}
 
+    protected abstract com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.Block> codec();
+
+    /** What it opens: nothing, unless its class says. */
+    protected net.minecraft.world.MenuProvider getMenuProvider(BlockState state, net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+        return null;
+    }
+
     /** The codec of a block that is made of its properties alone: its kind's, which only the game's own data generators read. */
     public static <B extends net.minecraft.world.level.block.Block> com.mojang.serialization.MapCodec<B> simpleCodec(java.util.function.Function<Properties, B> factory) {
         return com.mojang.serialization.HorizonCodecs.gameMap("BlockBehaviour.simpleCodec");
@@ -807,6 +814,11 @@ public abstract class BlockBehaviour implements FeatureElement {
 
         public net.minecraft.world.level.block.RenderShape getRenderShape() {
             return owner.getRenderShape((BlockState) this);
+        }
+
+        /** Its block's say. */
+        public net.minecraft.world.MenuProvider getMenuProvider(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+            return owner.getMenuProvider((BlockState) this, level, pos);
         }
 
         public boolean isPathfindable(net.minecraft.world.level.pathfinder.PathComputationType type) {

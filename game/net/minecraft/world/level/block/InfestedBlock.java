@@ -11,7 +11,7 @@ public class InfestedBlock extends net.minecraft.world.level.block.Block {
     }
 
     public com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.block.InfestedBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.InfestedBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("InfestedBlock.codec");
     }
 
     protected void spawnAfterBreak(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.server.level.ServerLevel p1, net.minecraft.core.BlockPos p2, net.minecraft.world.item.ItemStack p3, boolean p4) {

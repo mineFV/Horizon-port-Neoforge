@@ -25,7 +25,7 @@ public class WallBannerBlock extends net.minecraft.world.level.block.AbstractBan
     }
 
     public com.mojang.serialization.MapCodec<net.minecraft.world.level.block.WallBannerBlock> codec() {
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.WallBannerBlock.codec");
+        return com.mojang.serialization.HorizonCodecs.gameMap("WallBannerBlock.codec");
     }
 
     public java.lang.String getDescriptionId() {
