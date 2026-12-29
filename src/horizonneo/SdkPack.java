@@ -222,6 +222,7 @@ final class SdkPack {
             resources.remove(file);
             made.remove(file);
         }
+        Moved.models(resources, made);
         for (String[] shader : DrawsRust.SHADERS) made.put("assets/" + id + "/shaders/pipeline/" + shader[0] + ".wgsl", shader[1].getBytes(StandardCharsets.UTF_8));
         List<String> components = componentTypes(code.resolve(COMPONENTS), owned);
         Set<String> known = knownItems(resources);

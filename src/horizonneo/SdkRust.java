@@ -247,7 +247,7 @@ final class SdkRust {
         b.append("];\n\n/// The mod's interface textures, by the name its code gives them, in their order: how wide and how high each is.\n");
         b.append("pub const TEXTURES: &[(&str, u32, u32)] = &[\n");
         drawn.sizes().forEach((texture, size) -> b.append("    (").append(Machines.rust(texture)).append(", ").append(size[0]).append(", ").append(size[1]).append("),\n"));
-        return b.append("];\n").toString();
+        return b.append("];\n").append(Moved.rust()).toString();
     }
 
     /** Two whole numbers as a Rust [f32; 2]. */

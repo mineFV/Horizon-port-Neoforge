@@ -80,7 +80,8 @@ final class ScreensTest {
         c.yes("a click on a slot of the mod's own, sent to its server at the client's next tick", rs.contains("\"menubutton\" => {") && rs.contains("lock(&BUTTONS).push(about.parse().ok()?);")
                 && rs.contains("menu.click_button(host, number)"));
         c.yes("tiles of one texel side by side painted as one", rs.contains("for (i, joined) in joined(pieces) {") && rs.contains("types::TEXTURES.binary_search_by(|t| t.0.cmp(id))"));
-        c.yes("the game's own sprites (water, lava) by their names in the atlas", rs.contains("GuiDraw::AtlasSprite {") && rs.contains("sprite: id.strip_prefix(\"minecraft:\").unwrap_or(id).to_string().into(),"));
+        c.yes("the game's own sprites (water, lava) by their names in the atlas", rs.contains("GuiDraw::AtlasSprite {") && rs.contains("types::moved(id.strip_prefix(\"minecraft:\").unwrap_or(id))"));
+        c.yes("one that is the interface's now, as such", rs.contains("Some(sprite) => GuiDraw::Sprite {") && rs.contains("is.strip_prefix(\"gui/sprites/\")"));
         System.exit(c.done());
     }
 }

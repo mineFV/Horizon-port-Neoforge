@@ -264,7 +264,8 @@ final class DrawsRust {
             pub fn sprite(name: &str) -> String {
                 let (space, path) = name.split_once(':').unwrap_or(("minecraft", name));
                 let path = path.strip_suffix(".png").unwrap_or(path);
-                let name = format!("{space}:{}", path.strip_prefix("textures/").unwrap_or(path));
+                let path = path.strip_prefix("textures/").unwrap_or(path);
+                let name = format!("{space}:{}", if space == "minecraft" { types::moved(path) } else { path });
                 match types::PAINTED.binary_search_by(|p| p.0.cmp(name.as_str())) {
                     Ok(i) => types::PAINTED[i].1.to_string(),
                     Err(_) => name,
@@ -282,7 +283,11 @@ final class DrawsRust {
 
             /// The same for a face of a block entity's or a living one's, for which Horizon finds a picture of `textures/entity/` as it is, by its name.
             fn own(name: &str) -> (String, f32) {
-                if name.split_once(':').is_some_and(|n| n.1.starts_with("entity/")) { (name.to_string(), 1.0) } else { whole(name) }
+                match name.split_once(':') {
+                    Some(("minecraft", path)) if path.starts_with("entity/") => (format!("minecraft:{}", types::moved(path)), 1.0),
+                    Some((_, path)) if path.starts_with("entity/") => (name.to_string(), 1.0),
+                    _ => whole(name),
+                }
             }
 
             /// A frame of the world begins: the mod's Java draws what was in view.

@@ -369,7 +369,7 @@ final class ScreensRust {
                 let path = path.strip_suffix(".png").unwrap_or(path);
                 let path = path.strip_prefix("textures/").unwrap_or(path);
                 match (space, path.starts_with("gui/")) {
-                    ("minecraft", _) => path.to_string(),
+                    ("minecraft", _) => types::moved(path).to_string(),
                     (_, true) => format!("{space}:{path}"),
                     (_, false) => format!("{space}:gui/horizon/{path}"),
                 }
@@ -491,13 +491,12 @@ final class ScreensRust {
                                 let [x0, y0, x1, y1] = rect(r);
                                 let (across, down) = ((x1 - x0) / (of[2] - of[0]), (y1 - y0) / (of[3] - of[1]));
                                 let whole = [x0 - of[0] * across, y0 - of[1] * down].map(|n| n.round() as i32);
-                                let sprite = GuiDraw::AtlasSprite {
-                                    sprite: id.strip_prefix("minecraft:").unwrap_or(id).to_string().into(),
-                                    x: whole[0],
-                                    y: whole[1],
-                                    w: across.round() as i32,
-                                    h: down.round() as i32,
-                                    color: *color,
+                                let (x, y, w, h) = (whole[0], whole[1], across.round() as i32, down.round() as i32);
+                                let is = types::moved(id.strip_prefix("minecraft:").unwrap_or(id));
+                                // Some are the interface's own now (the empty slots of an armour bar).
+                                let sprite = match is.strip_prefix("gui/sprites/") {
+                                    Some(sprite) => GuiDraw::Sprite { sprite: sprite.to_string().into(), x, y, w, h, region: None, color: *color, blend: Blend::Textured },
+                                    None => GuiDraw::AtlasSprite { sprite: is.to_string().into(), x, y, w, h, color: *color },
                                 };
                                 if *of == [0.0, 0.0, 1.0, 1.0] {
                                     waiting.push(sprite);
@@ -514,7 +513,11 @@ final class ScreensRust {
                         Piece::Sprite(id, r, color) => {
                             let [x0, y0, x1, y1] = rect(r);
                             waiting.push(GuiDraw::Sprite {
-                                sprite: id.strip_prefix("minecraft:").unwrap_or(id).to_string().into(),
+                                sprite: match id.strip_prefix("minecraft:") {
+                                    Some(path) => types::moved(&format!("gui/sprites/{path}")).trim_start_matches("gui/sprites/").to_string(),
+                                    None => id.to_string(),
+                                }
+                                .into(),
                                 x: x0.round() as i32,
                                 y: y0.round() as i32,
                                 w: (x1 - x0).round() as i32,

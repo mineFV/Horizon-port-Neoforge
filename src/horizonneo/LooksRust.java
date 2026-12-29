@@ -61,7 +61,8 @@ final class LooksRust {
             fn plain(picture: &str) -> String {
                 let (space, path) = picture.split_once(':').unwrap_or(("minecraft", picture));
                 let path = path.strip_suffix(".png").unwrap_or(path);
-                format!("{space}:{}", path.strip_prefix("textures/").unwrap_or(path))
+                let path = path.strip_prefix("textures/").unwrap_or(path);
+                format!("{space}:{}", if space == "minecraft" { crate::types::moved(path) } else { path })
             }
 
             /// A face the mod's code draws: its corners, where each is in its picture, which picture, its colour, and whether it is seen from behind too.

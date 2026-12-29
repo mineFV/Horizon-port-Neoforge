@@ -163,7 +163,7 @@ H=test/fixture/horizon-src
 
 echo; echo "== unit tests"
 javac --release 21 -Xlint:all -Werror -cp build/classes -d "$B/classes" test/java/horizonneo/*.java
-for t in TomlTest JsonTest MetadataTest ClassDataTest LibraryTest AnalyzerTest ReportTest ContentTest DumpTest DeclarationsTest MachinesTest BlockersTest SdkTest DropsTest BoxesTest CellsTest EntitiesTest ScreensTest ServerTagsTest WorldgenTest AdvancementsTest ItemContentTest TintedTest ItemModelsTest ObjTest FluidsTest VibrationsTest TagRemovalsTest EndermenTest ArmsTest AdjustedTest; do
+for t in TomlTest JsonTest MetadataTest ClassDataTest LibraryTest AnalyzerTest ReportTest ContentTest DumpTest DeclarationsTest MachinesTest BlockersTest SdkTest DropsTest BoxesTest CellsTest EntitiesTest ScreensTest ServerTagsTest WorldgenTest MovedTest AdvancementsTest ItemContentTest TintedTest ItemModelsTest ObjTest FluidsTest VibrationsTest TagRemovalsTest EndermenTest ArmsTest AdjustedTest; do
   # Their arguments, for the tests that read them: the first mod's classes, its jar, the stand-ins' jar, the second mod's jar.
   java -cp "build/classes:$B/classes" "horizonneo.$t" "$B/mod" "$J" "$B/jars/neoforge-stubs.jar" "$B/jars/oddities.jar" || failures=$((failures + 1))
 done
