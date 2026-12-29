@@ -1,10 +1,12 @@
 # CLAUDE.md
 
 Notes for AI coding agents working in this repository: what to know before changing anything. The README
-explains the project to its readers (the maintainer's request, 2026-12-04), with a progress bar at its top: the share
-of Mekanism's methods translated with nothing that refuses, from `translate --server --refuse-when-run` ("X of Y
-methods translated", "Z instructions in W translated methods": (X - W) / Y), and a table of where Mekanism stands.
-Update both, with the date, at each new measure. What a command does is in `--help`; the figures of trials on real
+explains the project to its readers (the maintainer's request, 2026-12-04), with a progress bar near its top: of every
+public or protected method a NeoForge 1.21.1 mod can call (the game, its client, NeoForge, eight open libraries), the
+share whose stand-in here answers ("refuse" isn't counted as written), with a small bar for the game and its client,
+NeoForge and the libraries; a mod's own translated methods aren't in it. Its figures are in `progress.json`;
+`python3 tools/progress.py` writes the bar into the README (`--check`, run by the tests, fails when it is stale). At
+each new measure, bring both files up to date, with the date. What a command does is in `--help`; the figures of trials on real
 mods are kept in `essais/`, out of git.
 
 ## What this is
@@ -135,7 +137,7 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
 | `Dump` | `dump`: links the maintainer's NeoForge server into Horizon's oracle folder, compiles our machines exporter against its jars, runs Horizon's oracle with it |
 | `Machines` | The machines file: the package's code written from it (`sdk/`: the translation, the bridge, the block entity types), what the bridge gives the stand-ins of the server's; `report/machines.md` |
 | `exporter/` (not in `src/`) | The NeoForge mod `dump` compiles at run time: places each block with a block entity and writes `<facts>.machines.json`, with the mod's creative tabs as NeoForge builds them for a player who isn't an operator, and each block's menu, the one it hands a player who uses it when it is no MenuProvider, with the item handler slot each menu slot shows (since 2026-12-04), and the game's ids the stand-ins are given (`game_ids`: the entity types whole, in the registry's order, since 2026-12-08) |
-| `lib/` (not in `src/`), `Library` | The translator's model of Java's library: our own Java, from the API specification, compiled by `build.sh` with `--patch-module java.base=lib` into the jar's `model/`; its `native` methods in Rust. `Library.named`: of the game's constants (`game/`'s Blocks, Items, tags...), those alone that something reads go with a translation |
+| `lib/` (not in `src/`), `Library` | The translator's model of Java's library: our own Java, from the API specification, compiled by `build.sh` with `--patch-module java.base=lib` into the jar's `model/`; its `native` methods in Rust. `Library.named`: of the game's constants (`game/`'s Blocks, Items, tags...), those alone that something reads go with a translation; `Library.kinds`: of the classes its blocks and items are of, those that something tells from a plain one |
 | `StandIns`, `probe/` (not in `src/`) | `standins`: the stand-ins' signatures against a server's classes, and one probe compiled against both and run, their answers compared; with `--horizon-src`, the probe also runs as a mod (`probe/server/`) in a NeoForge server through `dump`'s path, the game's registries filled; with `--client` (a launcher's `libraries` folder with NeoForge's client of the same version, read and run as a library: no window, no game), the client's own classes too, and ClientProbe (`probe/client/`), a canvas on each side saying in the same words what is drawn |
 | `game/` (not in `src/`) | The translator's stand-ins for the game's classes (step d): our own Java, from Horizon's code and the game's public API, compiled with `lib/`; checked against the real classes with `--server` (`Library.checkStandIns`). Its README says where each behaviour comes from and what differs |
 | `tools/UnicodeTables.java` (not in `src/`) | Run by `build.sh`: Unicode's tables from the JDK that builds the tool, as Rust statics (`unicode.rs` in the jar) that the model's Character and String read |
@@ -153,8 +155,9 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
 | `ScreensRust`, `ScreenTextures`, `game/.../HorizonScreens.java`, `HorizonDrawing` | The mod's own screens (2026-12-23): its Java draws a frame on a GuiGraphics that writes down the pieces, `bridge.rs` gives them to the package's `screens.rs`, which paints them through Horizon's API under and over the slots, hands the mouse and the keys to the screen first, and sends its server the clicks on slots Horizon's menu has none of (a menu button's number); the textures they draw, where Horizon's screens find a mod's |
 | `Entities` | The mod's own entity types, as `dump` read them: a living one is a content type on a mob of the game's whose behaviour is all goals (they go as it comes, the mod's Java having its own), any other its Java's alone (below); both tick in Java (`HorizonOwnEntity`) |
 | `DrawsRust`, `WorldTextures`, `game/.../HorizonPainter.java`, `HorizonClient.java` | `src/draws.rs` of a package: what the mod's own renderers draw in the world once a frame, block entities, entities, particles, its laser and lightning, drawn through Horizon's API (what lets nothing through as the block's faces, the rest by a render pipeline for each picture); the pictures they draw, put where Horizon's atlas has them |
-| `LooksRust`, `ItemModels`, `game/.../HorizonItemLooks.java`, `HorizonWorn.java` | `src/looks.rs`: items drawn by the mod's own code or changed by numbers of its (`<mod>:drawn`, `<mod>:overrides`), the sides a block entity's data draws (`Models.Sided`: Mekanism's energy cubes), its worn gear, its arm in first person |
+| `LooksRust`, `ItemModels`, `game/.../HorizonItemLooks.java`, `HorizonWorn.java` | `src/looks.rs`: items drawn by the mod's own code or changed by numbers of its (`<mod>:drawn`, `<mod>:overrides`), the sides a block entity's data draws (`Models.Sided`: Mekanism's energy cubes), its worn gear, its arm in first person. An item whose model is read by a loader of the mod's own (`<mod>:made`, 2026-12-29) has its faces made by the mod's Java for each way it is shown, and again each frame while it is used (`<mod>:used`) |
 | `EventsRust`, `game/.../HorizonEvents.java` | `src/events.rs`: what happens in the game, told as NeoForge's events when a listener of the mod's hears them, what they make of it given back. `essais/tools/events.py` says which of those a mod listens to are never sent |
+| `BlocksRust`, `game/.../HorizonSays.java` | `src/blocks.rs` (2026-12-29): what the game does to the mod's blocks and has them do: neighbours that change, ticks by chance and at a time, bonemeal, who stands on them, falls on them or shoots them. What a hook waits for is asked of the Java at once, where a level alone can answer; the rest is told as the level's turn ends (`turn_ends`) |
 | `SaysRust`, `game/.../HorizonSays.java`, `Adjusted` | `src/says.rs` (2026-12-24): what the game asks of the mod's items, blocks and entities besides its events, when their classes override it (comparators, redstone, a tool's speed and what it harvests, turning in a structure, light, blasts, paths, placing); `Adjusted` changes the content's blocks for it. `essais/tools/overrides.py` lists the game's methods the mod overrides that nothing asks |
 | `HereRust` | `src/here.rs`: the mod's menus over none of Horizon's: an item's, an entity's, a second one of a machine's, one whose slots are windows of the mod's own (Mekanism's QIO dashboard). The mod's Java has the whole menu, Horizon a chest whose clicks do nothing by themselves |
 | `ToldRust`, `game/.../HorizonAfar.java`, `HorizonWire.java` | One who plays from another game (2026-12-28). Their client has no server of the mod's in its program: what its Java needs is sent by the package's own two channels. `<mod>:java`: the mod's payloads and what NeoForge itself tells a client (the update tags of the block entities in its chunks, the menu it opens and what it was opened with, the synched data of the mod's entities, what one that isn't alive is made of), a buffer's values as a text of units (HorizonWire). `<mod>:told`, `src/told.rs`: what others wear of the mod's, the server's settings, the names of its tags. `lib.rs` says who plays here (`plays_here`: the world's owner) and whether this client's server is another game's (`away`) |
@@ -166,6 +169,8 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
 | `AccessOpener` | The game's classes with what NeoForge's access transformer opens, for `standins` to run them as a library |
 | `leveldat.rs` | Whether a world is hardcore, read in its level.dat: Horizon's API doesn't say it |
 | `Worldgen` | `pack`: the mod's features and NeoForge's biome modifiers, which Horizon reads where their types are the game's; Mekanism's own types (its ores, its salt), the game's with their numbers in its config, written with that config's defaults (`dump` keeps the mods' config files since 2026-12-23, `port` writes `sdk/configs.json`) |
+| `Structures` | `pack`: the mod's structures, their sets, pools, lists of processors and templates, which Horizon reads as they are where their types are the game's (2026-12-29); one of a type of the mod's own is left out, and what is made of it |
+| `game/.../HorizonDataRegistries.java` | The mod's own registries that a world's data packs fill (NeoForge's DataPackRegistryEvent, 2026-12-29): read as the world opens, by the mod's codecs, from the files the package has under `data/<ns>/<registry's namespace>/` |
 | `Drops` | What the item of a broken block takes of its block entity, read in the mod's loot tables (`copy_components`, `copy_name`), in 1.21.1's form and in 26.3's, which the carry writes; the tables naming loot functions of the mod's written without them, those its Java does to what a block drops (HorizonLoot). `SdkRust`'s lib.rs asks the Java for it (`bridge::broken`, `packed`) and puts it on the drop |
 | `JarData` | What of the mod's data files the bridge gives the stand-ins: how many recipe files, its own registries' tags and those of the game's registries that have none but the mod's (component types), its data maps' files (`HorizonDataMaps` reads them) |
 | `game/.../HorizonCrafting.java`, `SdkRust`'s `Crafting` | The mod's own kinds of crafting recipes (a serializer of its whose type is the game's crafting): kept by Horizon as their files are, what a grid gives asked of the mod's Java (2026-12-23) |
@@ -874,10 +879,26 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
   constants there, a stack's colour was null, its data being kept under another object of the same id. Before, both refused. What a new class or constant is asked about must be made of it too: OwnKindProbe and ConstantProbe ask it of
   every item, block and constant at once.
 
+- **A living being of the mod's is moved by its Java, and drawn by a copy of it** (2026-12-29; Entity, LivingEntity, HorizonCopies): Horizon has a body without a mind, put where the Java has its own; a client's copy is told by its
+  server's object what shows of it (`horizonLook`). What a copy asks of itself in a client's turn may have no answer there: its health was 0, so each animal was drawn lying and red. It is kept from the server's last turn.
+- **What a mod's data are for may be only its Java's to know** (2026-12-29; HorizonDataRegistries, SdkPack.filter): 56 files of a mod's own registry were left out of its package as "a kind nothing registers", as the package's README.md said:
+  every piece it made was of the default material, and nothing refused. A folder that isn't one of the game's own registries is kept: the mod reads it.
+- **A class of the game's that isn't there stops all that names it, not one call** (2026-12-29): the game's Button missing, no screen of a mod's opened, for an instruction that names it throws. Before a new mod is played, list what it
+  calls that isn't here (essais/tools: every_method.py lists the 193 370 methods a mod can call, mod_methods.py those a jar does; Mekanism calls 3 137, 97 % of them here).
+- **What NeoForge says to a listener, Horizon says in a hook whose documentation names the event** (2026-12-29): `counterparts` in surface.json gives 716 of NeoForge's events and methods with their hooks: look there before writing one.
+- **A test's own number may be the mistake** (2026-12-29): an arrow that never reached its target was shot by a bow the test had tuned to 0, five times slower to draw. The bench said how fast it flew; the mod's own code, why.
+- **A class of the game's left out of a translation is missed by what it answers, not only by its name** (2026-12-29; Library.kinds, BlockStateBase.nothing): the mod's animals hopped as they walked, one step in two in the air. Nothing
+  tests the class of the game's air, so a plain block stood for it, whose shape fills its place, and what is caught in it jumps to get out. The bench has every class: there they walked flat. An anvil too was a block one walks through. What
+  the mod asks of any block or item keeps the classes that answer it for themselves. Where the bench and the game differ, write down each question and answer of both, and compare.
+- **What Guava's cache is made of reached every `forEach`** (2026-12-29): a LoadingCache is a Function, so each call of one may run it, down to a cast to `Throwable[]` that can't be told of the arrays of another program's classes. A class
+  added to the stand-ins is tried without `--refuse-when-run` too (test/translate's made-up mod): there, one such cast costs methods that have nothing to do with it.
+- **A stand-in may have neither a supertype nor a nested class that the game's hasn't** (2026-12-29): `Library.checkStandIns` leaves the first out whole, `standins` refuses the second. A helper is a class of its own, `Horizon...`.
+
 ## Not verified yet
 
 Say so rather than assume it works. As of 2026-12-29, with Mekanism 10.7.19 (NeoForge 21.1.266), which went all the way (`dump`, `port`, `pack --sdk`, the launcher's
-build, the game) on nightly-2026-11-22-2b77287, then on nightly-2026-12-28-a397cae; Iron Furnaces 4.3.2 after it, whose furnaces, screens and hoppers alone were played:
+build, the game) on nightly-2026-11-22-2b77287, then on nightly-2026-12-28-a397cae; Iron Furnaces 4.3.2 after it, whose furnaces, screens and hoppers alone were played; and a third mod on the maintainer's machine alone, for what neither
+has (animals, bows and arrows assembled of a data pack's materials, plants, ropes, commands, structures): its blocks, its four beings, its screens, its commands and a camp of its were tried once each:
 
 - played in the game, in the test instance alone, each by what became of the world (essais/tools: ingame_checks.py to ingame_checks5.py, some two hundred checks), or looked at: the machines, their menus and
   screens (98 open), their work beside NeoForge's own (saved data after 0 and 260 ticks: 7 machines of 154 differ at rest, 28 once they work, their owner and the room's warmth left aside); cables, pipes, tubes
@@ -889,7 +910,9 @@ build, the game) on nightly-2026-11-22-2b77287, then on nightly-2026-12-28-a397c
 - several players: played by two games of one machine alone (2026-12-28), one of them hosting (Open to LAN, both offline), some thirty checks and pictures; never on a dedicated server, over a real network, with
   more than two, with data packs that change the mod's own, nor for hours;
 - Horizon's API has no place for: a Nether portal framed with another block than obsidian, powder snow a mod's item
-  walks on, layers drawn over an armour stand, Item.onDestroyed;
+  walks on, layers drawn over an armour stand, Item.onDestroyed, a mod's own enchantments (it reads the game's alone);
+- not here yet, and said by the package or the log: a mod's trades with villagers, its loot modifiers, its own effects' doings, its own kinds of structures and features, what it adds to the game's villages, its data registries
+  in another game than the server's;
 - known and left: lava beside a block (its fluid log's third state), a key's name on another keyboard layout, the shape of a transporter's end that pushes or pulls (a pixel wider), the
   slanted rim of a painted one's glass, the bounding blocks' own particles;
 - the tests run `dump` against a stand-in for the oracle, never a server, and the machines exporter only compiles and

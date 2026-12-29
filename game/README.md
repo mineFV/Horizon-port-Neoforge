@@ -1184,6 +1184,30 @@ it is out of its chunk meanwhile, and it is put back in). A block's codec is mad
 The colour of a biome's grass, leaves or water, or the one the game gives a block (BiomeColors, BlockColors), is the client's to say: a block of the mod's that has a block entity and is tinted so has its colours asked as the client
 draws it (HorizonBridge.tints and clientBlock, "blocktint"), any other as its server saves it. One without a block entity isn't tinted yet.
 
+Living beings (2026-12-29; BeingProbe, BeingMoreProbe, RemovalProbe, SkyProbe): Entity, LivingEntity, Mob, PathfinderMob, Animal, TamableAnimal, AbstractGolem and their kin, with their attributes, their goals, their three controls, their
+paths (PathFinder and the evaluators of nodes that walk, swim or fly), what they target, how they breed, jump, fall, swim, are pushed, hurt and die; each answer compared with a server's, tick by tick, on some hundred runs. What such a
+being does to the world and hears of it goes through Horizon (HorizonEntities). Its drawing (BeingDrawnProbe, HumanoidProbe): the model's parts, HierarchicalModel and AnimationDefinition, HumanoidModel, the layers over it.
+
+Arrows and bows (2026-12-29; ShotProbe, ArrowProbe, ArrowDrawnProbe): Projectile, AbstractArrow, ProjectileWeaponItem, BowItem, CrossbowItem: how each is shot, flies, hits, sticks, is picked up and is drawn; ProjectileImpactEvent for the
+game's own too ("impact").
+
+Plants, faces, rays, scheduled ticks (2026-12-29; PlantProbe, StationProbe, LightProbe): BushBlock, CropBlock and what grows by chance or by bonemeal, whether a face holds what is on it, a ray through blocks and fluids, a block's tick at a
+time, points of interest of the mod's own.
+
+What a screen is made of (2026-12-29; probe/client/WidgetProbe): Button, CycleButton, Checkbox, AbstractSliderButton, ImageButton, PlainTextButton, StringWidget, ImageWidget: each as the game's own, over it or not, focused, off, seen
+through, by the mouse, the keys and the wheel, after Horizon's own drawing of them (MIT). What a narrator reads of them refuses.
+
+A text read part by part and letter by letter (2026-12-29; LettersProbe): Component.visit, toFlatList, FormattedText, FormattedCharSequence, StringDecomposer. A line of a mod's own kind is drawn by the letters it gives. A client's lines
+come as they are written: those of a language written from right to left aren't turned here (Horizon turns them as it draws).
+
+Commands, further (2026-12-29; CommandProbe): Brigadier's reader, its kinds of arguments, what it suggests and commands that go on as others, written after it (MIT). An argument Horizon has no kind for has one of the package's own
+(lib.rs, JavaArgument), read by the mod's code, which says what it may be as it is typed.
+
+What goes between a tank and a hand (2026-12-29; TankProbe): NeoForge's FluidUtil and ItemHandlerHelper. What they do of the world's own fluids isn't here.
+
+Small things (2026-12-29; SmallProbe, FlatProbe): buffers whole, potions' contents, durations, changes of attributes told, bosses' bars, titles, teams, what a loot table is told and gives (Horizon rolls it), Guava's cache, flat pictures given
+their depth as items have.
+
 What isn't here, and what it costs: BlockPos's getCenter and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),
 TagType, ResourceLocation's codecs and its readers (StringReader), ByIdMap.sparse. A call to one isn't translated; and when a virtual call through a wider type (Object, List...) may reach
