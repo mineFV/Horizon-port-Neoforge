@@ -1,95 +1,67 @@
 package java.util.concurrent;
 
-import java.util.AbstractCollection;
-import java.util.AbstractSet;
-import java.util.Collection;
-import java.util.Iterator;
-import java.util.Map;
-import java.util.NoSuchElementException;
-import java.util.Objects;
-import java.util.Set;
-import java.util.function.BiConsumer;
-import java.util.function.BiFunction;
-import java.util.function.Function;
+import java.io.Serializable;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.*;
 
 /**
- * The model of java.util.concurrent.ConcurrentHashMap, laid out as the JDK's (the tests', 25) where a program can see
- * it: the table's sizes (a constructor's capacity is the power of two above 1 + capacity / 0.75, a map's its size),
- * putAll one put after another, growing when the size reaches three
- * quarters of the table (not past it, as a HashMap), a node put at the end of its bin, a resize that walks the
- * bins from the last and keeps each bin's tail that goes one way, putting the nodes before it in front, reversed;
- * a bin of eight in a table under 64 nodes long growing the table, by eight times; iterators that never throw
- * ConcurrentModificationException, and follow a resize the way the JDK's do. Null keys and values are a
- * NullPointerException. One monitor (the map's) guards it all: the JDK's reads take none, but each call is as
- * atomic. A bin the JDK makes a tree (eight nodes in a table of 64 or more) stays a list: its order differs then.
+ * The model of java.util.concurrent.ConcurrentHashMap using striped bucket locks and lock-free reads.
+ * Reads walk the volatile bucket array and volatile node chains without taking any lock, so reading never waits on
+ * a computation of another key. Mutations acquire a single stripe lock; table resizes acquire all stripes in fixed
+ * ascending order after releasing any single stripe lock. Bucket sizing, load threshold (3/4), pre-64 eight-node bin
+ * expansion, and resize bin-splitting match the JDK's observable iteration order; bins remain linked lists.
  */
-public class ConcurrentHashMap<K, V> extends java.util.AbstractMap<K, V> implements ConcurrentMap<K, V>, java.io.Serializable {
-    private static final int MAXIMUM_CAPACITY = 1 << 30;
-    private static final int DEFAULT_CAPACITY = 16;
-    private static final float LOAD_FACTOR = 0.75f;
-    static final int TREEIFY_THRESHOLD = 8;
-    static final int MIN_TREEIFY_CAPACITY = 64;
-    static final int MOVED = -1;
-    static final int RESERVED = -3;
-    static final int HASH_BITS = 0x7fffffff;
+public class ConcurrentHashMap<K, V> extends AbstractMap<K, V> implements ConcurrentMap<K, V>, Serializable {
+    private static final int DEFAULT_BUCKETS = 16;
+    private static final int MAX_BUCKETS = 1 << 30;
+    /** Few: each map makes them, and most are small. */
+    private static final int STRIPE_COUNT = 8;
+    private static final int STRIPE_MASK = STRIPE_COUNT - 1;
+    private static final int BIN_EXPAND_LIMIT = 8;
+    private static final int MIN_TREE_CAPACITY = 64;
 
-    static class Node<K, V> {
+    private static final class BucketEntry<K, V> {
         final int hash;
         final K key;
-        V val;
-        Node<K, V> next;
+        volatile V val;
+        volatile BucketEntry<K, V> link;
 
-        Node(int hash, K key, V val) {
+        BucketEntry(int hash, K key, V val, BucketEntry<K, V> link) {
             this.hash = hash;
             this.key = key;
             this.val = val;
-        }
-
-        Node(int hash, K key, V val, Node<K, V> next) {
-            this(hash, key, val);
-            this.next = next;
+            this.link = link;
         }
     }
 
-    /** Where a bin went in a resize: the bin's new table. */
-    static final class Forward<K, V> extends Node<K, V> {
-        final Node<K, V>[] nextTable;
-
-        Forward(Node<K, V>[] tab) {
-            super(MOVED, null, null);
-            this.nextTable = tab;
-        }
+    private static final class StripeLock {
+        // Bucket slot currently executing a compute callback on the thread owning this stripe, or -1.
+        int activeSlot = -1;
     }
 
-    /** A bin held while computeIfAbsent's or compute's function runs. */
-    static final class Reservation<K, V> extends Node<K, V> {
-        Reservation() {
-            super(RESERVED, null, null);
-        }
+    private final StripeLock[] stripes;
+    private final AtomicLong totalEntries = new AtomicLong();
+    private volatile BucketEntry<K, V>[] buckets;
+    private volatile int growThreshold;
+    private volatile int pendingCapacity;
+
+    private transient KeySetView<K, V> cachedKeySet;
+    private transient Collection<V> cachedValuesView;
+    private transient Set<Map.Entry<K, V>> cachedEntrySet;
+
+    public ConcurrentHashMap() {
+        this.stripes = makeStripes();
+        this.pendingCapacity = 0;
     }
-
-    static int spread(int h) {
-        return (h ^ (h >>> 16)) & HASH_BITS;
-    }
-
-    private static int tableSizeFor(int c) {
-        int n = -1 >>> Integer.numberOfLeadingZeros(c - 1);
-        return (n < 0) ? 1 : (n >= MAXIMUM_CAPACITY) ? MAXIMUM_CAPACITY : n + 1;
-    }
-
-    private transient Node<K, V>[] table;
-    private transient int sizeCtl;
-    private transient long count;
-
-    public ConcurrentHashMap() {}
 
     public ConcurrentHashMap(int initialCapacity) {
-        this(initialCapacity, LOAD_FACTOR, 1);
+        this(initialCapacity, 0.75f, 1);
     }
 
-    /** Sized for the map's size, as the JDK the tests run on. */
     public ConcurrentHashMap(Map<? extends K, ? extends V> m) {
-        this(m.size());
+        this.stripes = makeStripes();
+        this.pendingCapacity = DEFAULT_BUCKETS;
         putAll(m);
     }
 
@@ -98,791 +70,1214 @@ public class ConcurrentHashMap<K, V> extends java.util.AbstractMap<K, V> impleme
     }
 
     public ConcurrentHashMap(int initialCapacity, float loadFactor, int concurrencyLevel) {
-        if (!(loadFactor > 0.0f) || initialCapacity < 0 || concurrencyLevel <= 0) throw new IllegalArgumentException();
+        if (loadFactor <= 0.0f || initialCapacity < 0 || concurrencyLevel <= 0) {
+            throw new IllegalArgumentException();
+        }
+        this.stripes = makeStripes();
         if (initialCapacity < concurrencyLevel) initialCapacity = concurrencyLevel;
-        long size = (long) (1.0 + (long) initialCapacity / loadFactor);
-        this.sizeCtl = (size >= (long) MAXIMUM_CAPACITY) ? MAXIMUM_CAPACITY : tableSizeFor((int) size);
+        long est = (long) (1.0 + (long) initialCapacity / loadFactor);
+        this.pendingCapacity = (est >= MAX_BUCKETS) ? MAX_BUCKETS : ceilPow2((int) est);
     }
 
-    public static <K> KeySetView<K, Boolean> newKeySet() {
-        return new KeySetView<K, Boolean>(new ConcurrentHashMap<K, Boolean>(), Boolean.TRUE);
+    private static StripeLock[] makeStripes() {
+        StripeLock[] locks = new StripeLock[STRIPE_COUNT];
+        for (int i = 0; i < STRIPE_COUNT; i++) locks[i] = new StripeLock();
+        return locks;
+    }
+
+    private static int ceilPow2(int n) {
+        if (n <= 1) return 1;
+        int shift = 32 - Integer.numberOfLeadingZeros(n - 1);
+        return shift >= 30 ? MAX_BUCKETS : (1 << shift);
+    }
+
+    private static int spreadHash(int h) {
+        return (h ^ (h >>> 16)) & 0x7fffffff;
+    }
+
+    private static int thresholdFor(int cap) {
+        return cap - (cap >>> 2);
+    }
+
+    private StripeLock stripeForSlot(int slot) {
+        return stripes[slot & STRIPE_MASK];
+    }
+
+    /** Executes an action while holding every stripe lock in ascending order, guaranteeing deadlock freedom. */
+    private void withAllStripes(Runnable action) {
+        lockStripesFrom(0, action);
+    }
+
+    private void lockStripesFrom(int idx, Runnable action) {
+        if (idx == STRIPE_COUNT) {
+            action.run();
+            return;
+        }
+        synchronized (stripes[idx]) {
+            lockStripesFrom(idx + 1, action);
+        }
     }
 
     @SuppressWarnings("unchecked")
-    private Node<K, V>[] initTable() {
-        int sc = sizeCtl;
-        int n = (sc > 0) ? sc : DEFAULT_CAPACITY;
-        Node<K, V>[] nt = (Node<K, V>[]) new Node<?, ?>[n];
-        table = nt;
-        sizeCtl = n - (n >>> 2);
-        return nt;
+    private BucketEntry<K, V>[] ensureBuckets() {
+        BucketEntry<K, V>[] tab = buckets;
+        if (tab != null) return tab;
+        withAllStripes(() -> {
+            if (buckets == null) {
+                int cap = pendingCapacity > 0 ? pendingCapacity : DEFAULT_BUCKETS;
+                buckets = (BucketEntry<K, V>[]) new BucketEntry<?, ?>[cap];
+                growThreshold = thresholdFor(cap);
+            }
+        });
+        return buckets;
     }
 
-    // ---- reading ----
+    /** Matches JDK presizing behavior for putAll and small-table bin overflow. */
+    @SuppressWarnings("unchecked")
+    private void expandForCount(int size) {
+        int want = (size >= (MAX_BUCKETS >>> 1)) ? MAX_BUCKETS : ceilPow2(size + (size >>> 1) + 1);
+        withAllStripes(() -> {
+            BucketEntry<K, V>[] cur = buckets;
+            if (cur == null) {
+                int cap = Math.max(pendingCapacity, want);
+                if (cap == 0) cap = DEFAULT_BUCKETS;
+                cur = (BucketEntry<K, V>[]) new BucketEntry<?, ?>[cap];
+                buckets = cur;
+                growThreshold = thresholdFor(cap);
+            }
+            while (want > growThreshold && buckets.length < MAX_BUCKETS) {
+                rehashLocked();
+            }
+        });
+    }
 
-    public synchronized V get(Object key) {
-        int h = spread(key.hashCode());
-        Node<K, V>[] tab = table;
-        if (tab == null || tab.length == 0) return null;
-        for (Node<K, V> e = tab[(tab.length - 1) & h]; e != null; e = e.next) {
-            if (e.hash == h && (e.key == key || key.equals(e.key))) return e.val;
+    private void maybeGrow(int binLen) {
+        BucketEntry<K, V>[] cur = buckets;
+        if (cur == null) return;
+        int cap = cur.length;
+        if (binLen >= BIN_EXPAND_LIMIT && cap < MIN_TREE_CAPACITY) {
+            expandForCount(cap << 1);
+            return;
+        }
+        if (totalEntries.get() >= growThreshold && cap < MAX_BUCKETS) {
+            withAllStripes(() -> {
+                while (totalEntries.get() >= growThreshold && buckets.length < MAX_BUCKETS) {
+                    rehashLocked();
+                }
+            });
+        }
+    }
+
+    /**
+     * Doubles the bucket array under all stripe locks, preserving each bin's trailing run of same-side nodes
+     * and prepending earlier nodes in reverse order, matching the JDK's exact iteration order after resize.
+     */
+    @SuppressWarnings("unchecked")
+    private void rehashLocked() {
+        BucketEntry<K, V>[] oldTab = buckets;
+        int oldCap = oldTab.length;
+        if (oldCap >= MAX_BUCKETS) return;
+        int newCap = oldCap << 1;
+        BucketEntry<K, V>[] nextTab = (BucketEntry<K, V>[]) new BucketEntry<?, ?>[newCap];
+        for (int i = 0; i < oldCap; i++) {
+            BucketEntry<K, V> head = oldTab[i];
+            if (head == null) continue;
+            if (head.link == null) {
+                nextTab[head.hash & (newCap - 1)] = new BucketEntry<>(head.hash, head.key, head.val, null);
+                continue;
+            }
+            // Locate the start of the final contiguous suffix that stays on the same side.
+            int runBit = head.hash & oldCap;
+            BucketEntry<K, V> tailStart = head;
+            for (BucketEntry<K, V> cur = head.link; cur != null; cur = cur.link) {
+                int bit = cur.hash & oldCap;
+                if (bit != runBit) {
+                    runBit = bit;
+                    tailStart = cur;
+                }
+            }
+            // Clone the trailing run preserving its order so concurrent readers of oldTab remain undisturbed.
+            BucketEntry<K, V> tailCopy = cloneChain(tailStart);
+            BucketEntry<K, V> loHead = (runBit == 0) ? tailCopy : null;
+            BucketEntry<K, V> hiHead = (runBit == 0) ? null : tailCopy;
+            for (BucketEntry<K, V> cur = head; cur != tailStart; cur = cur.link) {
+                if ((cur.hash & oldCap) == 0) {
+                    loHead = new BucketEntry<>(cur.hash, cur.key, cur.val, loHead);
+                } else {
+                    hiHead = new BucketEntry<>(cur.hash, cur.key, cur.val, hiHead);
+                }
+            }
+            nextTab[i] = loHead;
+            nextTab[i + oldCap] = hiHead;
+        }
+        buckets = nextTab;
+        growThreshold = thresholdFor(newCap);
+    }
+
+    private BucketEntry<K, V> cloneChain(BucketEntry<K, V> start) {
+        if (start == null) return null;
+        BucketEntry<K, V> head = new BucketEntry<>(start.hash, start.key, start.val, null);
+        BucketEntry<K, V> tail = head;
+        for (BucketEntry<K, V> cur = start.link; cur != null; cur = cur.link) {
+            BucketEntry<K, V> copy = new BucketEntry<>(cur.hash, cur.key, cur.val, null);
+            tail.link = copy;
+            tail = copy;
+        }
+        return head;
+    }
+
+    @Override
+    public int size() {
+        long n = totalEntries.get();
+        return n < 0L ? 0 : (n > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) n);
+    }
+
+    public long mappingCount() {
+        long n = totalEntries.get();
+        return n < 0L ? 0L : n;
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return totalEntries.get() <= 0L;
+    }
+
+    @Override
+    public V get(Object key) {
+        int h = spreadHash(key.hashCode());
+        BucketEntry<K, V>[] tab = buckets;
+        if (tab == null) return null;
+        for (BucketEntry<K, V> cur = tab[h & (tab.length - 1)]; cur != null; cur = cur.link) {
+            if (cur.hash == h && (cur.key == key || key.equals(cur.key))) {
+                return cur.val;
+            }
         }
         return null;
     }
 
+    @Override
     public boolean containsKey(Object key) {
         return get(key) != null;
     }
 
-    public synchronized boolean containsValue(Object value) {
+    @Override
+    public boolean containsValue(Object value) {
         if (value == null) throw new NullPointerException();
-        Traverser<K, V> it = new Traverser<>(table);
-        for (Node<K, V> p; (p = it.advance()) != null; ) {
-            V v = p.val;
-            if (v == value || value.equals(v)) return true;
+        BucketEntry<K, V>[] tab = buckets;
+        if (tab == null) return false;
+        for (int i = 0; i < tab.length; i++) {
+            for (BucketEntry<K, V> cur = tab[i]; cur != null; cur = cur.link) {
+                V v = cur.val;
+                if (v == value || (v != null && value.equals(v))) return true;
+            }
         }
         return false;
     }
 
-    public synchronized int size() {
-        return count < 0L ? 0 : count > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) count;
+    public boolean contains(Object value) {
+        return containsValue(value);
     }
 
-    public synchronized long mappingCount() {
-        return Math.max(count, 0L);
+    @Override
+    public V put(K key, V value) {
+        return insertEntry(key, value, false);
     }
 
-    public synchronized boolean isEmpty() {
-        return count <= 0L;
+    @Override
+    public V putIfAbsent(K key, V value) {
+        return insertEntry(key, value, true);
     }
 
+    private V insertEntry(K key, V value, boolean onlyIfAbsent) {
+        if (key == null || value == null) throw new NullPointerException();
+        int h = spreadHash(key.hashCode());
+        V prior = null;
+        boolean added = false;
+        int binLen = 0;
+        while (true) {
+            BucketEntry<K, V>[] tab = ensureBuckets();
+            int slot = h & (tab.length - 1);
+            StripeLock stripe = stripeForSlot(slot);
+            synchronized (stripe) {
+                if (buckets != tab) continue;
+                if (stripe.activeSlot == slot) throw new IllegalStateException("Recursive update");
+                BucketEntry<K, V> head = tab[slot];
+                if (head == null) {
+                    tab[slot] = new BucketEntry<>(h, key, value, null);
+                    added = true;
+                    binLen = 1;
+                } else {
+                    BucketEntry<K, V> cur = head;
+                    BucketEntry<K, V> prev = null;
+                    while (cur != null) {
+                        binLen++;
+                        if (cur.hash == h && (cur.key == key || key.equals(cur.key))) {
+                            prior = cur.val;
+                            if (!onlyIfAbsent) cur.val = value;
+                            break;
+                        }
+                        prev = cur;
+                        cur = cur.link;
+                    }
+                    if (cur == null) {
+                        prev.link = new BucketEntry<>(h, key, value, null);
+                        added = true;
+                    }
+                }
+                break;
+            }
+        }
+        if (added) {
+            totalEntries.incrementAndGet();
+            maybeGrow(binLen);
+        }
+        return prior;
+    }
+
+    @Override
+    public void putAll(Map<? extends K, ? extends V> m) {
+        expandForCount(m.size());
+        for (Map.Entry<? extends K, ? extends V> e : m.entrySet()) {
+            put(e.getKey(), e.getValue());
+        }
+    }
+
+    @Override
+    public V remove(Object key) {
+        return replaceOrDelete(key, null, null);
+    }
+
+    @Override
+    public boolean remove(Object key, Object value) {
+        if (key == null) throw new NullPointerException();
+        return value != null && replaceOrDelete(key, null, value) != null;
+    }
+
+    @Override
+    public boolean replace(K key, V oldValue, V newValue) {
+        if (key == null || oldValue == null || newValue == null) throw new NullPointerException();
+        return replaceOrDelete(key, newValue, oldValue) != null;
+    }
+
+    @Override
+    public V replace(K key, V value) {
+        if (key == null || value == null) throw new NullPointerException();
+        return replaceOrDelete(key, value, null);
+    }
+
+    private V replaceOrDelete(Object key, V replacement, Object expected) {
+        int h = spreadHash(key.hashCode());
+        V oldVal = null;
+        boolean removed = false;
+        while (true) {
+            BucketEntry<K, V>[] tab = buckets;
+            if (tab == null) return null;
+            int slot = h & (tab.length - 1);
+            StripeLock stripe = stripeForSlot(slot);
+            synchronized (stripe) {
+                if (buckets != tab) continue;
+                if (stripe.activeSlot == slot) throw new IllegalStateException("Recursive update");
+                BucketEntry<K, V> prev = null;
+                for (BucketEntry<K, V> cur = tab[slot]; cur != null; prev = cur, cur = cur.link) {
+                    if (cur.hash == h && (cur.key == key || key.equals(cur.key))) {
+                        V curVal = cur.val;
+                        if (expected == null || expected == curVal || expected.equals(curVal)) {
+                            oldVal = curVal;
+                            if (replacement != null) {
+                                cur.val = replacement;
+                            } else {
+                                if (prev == null) tab[slot] = cur.link;
+                                else prev.link = cur.link;
+                                removed = true;
+                            }
+                        }
+                        break;
+                    }
+                }
+                break;
+            }
+        }
+        if (removed) totalEntries.decrementAndGet();
+        return oldVal;
+    }
+
+    @Override
+    public void clear() {
+        withAllStripes(() -> {
+            BucketEntry<K, V>[] tab = buckets;
+            if (tab != null) {
+                for (int i = 0; i < tab.length; i++) tab[i] = null;
+            }
+            totalEntries.set(0L);
+        });
+    }
+
+    @Override
     public V getOrDefault(Object key, V defaultValue) {
         V v = get(key);
         return v == null ? defaultValue : v;
     }
 
-    // ---- writing ----
-
-    public V put(K key, V value) {
-        return putVal(key, value, false);
+    @Override
+    public void forEach(BiConsumer<? super K, ? super V> action) {
+        Objects.requireNonNull(action);
+        BucketEntry<K, V>[] tab = buckets;
+        if (tab == null) return;
+        for (int i = 0; i < tab.length; i++) {
+            for (BucketEntry<K, V> cur = tab[i]; cur != null; cur = cur.link) {
+                action.accept(cur.key, cur.val);
+            }
+        }
     }
 
-    public V putIfAbsent(K key, V value) {
-        return putVal(key, value, true);
-    }
-
-    final synchronized V putVal(K key, V value, boolean onlyIfAbsent) {
-        if (key == null || value == null) throw new NullPointerException();
-        int hash = spread(key.hashCode());
-        int binCount = 0;
-        Node<K, V>[] tab = table;
-        if (tab == null || tab.length == 0) tab = initTable();
-        int i = (tab.length - 1) & hash;
-        Node<K, V> f = tab[i];
-        if (f == null) {
-            tab[i] = new Node<>(hash, key, value);
-        } else {
-            if (f.hash == RESERVED) throw new IllegalStateException("Recursive update");
-            V oldVal = null;
-            binCount = 1;
-            for (Node<K, V> e = f; ; ++binCount) {
-                if (e.hash == hash && (e.key == key || key.equals(e.key))) {
-                    oldVal = e.val;
-                    if (!onlyIfAbsent) e.val = value;
-                    break;
-                }
-                Node<K, V> pred = e;
-                if ((e = e.next) == null) {
-                    pred.next = new Node<>(hash, key, value);
-                    break;
+    @Override
+    public void replaceAll(BiFunction<? super K, ? super V, ? extends V> function) {
+        Objects.requireNonNull(function);
+        BucketEntry<K, V>[] tab = buckets;
+        if (tab == null) return;
+        for (int i = 0; i < tab.length; i++) {
+            for (BucketEntry<K, V> cur = tab[i]; cur != null; cur = cur.link) {
+                K k = cur.key;
+                V oldVal = cur.val;
+                while (true) {
+                    V nextVal = Objects.requireNonNull(function.apply(k, oldVal));
+                    if (replace(k, oldVal, nextVal)) break;
+                    oldVal = get(k);
+                    if (oldVal == null) break;
                 }
             }
-            if (binCount >= TREEIFY_THRESHOLD) treeifyBin(tab);
-            if (oldVal != null) return oldVal;
         }
-        addCount(1L, binCount);
+    }
+
+    @Override
+    public V computeIfAbsent(K key, Function<? super K, ? extends V> mappingFunction) {
+        if (key == null || mappingFunction == null) throw new NullPointerException();
+        int h = spreadHash(key.hashCode());
+        V fast = get(key);
+        if (fast != null) return fast;
+        V result;
+        boolean added = false;
+        int binLen = 0;
+        while (true) {
+            BucketEntry<K, V>[] tab = ensureBuckets();
+            int slot = h & (tab.length - 1);
+            StripeLock stripe = stripeForSlot(slot);
+            synchronized (stripe) {
+                if (buckets != tab) continue;
+                if (stripe.activeSlot == slot) throw new IllegalStateException("Recursive update");
+                BucketEntry<K, V> cur = tab[slot];
+                BucketEntry<K, V> prev = null;
+                while (cur != null) {
+                    binLen++;
+                    if (cur.hash == h && (cur.key == key || key.equals(cur.key))) {
+                        return cur.val;
+                    }
+                    prev = cur;
+                    cur = cur.link;
+                }
+                int prevActive = stripe.activeSlot;
+                stripe.activeSlot = slot;
+                try {
+                    result = mappingFunction.apply(key);
+                } finally {
+                    stripe.activeSlot = prevActive;
+                }
+                if (result != null) {
+                    BucketEntry<K, V>[] curTab = buckets;
+                    if (curTab != tab) {
+                        tab = curTab;
+                        slot = h & (tab.length - 1);
+                        prev = null;
+                        binLen = 0;
+                        for (BucketEntry<K, V> c = tab[slot]; c != null; c = c.link) {
+                            binLen++;
+                            prev = c;
+                        }
+                    }
+                    BucketEntry<K, V> fresh = new BucketEntry<>(h, key, result, null);
+                    if (prev == null) {
+                        tab[slot] = fresh;
+                        binLen = 1;
+                    } else {
+                        prev.link = fresh;
+                    }
+                    added = true;
+                }
+                break;
+            }
+        }
+        if (added) {
+            totalEntries.incrementAndGet();
+            maybeGrow(binLen);
+        }
+        return result;
+    }
+
+    @Override
+    public V computeIfPresent(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
+        if (key == null || remappingFunction == null) throw new NullPointerException();
+        int h = spreadHash(key.hashCode());
+        V result = null;
+        boolean removed = false;
+        while (true) {
+            BucketEntry<K, V>[] tab = buckets;
+            if (tab == null) return null;
+            int slot = h & (tab.length - 1);
+            StripeLock stripe = stripeForSlot(slot);
+            synchronized (stripe) {
+                if (buckets != tab) continue;
+                if (stripe.activeSlot == slot) throw new IllegalStateException("Recursive update");
+                BucketEntry<K, V> prev = null;
+                for (BucketEntry<K, V> cur = tab[slot]; cur != null; prev = cur, cur = cur.link) {
+                    if (cur.hash == h && (cur.key == key || key.equals(cur.key))) {
+                        result = remappingFunction.apply(key, cur.val);
+                        if (result != null) {
+                            cur.val = result;
+                        } else {
+                            if (prev == null) tab[slot] = cur.link;
+                            else prev.link = cur.link;
+                            removed = true;
+                        }
+                        break;
+                    }
+                }
+                break;
+            }
+        }
+        if (removed) totalEntries.decrementAndGet();
+        return result;
+    }
+
+    @Override
+    public V compute(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
+        if (key == null || remappingFunction == null) throw new NullPointerException();
+        int h = spreadHash(key.hashCode());
+        V result = null;
+        int delta = 0;
+        int binLen = 0;
+        while (true) {
+            BucketEntry<K, V>[] tab = ensureBuckets();
+            int slot = h & (tab.length - 1);
+            StripeLock stripe = stripeForSlot(slot);
+            synchronized (stripe) {
+                if (buckets != tab) continue;
+                if (stripe.activeSlot == slot) throw new IllegalStateException("Recursive update");
+                BucketEntry<K, V> prev = null;
+                BucketEntry<K, V> cur = tab[slot];
+                while (cur != null) {
+                    binLen++;
+                    if (cur.hash == h && (cur.key == key || key.equals(cur.key))) {
+                        int prevActive = stripe.activeSlot;
+                        stripe.activeSlot = slot;
+                        try {
+                            result = remappingFunction.apply(key, cur.val);
+                        } finally {
+                            stripe.activeSlot = prevActive;
+                        }
+                        if (result != null) {
+                            cur.val = result;
+                        } else {
+                            if (prev == null) tab[slot] = cur.link;
+                            else prev.link = cur.link;
+                            delta = -1;
+                        }
+                        break;
+                    }
+                    prev = cur;
+                    cur = cur.link;
+                }
+                if (cur == null) {
+                    int prevActive = stripe.activeSlot;
+                    stripe.activeSlot = slot;
+                    try {
+                        result = remappingFunction.apply(key, null);
+                    } finally {
+                        stripe.activeSlot = prevActive;
+                    }
+                    if (result != null) {
+                        BucketEntry<K, V>[] curTab = buckets;
+                        if (curTab != tab) {
+                            tab = curTab;
+                            slot = h & (tab.length - 1);
+                            prev = null;
+                            binLen = 0;
+                            for (BucketEntry<K, V> c = tab[slot]; c != null; c = c.link) {
+                                binLen++;
+                                prev = c;
+                            }
+                        }
+                        BucketEntry<K, V> fresh = new BucketEntry<>(h, key, result, null);
+                        if (prev == null) {
+                            tab[slot] = fresh;
+                            binLen = 1;
+                        } else {
+                            prev.link = fresh;
+                        }
+                        delta = 1;
+                    }
+                }
+                break;
+            }
+        }
+        if (delta > 0) {
+            totalEntries.incrementAndGet();
+            maybeGrow(binLen);
+        } else if (delta < 0) {
+            totalEntries.decrementAndGet();
+        }
+        return result;
+    }
+
+    @Override
+    public V merge(K key, V value, BiFunction<? super V, ? super V, ? extends V> remappingFunction) {
+        if (key == null || value == null || remappingFunction == null) throw new NullPointerException();
+        int h = spreadHash(key.hashCode());
+        V result = null;
+        int delta = 0;
+        int binLen = 0;
+        while (true) {
+            BucketEntry<K, V>[] tab = ensureBuckets();
+            int slot = h & (tab.length - 1);
+            StripeLock stripe = stripeForSlot(slot);
+            synchronized (stripe) {
+                if (buckets != tab) continue;
+                if (stripe.activeSlot == slot) throw new IllegalStateException("Recursive update");
+                BucketEntry<K, V> prev = null;
+                BucketEntry<K, V> cur = tab[slot];
+                while (cur != null) {
+                    binLen++;
+                    if (cur.hash == h && (cur.key == key || key.equals(cur.key))) {
+                        result = remappingFunction.apply(cur.val, value);
+                        if (result != null) {
+                            cur.val = result;
+                        } else {
+                            if (prev == null) tab[slot] = cur.link;
+                            else prev.link = cur.link;
+                            delta = -1;
+                        }
+                        break;
+                    }
+                    prev = cur;
+                    cur = cur.link;
+                }
+                if (cur == null) {
+                    result = value;
+                    BucketEntry<K, V> fresh = new BucketEntry<>(h, key, value, null);
+                    if (prev == null) {
+                        tab[slot] = fresh;
+                        binLen = 1;
+                    } else {
+                        prev.link = fresh;
+                    }
+                    delta = 1;
+                }
+                break;
+            }
+        }
+        if (delta > 0) {
+            totalEntries.incrementAndGet();
+            maybeGrow(binLen);
+        } else if (delta < 0) {
+            totalEntries.decrementAndGet();
+        }
+        return result;
+    }
+
+    @Override
+    public int hashCode() {
+        int sum = 0;
+        BucketEntry<K, V>[] tab = buckets;
+        if (tab != null) {
+            for (int i = 0; i < tab.length; i++) {
+                for (BucketEntry<K, V> cur = tab[i]; cur != null; cur = cur.link) {
+                    sum += cur.key.hashCode() ^ cur.val.hashCode();
+                }
+            }
+        }
+        return sum;
+    }
+
+    @Override
+    public String toString() {
+        BucketEntry<K, V>[] tab = buckets;
+        if (tab == null) return "{}";
+        StringBuilder out = new StringBuilder();
+        out.append('{');
+        boolean first = true;
+        for (int i = 0; i < tab.length; i++) {
+            for (BucketEntry<K, V> cur = tab[i]; cur != null; cur = cur.link) {
+                if (!first) out.append(", ");
+                first = false;
+                K k = cur.key;
+                V v = cur.val;
+                out.append(k == this ? "(this Map)" : k);
+                out.append('=');
+                out.append(v == this ? "(this Map)" : v);
+            }
+        }
+        return out.append('}').toString();
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (o == this) return true;
+        if (!(o instanceof Map<?, ?> other)) return false;
+        BucketEntry<K, V>[] tab = buckets;
+        if (tab != null) {
+            for (int i = 0; i < tab.length; i++) {
+                for (BucketEntry<K, V> cur = tab[i]; cur != null; cur = cur.link) {
+                    Object ov = other.get(cur.key);
+                    if (ov == null || (ov != cur.val && !ov.equals(cur.val))) return false;
+                }
+            }
+        }
+        for (Map.Entry<?, ?> e : other.entrySet()) {
+            Object k = e.getKey();
+            Object v = e.getValue();
+            if (k == null || v == null) return false;
+            V mine = get(k);
+            if (mine == null || !v.equals(mine)) return false;
+        }
+        return true;
+    }
+
+    // ---- Views & Iterators ----
+
+    @Override
+    public KeySetView<K, V> keySet() {
+        KeySetView<K, V> ks = cachedKeySet;
+        if (ks == null) cachedKeySet = ks = new KeySetView<>(this, null);
+        return ks;
+    }
+
+    public KeySetView<K, V> keySet(V mappedValue) {
+        if (mappedValue == null) throw new NullPointerException();
+        return new KeySetView<>(this, mappedValue);
+    }
+
+    public static <K> KeySetView<K, Boolean> newKeySet() {
+        return new KeySetView<>(new ConcurrentHashMap<>(), Boolean.TRUE);
+    }
+
+    public static <K> KeySetView<K, Boolean> newKeySet(int initialCapacity) {
+        return new KeySetView<>(new ConcurrentHashMap<>(initialCapacity), Boolean.TRUE);
+    }
+
+    @Override
+    public Collection<V> values() {
+        Collection<V> vs = cachedValuesView;
+        if (vs == null) cachedValuesView = vs = new ValuesView<>(this);
+        return vs;
+    }
+
+    @Override
+    public Set<Map.Entry<K, V>> entrySet() {
+        Set<Map.Entry<K, V>> es = cachedEntrySet;
+        if (es == null) cachedEntrySet = es = new EntrySetView<>(this);
+        return es;
+    }
+
+    public Enumeration<K> keys() {
+        return new KeyIter<>(this);
+    }
+
+    public Enumeration<V> elements() {
+        return new ValueIter<>(this);
+    }
+
+    /**
+     * Weakly consistent traversal that follows dynamic power-of-two table resizes without revisiting
+     * already-scanned bucket ranges. For each base slot in [0, baseCap), subFraction is a 30-bit
+     * fixed-point progress cursor across the 2^k split descendants in DFS (bit-reversed) order.
+     */
+    private static class BucketScanner<K, V> {
+        private static final int FULL_UNIT = 1 << 30;
+        final ConcurrentHashMap<K, V> owner;
+        final int baseCap;
+        int rootSlot;
+        int subFraction;
+        BucketEntry<K, V> upcoming;
+        BucketEntry<K, V> lastReturned;
+
+        BucketScanner(ConcurrentHashMap<K, V> owner) {
+            this.owner = owner;
+            BucketEntry<K, V>[] tab = owner.buckets;
+            this.baseCap = tab == null ? 0 : tab.length;
+            advance();
+        }
+
+        final BucketEntry<K, V> advance() {
+            BucketEntry<K, V> cur = upcoming;
+            if (cur != null) cur = cur.link;
+            while (cur == null) {
+                if (rootSlot >= baseCap) {
+                    upcoming = null;
+                    return null;
+                }
+                BucketEntry<K, V>[] tab = owner.buckets;
+                if (tab == null || tab.length < baseCap) {
+                    upcoming = null;
+                    return null;
+                }
+                int ratio = tab.length / baseCap;
+                int offset = ratio == 1 ? 0 : (Integer.reverse(subFraction << 2) & (ratio - 1));
+                cur = tab[rootSlot + offset * baseCap];
+                int step = FULL_UNIT / ratio;
+                subFraction += step;
+                if (subFraction >= FULL_UNIT) {
+                    subFraction = 0;
+                    rootSlot++;
+                }
+            }
+            upcoming = cur;
+            return cur;
+        }
+
+        public final boolean hasNext() { return upcoming != null; }
+        public final boolean hasMoreElements() { return upcoming != null; }
+
+        public final void remove() {
+            BucketEntry<K, V> last = lastReturned;
+            if (last == null) throw new IllegalStateException();
+            lastReturned = null;
+            owner.remove(last.key);
+        }
+    }
+
+    private static final class KeyIter<K, V> extends BucketScanner<K, V> implements Iterator<K>, Enumeration<K> {
+        KeyIter(ConcurrentHashMap<K, V> owner) { super(owner); }
+
+        @Override
+        public K next() {
+            BucketEntry<K, V> cur = upcoming;
+            if (cur == null) throw new NoSuchElementException();
+            lastReturned = cur;
+            advance();
+            return cur.key;
+        }
+
+        @Override
+        public K nextElement() { return next(); }
+    }
+
+    private static final class ValueIter<K, V> extends BucketScanner<K, V> implements Iterator<V>, Enumeration<V> {
+        ValueIter(ConcurrentHashMap<K, V> owner) { super(owner); }
+
+        @Override
+        public V next() {
+            BucketEntry<K, V> cur = upcoming;
+            if (cur == null) throw new NoSuchElementException();
+            lastReturned = cur;
+            advance();
+            return cur.val;
+        }
+
+        @Override
+        public V nextElement() { return next(); }
+    }
+
+    private static final class LiveEntry<K, V> implements Map.Entry<K, V> {
+        private final K key;
+        private V val;
+        private final ConcurrentHashMap<K, V> owner;
+
+        LiveEntry(K key, V val, ConcurrentHashMap<K, V> owner) {
+            this.key = key;
+            this.val = val;
+            this.owner = owner;
+        }
+
+        @Override public K getKey() { return key; }
+        @Override public V getValue() { return val; }
+
+        @Override
+        public V setValue(V value) {
+            if (value == null) throw new NullPointerException();
+            V old = val;
+            val = value;
+            owner.put(key, value);
+            return old;
+        }
+
+        @Override
+        public int hashCode() { return key.hashCode() ^ val.hashCode(); }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Map.Entry<?, ?> e
+                    && e.getKey() != null && e.getValue() != null
+                    && (e.getKey() == key || key.equals(e.getKey()))
+                    && (e.getValue() == val || val.equals(e.getValue()));
+        }
+
+        @Override
+        public String toString() { return key.toString().concat("=").concat(val.toString()); }
+    }
+
+    private static final class EntryIter<K, V> extends BucketScanner<K, V> implements Iterator<Map.Entry<K, V>> {
+        EntryIter(ConcurrentHashMap<K, V> owner) { super(owner); }
+
+        @Override
+        public Map.Entry<K, V> next() {
+            BucketEntry<K, V> cur = upcoming;
+            if (cur == null) throw new NoSuchElementException();
+            lastReturned = cur;
+            advance();
+            return new LiveEntry<>(cur.key, cur.val, owner);
+        }
+    }
+
+    public static class KeySetView<K, V> extends AbstractSet<K> implements Set<K>, Serializable {
+        private final ConcurrentHashMap<K, V> map;
+        private final V mappedValue;
+
+        KeySetView(ConcurrentHashMap<K, V> map, V mappedValue) {
+            this.map = map;
+            this.mappedValue = mappedValue;
+        }
+
+        public V getMappedValue() { return mappedValue; }
+        public ConcurrentHashMap<K, V> getMap() { return map; }
+
+        @Override public int size() { return map.size(); }
+        @Override public boolean isEmpty() { return map.isEmpty(); }
+        @Override public void clear() { map.clear(); }
+        @Override public boolean contains(Object o) { return map.containsKey(o); }
+        @Override public boolean remove(Object o) { return map.remove(o) != null; }
+        @Override public Iterator<K> iterator() { return new KeyIter<>(map); }
+
+        @Override
+        public boolean add(K e) {
+            V v = mappedValue;
+            if (v == null) throw new UnsupportedOperationException();
+            return map.putIfAbsent(e, v) == null;
+        }
+
+        @Override
+        public boolean addAll(Collection<? extends K> c) {
+            V v = mappedValue;
+            if (v == null) throw new UnsupportedOperationException();
+            boolean changed = false;
+            for (K e : c) {
+                if (map.putIfAbsent(e, v) == null) changed = true;
+            }
+            return changed;
+        }
+
+        @Override
+        public void forEach(Consumer<? super K> action) {
+            Objects.requireNonNull(action);
+            map.forEach((k, v) -> action.accept(k));
+        }
+
+        @Override
+        public Spliterator<K> spliterator() {
+            return Spliterators.spliterator(iterator(), map.mappingCount(), Spliterator.CONCURRENT | Spliterator.DISTINCT | Spliterator.NONNULL);
+        }
+    }
+
+    private static final class ValuesView<K, V> extends AbstractCollection<V> implements Serializable {
+        private final ConcurrentHashMap<K, V> map;
+
+        ValuesView(ConcurrentHashMap<K, V> map) { this.map = map; }
+
+        @Override public int size() { return map.size(); }
+        @Override public boolean isEmpty() { return map.isEmpty(); }
+        @Override public void clear() { map.clear(); }
+        @Override public boolean contains(Object o) { return map.containsValue(o); }
+        @Override public Iterator<V> iterator() { return new ValueIter<>(map); }
+
+        @Override
+        public boolean remove(Object o) {
+            if (o == null) return false;
+            Iterator<V> it = iterator();
+            while (it.hasNext()) {
+                if (o.equals(it.next())) {
+                    it.remove();
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public void forEach(Consumer<? super V> action) {
+            Objects.requireNonNull(action);
+            map.forEach((k, v) -> action.accept(v));
+        }
+
+        @Override
+        public Spliterator<V> spliterator() {
+            return Spliterators.spliterator(iterator(), map.mappingCount(), Spliterator.CONCURRENT | Spliterator.NONNULL);
+        }
+    }
+
+    private static final class EntrySetView<K, V> extends AbstractSet<Map.Entry<K, V>> implements Serializable {
+        private final ConcurrentHashMap<K, V> map;
+
+        EntrySetView(ConcurrentHashMap<K, V> map) { this.map = map; }
+
+        @Override public int size() { return map.size(); }
+        @Override public boolean isEmpty() { return map.isEmpty(); }
+        @Override public void clear() { map.clear(); }
+        @Override public Iterator<Map.Entry<K, V>> iterator() { return new EntryIter<>(map); }
+
+        @Override
+        public boolean contains(Object o) {
+            if (!(o instanceof Map.Entry<?, ?> e)) return false;
+            Object k = e.getKey(), v = e.getValue();
+            if (k == null || v == null) return false;
+            V got = map.get(k);
+            return got != null && (got == v || v.equals(got));
+        }
+
+        @Override
+        public boolean remove(Object o) {
+            if (!(o instanceof Map.Entry<?, ?> e)) return false;
+            Object k = e.getKey(), v = e.getValue();
+            return k != null && v != null && map.remove(k, v);
+        }
+
+        @Override
+        public boolean add(Map.Entry<K, V> e) {
+            return map.put(e.getKey(), e.getValue()) == null;
+        }
+
+        @Override
+        public boolean addAll(Collection<? extends Map.Entry<K, V>> c) {
+            boolean changed = false;
+            for (Map.Entry<K, V> e : c) {
+                if (add(e)) changed = true;
+            }
+            return changed;
+        }
+
+        @Override
+        public Spliterator<Map.Entry<K, V>> spliterator() {
+            return Spliterators.spliterator(iterator(), map.mappingCount(), Spliterator.CONCURRENT | Spliterator.DISTINCT | Spliterator.NONNULL);
+        }
+    }
+
+    // ---- Bulk operations (sequential execution, valid for any parallelismThreshold) ----
+
+    public void forEach(long parallelismThreshold, BiConsumer<? super K, ? super V> action) {
+        forEach(action);
+    }
+
+    public <U> void forEach(long parallelismThreshold, BiFunction<? super K, ? super V, ? extends U> transformer, Consumer<? super U> action) {
+        Objects.requireNonNull(transformer);
+        Objects.requireNonNull(action);
+        forEach((k, v) -> {
+            U u = transformer.apply(k, v);
+            if (u != null) action.accept(u);
+        });
+    }
+
+    public <U> U search(long parallelismThreshold, BiFunction<? super K, ? super V, ? extends U> searchFunction) {
+        Objects.requireNonNull(searchFunction);
+        BucketEntry<K, V>[] tab = buckets;
+        if (tab == null) return null;
+        for (int i = 0; i < tab.length; i++) {
+            for (BucketEntry<K, V> cur = tab[i]; cur != null; cur = cur.link) {
+                U found = searchFunction.apply(cur.key, cur.val);
+                if (found != null) return found;
+            }
+        }
         return null;
     }
 
-    /** One put after another (the JDK the tests run on doesn't size the table first). */
-    public void putAll(Map<? extends K, ? extends V> m) {
-        for (Map.Entry<? extends K, ? extends V> e : m.entrySet()) putVal(e.getKey(), e.getValue(), false);
-    }
-
-    public V remove(Object key) {
-        return replaceNode(key, null, null);
-    }
-
-    public boolean remove(Object key, Object value) {
-        if (key == null) throw new NullPointerException();
-        return value != null && replaceNode(key, null, value) != null;
-    }
-
-    public boolean replace(K key, V oldValue, V newValue) {
-        if (key == null || oldValue == null || newValue == null) throw new NullPointerException();
-        return replaceNode(key, newValue, oldValue) != null;
-    }
-
-    public V replace(K key, V value) {
-        if (key == null || value == null) throw new NullPointerException();
-        return replaceNode(key, value, null);
-    }
-
-    /** Replaces the value (removes the node when value is null) if it equals cv (any when cv is null); the old value. */
-    final synchronized V replaceNode(Object key, V value, Object cv) {
-        int hash = spread(key.hashCode());
-        Node<K, V>[] tab = table;
-        if (tab == null || tab.length == 0) return null;
-        int i = (tab.length - 1) & hash;
-        Node<K, V> f = tab[i];
-        if (f == null) return null;
-        if (f.hash == RESERVED) throw new IllegalStateException("Recursive update");
-        for (Node<K, V> e = f, pred = null; ; ) {
-            if (e.hash == hash && (e.key == key || key.equals(e.key))) {
-                V ev = e.val;
-                if (cv == null || cv == ev || cv.equals(ev)) {
-                    if (value != null) {
-                        e.val = value;
-                    } else if (pred != null) {
-                        pred.next = e.next;
-                    } else {
-                        tab[i] = e.next;
-                    }
-                    if (value == null) addCount(-1L, -1);
-                    return ev;
-                }
-                return null;
-            }
-            pred = e;
-            if ((e = e.next) == null) return null;
-        }
-    }
-
-    public synchronized void clear() {
-        long delta = 0L;
-        Node<K, V>[] tab = table;
-        if (tab == null) return;
+    public <U> U reduce(long parallelismThreshold, BiFunction<? super K, ? super V, ? extends U> transformer, BiFunction<? super U, ? super U, ? extends U> reducer) {
+        Objects.requireNonNull(transformer);
+        Objects.requireNonNull(reducer);
+        U acc = null;
+        BucketEntry<K, V>[] tab = buckets;
+        if (tab == null) return null;
         for (int i = 0; i < tab.length; i++) {
-            Node<K, V> f = tab[i];
-            if (f == null) continue;
-            for (Node<K, V> p = f.hash >= 0 ? f : null; p != null; p = p.next) --delta;
-            tab[i] = null;
+            for (BucketEntry<K, V> cur = tab[i]; cur != null; cur = cur.link) {
+                U u = transformer.apply(cur.key, cur.val);
+                if (u != null) acc = (acc == null) ? u : reducer.apply(acc, u);
+            }
         }
-        if (delta != 0L) addCount(delta, -1);
+        return acc;
     }
 
-    public V computeIfAbsent(K key, Function<? super K, ? extends V> mappingFunction) {
-        if (key == null || mappingFunction == null) throw new NullPointerException();
-        synchronized (this) {
-            int h = spread(key.hashCode());
-            V val = null;
-            int binCount = 0;
-            Node<K, V>[] tab = table;
-            if (tab == null || tab.length == 0) tab = initTable();
-            int i = (tab.length - 1) & h;
-            Node<K, V> f = tab[i];
-            if (f == null) {
-                Node<K, V> r = new Reservation<>();
-                tab[i] = r;
-                binCount = 1;
-                Node<K, V> node = null;
-                try {
-                    if ((val = mappingFunction.apply(key)) != null) node = new Node<>(h, key, val);
-                } finally {
-                    tab[i] = node;
+    public double reduceToDouble(long parallelismThreshold, ToDoubleBiFunction<? super K, ? super V> transformer, double basis, DoubleBinaryOperator reducer) {
+        Objects.requireNonNull(transformer);
+        Objects.requireNonNull(reducer);
+        double acc = basis;
+        BucketEntry<K, V>[] tab = buckets;
+        if (tab != null) {
+            for (int i = 0; i < tab.length; i++) {
+                for (BucketEntry<K, V> cur = tab[i]; cur != null; cur = cur.link) {
+                    acc = reducer.applyAsDouble(acc, transformer.applyAsDouble(cur.key, cur.val));
                 }
-            } else {
-                if (f.hash == h && (f.key == key || key.equals(f.key)) && f.val != null) return f.val;
-                if (f.hash == RESERVED) throw new IllegalStateException("Recursive update");
-                boolean added = false;
-                binCount = 1;
-                for (Node<K, V> e = f; ; ++binCount) {
-                    if (e.hash == h && (e.key == key || key.equals(e.key))) {
-                        val = e.val;
-                        break;
-                    }
-                    Node<K, V> pred = e;
-                    if ((e = e.next) == null) {
-                        if ((val = mappingFunction.apply(key)) != null) {
-                            if (pred.next != null) throw new IllegalStateException("Recursive update");
-                            added = true;
-                            pred.next = new Node<>(h, key, val);
-                        }
-                        break;
-                    }
+            }
+        }
+        return acc;
+    }
+
+    public long reduceToLong(long parallelismThreshold, ToLongBiFunction<? super K, ? super V> transformer, long basis, LongBinaryOperator reducer) {
+        Objects.requireNonNull(transformer);
+        Objects.requireNonNull(reducer);
+        long acc = basis;
+        BucketEntry<K, V>[] tab = buckets;
+        if (tab != null) {
+            for (int i = 0; i < tab.length; i++) {
+                for (BucketEntry<K, V> cur = tab[i]; cur != null; cur = cur.link) {
+                    acc = reducer.applyAsLong(acc, transformer.applyAsLong(cur.key, cur.val));
                 }
-                if (binCount >= TREEIFY_THRESHOLD) treeifyBin(tab);
-                if (!added) return val;
             }
-            if (val != null) addCount(1L, binCount);
-            return val;
         }
+        return acc;
     }
 
-    public V computeIfPresent(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
-        if (key == null || remappingFunction == null) throw new NullPointerException();
-        synchronized (this) {
-            int h = spread(key.hashCode());
-            Node<K, V>[] tab = table;
-            if (tab == null || tab.length == 0) return null;
-            int i = (tab.length - 1) & h;
-            Node<K, V> f = tab[i];
-            if (f == null) return null;
-            if (f.hash == RESERVED) throw new IllegalStateException("Recursive update");
-            V val = null;
-            int delta = 0;
-            int binCount = 1;
-            for (Node<K, V> e = f, pred = null; ; ++binCount) {
-                if (e.hash == h && (e.key == key || key.equals(e.key))) {
-                    val = remappingFunction.apply(key, e.val);
-                    if (val != null) {
-                        e.val = val;
-                    } else {
-                        delta = -1;
-                        Node<K, V> en = e.next;
-                        if (pred != null) pred.next = en;
-                        else tab[i] = en;
-                    }
-                    break;
+    public int reduceToInt(long parallelismThreshold, ToIntBiFunction<? super K, ? super V> transformer, int basis, IntBinaryOperator reducer) {
+        Objects.requireNonNull(transformer);
+        Objects.requireNonNull(reducer);
+        int acc = basis;
+        BucketEntry<K, V>[] tab = buckets;
+        if (tab != null) {
+            for (int i = 0; i < tab.length; i++) {
+                for (BucketEntry<K, V> cur = tab[i]; cur != null; cur = cur.link) {
+                    acc = reducer.applyAsInt(acc, transformer.applyAsInt(cur.key, cur.val));
                 }
-                pred = e;
-                if ((e = e.next) == null) break;
             }
-            if (delta != 0) addCount(delta, binCount);
-            return val;
         }
+        return acc;
     }
 
-    public V compute(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
-        if (key == null || remappingFunction == null) throw new NullPointerException();
-        synchronized (this) {
-            int h = spread(key.hashCode());
-            V val = null;
-            int delta = 0;
-            int binCount = 0;
-            Node<K, V>[] tab = table;
-            if (tab == null || tab.length == 0) tab = initTable();
-            int i = (tab.length - 1) & h;
-            Node<K, V> f = tab[i];
-            if (f == null) {
-                Node<K, V> r = new Reservation<>();
-                tab[i] = r;
-                binCount = 1;
-                Node<K, V> node = null;
-                try {
-                    if ((val = remappingFunction.apply(key, null)) != null) {
-                        delta = 1;
-                        node = new Node<>(h, key, val);
-                    }
-                } finally {
-                    tab[i] = node;
-                }
-            } else {
-                if (f.hash == RESERVED) throw new IllegalStateException("Recursive update");
-                binCount = 1;
-                for (Node<K, V> e = f, pred = null; ; ++binCount) {
-                    if (e.hash == h && (e.key == key || key.equals(e.key))) {
-                        val = remappingFunction.apply(key, e.val);
-                        if (val != null) {
-                            e.val = val;
-                        } else {
-                            delta = -1;
-                            Node<K, V> en = e.next;
-                            if (pred != null) pred.next = en;
-                            else tab[i] = en;
-                        }
-                        break;
-                    }
-                    pred = e;
-                    if ((e = e.next) == null) {
-                        val = remappingFunction.apply(key, null);
-                        if (val != null) {
-                            if (pred.next != null) throw new IllegalStateException("Recursive update");
-                            delta = 1;
-                            pred.next = new Node<>(h, key, val);
-                        }
-                        break;
-                    }
-                }
-                if (binCount >= TREEIFY_THRESHOLD) treeifyBin(tab);
-            }
-            if (delta != 0) addCount(delta, binCount);
-            return val;
-        }
+    public void forEachKey(long parallelismThreshold, Consumer<? super K> action) {
+        Objects.requireNonNull(action);
+        forEach((k, v) -> action.accept(k));
     }
 
-    public V merge(K key, V value, BiFunction<? super V, ? super V, ? extends V> remappingFunction) {
-        if (key == null || value == null || remappingFunction == null) throw new NullPointerException();
-        synchronized (this) {
-            int h = spread(key.hashCode());
-            V val = null;
-            int delta = 0;
-            int binCount = 0;
-            Node<K, V>[] tab = table;
-            if (tab == null || tab.length == 0) tab = initTable();
-            int i = (tab.length - 1) & h;
-            Node<K, V> f = tab[i];
-            if (f == null) {
-                tab[i] = new Node<>(h, key, value);
-                delta = 1;
-                val = value;
-            } else {
-                if (f.hash == RESERVED) throw new IllegalStateException("Recursive update");
-                binCount = 1;
-                for (Node<K, V> e = f, pred = null; ; ++binCount) {
-                    if (e.hash == h && (e.key == key || key.equals(e.key))) {
-                        val = remappingFunction.apply(e.val, value);
-                        if (val != null) {
-                            e.val = val;
-                        } else {
-                            delta = -1;
-                            Node<K, V> en = e.next;
-                            if (pred != null) pred.next = en;
-                            else tab[i] = en;
-                        }
-                        break;
-                    }
-                    pred = e;
-                    if ((e = e.next) == null) {
-                        delta = 1;
-                        val = value;
-                        pred.next = new Node<>(h, key, val);
-                        break;
-                    }
-                }
-                if (binCount >= TREEIFY_THRESHOLD) treeifyBin(tab);
-            }
-            if (delta != 0) addCount(delta, binCount);
-            return val;
-        }
+    public <U> void forEachKey(long parallelismThreshold, Function<? super K, ? extends U> transformer, Consumer<? super U> action) {
+        Objects.requireNonNull(transformer);
+        Objects.requireNonNull(action);
+        forEach((k, v) -> {
+            U u = transformer.apply(k);
+            if (u != null) action.accept(u);
+        });
     }
 
-    public void forEach(BiConsumer<? super K, ? super V> action) {
-        if (action == null) throw new NullPointerException();
-        Traverser<K, V> it;
-        synchronized (this) {
-            it = new Traverser<>(table);
-        }
-        for (Node<K, V> p; (p = it.advance()) != null; ) action.accept(p.key, p.val);
+    public <U> U searchKeys(long parallelismThreshold, Function<? super K, ? extends U> searchFunction) {
+        Objects.requireNonNull(searchFunction);
+        return search(parallelismThreshold, (k, v) -> searchFunction.apply(k));
     }
 
-    public void replaceAll(BiFunction<? super K, ? super V, ? extends V> function) {
-        if (function == null) throw new NullPointerException();
-        Traverser<K, V> it;
-        synchronized (this) {
-            it = new Traverser<>(table);
-        }
-        for (Node<K, V> p; (p = it.advance()) != null; ) {
-            V oldValue = p.val;
-            for (K key = p.key; ; ) {
-                V newValue = function.apply(key, oldValue);
-                if (newValue == null) throw new NullPointerException();
-                if (replaceNode(key, newValue, oldValue) != null || (oldValue = get(key)) == null) break;
-            }
-        }
+    public K reduceKeys(long parallelismThreshold, BiFunction<? super K, ? super K, ? extends K> reducer) {
+        Objects.requireNonNull(reducer);
+        return reduce(parallelismThreshold, (k, v) -> k, reducer);
     }
 
-    // ---- growing ----
-
-    /** After count changed by x: a check of 0 or more (a node added in a bin of that many) may grow the table. */
-    private void addCount(long x, int check) {
-        long s = count += x;
-        if (check >= 0) {
-            Node<K, V>[] tab;
-            while (s >= (long) sizeCtl && (tab = table) != null && tab.length < MAXIMUM_CAPACITY) {
-                transfer(tab);
-                s = count;
-            }
-        }
+    public <U> U reduceKeys(long parallelismThreshold, Function<? super K, ? extends U> transformer, BiFunction<? super U, ? super U, ? extends U> reducer) {
+        Objects.requireNonNull(transformer);
+        Objects.requireNonNull(reducer);
+        return reduce(parallelismThreshold, (k, v) -> transformer.apply(k), reducer);
     }
 
-    /** A bin of eight: in a table under 64, a presize to twice the table (the JDK's, which grows it eight times). */
-    private void treeifyBin(Node<K, V>[] tab) {
-        if (tab.length < MIN_TREEIFY_CAPACITY) tryPresize(tab.length << 1);
+    public double reduceKeysToDouble(long parallelismThreshold, ToDoubleFunction<? super K> transformer, double basis, DoubleBinaryOperator reducer) {
+        Objects.requireNonNull(transformer);
+        return reduceToDouble(parallelismThreshold, (k, v) -> transformer.applyAsDouble(k), basis, reducer);
     }
 
-    @SuppressWarnings("unchecked")
-    private void tryPresize(int size) {
-        int c = (size >= (MAXIMUM_CAPACITY >>> 1)) ? MAXIMUM_CAPACITY : tableSizeFor(size + (size >>> 1) + 1);
-        int sc;
-        while ((sc = sizeCtl) >= 0) {
-            Node<K, V>[] tab = table;
-            int n;
-            if (tab == null || (n = tab.length) == 0) {
-                n = (sc > c) ? sc : c;
-                table = (Node<K, V>[]) new Node<?, ?>[n];
-                sizeCtl = n - (n >>> 2);
-            } else if (c <= sc || n >= MAXIMUM_CAPACITY) {
-                break;
-            } else {
-                transfer(tab);
-            }
-        }
+    public long reduceKeysToLong(long parallelismThreshold, ToLongFunction<? super K> transformer, long basis, LongBinaryOperator reducer) {
+        Objects.requireNonNull(transformer);
+        return reduceToLong(parallelismThreshold, (k, v) -> transformer.applyAsLong(k), basis, reducer);
     }
 
-    /**
-     * Doubles the table: each bin from the last splits by the new bit; the run at its end that goes one way is kept,
-     * the nodes before it go in front of their side's list, in reverse. Each old bin then forwards to the new table.
-     */
-    @SuppressWarnings("unchecked")
-    private void transfer(Node<K, V>[] tab) {
-        int n = tab.length;
-        Node<K, V>[] nextTab = (Node<K, V>[]) new Node<?, ?>[n << 1];
-        Forward<K, V> fwd = new Forward<>(nextTab);
-        for (int i = n - 1; i >= 0; i--) {
-            Node<K, V> f = tab[i];
-            if (f != null) {
-                if (f.hash == RESERVED) throw new IllegalStateException("Recursive update");
-                int runBit = f.hash & n;
-                Node<K, V> lastRun = f;
-                for (Node<K, V> p = f.next; p != null; p = p.next) {
-                    int b = p.hash & n;
-                    if (b != runBit) {
-                        runBit = b;
-                        lastRun = p;
-                    }
-                }
-                Node<K, V> ln, hn;
-                if (runBit == 0) {
-                    ln = lastRun;
-                    hn = null;
-                } else {
-                    hn = lastRun;
-                    ln = null;
-                }
-                for (Node<K, V> p = f; p != lastRun; p = p.next) {
-                    if ((p.hash & n) == 0) ln = new Node<>(p.hash, p.key, p.val, ln);
-                    else hn = new Node<>(p.hash, p.key, p.val, hn);
-                }
-                nextTab[i] = ln;
-                nextTab[i + n] = hn;
-            }
-            tab[i] = fwd;
-        }
-        table = nextTab;
-        sizeCtl = (n << 1) - (n >>> 1);
+    public int reduceKeysToInt(long parallelismThreshold, ToIntFunction<? super K> transformer, int basis, IntBinaryOperator reducer) {
+        Objects.requireNonNull(transformer);
+        return reduceToInt(parallelismThreshold, (k, v) -> transformer.applyAsInt(k), basis, reducer);
     }
 
-    // ---- traversing ----
-
-    /**
-     * Visits the bins of the table it started with, in order; a bin forwarded by a resize sends it to the new table's
-     * two bins for it (and back), as the JDK's traverser does. It never throws ConcurrentModificationException.
-     */
-    static class Traverser<K, V> {
-        Node<K, V>[] tab;
-        Node<K, V> next;
-        int[] stackIndex = new int[32];
-        int[] stackLength = new int[32];
-        Node<K, V>[][] stackTab = newStack();
-        int depth;
-        int index;
-        int baseIndex;
-        final int baseLimit;
-        final int baseSize;
-
-        @SuppressWarnings("unchecked")
-        private static <K, V> Node<K, V>[][] newStack() {
-            return (Node<K, V>[][]) new Node<?, ?>[32][];
-        }
-
-        Traverser(Node<K, V>[] tab) {
-            this.tab = tab;
-            this.baseSize = tab == null ? 0 : tab.length;
-            this.baseLimit = baseSize;
-        }
-
-        @SuppressWarnings("unchecked")
-        Node<K, V> advance() {
-            Node<K, V> e;
-            if ((e = next) != null) e = e.next;
-            for (;;) {
-                Node<K, V>[] t;
-                int i, n;
-                if (e != null) return next = e;
-                if (baseIndex >= baseLimit || (t = tab) == null || (n = t.length) <= (i = index) || i < 0) return next = null;
-                if ((e = t[i]) != null && e.hash < 0) {
-                    if (e instanceof Forward<K, V> fw) {
-                        tab = fw.nextTable;
-                        e = null;
-                        stackTab[depth] = t;
-                        stackLength[depth] = n;
-                        stackIndex[depth] = i;
-                        depth++;
-                        continue;
-                    }
-                    e = null;
-                }
-                if (depth > 0) recoverState(n);
-                else if ((index = i + baseSize) >= n) index = ++baseIndex;
-            }
-        }
-
-        @SuppressWarnings("unchecked")
-        private void recoverState(int n) {
-            int len;
-            while (depth > 0 && (index += (len = stackLength[depth - 1])) >= n) {
-                n = len;
-                depth--;
-                index = stackIndex[depth];
-                tab = stackTab[depth];
-                stackTab[depth] = null;
-            }
-            if (depth == 0 && (index += baseSize) >= n) index = ++baseIndex;
-        }
+    public void forEachValue(long parallelismThreshold, Consumer<? super V> action) {
+        Objects.requireNonNull(action);
+        forEach((k, v) -> action.accept(v));
     }
 
-    /** Keys, values or entries (as entries whose setValue puts into the map). remove removes the last given's key. */
-    final class Iter<T> implements Iterator<T> {
-        private final Traverser<K, V> traverser;
-        private final int kind;
-        private Node<K, V> lastReturned;
-
-        Iter(int kind) {
-            this.kind = kind;
-            synchronized (ConcurrentHashMap.this) {
-                traverser = new Traverser<>(table);
-                traverser.advance();
-            }
-        }
-
-        public boolean hasNext() {
-            return traverser.next != null;
-        }
-
-        @SuppressWarnings("unchecked")
-        public T next() {
-            Node<K, V> p = traverser.next;
-            if (p == null) throw new NoSuchElementException();
-            lastReturned = p;
-            synchronized (ConcurrentHashMap.this) {
-                traverser.advance();
-            }
-            return kind == 0 ? (T) p.key : kind == 1 ? (T) p.val : (T) new MapEntry(p.key, p.val);
-        }
-
-        public void remove() {
-            Node<K, V> p = lastReturned;
-            if (p == null) throw new IllegalStateException();
-            lastReturned = null;
-            replaceNode(p.key, null, null);
-        }
+    public <U> void forEachValue(long parallelismThreshold, Function<? super V, ? extends U> transformer, Consumer<? super U> action) {
+        Objects.requireNonNull(transformer);
+        Objects.requireNonNull(action);
+        forEach((k, v) -> {
+            U u = transformer.apply(v);
+            if (u != null) action.accept(u);
+        });
     }
 
-    final class MapEntry implements Map.Entry<K, V> {
-        final K key;
-        V val;
-
-        MapEntry(K key, V val) {
-            this.key = key;
-            this.val = val;
-        }
-
-        public K getKey() {
-            return key;
-        }
-
-        public V getValue() {
-            return val;
-        }
-
-        public int hashCode() {
-            return key.hashCode() ^ val.hashCode();
-        }
-
-        public String toString() {
-            return String.valueOf(key).concat("=").concat(String.valueOf(val));
-        }
-
-        public boolean equals(Object o) {
-            Object k, v;
-            Map.Entry<?, ?> e;
-            return ((o instanceof Map.Entry) && (k = (e = (Map.Entry<?, ?>) o).getKey()) != null && (v = e.getValue()) != null && (k == key || k.equals(key))
-                    && (v == val || v.equals(val)));
-        }
-
-        public V setValue(V value) {
-            if (value == null) throw new NullPointerException();
-            V v = val;
-            val = value;
-            put(key, value);
-            return v;
-        }
+    public <U> U searchValues(long parallelismThreshold, Function<? super V, ? extends U> searchFunction) {
+        Objects.requireNonNull(searchFunction);
+        return search(parallelismThreshold, (k, v) -> searchFunction.apply(v));
     }
 
-    public KeySetView<K, V> keySet() {
-        return new KeySetView<>(this, null);
+    public V reduceValues(long parallelismThreshold, BiFunction<? super V, ? super V, ? extends V> reducer) {
+        Objects.requireNonNull(reducer);
+        return reduce(parallelismThreshold, (k, v) -> v, reducer);
     }
 
-    public Collection<V> values() {
-        return new AbstractCollection<V>() {
-            public Iterator<V> iterator() {
-                return new Iter<V>(1);
-            }
-
-            public int size() {
-                return ConcurrentHashMap.this.size();
-            }
-
-            public boolean contains(Object o) {
-                return containsValue(o);
-            }
-
-            public boolean remove(Object o) {
-                if (o != null) {
-                    for (Iterator<V> it = iterator(); it.hasNext(); ) {
-                        if (o.equals(it.next())) {
-                            it.remove();
-                            return true;
-                        }
-                    }
-                }
-                return false;
-            }
-
-            public void clear() {
-                ConcurrentHashMap.this.clear();
-            }
-        };
+    public <U> U reduceValues(long parallelismThreshold, Function<? super V, ? extends U> transformer, BiFunction<? super U, ? super U, ? extends U> reducer) {
+        Objects.requireNonNull(transformer);
+        Objects.requireNonNull(reducer);
+        return reduce(parallelismThreshold, (k, v) -> transformer.apply(v), reducer);
     }
 
-    public Set<Map.Entry<K, V>> entrySet() {
-        return new AbstractSet<Map.Entry<K, V>>() {
-            public Iterator<Map.Entry<K, V>> iterator() {
-                return new Iter<Map.Entry<K, V>>(2);
-            }
-
-            public int size() {
-                return ConcurrentHashMap.this.size();
-            }
-
-            public boolean contains(Object o) {
-                Object k, v, r;
-                Map.Entry<?, ?> e;
-                return ((o instanceof Map.Entry) && (k = (e = (Map.Entry<?, ?>) o).getKey()) != null && (r = get(k)) != null && (v = e.getValue()) != null
-                        && (v == r || v.equals(r)));
-            }
-
-            public boolean remove(Object o) {
-                Object k, v;
-                Map.Entry<?, ?> e;
-                return ((o instanceof Map.Entry) && (k = (e = (Map.Entry<?, ?>) o).getKey()) != null && (v = e.getValue()) != null
-                        && ConcurrentHashMap.this.remove(k, v));
-            }
-
-            public void clear() {
-                ConcurrentHashMap.this.clear();
-            }
-        };
+    public double reduceValuesToDouble(long parallelismThreshold, ToDoubleFunction<? super V> transformer, double basis, DoubleBinaryOperator reducer) {
+        Objects.requireNonNull(transformer);
+        return reduceToDouble(parallelismThreshold, (k, v) -> transformer.applyAsDouble(v), basis, reducer);
     }
 
-    /** A key set: adding puts its value (newKeySet's TRUE), none for keySet(). */
-    public static final class KeySetView<K, V> extends AbstractSet<K> implements java.io.Serializable {
-        private final ConcurrentHashMap<K, V> map;
-        private final V value;
-
-        KeySetView(ConcurrentHashMap<K, V> map, V value) {
-            this.map = map;
-            this.value = value;
-        }
-
-        public Iterator<K> iterator() {
-            return map.new Iter<K>(0);
-        }
-
-        public ConcurrentHashMap<K, V> getMap() {
-            return map;
-        }
-
-        public V getMappedValue() {
-            return value;
-        }
-
-        public int size() {
-            return map.size();
-        }
-
-        public boolean contains(Object o) {
-            return map.containsKey(o);
-        }
-
-        public boolean remove(Object o) {
-            return map.remove(o) != null;
-        }
-
-        public void clear() {
-            map.clear();
-        }
-
-        public boolean add(K e) {
-            V v;
-            if ((v = value) == null) throw new UnsupportedOperationException();
-            return map.putVal(e, v, true) == null;
-        }
-
-        public boolean addAll(Collection<? extends K> c) {
-            boolean added = false;
-            V v;
-            if ((v = value) == null) throw new UnsupportedOperationException();
-            for (K e : c) {
-                if (map.putVal(e, v, true) == null) added = true;
-            }
-            return added;
-        }
-
-        public boolean equals(Object o) {
-            Set<?> c;
-            return ((o instanceof Set) && ((c = (Set<?>) o) == this || (containsAll(c) && c.containsAll(this))));
-        }
+    public long reduceValuesToLong(long parallelismThreshold, ToLongFunction<? super V> transformer, long basis, LongBinaryOperator reducer) {
+        Objects.requireNonNull(transformer);
+        return reduceToLong(parallelismThreshold, (k, v) -> transformer.applyAsLong(v), basis, reducer);
     }
 
-    public synchronized int hashCode() {
-        int h = 0;
-        Traverser<K, V> it = new Traverser<>(table);
-        for (Node<K, V> p; (p = it.advance()) != null; ) h += p.key.hashCode() ^ p.val.hashCode();
-        return h;
+    public int reduceValuesToInt(long parallelismThreshold, ToIntFunction<? super V> transformer, int basis, IntBinaryOperator reducer) {
+        Objects.requireNonNull(transformer);
+        return reduceToInt(parallelismThreshold, (k, v) -> transformer.applyAsInt(v), basis, reducer);
     }
 
-    public String toString() {
-        Traverser<K, V> it;
-        synchronized (this) {
-            it = new Traverser<>(table);
-        }
-        StringBuilder sb = new StringBuilder();
-        sb.append('{');
-        Node<K, V> p;
-        if ((p = it.advance()) != null) {
-            for (;;) {
-                K k = p.key;
-                V v = p.val;
-                sb.append(k == this ? "(this Map)" : String.valueOf(k));
-                sb.append('=');
-                sb.append(v == this ? "(this Map)" : String.valueOf(v));
-                if ((p = it.advance()) == null) break;
-                sb.append(',').append(' ');
-            }
-        }
-        return sb.append('}').toString();
+    public void forEachEntry(long parallelismThreshold, Consumer<? super Map.Entry<K, V>> action) {
+        Objects.requireNonNull(action);
+        forEach((k, v) -> action.accept(new LiveEntry<>(k, v, this)));
     }
 
-    public boolean equals(Object o) {
-        if (o != this) {
-            if (!(o instanceof Map)) return false;
-            Map<?, ?> m = (Map<?, ?>) o;
-            Traverser<K, V> it;
-            synchronized (this) {
-                it = new Traverser<>(table);
-            }
-            for (Node<K, V> p; (p = it.advance()) != null; ) {
-                V val = p.val;
-                Object v = m.get(p.key);
-                if (v == null || (v != val && !v.equals(val))) return false;
-            }
-            for (Map.Entry<?, ?> e : m.entrySet()) {
-                Object mk, mv, v;
-                if ((mk = e.getKey()) == null || (mv = e.getValue()) == null || (v = get(mk)) == null || (mv != v && !mv.equals(v))) return false;
-            }
-        }
-        return true;
+    public <U> void forEachEntry(long parallelismThreshold, Function<Map.Entry<K, V>, ? extends U> transformer, Consumer<? super U> action) {
+        Objects.requireNonNull(transformer);
+        Objects.requireNonNull(action);
+        forEach((k, v) -> {
+            U u = transformer.apply(new LiveEntry<>(k, v, this));
+            if (u != null) action.accept(u);
+        });
+    }
+
+    public <U> U searchEntries(long parallelismThreshold, Function<Map.Entry<K, V>, ? extends U> searchFunction) {
+        Objects.requireNonNull(searchFunction);
+        return search(parallelismThreshold, (k, v) -> searchFunction.apply(new LiveEntry<>(k, v, this)));
+    }
+
+    public Map.Entry<K, V> reduceEntries(long parallelismThreshold, BiFunction<Map.Entry<K, V>, Map.Entry<K, V>, ? extends Map.Entry<K, V>> reducer) {
+        Objects.requireNonNull(reducer);
+        return reduce(parallelismThreshold, (k, v) -> new LiveEntry<>(k, v, this), reducer);
+    }
+
+    public <U> U reduceEntries(long parallelismThreshold, Function<Map.Entry<K, V>, ? extends U> transformer, BiFunction<? super U, ? super U, ? extends U> reducer) {
+        Objects.requireNonNull(transformer);
+        Objects.requireNonNull(reducer);
+        return reduce(parallelismThreshold, (k, v) -> transformer.apply(new LiveEntry<>(k, v, this)), reducer);
+    }
+
+    public double reduceEntriesToDouble(long parallelismThreshold, ToDoubleFunction<Map.Entry<K, V>> transformer, double basis, DoubleBinaryOperator reducer) {
+        Objects.requireNonNull(transformer);
+        return reduceToDouble(parallelismThreshold, (k, v) -> transformer.applyAsDouble(new LiveEntry<>(k, v, this)), basis, reducer);
+    }
+
+    public long reduceEntriesToLong(long parallelismThreshold, ToLongFunction<Map.Entry<K, V>> transformer, long basis, LongBinaryOperator reducer) {
+        Objects.requireNonNull(transformer);
+        return reduceToLong(parallelismThreshold, (k, v) -> transformer.applyAsLong(new LiveEntry<>(k, v, this)), basis, reducer);
+    }
+
+    public int reduceEntriesToInt(long parallelismThreshold, ToIntFunction<Map.Entry<K, V>> transformer, int basis, IntBinaryOperator reducer) {
+        Objects.requireNonNull(transformer);
+        return reduceToInt(parallelismThreshold, (k, v) -> transformer.applyAsInt(new LiveEntry<>(k, v, this)), basis, reducer);
     }
 }

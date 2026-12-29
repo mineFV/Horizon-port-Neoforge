@@ -6,7 +6,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * Clean-room model of java.util.HashMap backed by an index-addressed cell array, parallel next-slot indices,
+ * The model of java.util.HashMap backed by an index-addressed cell array, parallel next-slot indices,
  * and power-of-two bucket heads. Cells carry no link pointers so entries never form reference cycles while still
  * serving directly as live Map.Entry instances with zero per-step allocation during iteration.
  * Matches the JDK's observable iteration order: hash spreading, power-of-two bucket sizes, growth limits,

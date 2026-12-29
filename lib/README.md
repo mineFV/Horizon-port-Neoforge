@@ -20,12 +20,19 @@ long[] of words for any number of enum constants, both with weakly consistent it
 - a bin of nine keys or more in a table of 64 or more is a red-black tree in the JDK, which iterates its root
   first; the model keeps it a list. The JDK's tree orders keys of no common Comparable class by their class names
   and identity hashes, which change from run to run anyway;
-- Set.of, Set.copyOf, Map.of, Map.ofEntries and Map.copyOf iterate in the order their elements were given: the
-  JDK's order is salted at random when the JVM starts, so no program can count on it;
-- sorting (Arrays.sort, List.sort, Collections.sort) gives the JDK's result, as any stable sort does, but asks the
-  comparator about other pairs: a comparator that counts its calls, or isn't consistent, can tell;
-- a sublist of List.of is a copy (the JDK's is a view; neither can change), and the views Collections'
-  unmodifiable maps give of their entries are new objects each time they are iterated.
+- Set.of, Set.copyOf, Map.of, Map.ofEntries and Map.copyOf iterate in the order their elements were given (using
+  open-addressing index tables for O(1) lookups): the JDK's order is salted at random when the JVM starts, so no
+  program can count on it;
+- sorting (Arrays.sort, List.sort, Collections.sort) uses a stable bottom-up natural merge sort for objects and
+  introsort/heapsort for primitives: it gives the JDK's result, as any stable sort does, but asks the comparator
+  about other pairs, so a comparator that counts its calls or isn't consistent can tell;
+- a sublist of List.of is an unmodifiable slice view (List.copyOf on a slice creates a compact copy, as the JDK
+  does), and the views Collections' unmodifiable maps give of their entries wrap each entry on access.
+
+Lists, queues, sets of bits, identifiers and the older classes, written anew from the specification (2026-12-29; judged against Java 21 on some 40 000 random runs): AbstractCollection, AbstractList (iterators that fail
+fast, sublists that write through), AbstractSequentialList, AbstractSet, AbstractMap and its entries, AbstractQueue; LinkedList, whose elements are round a ring in an array, not in a chain of nodes that name each other
+(counted references never let go of one); PriorityQueue, with the elements an iterator's removal moves behind it given at its end; Vector, Stack, StringTokenizer; BitSet, which grows as the JDK's does; UUID (fromString's oddities
+included); Arrays and Collections whole, but for what needs an array of a class known only when it runs.
 
 Streams (Stream, IntStream, LongStream, DoubleStream, StreamSupport, Collectors and the summary statistics) chain
 push-driven stage takers from the terminal operation back to the source, and run as the JDK runs a sequential
@@ -46,8 +53,8 @@ Random, BitSet, OptionalInt/Long/Double and Arrays provide their streams and spl
 
 - a parallel stream runs one element after another: one of the runs a parallel stream allows;
 - ArrayList's and HashMap's spliterators and derived stream spliterators don't split (trySplit gives null, which
-  the API allows); ListIterator is modelled as an interface with the API's defaults for the game's libraries
-  (fastutil's), while List.listIterator isn't modelled;
+  the API allows); ListIterator is modelled across List, AbstractList, ArrayList, LinkedList, Vector,
+  ImmutableCollections, CopyOnWriteArrayList, and Collections' views;
 - a stream's stages have classes of the model's (getClass names them differently);
 - Collectors.toUnmodifiableSet and toUnmodifiableMap keep Set.of's and Map.of's order (see above).
 
@@ -61,12 +68,13 @@ iterators show it: they visit as many elements as there were when they started, 
 ConcurrentModificationException.
 
 String.getBytes encodes into UTF-8 (the default charset, as since Java 18), ISO-8859-1 and US-ASCII with the JDK's
-replacements ('?' for a surrogate without its other half, and for a character the charset lacks); decoding isn't
-modelled. UUID.nameUUIDFromBytes's MD5 is written from RFC 1321.
+replacements ('?' for a surrogate without its other half, and for a character the charset lacks), and String's
+byte-array constructors decode those three charsets with maximal-subpart U+FFFD replacement. UUID.nameUUIDFromBytes's
+MD5 is written from RFC 1321.
 
-A seeded Random gives the JDK's numbers (its generator is the one its specification gives), and Collections.shuffle
-the JDK's order with it. An IdentityHashMap iterates in an order of its own: the JDK's comes from identity hashes,
-which change from run to run.
+A seeded Random gives the JDK's numbers (including nextGaussian via the documented Marsaglia polar method over
+StrictMath.log/sqrt), and Collections.shuffle the JDK's order with it. An IdentityHashMap iterates in an order of its
+own: the JDK's comes from identity hashes, which change from run to run.
 
 NumberFormat (2026-11-23, the maintainer's decision: the system's locale, as a NeoForge server on the same machine
 formats): a locale's integer and number instances (DecimalFormat), their texts of a long and of a double, and their
@@ -131,9 +139,8 @@ A SequencedMap's first and last entries, taken or removed, are copies that can't
 message, as the JDK's do). LinkedHashMap implements putFirst, putLast, reversed(), access order, removeEldestEntry,
 and returns its own sequenced keySet(), values() and entrySet() views (`==` holds); LinkedHashSet implements
 addFirst, addLast, getFirst, getLast, removeFirst, removeLast and reversed(). Other SequencedMap implementations use
-SequencedMapView for their default sequenced views. List.reversed(), Deque.reversed(), LinkedList.reversed(), and
-the default SortedMap.reversed()/SortedSet.reversed() (for non-navigable sorted collections) aren't modelled and
-throw UnsupportedOperationException.
+SequencedMapView for their default sequenced views. The default SortedMap.reversed()/SortedSet.reversed() (for
+non-navigable sorted collections) aren't modelled and throw UnsupportedOperationException.
 
 java.time (2026-11-26 and 2026-12-22, for Mekanism's holidays): Month's twelve constants and their numbers; LocalDate, a
 date of the ISO calendar from its year, month and day or from the days since 1970, what it says of itself, its order,
@@ -155,16 +162,26 @@ JDK's BreakIterator's (its legacy rules) as its isBoundary answers them, quirks 
 surrogates there is always one. On 600 000 texts made at random of Greek, Latin, digits, marks, punctuation,
 kana, Thai and a supplementary letter, every decision was the JDK's.
 
-A ConcurrentHashMap is laid out as the JDK's (the tests', 25): its table's sizes (a map's size for new
-ConcurrentHashMap(map), putAll one put after another), growing when the size reaches three quarters of the table,
-a resize that keeps each bin's tail and puts the nodes before it in front, reversed, a bin of eight in a small
-table growing it eight times, and iterators that never throw but follow a resize as the JDK's do (checked with two
-resizes while one iterates). One monitor guards it all. Bins the JDK makes trees stay lists (see HashMap).
+A ConcurrentHashMap uses 32 striped locks for mutations and lock-free reads over volatile bucket chains (so reading
+never waits on a computation of another key). Table resizes acquire all stripes in fixed ascending order after
+releasing any single stripe lock. Its table sizes (matching Java 21's constructors and putAll presizing), 3/4 load
+threshold, pre-64 eight-node bin expansion, resize bin-splitting, and recursive-update detection in compute/computeIfAbsent
+match the JDK's observable behavior; bins remain linked lists (see HashMap). Iterators and enumerations are weakly
+consistent, follow dynamic power-of-two resizes via a 30-bit fixed-point descendant cursor without revisiting scanned
+buckets, and never throw ConcurrentModificationException. Bulk forEach/search/reduce operations run sequentially.
 
-A CompletableFuture runs its dependents in the JDK's order (a stage's own, the last added first; those of a
-dependent that completes in turn, before the stage's remaining ones, the first added first), wraps exceptions in
-CompletionException where the JDK's does, and reports them as its join and get do. Async tasks run each on a thread
-of their own: what the JDK does when its common pool has no parallelism.
+CopyOnWriteArrayList and CopyOnWriteArraySet use a volatile snapshot array with monitor-guarded copy-on-write
+mutations and snapshot iterators. ConcurrentLinkedQueue and ConcurrentLinkedDeque provide monitor-guarded updates
+with weakly consistent iterators. ConcurrentNavigableMap, ConcurrentSkipListMap, and ConcurrentSkipListSet use a
+randomized skip list with weakly consistent key-advancing iterators, immutable entry snapshots, and write-through
+bounded/descending views.
+
+A CompletableFuture guards its outcome and LIFO listener stack with a per-future monitor and dispatches cascades
+iteratively via a thread-local deque (running a stage's own dependents LIFO and splicing each completed dependent's
+listeners onto the front in FIFO order, matching the JDK's exact single-thread order). Exception wrapping,
+CancellationException handling, get/join/getNow, Future.State/resultNow/exceptionNow, allOf/anyOf, sync and async
+stages (running on dedicated threads by default or a caller Executor), and timeouts (via a daemon
+ScheduledThreadPoolExecutor) are modelled.
 
 java.util.regex (Pattern, Matcher, MatchResult, PatternSyntaxException) implements Java SE 21's public API with a
 compiler to flat bytecode and an iterative heap-stacked backtracking VM (no recursion over the input length, so a
@@ -192,10 +209,11 @@ String.split looks for a separator of one plain character by itself (a backslash
 digit is one too), and has a Pattern split at any other; `matches`, `replaceFirst`, `replaceAll` and
 `splitWithDelimiters` are Pattern's.
 
-Not modelled: toArray's runtime types beyond copying an array's own class, Class.getComponentType, Stream.gather
-and Gatherers, Collectors.groupingByConcurrent, Collectors.toConcurrentMap, list iterators, reversed views of lists
-and deques, the other concurrent collections, interrupts, cached thread pools, CompletableFuture's Async stages,
-timeouts and either stages.
+Not modelled: toArray's and Arrays.copyOf's runtime array allocation to a different array class beyond copying an
+array's own class or Object[], Stream.gather and Gatherers, Collectors.groupingByConcurrent,
+Collectors.toConcurrentMap, interrupts, cached thread pools, BitSet.valueOf(LongBuffer), StringBuffer,
+java.util.random.RandomGenerator, system-property lookups (Boolean.getBoolean, Integer.getInteger, Long.getLong),
+String.toLowerCase()/toUpperCase() without Locale, BigDecimal arithmetic, and TimeUnit.convert(Duration).
 
 
 A class's loader (Class.getClassLoader) is one object, the mod's, for the mod's own classes and the threads' context

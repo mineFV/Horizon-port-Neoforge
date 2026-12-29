@@ -35,6 +35,20 @@ public final class StringBuilder implements java.io.Serializable, Comparable<Str
         value = bigger;
     }
 
+    public int capacity() {
+        return value.length;
+    }
+
+    public void ensureCapacity(int minimumCapacity) {
+        if (minimumCapacity > 0) ensure(minimumCapacity);
+    }
+
+    public void trimToSize() {
+        if (count < value.length) {
+            value = java.util.Arrays.copyOf(value, count);
+        }
+    }
+
     public int length() {
         return count;
     }
@@ -51,6 +65,35 @@ public final class StringBuilder implements java.io.Serializable, Comparable<Str
     public void setCharAt(int index, char ch) {
         if (index < 0 || index >= count) throw new StringIndexOutOfBoundsException(String.outOfBounds(index, count));
         value[index] = ch;
+    }
+
+    public void getChars(int srcBegin, int srcEnd, char[] dst, int dstBegin) {
+        if (srcBegin < 0 || srcEnd < 0 || srcEnd > count || srcBegin > srcEnd) {
+            throw new StringIndexOutOfBoundsException(String.range(srcBegin, srcEnd, count));
+        }
+        System.arraycopy(value, srcBegin, dst, dstBegin, srcEnd - srcBegin);
+    }
+
+    public int codePointAt(int index) {
+        if (index < 0 || index >= count) throw new StringIndexOutOfBoundsException(String.outOfBounds(index, count));
+        return Character.codePointAt(value, index, count);
+    }
+
+    public int codePointBefore(int index) {
+        if (index < 1 || index > count) throw new StringIndexOutOfBoundsException(String.outOfBounds(index - 1, count));
+        return Character.codePointBefore(value, index, 0);
+    }
+
+    public int codePointCount(int beginIndex, int endIndex) {
+        if (beginIndex < 0 || endIndex > count || beginIndex > endIndex) {
+            throw new IndexOutOfBoundsException();
+        }
+        return Character.codePointCount(value, beginIndex, endIndex - beginIndex);
+    }
+
+    public int offsetByCodePoints(int index, int codePointOffset) {
+        if (index < 0 || index > count) throw new IndexOutOfBoundsException();
+        return Character.offsetByCodePoints(value, 0, count, index, codePointOffset);
     }
 
     public void setLength(int newLength) {
@@ -172,6 +215,77 @@ public final class StringBuilder implements java.io.Serializable, Comparable<Str
         return append(tail);
     }
 
+    public StringBuilder insert(int index, char[] str, int offset, int len) {
+        if (index < 0 || index > count) throw new StringIndexOutOfBoundsException(String.outOfBounds(index, count));
+        if (offset < 0 || len < 0 || offset > str.length - len) {
+            throw new StringIndexOutOfBoundsException("offset ".concat(Integer.toString(offset))
+                    .concat(", len ").concat(Integer.toString(len)).concat(", str.length ").concat(Integer.toString(str.length)));
+        }
+        ensure(count + len);
+        System.arraycopy(value, index, value, index + len, count - index);
+        System.arraycopy(str, offset, value, index, len);
+        count += len;
+        return this;
+    }
+
+    public StringBuilder insert(int offset, char[] str) {
+        return insert(offset, str, 0, str.length);
+    }
+
+    public StringBuilder insert(int dstOffset, CharSequence s) {
+        if (s == null) s = "null";
+        return insert(dstOffset, s, 0, s.length());
+    }
+
+    public StringBuilder insert(int dstOffset, CharSequence s, int start, int end) {
+        if (s == null) s = "null";
+        if (dstOffset < 0 || dstOffset > count) throw new IndexOutOfBoundsException(String.outOfBounds(dstOffset, count));
+        if (start < 0 || end < 0 || start > end || end > s.length()) {
+            throw new IndexOutOfBoundsException(String.range(start, end, s.length()));
+        }
+        int len = end - start;
+        ensure(count + len);
+        System.arraycopy(value, dstOffset, value, dstOffset + len, count - dstOffset);
+        for (int i = 0; i < len; i++) value[dstOffset + i] = s.charAt(start + i);
+        count += len;
+        return this;
+    }
+
+    public StringBuilder repeat(int codePoint, int count) {
+        if (count < 0) throw new IllegalArgumentException("count is negative: ".concat(Integer.toString(count)));
+        if (count == 0) return this;
+        if (Character.isBmpCodePoint(codePoint)) {
+            ensure(this.count + count);
+            char c = (char) codePoint;
+            for (int i = 0; i < count; i++) value[this.count++] = c;
+            return this;
+        }
+        if (!Character.isValidCodePoint(codePoint)) {
+            throw new IllegalArgumentException("Not a valid Unicode code point: 0x".concat(Integer.toHexString(codePoint).toUpperCase(java.util.Locale.ROOT)));
+        }
+        char hi = Character.highSurrogate(codePoint);
+        char lo = Character.lowSurrogate(codePoint);
+        ensure(this.count + count * 2);
+        for (int i = 0; i < count; i++) {
+            value[this.count++] = hi;
+            value[this.count++] = lo;
+        }
+        return this;
+    }
+
+    public StringBuilder repeat(CharSequence cs, int count) {
+        if (count < 0) throw new IllegalArgumentException("count is negative: ".concat(Integer.toString(count)));
+        if (count == 0) return this;
+        String text = (cs == null) ? "null" : cs.toString();
+        int len = text.length();
+        if (len == 0) return this;
+        ensure(this.count + len * count);
+        for (int r = 0; r < count; r++) {
+            for (int i = 0; i < len; i++) value[this.count++] = text.charAt(i);
+        }
+        return this;
+    }
+
     public StringBuilder insert(int offset, Object obj) {
         return insert(offset, String.valueOf(obj));
     }
@@ -209,9 +323,11 @@ public final class StringBuilder implements java.io.Serializable, Comparable<Str
     }
 
     public int lastIndexOf(String str) {
-        String s = toString();
-        for (int i = count - str.length(); i >= 0; i--) if (s.startsWith(str, i)) return i;
-        return -1;
+        return lastIndexOf(str, count);
+    }
+
+    public int lastIndexOf(String str, int fromIndex) {
+        return toString().lastIndexOf(str, fromIndex);
     }
 
     /** As the JDK's: a surrogate pair stays in its order. */

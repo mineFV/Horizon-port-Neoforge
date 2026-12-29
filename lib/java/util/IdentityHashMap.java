@@ -76,6 +76,41 @@ public class IdentityHashMap<K, V> extends AbstractMap<K, V> implements Map<K, V
         map.clear();
     }
 
+    @Override
+    public Object clone() {
+        return new IdentityHashMap<>(this);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public void forEach(java.util.function.BiConsumer<? super K, ? super V> action) {
+        Objects.requireNonNull(action);
+        map.forEach((k, v) -> action.accept((K) k.key, v));
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public void replaceAll(java.util.function.BiFunction<? super K, ? super V, ? extends V> function) {
+        Objects.requireNonNull(function);
+        map.replaceAll((k, v) -> function.apply((K) k.key, v));
+    }
+
+    @Override
+    public boolean remove(Object key, Object value) {
+        IdKey k = new IdKey(key);
+        if (!map.containsKey(k) || map.get(k) != value) return false;
+        map.remove(k);
+        return true;
+    }
+
+    @Override
+    public boolean replace(K key, V oldValue, V newValue) {
+        IdKey k = new IdKey(key);
+        if (!map.containsKey(k) || map.get(k) != oldValue) return false;
+        map.put(k, newValue);
+        return true;
+    }
+
     /** By identity: the same keys mapped to the same values. */
     public boolean equals(Object o) {
         if (o == this) return true;

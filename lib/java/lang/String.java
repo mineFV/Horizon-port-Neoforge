@@ -7,6 +7,15 @@ package java.lang;
  * modelled, nor regular expressions, decoding; formatting is Formats'.
  */
 public final class String implements java.io.Serializable, Comparable<String>, CharSequence {
+    public static final java.util.Comparator<String> CASE_INSENSITIVE_ORDER = new CaseInsensitiveComparator();
+
+    private static final class CaseInsensitiveComparator implements java.util.Comparator<String>, java.io.Serializable {
+        @Override
+        public int compare(String s1, String s2) {
+            return s1.compareToIgnoreCase(s2);
+        }
+    }
+
     private final char[] value;
     private int hash;
     private boolean hashIsZero;
@@ -34,6 +43,27 @@ public final class String implements java.io.Serializable, Comparable<String>, C
         char[] copy = new char[count];
         for (int i = 0; i < count; i++) copy[i] = value[offset + i];
         this.value = copy;
+    }
+
+    public String(byte[] bytes, int offset, int length, java.nio.charset.Charset charset) {
+        java.util.Objects.requireNonNull(charset);
+        this.value = charset.jDecode(bytes, offset, length);
+    }
+
+    public String(byte[] bytes, java.nio.charset.Charset charset) {
+        this(bytes, 0, bytes.length, charset);
+    }
+
+    public String(byte[] bytes, int offset, int length) {
+        this(bytes, offset, length, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    public String(byte[] bytes) {
+        this(bytes, 0, bytes.length, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    public String(StringBuilder builder) {
+        this.value = builder.toString().value;
     }
 
     /** A string over these units, which nothing else changes (the model's own, and the translator's). */
@@ -129,25 +159,35 @@ public final class String implements java.io.Serializable, Comparable<String>, C
     }
 
     public int indexOf(int ch, int fromIndex) {
-        if (fromIndex < 0) fromIndex = 0;
+        return indexOf(ch, fromIndex, value.length);
+    }
+
+    public int indexOf(int ch, int beginIndex, int endIndex) {
+        java.util.Objects.checkFromToIndex(beginIndex, endIndex, value.length);
         if (ch >= 0 && ch < 0x10000) {
-            for (int i = fromIndex; i < value.length; i++) if (value[i] == ch) return i;
+            for (int i = beginIndex; i < endIndex; i++) if (value[i] == ch) return i;
             return -1;
         }
         if (ch < 0 || ch > 0x10FFFF) return -1;
-        char high = (char) ((ch >>> 10) + (0xD800 - (0x010000 >>> 10))), low = (char) ((ch & 0x3ff) + 0xDC00);
-        for (int i = fromIndex; i < value.length - 1; i++) if (value[i] == high && value[i + 1] == low) return i;
+        char high = Character.highSurrogate(ch), low = Character.lowSurrogate(ch);
+        for (int i = beginIndex; i < endIndex - 1; i++) if (value[i] == high && value[i + 1] == low) return i;
         return -1;
     }
 
     public int lastIndexOf(int ch) {
+        return lastIndexOf(ch, value.length - 1);
+    }
+
+    public int lastIndexOf(int ch, int fromIndex) {
         if (ch >= 0 && ch < 0x10000) {
-            for (int i = value.length - 1; i >= 0; i--) if (value[i] == ch) return i;
+            int start = Math.min(fromIndex, value.length - 1);
+            for (int i = start; i >= 0; i--) if (value[i] == ch) return i;
             return -1;
         }
         if (ch < 0 || ch > 0x10FFFF) return -1;
-        char high = (char) ((ch >>> 10) + (0xD800 - (0x010000 >>> 10))), low = (char) ((ch & 0x3ff) + 0xDC00);
-        for (int i = value.length - 2; i >= 0; i--) if (value[i] == high && value[i + 1] == low) return i;
+        char high = Character.highSurrogate(ch), low = Character.lowSurrogate(ch);
+        int start = Math.min(fromIndex, value.length - 2);
+        for (int i = start; i >= 0; i--) if (value[i] == high && value[i + 1] == low) return i;
         return -1;
     }
 
@@ -160,6 +200,17 @@ public final class String implements java.io.Serializable, Comparable<String>, C
         if (fromIndex < 0) fromIndex = 0;
         if (fromIndex > value.length) return s.length == 0 ? value.length : -1;
         for (int i = fromIndex; i <= value.length - s.length; i++) {
+            if (regionMatches(i, s)) return i;
+        }
+        return -1;
+    }
+
+    public int indexOf(String str, int beginIndex, int endIndex) {
+        java.util.Objects.requireNonNull(str);
+        java.util.Objects.checkFromToIndex(beginIndex, endIndex, value.length);
+        char[] s = str.value;
+        int limit = endIndex - s.length;
+        for (int i = beginIndex; i <= limit; i++) {
             if (regionMatches(i, s)) return i;
         }
         return -1;
@@ -229,6 +280,10 @@ public final class String implements java.io.Serializable, Comparable<String>, C
 
     public static String valueOf(char[] data) {
         return new String(data);
+    }
+
+    public static String valueOf(char[] data, int offset, int count) {
+        return new String(data, offset, count);
     }
 
     public static String valueOf(boolean b) {
@@ -524,6 +579,149 @@ public final class String implements java.io.Serializable, Comparable<String>, C
         while (left < right && Character.isWhitespace(WordBreaks.codePointAt(value, left))) left += Character.charCount(WordBreaks.codePointAt(value, left));
         while (right > left && Character.isWhitespace(codePointBefore(right))) right -= Character.charCount(codePointBefore(right));
         return left == 0 && right == value.length ? this : substring(left, right);
+    }
+
+    public String stripLeading() {
+        int left = 0, right = value.length;
+        while (left < right && Character.isWhitespace(WordBreaks.codePointAt(value, left))) left += Character.charCount(WordBreaks.codePointAt(value, left));
+        return left == 0 ? this : substring(left, right);
+    }
+
+    public String stripTrailing() {
+        int right = value.length;
+        while (right > 0 && Character.isWhitespace(codePointBefore(right))) right -= Character.charCount(codePointBefore(right));
+        return right == value.length ? this : substring(0, right);
+    }
+
+    public int offsetByCodePoints(int index, int codePointOffset) {
+        return Character.offsetByCodePoints(this, index, codePointOffset);
+    }
+
+    public void getChars(int srcBegin, int srcEnd, char[] dst, int dstBegin) {
+        if (srcBegin < 0) throw new StringIndexOutOfBoundsException(srcBegin);
+        if (srcEnd > value.length) throw new StringIndexOutOfBoundsException(srcEnd);
+        if (srcBegin > srcEnd) throw new StringIndexOutOfBoundsException(srcEnd - srcBegin);
+        System.arraycopy(value, srcBegin, dst, dstBegin, srcEnd - srcBegin);
+    }
+
+    public boolean contentEquals(CharSequence cs) {
+        if (this == cs) return true;
+        if (cs instanceof String s) return equals(s);
+        int len = value.length;
+        if (len != cs.length()) return false;
+        for (int i = 0; i < len; i++) {
+            if (value[i] != cs.charAt(i)) return false;
+        }
+        return true;
+    }
+
+    public java.util.stream.Stream<String> lines() {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        int len = value.length;
+        int start = 0;
+        int i = 0;
+        while (i < len) {
+            char c = value[i];
+            if (c == '\n' || c == '\r') {
+                out.add(substring(start, i));
+                if (c == '\r' && i + 1 < len && value[i + 1] == '\n') i += 2;
+                else i++;
+                start = i;
+            } else {
+                i++;
+            }
+        }
+        if (start < len) out.add(substring(start, len));
+        return out.stream();
+    }
+
+    public String indent(int n) {
+        if (isEmpty()) return "";
+        java.util.List<String> all = lines().toList();
+        StringBuilder out = new StringBuilder();
+        if (n > 0) {
+            String pad = " ".repeat(n);
+            for (String line : all) out.append(pad).append(line).append('\n');
+        } else if (n < 0) {
+            int maxDrop = -n;
+            for (String line : all) {
+                int cut = 0;
+                int lim = Math.min(maxDrop, line.length());
+                while (cut < lim && Character.isWhitespace(line.charAt(cut))) cut++;
+                out.append(line, cut, line.length()).append('\n');
+            }
+        } else {
+            for (String line : all) out.append(line).append('\n');
+        }
+        return out.toString();
+    }
+
+    public String stripIndent() {
+        int len = value.length;
+        if (len == 0) return "";
+        char lastChar = value[len - 1];
+        boolean trailingLineBreak = (lastChar == '\n' || lastChar == '\r');
+        java.util.List<String> all = lines().toList();
+        int minIndent = trailingLineBreak ? 0 : Integer.MAX_VALUE;
+        for (int idx = 0; idx < all.size(); idx++) {
+            String line = all.get(idx);
+            if (!line.isBlank() || idx == all.size() - 1) {
+                int lead = 0;
+                while (lead < line.length() && Character.isWhitespace(line.charAt(lead))) lead++;
+                if (lead < minIndent) minIndent = lead;
+            }
+        }
+        if (minIndent == Integer.MAX_VALUE) minIndent = 0;
+        StringBuilder out = new StringBuilder();
+        for (int idx = 0; idx < all.size(); idx++) {
+            String line = all.get(idx);
+            String stripped = line.stripTrailing();
+            if (stripped.length() > minIndent) out.append(stripped, minIndent, stripped.length());
+            if (idx < all.size() - 1 || trailingLineBreak) out.append('\n');
+        }
+        return out.toString();
+    }
+
+    public String translateEscapes() {
+        if (isEmpty()) return "";
+        StringBuilder out = new StringBuilder(value.length);
+        int i = 0, len = value.length;
+        while (i < len) {
+            char c = value[i++];
+            if (c != '\\') {
+                out.append(c);
+                continue;
+            }
+            if (i >= len) throw new IllegalArgumentException("Invalid escape sequence: \\");
+            char esc = value[i++];
+            switch (esc) {
+                case 'b' -> out.append('\b');
+                case 'f' -> out.append('\f');
+                case 'n' -> out.append('\n');
+                case 'r' -> out.append('\r');
+                case 's' -> out.append(' ');
+                case 't' -> out.append('\t');
+                case '\'', '"', '\\' -> out.append(esc);
+                case '\n' -> {}
+                case '\r' -> { if (i < len && value[i] == '\n') i++; }
+                case '0', '1', '2', '3', '4', '5', '6', '7' -> {
+                    int code = esc - '0';
+                    if (i < len && value[i] >= '0' && value[i] <= '7') {
+                        code = (code << 3) | (value[i++] - '0');
+                        if (esc <= '3' && i < len && value[i] >= '0' && value[i] <= '7') {
+                            code = (code << 3) | (value[i++] - '0');
+                        }
+                    }
+                    out.append((char) code);
+                }
+                default -> throw new IllegalArgumentException("Invalid escape sequence: \\".concat(String.valueOf(esc)));
+            }
+        }
+        return out.toString();
+    }
+
+    public <R> R transform(java.util.function.Function<? super String, ? extends R> f) {
+        return f.apply(this);
     }
 
     public static String join(CharSequence delimiter, CharSequence... elements) {

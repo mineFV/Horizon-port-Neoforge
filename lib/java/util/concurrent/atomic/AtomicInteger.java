@@ -61,6 +61,41 @@ public class AtomicInteger extends Number implements java.io.Serializable {
         return jCompareAndSet(expectedValue, newValue);
     }
 
+    public final boolean weakCompareAndSet(int expectedValue, int newValue) {
+        return jCompareAndSet(expectedValue, newValue);
+    }
+
+    public final boolean weakCompareAndSetAcquire(int expectedValue, int newValue) {
+        return jCompareAndSet(expectedValue, newValue);
+    }
+
+    public final boolean weakCompareAndSetRelease(int expectedValue, int newValue) {
+        return jCompareAndSet(expectedValue, newValue);
+    }
+
+    public final int getOpaque() {
+        return value;
+    }
+
+    public final void setOpaque(int newValue) {
+        value = newValue;
+    }
+
+    public final int compareAndExchange(int expectedValue, int newValue) {
+        while (true) {
+            int cur = value;
+            if (cur != expectedValue || jCompareAndSet(expectedValue, newValue)) return cur;
+        }
+    }
+
+    public final int compareAndExchangeAcquire(int expectedValue, int newValue) {
+        return compareAndExchange(expectedValue, newValue);
+    }
+
+    public final int compareAndExchangeRelease(int expectedValue, int newValue) {
+        return compareAndExchange(expectedValue, newValue);
+    }
+
     public final int getAndIncrement() {
         return jGetAndAdd(1);
     }

@@ -72,6 +72,167 @@ public final class Character implements java.io.Serializable, Comparable<Charact
         return ch >= '\uD800' && ch <= '\uDFFF';
     }
 
+    public static boolean isSurrogatePair(char high, char low) {
+        return isHighSurrogate(high) && isLowSurrogate(low);
+    }
+
+    public static int codePointAt(CharSequence seq, int index) {
+        char c1 = seq.charAt(index);
+        if (isHighSurrogate(c1) && index + 1 < seq.length()) {
+            char c2 = seq.charAt(index + 1);
+            if (isLowSurrogate(c2)) return toCodePoint(c1, c2);
+        }
+        return c1;
+    }
+
+    public static int codePointAt(char[] a, int index) {
+        return codePointAt(a, index, a.length);
+    }
+
+    public static int codePointAt(char[] a, int index, int limit) {
+        if (index < 0 || index >= limit || limit > a.length) {
+            throw new IndexOutOfBoundsException();
+        }
+        char c1 = a[index];
+        if (isHighSurrogate(c1) && index + 1 < limit) {
+            char c2 = a[index + 1];
+            if (isLowSurrogate(c2)) return toCodePoint(c1, c2);
+        }
+        return c1;
+    }
+
+    public static int codePointBefore(CharSequence seq, int index) {
+        int i = index - 1;
+        char c2 = seq.charAt(i);
+        if (isLowSurrogate(c2) && i > 0) {
+            char c1 = seq.charAt(i - 1);
+            if (isHighSurrogate(c1)) return toCodePoint(c1, c2);
+        }
+        return c2;
+    }
+
+    public static int codePointBefore(char[] a, int index) {
+        return codePointBefore(a, index, 0);
+    }
+
+    public static int codePointBefore(char[] a, int index, int start) {
+        if (index <= start || start < 0 || index > a.length) {
+            throw new IndexOutOfBoundsException();
+        }
+        int i = index - 1;
+        char c2 = a[i];
+        if (isLowSurrogate(c2) && i > start) {
+            char c1 = a[i - 1];
+            if (isHighSurrogate(c1)) return toCodePoint(c1, c2);
+        }
+        return c2;
+    }
+
+    public static int toChars(int codePoint, char[] dst, int dstIndex) {
+        if (isBmpCodePoint(codePoint)) {
+            dst[dstIndex] = (char) codePoint;
+            return 1;
+        }
+        if (isValidCodePoint(codePoint)) {
+            dst[dstIndex + 1] = lowSurrogate(codePoint);
+            dst[dstIndex] = highSurrogate(codePoint);
+            return 2;
+        }
+        throw new IllegalArgumentException("Not a valid Unicode code point: 0x".concat(upperHex(codePoint)));
+    }
+
+    public static int codePointCount(CharSequence seq, int beginIndex, int endIndex) {
+        int len = seq.length();
+        if (beginIndex < 0 || endIndex > len || beginIndex > endIndex) {
+            throw new IndexOutOfBoundsException();
+        }
+        int count = endIndex - beginIndex;
+        for (int i = beginIndex; i < endIndex; ) {
+            if (isHighSurrogate(seq.charAt(i++)) && i < endIndex && isLowSurrogate(seq.charAt(i))) {
+                count--;
+                i++;
+            }
+        }
+        return count;
+    }
+
+    public static int codePointCount(char[] a, int offset, int count) {
+        if (count > a.length - offset || offset < 0 || count < 0) {
+            throw new IndexOutOfBoundsException();
+        }
+        int end = offset + count;
+        int n = count;
+        for (int i = offset; i < end; ) {
+            if (isHighSurrogate(a[i++]) && i < end && isLowSurrogate(a[i])) {
+                n--;
+                i++;
+            }
+        }
+        return n;
+    }
+
+    public static int offsetByCodePoints(CharSequence seq, int index, int codePointOffset) {
+        int len = seq.length();
+        if (index < 0 || index > len) throw new IndexOutOfBoundsException();
+        int pos = index;
+        if (codePointOffset >= 0) {
+            for (int step = 0; step < codePointOffset; step++) {
+                if (pos >= len) throw new IndexOutOfBoundsException();
+                if (isHighSurrogate(seq.charAt(pos++)) && pos < len && isLowSurrogate(seq.charAt(pos))) {
+                    pos++;
+                }
+            }
+        } else {
+            for (int step = codePointOffset; step < 0; step++) {
+                if (pos <= 0) throw new IndexOutOfBoundsException();
+                if (isLowSurrogate(seq.charAt(--pos)) && pos > 0 && isHighSurrogate(seq.charAt(pos - 1))) {
+                    pos--;
+                }
+            }
+        }
+        return pos;
+    }
+
+    public static int offsetByCodePoints(char[] a, int start, int count, int index, int codePointOffset) {
+        if (count > a.length - start || start < 0 || count < 0 || index < start || index > start + count) {
+            throw new IndexOutOfBoundsException();
+        }
+        int end = start + count;
+        int pos = index;
+        if (codePointOffset >= 0) {
+            for (int step = 0; step < codePointOffset; step++) {
+                if (pos >= end) throw new IndexOutOfBoundsException();
+                if (isHighSurrogate(a[pos++]) && pos < end && isLowSurrogate(a[pos])) {
+                    pos++;
+                }
+            }
+        } else {
+            for (int step = codePointOffset; step < 0; step++) {
+                if (pos <= start) throw new IndexOutOfBoundsException();
+                if (isLowSurrogate(a[--pos]) && pos > start && isHighSurrogate(a[pos - 1])) {
+                    pos--;
+                }
+            }
+        }
+        return pos;
+    }
+
+    public static boolean isDefined(char ch) {
+        return getType(ch) != UNASSIGNED;
+    }
+
+    public static boolean isDefined(int codePoint) {
+        return getType(codePoint) != UNASSIGNED;
+    }
+
+    public static boolean isSpace(char ch) {
+        return ch <= ' ' && (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\f' || ch == '\r');
+    }
+
+    public static char reverseBytes(char ch) {
+        return (char) (((ch & 0xff00) >>> 8) | (ch << 8));
+    }
+
     // ---- Unicode: the tables of the JDK that builds the tool (tools/UnicodeTables.java) ----
 
     public static final int MIN_RADIX = 2;

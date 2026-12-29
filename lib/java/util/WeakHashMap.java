@@ -23,6 +23,32 @@ public class WeakHashMap<K, V> extends AbstractMap<K, V> implements Map<K, V> {
         kept = new HashMap<>(m);
     }
 
+    public static <K, V> WeakHashMap<K, V> newWeakHashMap(int numMappings) {
+        if (numMappings < 0) {
+            throw new IllegalArgumentException("Negative number of mappings: ".concat(Integer.toString(numMappings)));
+        }
+        return new WeakHashMap<>(HashMap.capacityFor(numMappings));
+    }
+
+    @Override
+    public void putAll(Map<? extends K, ? extends V> m) {
+        kept.putAll(m);
+    }
+
+    @Override
+    public void forEach(java.util.function.BiConsumer<? super K, ? super V> action) {
+        Objects.requireNonNull(action);
+        ordered();
+        kept.forEach(action);
+    }
+
+    @Override
+    public void replaceAll(java.util.function.BiFunction<? super K, ? super V, ? extends V> function) {
+        Objects.requireNonNull(function);
+        ordered();
+        kept.replaceAll(function);
+    }
+
     @Override
     public int size() {
         return kept.size();

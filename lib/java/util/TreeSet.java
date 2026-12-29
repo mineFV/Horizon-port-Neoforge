@@ -1,7 +1,7 @@
 package java.util;
 
 /**
- * Clean-room model of java.util.TreeSet backed by a NavigableMap (TreeMap or its RangeMap view).
+ * The model of java.util.TreeSet backed by a NavigableMap (TreeMap or its RangeMap view).
  */
 public class TreeSet<E> extends AbstractSet<E> implements NavigableSet<E>, Cloneable, java.io.Serializable {
     private static final Object MARKER = new Object();

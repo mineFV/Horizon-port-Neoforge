@@ -1,6 +1,7 @@
 package java.util;
 
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * The model of java.util.ArrayDeque, laid out as the JDK's, where a program can see it through an iterator that
@@ -334,6 +335,79 @@ public class ArrayDeque<E> extends AbstractCollection<E> implements Deque<E>, Cl
         Object[] es = elements;
         for (int i = head, n = size(); n > 0; i = inc(i, es.length), n--) es[i] = null;
         head = tail = 0;
+    }
+
+    @Override
+    public Object[] toArray() {
+        int n = size();
+        Object[] out = new Object[n];
+        Object[] es = elements;
+        for (int k = 0, i = head; k < n; k++, i = inc(i, es.length)) out[k] = es[i];
+        return out;
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T> T[] toArray(T[] a) {
+        int n = size();
+        T[] out = a.length >= n ? a : (T[]) Arrays.newArrayLike(a, n);
+        Object[] es = elements;
+        for (int k = 0, i = head; k < n; k++, i = inc(i, es.length)) out[k] = (T) es[i];
+        if (out.length > n) out[n] = null;
+        return out;
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public ArrayDeque<E> clone() {
+        try {
+            ArrayDeque<E> copy = (ArrayDeque<E>) super.clone();
+            copy.elements = Arrays.copyOf(elements, elements.length);
+            return copy;
+        } catch (CloneNotSupportedException e) {
+            throw new InternalError(e);
+        }
+    }
+
+    @Override
+    public boolean removeIf(Predicate<? super E> filter) {
+        Objects.requireNonNull(filter);
+        int n = size();
+        if (n == 0) return false;
+        Object[] es = elements;
+        int cap = es.length;
+        boolean[] drop = new boolean[n];
+        boolean any = false;
+        for (int k = 0, i = head; k < n; k++, i = inc(i, cap)) {
+            if (filter.test(elementAt(es, i))) {
+                drop[k] = true;
+                any = true;
+            }
+        }
+        if (!any) return false;
+        int write = head;
+        for (int k = 0, i = head; k < n; k++, i = inc(i, cap)) {
+            if (!drop[k]) {
+                es[write] = es[i];
+                write = inc(write, cap);
+            }
+        }
+        int oldTail = tail;
+        tail = write;
+        for (int i = write; i != oldTail; i = inc(i, cap)) es[i] = null;
+        return true;
+    }
+
+    @Override
+    public boolean removeAll(Collection<?> c) {
+        Objects.requireNonNull(c);
+        return removeIf(c::contains);
+    }
+
+    @Override
+    public boolean retainAll(Collection<?> c) {
+        Objects.requireNonNull(c);
+        return removeIf(e -> !c.contains(e));
     }
 
     public void forEach(Consumer<? super E> action) {

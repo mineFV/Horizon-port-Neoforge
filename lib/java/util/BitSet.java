@@ -1,91 +1,123 @@
 package java.util;
 
+import java.nio.ByteBuffer;
+import java.util.function.IntConsumer;
+import java.util.stream.IntStream;
+import java.util.stream.StreamSupport;
+
 /**
- * The model of java.util.BitSet: bits in longs, the words in use and the array's growth (doubling, or what is
- * needed) as the JDK's, so that size() is its. Not modelled: clone, stream, valueOf of byte arrays and buffers.
+ * The model of java.util.BitSet: bits 64 to a cell, those past the last cell all clear. Which cells have a bit set isn't kept: what needs to know looks from the end (`filled`). How large it grows, which size() shows, is the JDK's.
  */
 public class BitSet implements Cloneable, java.io.Serializable {
-    private long[] words;
-    private int wordsInUse = 0;
-    private boolean sizeIsSticky = false;
-
-    private static int wordIndex(int bitIndex) {
-        return bitIndex >> 6;
-    }
+    private long[] cells;
+    /** Made for a number of bits: a copy of it keeps its size. */
+    private transient boolean asked;
 
     public BitSet() {
-        words = new long[wordIndex(64 - 1) + 1];
-        sizeIsSticky = false;
+        cells = new long[1];
     }
 
     public BitSet(int nbits) {
-        if (nbits < 0) throw new NegativeArraySizeException("nbits < 0: ".concat(Integer.toString(nbits)));
-        words = new long[wordIndex(nbits - 1) + 1];
-        sizeIsSticky = true;
+        if (nbits < 0) throw new NegativeArraySizeException("nbits < 0: " + nbits);
+        cells = new long[(int) ((nbits + 63L) / 64)];
+        asked = true;
     }
 
-    private BitSet(long[] words) {
-        this.words = words;
-        this.wordsInUse = words.length;
-        checkInvariants();
+    private BitSet(long[] cells) {
+        this.cells = cells;
+    }
+
+    /** How many cells there are up to the last with a bit set. */
+    private int filled() {
+        int n = cells.length;
+        while (n > 0 && cells[n - 1] == 0) n--;
+        return n;
+    }
+
+    private long cell(int number) {
+        return number < cells.length ? cells[number] : 0;
+    }
+
+    /** Room for that cell. */
+    private void reach(int number) {
+        if (number < cells.length) return;
+        cells = Arrays.copyOf(cells, Math.max(2 * cells.length, number + 1));
+        asked = false;
+    }
+
+    private static void bit(String name, int index) {
+        if (index < 0) throw new IndexOutOfBoundsException(name + " < 0: " + index);
+    }
+
+    private static void range(int from, int to) {
+        bit("fromIndex", from);
+        bit("toIndex", to);
+        if (from > to) throw new IndexOutOfBoundsException("fromIndex: " + from + " > toIndex: " + to);
+    }
+
+    /** The bits of a cell that are of a range, which holds one of them at least. */
+    private static long part(int number, int from, int to) {
+        long start = number * 64L, all = -1L;
+        if (from > start) all &= -1L << (int) (from - start);
+        if (to < start + 64) all &= (1L << (int) (to - start)) - 1;
+        return all;
     }
 
     public static BitSet valueOf(long[] longs) {
-        int n;
-        for (n = longs.length; n > 0 && longs[n - 1] == 0; n--) {
-        }
-        return new BitSet(Arrays.copyOf(longs, n));
+        BitSet all = new BitSet(longs);
+        all.cells = Arrays.copyOf(longs, all.filled());
+        return all;
+    }
+
+    public static BitSet valueOf(byte[] bytes) {
+        return valueOf(ByteBuffer.wrap(bytes));
+    }
+
+    public static BitSet valueOf(ByteBuffer bb) {
+        ByteBuffer own = bb.slice();
+        int end = own.remaining();
+        while (end > 0 && own.get(end - 1) == 0) end--;
+        long[] cells = new long[(end + 7) / 8];
+        for (int i = 0; i < end; i++) cells[i / 8] |= (own.get(i) & 255L) << 8 * (i % 8);
+        return new BitSet(cells);
+    }
+
+    public byte[] toByteArray() {
+        byte[] out = new byte[(length() + 7) / 8];
+        for (int i = 0; i < out.length; i++) out[i] = (byte) (cells[i / 8] >>> 8 * (i % 8));
+        return out;
     }
 
     public long[] toLongArray() {
-        return Arrays.copyOf(words, wordsInUse);
+        return Arrays.copyOf(cells, filled());
     }
 
-    private void checkInvariants() {}
-
-    private void recalculateWordsInUse() {
-        int i;
-        for (i = wordsInUse - 1; i >= 0; i--) if (words[i] != 0) break;
-        wordsInUse = i + 1;
+    public boolean get(int bitIndex) {
+        bit("bitIndex", bitIndex);
+        return (cell(bitIndex / 64) >>> bitIndex & 1) != 0;
     }
 
-    private void ensureCapacity(int wordsRequired) {
-        if (words.length < wordsRequired) {
-            int request = Math.max(2 * words.length, wordsRequired);
-            words = Arrays.copyOf(words, request);
-            sizeIsSticky = false;
+    public BitSet get(int fromIndex, int toIndex) {
+        range(fromIndex, toIndex);
+        int end = Math.min(toIndex, length());
+        if (fromIndex >= end) return new BitSet(0);
+        BitSet out = new BitSet(end - fromIndex);
+        int shift = fromIndex % 64;
+        for (int i = 0; i < out.cells.length; i++) {
+            int of = fromIndex / 64 + i;
+            long value = cell(of) >>> shift;
+            if (shift != 0) value |= cell(of + 1) << 64 - shift;
+            out.cells[i] = value;
         }
-    }
-
-    private void expandTo(int wordIndex) {
-        int wordsRequired = wordIndex + 1;
-        if (wordsInUse < wordsRequired) {
-            ensureCapacity(wordsRequired);
-            wordsInUse = wordsRequired;
-        }
-    }
-
-    private static void checkRange(int fromIndex, int toIndex) {
-        if (fromIndex < 0) throw new IndexOutOfBoundsException("fromIndex < 0: ".concat(Integer.toString(fromIndex)));
-        if (toIndex < 0) throw new IndexOutOfBoundsException("toIndex < 0: ".concat(Integer.toString(toIndex)));
-        if (fromIndex > toIndex) {
-            throw new IndexOutOfBoundsException("fromIndex: ".concat(Integer.toString(fromIndex)).concat(" > toIndex: ").concat(Integer.toString(toIndex)));
-        }
-    }
-
-    public void flip(int bitIndex) {
-        if (bitIndex < 0) throw new IndexOutOfBoundsException("bitIndex < 0: ".concat(Integer.toString(bitIndex)));
-        int wordIndex = wordIndex(bitIndex);
-        expandTo(wordIndex);
-        words[wordIndex] ^= (1L << bitIndex);
-        recalculateWordsInUse();
+        int last = out.cells.length - 1;
+        out.cells[last] &= part(last, 0, end - fromIndex);
+        return out;
     }
 
     public void set(int bitIndex) {
-        if (bitIndex < 0) throw new IndexOutOfBoundsException("bitIndex < 0: ".concat(Integer.toString(bitIndex)));
-        int wordIndex = wordIndex(bitIndex);
-        expandTo(wordIndex);
-        words[wordIndex] |= (1L << bitIndex);
+        bit("bitIndex", bitIndex);
+        reach(bitIndex / 64);
+        cells[bitIndex / 64] |= 1L << bitIndex;
     }
 
     public void set(int bitIndex, boolean value) {
@@ -94,209 +126,181 @@ public class BitSet implements Cloneable, java.io.Serializable {
     }
 
     public void set(int fromIndex, int toIndex) {
-        checkRange(fromIndex, toIndex);
+        range(fromIndex, toIndex);
         if (fromIndex == toIndex) return;
-        // Grown once, to the last word (as the JDK's).
-        expandTo(wordIndex(toIndex - 1));
-        for (int i = fromIndex; i < toIndex; i++) words[wordIndex(i)] |= (1L << i);
+        reach((toIndex - 1) / 64);
+        for (int i = fromIndex / 64; i <= (toIndex - 1) / 64; i++) cells[i] |= part(i, fromIndex, toIndex);
     }
 
-    public void clear(int bitIndex) {
-        if (bitIndex < 0) throw new IndexOutOfBoundsException("bitIndex < 0: ".concat(Integer.toString(bitIndex)));
-        int wordIndex = wordIndex(bitIndex);
-        if (wordIndex >= wordsInUse) return;
-        words[wordIndex] &= ~(1L << bitIndex);
-        recalculateWordsInUse();
-    }
-
-    public void clear(int fromIndex, int toIndex) {
-        checkRange(fromIndex, toIndex);
-        if (fromIndex == toIndex) return;
-        for (int i = fromIndex; i < toIndex; i++) {
-            int wordIndex = wordIndex(i);
-            if (wordIndex >= wordsInUse) break;
-            words[wordIndex] &= ~(1L << i);
-        }
-        recalculateWordsInUse();
+    public void set(int fromIndex, int toIndex, boolean value) {
+        if (value) set(fromIndex, toIndex);
+        else clear(fromIndex, toIndex);
     }
 
     public void clear() {
-        while (wordsInUse > 0) words[--wordsInUse] = 0;
+        for (int i = 0; i < cells.length; i++) cells[i] = 0;
     }
 
-    public boolean get(int bitIndex) {
-        if (bitIndex < 0) throw new IndexOutOfBoundsException("bitIndex < 0: ".concat(Integer.toString(bitIndex)));
-        int wordIndex = wordIndex(bitIndex);
-        return (wordIndex < wordsInUse) && ((words[wordIndex] & (1L << bitIndex)) != 0);
+    public void clear(int bitIndex) {
+        bit("bitIndex", bitIndex);
+        if (bitIndex / 64 < cells.length) cells[bitIndex / 64] &= ~(1L << bitIndex);
+    }
+
+    public void clear(int fromIndex, int toIndex) {
+        range(fromIndex, toIndex);
+        for (int i = fromIndex / 64; i < cells.length && i * 64L < toIndex; i++) cells[i] &= ~part(i, fromIndex, toIndex);
+    }
+
+    public void flip(int bitIndex) {
+        bit("bitIndex", bitIndex);
+        reach(bitIndex / 64);
+        cells[bitIndex / 64] ^= 1L << bitIndex;
+    }
+
+    public void flip(int fromIndex, int toIndex) {
+        range(fromIndex, toIndex);
+        if (fromIndex == toIndex) return;
+        reach((toIndex - 1) / 64);
+        for (int i = fromIndex / 64; i <= (toIndex - 1) / 64; i++) cells[i] ^= part(i, fromIndex, toIndex);
+    }
+
+    /** The first bit from there on that is set, or that is clear when `flipped` is -1; -1 when no cell has one. */
+    private int onward(int from, long flipped) {
+        for (int i = from / 64; i < cells.length; i++) {
+            long there = cells[i] ^ flipped;
+            if (i == from / 64) there &= -1L << from;
+            if (there != 0) return i * 64 + Long.numberOfTrailingZeros(there);
+        }
+        return -1;
+    }
+
+    /** The last bit up to there that is set, or that is clear when `flipped` is -1; -1 for none. */
+    private int backward(int from, long flipped) {
+        for (int i = Math.min(from / 64, cells.length - 1); i >= 0; i--) {
+            long there = cells[i] ^ flipped;
+            if (i == from / 64) there &= -1L >>> 63 - from % 64;
+            if (there != 0) return i * 64 + 63 - Long.numberOfLeadingZeros(there);
+        }
+        return -1;
     }
 
     public int nextSetBit(int fromIndex) {
-        if (fromIndex < 0) throw new IndexOutOfBoundsException("fromIndex < 0: ".concat(Integer.toString(fromIndex)));
-        int u = wordIndex(fromIndex);
-        if (u >= wordsInUse) return -1;
-        long word = words[u] & (-1L << fromIndex);
-        while (true) {
-            if (word != 0) return (u * 64) + Long.numberOfTrailingZeros(word);
-            if (++u == wordsInUse) return -1;
-            word = words[u];
-        }
+        bit("fromIndex", fromIndex);
+        return onward(fromIndex, 0);
     }
 
     public int nextClearBit(int fromIndex) {
-        if (fromIndex < 0) throw new IndexOutOfBoundsException("fromIndex < 0: ".concat(Integer.toString(fromIndex)));
-        int u = wordIndex(fromIndex);
-        if (u >= wordsInUse) return fromIndex;
-        long word = ~words[u] & (-1L << fromIndex);
-        while (true) {
-            if (word != 0) return (u * 64) + Long.numberOfTrailingZeros(word);
-            if (++u == wordsInUse) return wordsInUse * 64;
-            word = ~words[u];
-        }
+        bit("fromIndex", fromIndex);
+        int there = onward(fromIndex, -1L);
+        return there >= 0 ? there : Math.max(fromIndex, cells.length * 64);
     }
 
     public int previousSetBit(int fromIndex) {
-        if (fromIndex < 0) {
-            if (fromIndex == -1) return -1;
-            throw new IndexOutOfBoundsException("fromIndex < -1: ".concat(Integer.toString(fromIndex)));
-        }
-        int u = wordIndex(fromIndex);
-        if (u >= wordsInUse) return length() - 1;
-        long word = words[u] & (-1L >>> -(fromIndex + 1));
-        while (true) {
-            if (word != 0) return (u + 1) * 64 - 1 - Long.numberOfLeadingZeros(word);
-            if (u-- == 0) return -1;
-            word = words[u];
-        }
+        if (fromIndex < 0) return none(fromIndex);
+        return backward(fromIndex, 0);
     }
 
     public int previousClearBit(int fromIndex) {
-        if (fromIndex < 0) {
-            if (fromIndex == -1) return -1;
-            throw new IndexOutOfBoundsException("fromIndex < -1: ".concat(Integer.toString(fromIndex)));
-        }
-        int u = wordIndex(fromIndex);
-        if (u >= wordsInUse) return fromIndex;
-        long word = ~words[u] & (-1L >>> -(fromIndex + 1));
-        while (true) {
-            if (word != 0) return (u + 1) * 64 - 1 - Long.numberOfLeadingZeros(word);
-            if (u-- == 0) return -1;
-            word = ~words[u];
-        }
+        if (fromIndex < 0) return none(fromIndex);
+        return fromIndex / 64 >= cells.length ? fromIndex : backward(fromIndex, -1L);
+    }
+
+    private static int none(int fromIndex) {
+        if (fromIndex == -1) return -1;
+        throw new IndexOutOfBoundsException("fromIndex < -1: " + fromIndex);
     }
 
     public int length() {
-        if (wordsInUse == 0) return 0;
-        return 64 * (wordsInUse - 1) + (64 - Long.numberOfLeadingZeros(words[wordsInUse - 1]));
+        int n = filled();
+        return n == 0 ? 0 : n * 64 - Long.numberOfLeadingZeros(cells[n - 1]);
     }
 
     public boolean isEmpty() {
-        return wordsInUse == 0;
-    }
-
-    public boolean intersects(BitSet set) {
-        for (int i = Math.min(wordsInUse, set.wordsInUse) - 1; i >= 0; i--) if ((words[i] & set.words[i]) != 0) return true;
-        return false;
-    }
-
-    public int cardinality() {
-        int sum = 0;
-        for (int i = 0; i < wordsInUse; i++) sum += Long.bitCount(words[i]);
-        return sum;
-    }
-
-    public void and(BitSet set) {
-        if (this == set) return;
-        while (wordsInUse > set.wordsInUse) words[--wordsInUse] = 0;
-        for (int i = 0; i < wordsInUse; i++) words[i] &= set.words[i];
-        recalculateWordsInUse();
-    }
-
-    public void or(BitSet set) {
-        if (this == set) return;
-        int wordsInCommon = Math.min(wordsInUse, set.wordsInUse);
-        if (wordsInUse < set.wordsInUse) {
-            ensureCapacity(set.wordsInUse);
-            wordsInUse = set.wordsInUse;
-        }
-        for (int i = 0; i < wordsInCommon; i++) words[i] |= set.words[i];
-        for (int i = wordsInCommon; i < set.wordsInUse; i++) words[i] = set.words[i];
-    }
-
-    public void xor(BitSet set) {
-        int wordsInCommon = Math.min(wordsInUse, set.wordsInUse);
-        if (wordsInUse < set.wordsInUse) {
-            ensureCapacity(set.wordsInUse);
-            wordsInUse = set.wordsInUse;
-        }
-        for (int i = 0; i < wordsInCommon; i++) words[i] ^= set.words[i];
-        for (int i = wordsInCommon; i < set.wordsInUse; i++) words[i] = set.words[i];
-        recalculateWordsInUse();
-    }
-
-    public void andNot(BitSet set) {
-        for (int i = Math.min(wordsInUse, set.wordsInUse) - 1; i >= 0; i--) words[i] &= ~set.words[i];
-        recalculateWordsInUse();
-    }
-
-    public int hashCode() {
-        long h = 1234;
-        for (int i = wordsInUse; --i >= 0; ) h ^= words[i] * (i + 1);
-        return (int) ((h >> 32) ^ h);
+        return filled() == 0;
     }
 
     public int size() {
-        return words.length * 64;
+        return cells.length * 64;
     }
 
+    public int cardinality() {
+        int n = 0;
+        for (long cell : cells) n += Long.bitCount(cell);
+        return n;
+    }
+
+    public boolean intersects(BitSet set) {
+        for (int i = Math.min(cells.length, set.cells.length) - 1; i >= 0; i--) if ((cells[i] & set.cells[i]) != 0) return true;
+        return false;
+    }
+
+    public void and(BitSet set) {
+        for (int i = 0; i < cells.length; i++) cells[i] &= set.cell(i);
+    }
+
+    public void andNot(BitSet set) {
+        for (int i = 0; i < cells.length; i++) cells[i] &= ~set.cell(i);
+    }
+
+    public void or(BitSet set) {
+        int n = set.filled();
+        if (n > 0) reach(n - 1);
+        for (int i = 0; i < n; i++) cells[i] |= set.cells[i];
+    }
+
+    public void xor(BitSet set) {
+        int n = set.filled();
+        if (n > 0) reach(n - 1);
+        for (int i = 0; i < n; i++) cells[i] ^= set.cells[i];
+    }
+
+    /** As its specification has it, of the longs toLongArray gives. */
+    @Override
+    public int hashCode() {
+        long h = 1234;
+        for (int i = filled() - 1; i >= 0; i--) h ^= cells[i] * (i + 1);
+        return (int) (h >> 32 ^ h);
+    }
+
+    @Override
     public boolean equals(Object obj) {
-        if (!(obj instanceof BitSet set)) return false;
-        if (this == obj) return true;
-        if (wordsInUse != set.wordsInUse) return false;
-        for (int i = 0; i < wordsInUse; i++) if (words[i] != set.words[i]) return false;
+        if (!(obj instanceof BitSet other)) return false;
+        for (int i = Math.max(cells.length, other.cells.length) - 1; i >= 0; i--) if (cell(i) != other.cell(i)) return false;
         return true;
     }
 
+    /** Observed: a copy, and the one it is made of, as short as may be, unless its size was asked for. */
+    @Override
+    public Object clone() {
+        if (!asked) cells = Arrays.copyOf(cells, filled());
+        try {
+            BitSet copy = (BitSet) super.clone();
+            copy.cells = cells.clone();
+            return copy;
+        } catch (CloneNotSupportedException e) {
+            throw new InternalError(e);
+        }
+    }
+
+    @Override
     public String toString() {
-        StringBuilder b = new StringBuilder();
-        b.append('{');
-        int i = nextSetBit(0);
-        if (i != -1) {
-            b.append(i);
-            while (true) {
-                if (++i < 0) break;
-                if ((i = nextSetBit(i)) < 0) break;
-                int endOfRun = nextClearBit(i);
-                do {
-                    b.append(", ").append(i);
-                } while (++i != endOfRun);
-            }
+        StringBuilder all = new StringBuilder("{");
+        for (int i = nextSetBit(0); i >= 0; i = i == Integer.MAX_VALUE ? -1 : nextSetBit(i + 1)) {
+            if (all.length() > 1) all.append(", ");
+            all.append(i);
         }
-        b.append('}');
-        return b.toString();
+        return all.append('}').toString();
     }
 
-    public java.util.stream.IntStream stream() {
-        return java.util.stream.StreamSupport.intStream(new BitSpliterator(), false);
+    public IntStream stream() {
+        return StreamSupport.intStream(() -> new Numbers(), Numbers.KIND, false);
     }
 
-    private final class BitSpliterator implements Spliterator.OfInt {
-        private int nextIndex;
-        private boolean done;
+    /** The numbers of the bits set, in order, looked for as they are asked. */
+    private final class Numbers implements Spliterator.OfInt {
+        static final int KIND = ORDERED | DISTINCT | SORTED | SIZED | SUBSIZED;
 
-        @Override
-        public boolean tryAdvance(java.util.function.IntConsumer action) {
-            Objects.requireNonNull(action);
-            if (done) return false;
-            int bit = nextSetBit(nextIndex);
-            if (bit < 0) {
-                done = true;
-                return false;
-            }
-            if (bit == Integer.MAX_VALUE) done = true;
-            else nextIndex = bit + 1;
-            action.accept(bit);
-            return true;
-        }
+        private int next = nextSetBit(0);
 
         @Override
         public Spliterator.OfInt trySplit() {
@@ -304,13 +308,26 @@ public class BitSet implements Cloneable, java.io.Serializable {
         }
 
         @Override
+        public boolean tryAdvance(IntConsumer action) {
+            Objects.requireNonNull(action);
+            if (next < 0) return false;
+            int given = next;
+            next = given == Integer.MAX_VALUE ? -1 : nextSetBit(given + 1);
+            action.accept(given);
+            return true;
+        }
+
+        @Override
         public long estimateSize() {
-            return done ? 0L : cardinality();
+            if (next < 0) return 0;
+            long n = 0;
+            for (int i = next / 64; i < cells.length; i++) n += Long.bitCount(i == next / 64 ? cells[i] & -1L << next : cells[i]);
+            return n;
         }
 
         @Override
         public int characteristics() {
-            return Spliterator.ORDERED | Spliterator.DISTINCT | Spliterator.SORTED | Spliterator.SIZED;
+            return KIND;
         }
 
         @Override

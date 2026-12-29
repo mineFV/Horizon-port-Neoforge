@@ -6,560 +6,553 @@ import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 /**
- * The model of what List.of, Set.of and Map.of give: no null in them, nothing changes them (UnsupportedOperationException),
- * and asking them about null throws NullPointerException, as the JDK's do. Their classes have the JDK's names. Sets and
- * maps iterate in the order their elements were given (the JDK's order is salted at random, run to run).
+ * The model of java.util.ImmutableCollections backing List.of, Set.of, Map.of, and their copyOf factories.
+ * Immutable sets and maps iterate in the order their elements were supplied (the JDK's iteration order is randomly
+ * salted per JVM start, so callers cannot depend on it) while indexing lookups through a compact hash table.
+ * Their classes have the names a program sees in the JDK (ListN, SetN, MapN), which has others for one and two
+ * elements.
  */
 final class ImmutableCollections {
     private ImmutableCollections() {}
 
-    static final Object EMPTY = new Object();
-
-    static final ListN<?> EMPTY_LIST = new ListN<>(new Object[0], false);
-    static final SetN<?> EMPTY_SET = new SetN<>(new Object[0]);
-    static final MapN<?, ?> EMPTY_MAP = new MapN<>(new Object[0]);
-
-    static UnsupportedOperationException uoe() {
-        return new UnsupportedOperationException();
-    }
+    static final List<Object> EMPTY_LIST = new ListN<>(new Object[0], false);
+    static final Set<Object> EMPTY_SET = new SetN<>(new Object[0]);
+    static final Map<Object, Object> EMPTY_MAP = new MapN<>(new Object[0], new Object[0]);
 
     @SuppressWarnings("unchecked")
-    static <E> List<E> listOf(Object[] input) {
-        switch (input.length) {
-            case 0:
-                return (List<E>) EMPTY_LIST;
-            case 1:
-                return new List12<>((E) input[0]);
-            case 2:
-                return new List12<>((E) input[0], (E) input[1]);
-            default:
-                Object[] copy = new Object[input.length];
-                for (int i = 0; i < input.length; i++) copy[i] = Objects.requireNonNull(input[i]);
-                return new ListN<>(copy, false);
+    static <E> List<E> listOf(Object[] items) {
+        Objects.requireNonNull(items);
+        if (items.length == 0) return (List<E>) EMPTY_LIST;
+        Object[] snapshot = new Object[items.length];
+        for (int i = 0; i < items.length; i++) {
+            snapshot[i] = Objects.requireNonNull(items[i]);
         }
-    }
-
-    /** Stream.toList's list: the array itself, nulls allowed (contains(null) is false, not a NullPointerException). */
-    @SuppressWarnings("unchecked")
-    static <E> List<E> listFromTrustedArrayNullsAllowed(Object[] input) {
-        return new ListN<>(input, true);
+        return new ListN<>(snapshot, false);
     }
 
     @SuppressWarnings("unchecked")
     static <E> List<E> listCopy(Collection<? extends E> coll) {
-        if (coll instanceof List12 || (coll instanceof ListN<?> c && !c.allowNulls)) return (List<E>) coll;
+        Objects.requireNonNull(coll);
+        if (coll instanceof ListN<?> frozen && !frozen.nullsPermitted) {
+            return (List<E>) frozen;
+        }
         return listOf(coll.toArray());
     }
 
+    /** Unmodifiable list backing Stream.toList(), which permits null elements. */
+    static <E> List<E> nullableListFromTrusted(Object[] items) {
+        return new ListN<>(items, true);
+    }
+
     @SuppressWarnings("unchecked")
-    static <E> Set<E> setOf(Object[] input) {
-        switch (input.length) {
-            case 0:
-                return (Set<E>) EMPTY_SET;
-            case 1:
-                return new Set12<>((E) input[0]);
-            case 2:
-                return new Set12<>((E) input[0], (E) input[1]);
-            default:
-                Object[] elements = new Object[input.length];
-                for (int i = 0; i < input.length; i++) {
-                    Object e = Objects.requireNonNull(input[i]);
-                    for (int j = 0; j < i; j++) {
-                        if (e.equals(elements[j])) throw new IllegalArgumentException("duplicate element: ".concat(String.valueOf(e)));
-                    }
-                    elements[i] = e;
+    static <E> Set<E> setOf(Object[] items) {
+        Objects.requireNonNull(items);
+        if (items.length == 0) return (Set<E>) EMPTY_SET;
+        Object[] snapshot = new Object[items.length];
+        for (int i = 0; i < items.length; i++) {
+            snapshot[i] = Objects.requireNonNull(items[i]);
+        }
+        return new SetN<>(snapshot);
+    }
+
+    @SuppressWarnings("unchecked")
+    static <K, V> Map<K, V> mapOf(Object[] kv) {
+        Objects.requireNonNull(kv);
+        if (kv.length == 0) return (Map<K, V>) EMPTY_MAP;
+        int pairs = kv.length >>> 1;
+        Object[] ks = new Object[pairs];
+        Object[] vs = new Object[pairs];
+        for (int i = 0; i < pairs; i++) {
+            ks[i] = Objects.requireNonNull(kv[i << 1]);
+            vs[i] = Objects.requireNonNull(kv[(i << 1) + 1]);
+        }
+        return new MapN<>(ks, vs);
+    }
+
+    private static UnsupportedOperationException rejectMutation() {
+        return new UnsupportedOperationException();
+    }
+
+    abstract static class AbstractImmutableList<E> extends AbstractList<E> implements RandomAccess {
+        @Override public boolean add(E e) { throw rejectMutation(); }
+        @Override public void add(int index, E element) { throw rejectMutation(); }
+        @Override public boolean addAll(Collection<? extends E> c) { throw rejectMutation(); }
+        @Override public boolean addAll(int index, Collection<? extends E> c) { throw rejectMutation(); }
+        @Override public void addFirst(E e) { throw rejectMutation(); }
+        @Override public void addLast(E e) { throw rejectMutation(); }
+        @Override public void clear() { throw rejectMutation(); }
+        @Override public E remove(int index) { throw rejectMutation(); }
+        @Override public boolean remove(Object o) { throw rejectMutation(); }
+        @Override public boolean removeAll(Collection<?> c) { throw rejectMutation(); }
+        @Override public E removeFirst() { throw rejectMutation(); }
+        @Override public E removeLast() { throw rejectMutation(); }
+        @Override public boolean removeIf(Predicate<? super E> filter) { throw rejectMutation(); }
+        @Override public void replaceAll(UnaryOperator<E> operator) { throw rejectMutation(); }
+        @Override public boolean retainAll(Collection<?> c) { throw rejectMutation(); }
+        @Override public E set(int index, E element) { throw rejectMutation(); }
+        @Override public void sort(Comparator<? super E> c) { throw rejectMutation(); }
+    }
+
+    static final class ListN<E> extends AbstractImmutableList<E> {
+        private final Object[] items;
+        final boolean nullsPermitted;
+
+        ListN(Object[] items, boolean nullsPermitted) {
+            this.items = items;
+            this.nullsPermitted = nullsPermitted;
+        }
+
+        @Override
+        public int size() {
+            return items.length;
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public E get(int index) {
+            if (items.length == 1 || items.length == 2) {
+                if (index < 0 || index >= items.length) {
+                    throw new IndexOutOfBoundsException("Index: " + index + " Size: " + items.length);
                 }
-                return new SetN<>(elements);
-        }
-    }
-
-    static <K, V> Map<K, V> mapOf(Object[] input) {
-        int n = input.length >> 1;
-        Object[] table = new Object[input.length];
-        for (int i = 0; i < n; i++) {
-            Object k = Objects.requireNonNull(input[i << 1]);
-            Object v = Objects.requireNonNull(input[(i << 1) + 1]);
-            for (int j = 0; j < i; j++) {
-                if (k.equals(table[j << 1])) throw new IllegalArgumentException("duplicate key: ".concat(String.valueOf(k)));
             }
-            table[i << 1] = k;
-            table[(i << 1) + 1] = v;
-        }
-        return new MapN<>(table);
-    }
-
-    abstract static class AbstractImmutableCollection<E> extends AbstractCollection<E> {
-        public boolean add(E e) {
-            throw uoe();
+            return (E) items[index];
         }
 
-        public boolean addAll(Collection<? extends E> c) {
-            throw uoe();
+        @Override
+        public int indexOf(Object o) {
+            if (!nullsPermitted) Objects.requireNonNull(o);
+            for (int i = 0; i < items.length; i++) {
+                if (Objects.equals(o, items[i])) return i;
+            }
+            return -1;
         }
 
-        public void clear() {
-            throw uoe();
+        @Override
+        public int lastIndexOf(Object o) {
+            if (!nullsPermitted) Objects.requireNonNull(o);
+            for (int i = items.length - 1; i >= 0; i--) {
+                if (Objects.equals(o, items[i])) return i;
+            }
+            return -1;
         }
 
-        public boolean remove(Object o) {
-            throw uoe();
-        }
-
-        public boolean removeAll(Collection<?> c) {
-            throw uoe();
-        }
-
-        public boolean removeIf(Predicate<? super E> filter) {
-            throw uoe();
-        }
-
-        public boolean retainAll(Collection<?> c) {
-            throw uoe();
-        }
-    }
-
-    abstract static class AbstractImmutableList<E> extends AbstractImmutableCollection<E> implements List<E>, RandomAccess {
-        public void add(int index, E element) {
-            throw uoe();
-        }
-
-        public boolean addAll(int index, Collection<? extends E> c) {
-            throw uoe();
-        }
-
-        public E remove(int index) {
-            throw uoe();
-        }
-
-        public void replaceAll(UnaryOperator<E> operator) {
-            throw uoe();
-        }
-
-        public E set(int index, E element) {
-            throw uoe();
-        }
-
-        public void sort(Comparator<? super E> c) {
-            throw uoe();
-        }
-
-        /** A copy, where the JDK's is a view: the same, since neither changes. */
-        public List<E> subList(int fromIndex, int toIndex) {
-            int size = size();
-            AbstractList.subListRangeCheck(fromIndex, toIndex, size);
-            Object[] part = new Object[toIndex - fromIndex];
-            for (int i = 0; i < part.length; i++) part[i] = get(fromIndex + i);
-            return new ListN<>(part, allowNulls());
-        }
-
-        public Iterator<E> iterator() {
-            return new ListItr<>(this, size());
-        }
-
+        @Override
         public boolean contains(Object o) {
             return indexOf(o) >= 0;
         }
 
-        /** Only Stream.toList's lists hold nulls, and may be asked about them. */
-        boolean allowNulls() {
-            return false;
-        }
-
-        public int indexOf(Object o) {
-            if (!allowNulls() && o == null) throw new NullPointerException();
-            for (int i = 0, s = size(); i < s; i++) if (Objects.equals(o, get(i))) return i;
-            return -1;
-        }
-
-        public int lastIndexOf(Object o) {
-            if (!allowNulls() && o == null) throw new NullPointerException();
-            for (int i = size() - 1; i >= 0; i--) if (Objects.equals(o, get(i))) return i;
-            return -1;
-        }
-
-        public boolean equals(Object o) {
-            if (o == this) return true;
-            if (!(o instanceof List)) return false;
-            Iterator<?> oit = ((List<?>) o).iterator();
-            for (int i = 0, s = size(); i < s; i++) {
-                if (!oit.hasNext() || !Objects.equals(get(i), oit.next())) return false;
-            }
-            return !oit.hasNext();
-        }
-
-        public int hashCode() {
-            int hash = 1;
-            for (int i = 0, s = size(); i < s; i++) hash = 31 * hash + Objects.hashCode(get(i));
-            return hash;
-        }
-
-        IndexOutOfBoundsException outOfBounds(int index) {
-            return new IndexOutOfBoundsException("Index: ".concat(Integer.toString(index)).concat(" Size: ").concat(Integer.toString(size())));
-        }
-    }
-
-    static final class ListItr<E> implements Iterator<E> {
-        private final List<E> list;
-        private final int size;
-        private int cursor;
-
-        ListItr(List<E> list, int size) {
-            this.list = list;
-            this.size = size;
-        }
-
-        public boolean hasNext() {
-            return cursor != size;
-        }
-
-        public E next() {
-            if (cursor >= size) throw new NoSuchElementException();
-            return list.get(cursor++);
-        }
-
-        public void remove() {
-            throw uoe();
-        }
-    }
-
-    static final class List12<E> extends AbstractImmutableList<E> implements java.io.Serializable {
-        private final E e0;
-        private final Object e1;
-
-        List12(E e0) {
-            this.e0 = Objects.requireNonNull(e0);
-            this.e1 = EMPTY;
-        }
-
-        List12(E e0, E e1) {
-            this.e0 = Objects.requireNonNull(e0);
-            this.e1 = Objects.requireNonNull(e1);
-        }
-
-        public int size() {
-            return e1 != EMPTY ? 2 : 1;
-        }
-
-        public boolean isEmpty() {
-            return false;
-        }
-
-        @SuppressWarnings("unchecked")
-        public E get(int index) {
-            if (index == 0) return e0;
-            if (index == 1 && e1 != EMPTY) return (E) e1;
-            throw outOfBounds(index);
-        }
-
-        @SuppressWarnings("unchecked")
-        public E getFirst() {
-            return e0;
-        }
-
-        @SuppressWarnings("unchecked")
-        public E getLast() {
-            return e1 == EMPTY ? e0 : (E) e1;
-        }
-
+        @Override
         public Object[] toArray() {
-            return e1 == EMPTY ? new Object[] {e0} : new Object[] {e0, e1};
-        }
-    }
-
-    static final class ListN<E> extends AbstractImmutableList<E> implements java.io.Serializable {
-        private final Object[] elements;
-        final boolean allowNulls;
-
-        ListN(Object[] elements, boolean allowNulls) {
-            this.elements = elements;
-            this.allowNulls = allowNulls;
+            return Arrays.copyOfObjects(items, items.length);
         }
 
-        boolean allowNulls() {
-            return allowNulls;
-        }
-
-        public int size() {
-            return elements.length;
-        }
-
-        public boolean isEmpty() {
-            return elements.length == 0;
-        }
-
+        @Override
         @SuppressWarnings("unchecked")
-        public E get(int index) {
-            return (E) elements[index];
+        public <T> T[] toArray(T[] a) {
+            T[] out = a.length >= items.length ? a : (T[]) Arrays.newArrayLike(a, items.length);
+            for (int i = 0; i < items.length; i++) out[i] = (T) items[i];
+            if (out.length > items.length) out[items.length] = null;
+            return out;
         }
 
-        public Object[] toArray() {
-            return Arrays.copyOfObjects(elements, elements.length);
-        }
-    }
-
-    abstract static class AbstractImmutableSet<E> extends AbstractImmutableCollection<E> implements Set<E> {
-        public boolean equals(Object o) {
-            if (o == this) return true;
-            if (!(o instanceof Set<?> c)) return false;
-            if (c.size() != size()) return false;
-            for (Object e : c) {
-                if (e == null || !contains(e)) return false;
-            }
-            return true;
-        }
-
-        public abstract int hashCode();
-    }
-
-    static final class Set12<E> extends AbstractImmutableSet<E> implements java.io.Serializable {
-        private final E e0;
-        private final Object e1;
-
-        Set12(E e0) {
-            this.e0 = Objects.requireNonNull(e0);
-            this.e1 = EMPTY;
-        }
-
-        Set12(E e0, E e1) {
-            if (e0.equals(Objects.requireNonNull(e1))) throw new IllegalArgumentException("duplicate element: ".concat(String.valueOf(e0)));
-            this.e0 = e0;
-            this.e1 = e1;
-        }
-
-        public int size() {
-            return (e1 == EMPTY) ? 1 : 2;
-        }
-
-        public boolean isEmpty() {
-            return false;
-        }
-
-        public boolean contains(Object o) {
-            return o.equals(e0) || e1.equals(o);
-        }
-
-        public int hashCode() {
-            return e0.hashCode() + (e1 == EMPTY ? 0 : e1.hashCode());
-        }
-
+        @Override
         public Iterator<E> iterator() {
-            return new Iterator<E>() {
-                private int idx = size();
+            return listIterator(0);
+        }
 
-                public boolean hasNext() {
-                    return idx > 0;
-                }
+        @Override
+        public ListIterator<E> listIterator() {
+            return listIterator(0);
+        }
 
-                @SuppressWarnings("unchecked")
-                public E next() {
-                    if (idx == 0) throw new NoSuchElementException();
-                    int at = size() - idx--;
-                    return at == 0 ? e0 : (E) e1;
-                }
+        @Override
+        public ListIterator<E> listIterator(int index) {
+            if (index < 0 || index > items.length) {
+                throw new IndexOutOfBoundsException(outOfBoundsMsg(index, items.length));
+            }
+            return new ListCursor<>(items, 0, items.length, index);
+        }
 
-                public void remove() {
-                    throw uoe();
-                }
-            };
+        @Override
+        public List<E> subList(int fromIndex, int toIndex) {
+            verifySliceBounds(fromIndex, toIndex, items.length);
+            return new SubList<>(items, fromIndex, toIndex - fromIndex, nullsPermitted);
         }
     }
 
-    static final class SetN<E> extends AbstractImmutableSet<E> implements java.io.Serializable {
-        private final Object[] elements;
+    /** Slice view over a ListN; intentionally distinct from ListN so List.copyOf creates a compact copy. */
+    private static final class SubList<E> extends AbstractImmutableList<E> {
+        private final Object[] items;
+        private final int offset;
+        private final int length;
+        private final boolean nullsPermitted;
 
-        SetN(Object[] elements) {
-            this.elements = elements;
+        SubList(Object[] items, int offset, int length, boolean nullsPermitted) {
+            this.items = items;
+            this.offset = offset;
+            this.length = length;
+            this.nullsPermitted = nullsPermitted;
         }
 
+        @Override
         public int size() {
-            return elements.length;
+            return length;
         }
 
-        public boolean isEmpty() {
-            return elements.length == 0;
+        @Override
+        @SuppressWarnings("unchecked")
+        public E get(int index) {
+            Objects.checkIndex(index, length);
+            return (E) items[offset + index];
         }
 
+        @Override
+        public int indexOf(Object o) {
+            if (!nullsPermitted) Objects.requireNonNull(o);
+            for (int i = 0; i < length; i++) {
+                if (Objects.equals(o, items[offset + i])) return i;
+            }
+            return -1;
+        }
+
+        @Override
+        public int lastIndexOf(Object o) {
+            if (!nullsPermitted) Objects.requireNonNull(o);
+            for (int i = length - 1; i >= 0; i--) {
+                if (Objects.equals(o, items[offset + i])) return i;
+            }
+            return -1;
+        }
+
+        @Override
+        public boolean contains(Object o) {
+            return indexOf(o) >= 0;
+        }
+
+        @Override
+        public Iterator<E> iterator() {
+            return listIterator(0);
+        }
+
+        @Override
+        public ListIterator<E> listIterator(int index) {
+            if (index < 0 || index > length) {
+                throw new IndexOutOfBoundsException(outOfBoundsMsg(index, length));
+            }
+            return new ListCursor<>(items, offset, length, index);
+        }
+
+        @Override
+        public List<E> subList(int fromIndex, int toIndex) {
+            verifySliceBounds(fromIndex, toIndex, length);
+            return new SubList<>(items, offset + fromIndex, toIndex - fromIndex, nullsPermitted);
+        }
+    }
+
+    private static final class ListCursor<E> implements ListIterator<E> {
+        private final Object[] items;
+        private final int offset;
+        private final int length;
+        private int pos;
+
+        ListCursor(Object[] items, int offset, int length, int pos) {
+            this.items = items;
+            this.offset = offset;
+            this.length = length;
+            this.pos = pos;
+        }
+
+        @Override public boolean hasNext() { return pos < length; }
+        @Override public boolean hasPrevious() { return pos > 0; }
+        @Override public int nextIndex() { return pos; }
+        @Override public int previousIndex() { return pos - 1; }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public E next() {
+            if (pos >= length) throw new NoSuchElementException();
+            return (E) items[offset + pos++];
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public E previous() {
+            if (pos <= 0) throw new NoSuchElementException();
+            return (E) items[offset + (--pos)];
+        }
+
+        @Override public void remove() { throw rejectMutation(); }
+        @Override public void set(E e) { throw rejectMutation(); }
+        @Override public void add(E e) { throw rejectMutation(); }
+    }
+
+    abstract static class AbstractImmutableSet<E> extends AbstractSet<E> {
+        @Override public boolean add(E e) { throw rejectMutation(); }
+        @Override public boolean addAll(Collection<? extends E> c) { throw rejectMutation(); }
+        @Override public void clear() { throw rejectMutation(); }
+        @Override public boolean remove(Object o) { throw rejectMutation(); }
+        @Override public boolean removeAll(Collection<?> c) { throw rejectMutation(); }
+        @Override public boolean removeIf(Predicate<? super E> filter) { throw rejectMutation(); }
+        @Override public boolean retainAll(Collection<?> c) { throw rejectMutation(); }
+    }
+
+    private static int chooseIndexCapacity(int count) {
+        int cap = 2;
+        int want = Math.max(2, count * 2);
+        while (cap < want && cap < (1 << 30)) cap <<= 1;
+        return cap;
+    }
+
+    private static int mix(Object key) {
+        int h = key.hashCode();
+        return h ^ (h >>> 16);
+    }
+
+    /** Unmodifiable set storing elements in supplied order alongside an open-addressing index of 1-based positions. */
+    private static final class SetN<E> extends AbstractImmutableSet<E> {
+        private final Object[] ordered;
+        private final int[] indexTable;
+
+        SetN(Object[] items) {
+            this.ordered = items;
+            if (items.length == 0) {
+                this.indexTable = null;
+                return;
+            }
+            int cap = chooseIndexCapacity(items.length);
+            int mask = cap - 1;
+            int[] table = new int[cap];
+            for (int i = 0; i < items.length; i++) {
+                Object elem = items[i];
+                int slot = mix(elem) & mask;
+                while (table[slot] != 0) {
+                    if (elem.equals(items[table[slot] - 1])) {
+                        throw new IllegalArgumentException("duplicate element: ".concat(String.valueOf(elem)));
+                    }
+                    slot = (slot + 1) & mask;
+                }
+                table[slot] = i + 1;
+            }
+            this.indexTable = table;
+        }
+
+        @Override
+        public int size() {
+            return ordered.length;
+        }
+
+        @Override
         public boolean contains(Object o) {
             Objects.requireNonNull(o);
-            for (Object e : elements) if (o.equals(e)) return true;
+            if (indexTable == null) return false;
+            int mask = indexTable.length - 1;
+            int slot = mix(o) & mask;
+            while (indexTable[slot] != 0) {
+                if (o.equals(ordered[indexTable[slot] - 1])) return true;
+                slot = (slot + 1) & mask;
+            }
             return false;
         }
 
-        public int hashCode() {
-            int h = 0;
-            for (Object e : elements) h += e.hashCode();
-            return h;
-        }
-
+        @Override
         public Iterator<E> iterator() {
             return new Iterator<E>() {
-                private int i = 0;
+                private int pos;
 
+                @Override
                 public boolean hasNext() {
-                    return i < elements.length;
+                    return pos < ordered.length;
                 }
 
+                @Override
                 @SuppressWarnings("unchecked")
                 public E next() {
-                    if (i >= elements.length) throw new NoSuchElementException();
-                    return (E) elements[i++];
-                }
-
-                public void remove() {
-                    throw uoe();
+                    if (pos >= ordered.length) throw new NoSuchElementException();
+                    return (E) ordered[pos++];
                 }
             };
+        }
+
+        @Override
+        public int hashCode() {
+            int sum = 0;
+            for (Object item : ordered) sum += item.hashCode();
+            return sum;
         }
     }
 
     abstract static class AbstractImmutableMap<K, V> extends AbstractMap<K, V> {
-        public void clear() {
-            throw uoe();
-        }
-
-        public V compute(K key, BiFunction<? super K, ? super V, ? extends V> rf) {
-            throw uoe();
-        }
-
-        public V computeIfAbsent(K key, Function<? super K, ? extends V> mf) {
-            throw uoe();
-        }
-
-        public V computeIfPresent(K key, BiFunction<? super K, ? super V, ? extends V> rf) {
-            throw uoe();
-        }
-
-        public V merge(K key, V value, BiFunction<? super V, ? super V, ? extends V> rf) {
-            throw uoe();
-        }
-
-        public V put(K key, V value) {
-            throw uoe();
-        }
-
-        public void putAll(Map<? extends K, ? extends V> m) {
-            throw uoe();
-        }
-
-        public V putIfAbsent(K key, V value) {
-            throw uoe();
-        }
-
-        public V remove(Object key) {
-            throw uoe();
-        }
-
-        public boolean remove(Object key, Object value) {
-            throw uoe();
-        }
-
-        public V replace(K key, V value) {
-            throw uoe();
-        }
-
-        public boolean replace(K key, V oldValue, V newValue) {
-            throw uoe();
-        }
-
-        public void replaceAll(BiFunction<? super K, ? super V, ? extends V> f) {
-            throw uoe();
-        }
-
-        public V getOrDefault(Object key, V defaultValue) {
-            V v;
-            return ((v = get(key)) != null) ? v : defaultValue;
-        }
+        @Override public void clear() { throw rejectMutation(); }
+        @Override public V compute(K key, BiFunction<? super K, ? super V, ? extends V> rf) { throw rejectMutation(); }
+        @Override public V computeIfAbsent(K key, Function<? super K, ? extends V> mf) { throw rejectMutation(); }
+        @Override public V computeIfPresent(K key, BiFunction<? super K, ? super V, ? extends V> rf) { throw rejectMutation(); }
+        @Override public V merge(K key, V value, BiFunction<? super V, ? super V, ? extends V> rf) { throw rejectMutation(); }
+        @Override public V put(K key, V value) { throw rejectMutation(); }
+        @Override public void putAll(Map<? extends K, ? extends V> m) { throw rejectMutation(); }
+        @Override public V putIfAbsent(K key, V value) { throw rejectMutation(); }
+        @Override public V remove(Object key) { throw rejectMutation(); }
+        @Override public boolean remove(Object key, Object value) { throw rejectMutation(); }
+        @Override public V replace(K key, V value) { throw rejectMutation(); }
+        @Override public boolean replace(K key, V oldValue, V newValue) { throw rejectMutation(); }
+        @Override public void replaceAll(BiFunction<? super K, ? super V, ? extends V> f) { throw rejectMutation(); }
     }
 
-    static final class Map1<K, V> extends AbstractImmutableMap<K, V> implements java.io.Serializable {
-        private final K k0;
-        private final V v0;
+    static final class SingleMap<K, V> extends AbstractImmutableMap<K, V> {
+        private final K singleKey;
+        private final V singleVal;
 
-        Map1(K k0, V v0) {
-            this.k0 = Objects.requireNonNull(k0);
-            this.v0 = Objects.requireNonNull(v0);
+        SingleMap(K key, V value) {
+            this.singleKey = Objects.requireNonNull(key);
+            this.singleVal = Objects.requireNonNull(value);
         }
 
-        public Set<Map.Entry<K, V>> entrySet() {
-            return new Set12<Map.Entry<K, V>>(new KeyValueHolder<>(k0, v0));
-        }
-
-        public V get(Object o) {
-            return o.equals(k0) ? v0 : null;
-        }
-
-        public boolean containsKey(Object o) {
-            return o.equals(k0);
-        }
-
-        public boolean containsValue(Object o) {
-            return o.equals(v0);
-        }
-
+        @Override
         public int size() {
             return 1;
         }
 
-        public boolean isEmpty() {
-            return false;
+        @Override
+        public boolean containsKey(Object o) {
+            return o.equals(singleKey);
         }
 
+        @Override
+        public boolean containsValue(Object o) {
+            return o.equals(singleVal);
+        }
+
+        @Override
+        public V get(Object o) {
+            return o.equals(singleKey) ? singleVal : null;
+        }
+
+        @Override
+        public Set<Entry<K, V>> entrySet() {
+            return Set.of(new KeyValueHolder<>(singleKey, singleVal));
+        }
+
+        @Override
         public int hashCode() {
-            return k0.hashCode() ^ v0.hashCode();
+            return singleKey.hashCode() ^ singleVal.hashCode();
         }
     }
 
-    /** Its keys and values one after the other, in the order given. */
-    static final class MapN<K, V> extends AbstractImmutableMap<K, V> implements java.io.Serializable {
-        private final Object[] table;
-        private final int size;
+    /** Unmodifiable map preserving supplied key order with an open-addressing hash index for O(1) lookups. */
+    private static final class MapN<K, V> extends AbstractImmutableMap<K, V> {
+        private final Object[] keys;
+        private final Object[] vals;
+        private final int[] indexTable;
 
-        MapN(Object[] table) {
-            this.table = table;
-            this.size = table.length >> 1;
+        MapN(Object[] keys, Object[] vals) {
+            this.keys = keys;
+            this.vals = vals;
+            if (keys.length == 0) {
+                this.indexTable = null;
+                return;
+            }
+            int cap = chooseIndexCapacity(keys.length);
+            int mask = cap - 1;
+            int[] table = new int[cap];
+            for (int i = 0; i < keys.length; i++) {
+                Object k = keys[i];
+                int slot = mix(k) & mask;
+                while (table[slot] != 0) {
+                    if (k.equals(keys[table[slot] - 1])) {
+                        throw new IllegalArgumentException("duplicate key: ".concat(String.valueOf(k)));
+                    }
+                    slot = (slot + 1) & mask;
+                }
+                table[slot] = i + 1;
+            }
+            this.indexTable = table;
         }
 
-        private int find(Object k) {
-            Objects.requireNonNull(k);
-            for (int i = 0; i < size; i++) if (k.equals(table[i << 1])) return i;
+        private int locateKey(Object key) {
+            Objects.requireNonNull(key);
+            if (indexTable == null) return -1;
+            int mask = indexTable.length - 1;
+            int slot = mix(key) & mask;
+            while (indexTable[slot] != 0) {
+                int idx = indexTable[slot] - 1;
+                if (key.equals(keys[idx])) return idx;
+                slot = (slot + 1) & mask;
+            }
             return -1;
         }
 
-        public boolean containsKey(Object o) {
-            return find(o) >= 0;
+        @Override
+        public int size() {
+            return keys.length;
         }
 
-        public boolean containsValue(Object o) {
-            Objects.requireNonNull(o);
-            for (int i = 0; i < size; i++) if (o.equals(table[(i << 1) + 1])) return true;
+        @Override
+        public boolean containsKey(Object key) {
+            return locateKey(key) >= 0;
+        }
+
+        @Override
+        public boolean containsValue(Object value) {
+            Objects.requireNonNull(value);
+            for (Object v : vals) {
+                if (value.equals(v)) return true;
+            }
             return false;
         }
 
+        @Override
+        @SuppressWarnings("unchecked")
+        public V get(Object key) {
+            int idx = locateKey(key);
+            return idx >= 0 ? (V) vals[idx] : null;
+        }
+
+        @Override
+        public Set<Entry<K, V>> entrySet() {
+            return new AbstractImmutableSet<Entry<K, V>>() {
+                @Override
+                public int size() {
+                    return keys.length;
+                }
+
+                @Override
+                public boolean contains(Object o) {
+                    if (!(o instanceof Entry<?, ?> e)) return false;
+                    Object k = e.getKey();
+                    Object v = e.getValue();
+                    if (k == null || v == null) return false;
+                    int idx = locateKey(k);
+                    return idx >= 0 && v.equals(vals[idx]);
+                }
+
+                @Override
+                public Iterator<Entry<K, V>> iterator() {
+                    return new Iterator<Entry<K, V>>() {
+                        private int pos;
+
+                        @Override
+                        public boolean hasNext() {
+                            return pos < keys.length;
+                        }
+
+                        @Override
+                        @SuppressWarnings("unchecked")
+                        public Entry<K, V> next() {
+                            if (pos >= keys.length) throw new NoSuchElementException();
+                            int i = pos++;
+                            return new KeyValueHolder<>((K) keys[i], (V) vals[i]);
+                        }
+                    };
+                }
+            };
+        }
+
+        @Override
         public int hashCode() {
-            int hash = 0;
-            for (int i = 0; i < size; i++) hash += table[i << 1].hashCode() ^ table[(i << 1) + 1].hashCode();
-            return hash;
-        }
-
-        @SuppressWarnings("unchecked")
-        public V get(Object o) {
-            int i = find(o);
-            return i >= 0 ? (V) table[(i << 1) + 1] : null;
-        }
-
-        public int size() {
-            return size;
-        }
-
-        public boolean isEmpty() {
-            return size == 0;
-        }
-
-        @SuppressWarnings("unchecked")
-        public Set<Map.Entry<K, V>> entrySet() {
-            Object[] entries = new Object[size];
-            for (int i = 0; i < size; i++) entries[i] = new KeyValueHolder<>((K) table[i << 1], (V) table[(i << 1) + 1]);
-            return new SetN<>(entries);
+            int total = 0;
+            for (int i = 0; i < keys.length; i++) {
+                total += keys[i].hashCode() ^ vals[i].hashCode();
+            }
+            return total;
         }
     }
 }

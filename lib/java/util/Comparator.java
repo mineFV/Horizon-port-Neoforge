@@ -53,6 +53,22 @@ public interface Comparator<T> {
         return (Comparator<T>) Comparators.NaturalOrderComparator.INSTANCE;
     }
 
+    public static <T> Comparator<T> nullsFirst(Comparator<? super T> comparator) {
+        return (a, b) -> {
+            if (a == null) return (b == null) ? 0 : -1;
+            if (b == null) return 1;
+            return (comparator == null) ? 0 : comparator.compare(a, b);
+        };
+    }
+
+    public static <T> Comparator<T> nullsLast(Comparator<? super T> comparator) {
+        return (a, b) -> {
+            if (a == null) return (b == null) ? 0 : 1;
+            if (b == null) return -1;
+            return (comparator == null) ? 0 : comparator.compare(a, b);
+        };
+    }
+
     public static <T, U> Comparator<T> comparing(Function<? super T, ? extends U> keyExtractor, Comparator<? super U> keyComparator) {
         Objects.requireNonNull(keyExtractor);
         Objects.requireNonNull(keyComparator);

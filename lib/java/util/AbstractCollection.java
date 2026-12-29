@@ -1,68 +1,99 @@
 package java.util;
 
-/** The model of java.util.AbstractCollection: everything from iterator() and size(), as the API specifies. */
+/**
+ * The model of java.util.AbstractCollection: skeletal Collection built on iterator() and size().
+ */
 public abstract class AbstractCollection<E> implements Collection<E> {
     protected AbstractCollection() {}
 
+    @Override
     public abstract Iterator<E> iterator();
 
+    @Override
     public abstract int size();
 
+    @Override
     public boolean isEmpty() {
         return size() == 0;
     }
 
+    @Override
     public boolean contains(Object o) {
-        Iterator<E> it = iterator();
+        Iterator<E> cursor = iterator();
         if (o == null) {
-            while (it.hasNext()) if (it.next() == null) return true;
+            while (cursor.hasNext()) {
+                if (cursor.next() == null) return true;
+            }
         } else {
-            while (it.hasNext()) if (o.equals(it.next())) return true;
+            while (cursor.hasNext()) {
+                if (o.equals(cursor.next())) return true;
+            }
         }
         return false;
     }
 
+    @Override
     public Object[] toArray() {
-        Object[] r = new Object[size()];
-        Iterator<E> it = iterator();
-        for (int i = 0; i < r.length; i++) {
-            if (!it.hasNext()) return Arrays.copyOf(r, i);
-            r[i] = it.next();
+        int estimate = size();
+        Object[] buf = new Object[estimate];
+        Iterator<E> cursor = iterator();
+        int count = 0;
+        while (cursor.hasNext()) {
+            if (count == buf.length) {
+                buf = expandBuffer(buf, count);
+            }
+            buf[count++] = cursor.next();
         }
-        if (!it.hasNext()) return r;
-        ArrayList<Object> more = new ArrayList<>();
-        for (Object o : r) more.add(o);
-        while (it.hasNext()) more.add(it.next());
-        return more.toArray();
+        return count == buf.length ? buf : Arrays.copyOf(buf, count);
     }
 
+    @Override
     @SuppressWarnings("unchecked")
     public <T> T[] toArray(T[] a) {
-        Object[] all = toArray();
-        int size = all.length;
-        T[] r = a.length >= size ? a : (T[]) Arrays.newArrayLike(a, size);
-        for (int i = 0; i < size; i++) r[i] = (T) all[i];
-        if (r.length > size) r[size] = null;
-        return r;
+        int estimate = size();
+        T[] buf = a.length >= estimate ? a : (T[]) Arrays.newArrayLike(a, estimate);
+        Iterator<E> cursor = iterator();
+        int count = 0;
+        while (cursor.hasNext()) {
+            if (count == buf.length) {
+                buf = (T[]) expandBuffer(buf, count);
+            }
+            buf[count++] = (T) cursor.next();
+        }
+        if (buf == a) {
+            if (count < a.length) a[count] = null;
+            return a;
+        }
+        return count == buf.length ? buf : Arrays.copyOf(buf, count);
     }
 
+    /** Grows a destination array when an iterator yields more elements than size() initially reported. */
+    private static Object[] expandBuffer(Object[] current, int used) {
+        if (used == Integer.MAX_VALUE) throw new OutOfMemoryError("Required array size too large");
+        int grown = used + (used >>> 1) + 1;
+        if (grown <= used) grown = Integer.MAX_VALUE;
+        return Arrays.copyOf(current, grown);
+    }
+
+    @Override
     public boolean add(E e) {
         throw new UnsupportedOperationException();
     }
 
+    @Override
     public boolean remove(Object o) {
-        Iterator<E> it = iterator();
+        Iterator<E> cursor = iterator();
         if (o == null) {
-            while (it.hasNext()) {
-                if (it.next() == null) {
-                    it.remove();
+            while (cursor.hasNext()) {
+                if (cursor.next() == null) {
+                    cursor.remove();
                     return true;
                 }
             }
         } else {
-            while (it.hasNext()) {
-                if (o.equals(it.next())) {
-                    it.remove();
+            while (cursor.hasNext()) {
+                if (o.equals(cursor.next())) {
+                    cursor.remove();
                     return true;
                 }
             }
@@ -70,61 +101,68 @@ public abstract class AbstractCollection<E> implements Collection<E> {
         return false;
     }
 
+    @Override
     public boolean containsAll(Collection<?> c) {
-        for (Object e : c) if (!contains(e)) return false;
+        for (Object item : c) {
+            if (!contains(item)) return false;
+        }
         return true;
     }
 
+    @Override
     public boolean addAll(Collection<? extends E> c) {
-        boolean modified = false;
-        for (E e : c) if (add(e)) modified = true;
-        return modified;
+        boolean changed = false;
+        for (E item : c) {
+            if (add(item)) changed = true;
+        }
+        return changed;
     }
 
+    @Override
     public boolean removeAll(Collection<?> c) {
         Objects.requireNonNull(c);
-        boolean modified = false;
-        Iterator<?> it = iterator();
-        while (it.hasNext()) {
-            if (c.contains(it.next())) {
-                it.remove();
-                modified = true;
+        boolean changed = false;
+        Iterator<E> cursor = iterator();
+        while (cursor.hasNext()) {
+            if (c.contains(cursor.next())) {
+                cursor.remove();
+                changed = true;
             }
         }
-        return modified;
+        return changed;
     }
 
+    @Override
     public boolean retainAll(Collection<?> c) {
         Objects.requireNonNull(c);
-        boolean modified = false;
-        Iterator<E> it = iterator();
-        while (it.hasNext()) {
-            if (!c.contains(it.next())) {
-                it.remove();
-                modified = true;
+        boolean changed = false;
+        Iterator<E> cursor = iterator();
+        while (cursor.hasNext()) {
+            if (!c.contains(cursor.next())) {
+                cursor.remove();
+                changed = true;
             }
         }
-        return modified;
+        return changed;
     }
 
+    @Override
     public void clear() {
-        Iterator<E> it = iterator();
-        while (it.hasNext()) {
-            it.next();
-            it.remove();
+        Iterator<E> cursor = iterator();
+        while (cursor.hasNext()) {
+            cursor.next();
+            cursor.remove();
         }
     }
 
+    @Override
     public String toString() {
-        Iterator<E> it = iterator();
-        if (!it.hasNext()) return "[]";
-        StringBuilder sb = new StringBuilder();
-        sb.append('[');
-        for (;;) {
-            E e = it.next();
-            sb.append(e == this ? "(this Collection)" : e);
-            if (!it.hasNext()) return sb.append(']').toString();
-            sb.append(", ");
+        StringBuilder all = new StringBuilder("[");
+        String apart = "";
+        for (E element : this) {
+            all.append(apart).append(element == this ? "(this Collection)" : element);
+            apart = ", ";
         }
+        return all.append(']').toString();
     }
 }

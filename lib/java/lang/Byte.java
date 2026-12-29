@@ -2,6 +2,11 @@ package java.lang;
 
 /** The model of java.lang.Byte: boxes (valueOf's cache from -128 to 127 included). */
 public final class Byte extends Number implements Comparable<Byte> {
+    public static final byte MIN_VALUE = -128;
+    public static final byte MAX_VALUE = 127;
+    public static final int SIZE = 8;
+    public static final int BYTES = 1;
+
     @SuppressWarnings("unchecked")
     public static final Class<Byte> TYPE = (Class<Byte>) Class.jPrimitive('B');
 
@@ -9,6 +14,10 @@ public final class Byte extends Number implements Comparable<Byte> {
 
     public Byte(byte value) {
         this.value = value;
+    }
+
+    public Byte(String s) throws NumberFormatException {
+        this.value = parseByte(s, 10);
     }
 
     /** The objects valueOf gives from -128 to 127: always the same ones, as the JDK's cache. */
@@ -36,8 +45,30 @@ public final class Byte extends Number implements Comparable<Byte> {
         return parseByte(s, 10);
     }
 
-    public static Byte valueOf(String s) {
+    public static Byte valueOf(String s, int radix) throws NumberFormatException {
+        return valueOf(parseByte(s, radix));
+    }
+
+    public static Byte valueOf(String s) throws NumberFormatException {
         return valueOf(parseByte(s, 10));
+    }
+
+    public static Byte decode(String nm) throws NumberFormatException {
+        int i = Integer.decode(nm).intValue();
+        if (i < MIN_VALUE || i > MAX_VALUE) {
+            throw new NumberFormatException("Value ".concat(Integer.toString(i)).concat(" out of range from input ").concat(nm));
+        }
+        return valueOf((byte) i);
+    }
+
+    @Override
+    public byte byteValue() {
+        return value;
+    }
+
+    @Override
+    public short shortValue() {
+        return value;
     }
 
     public int intValue() {
@@ -71,6 +102,18 @@ public final class Byte extends Number implements Comparable<Byte> {
     /** As the JDK specifies it for Byte: the difference. */
     public static int compare(byte x, byte y) {
         return x - y;
+    }
+
+    public static int compareUnsigned(byte x, byte y) {
+        return toUnsignedInt(x) - toUnsignedInt(y);
+    }
+
+    public static int toUnsignedInt(byte x) {
+        return x & 0xff;
+    }
+
+    public static long toUnsignedLong(byte x) {
+        return x & 0xffL;
     }
 
     public int compareTo(Byte other) {

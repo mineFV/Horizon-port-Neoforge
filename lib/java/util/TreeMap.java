@@ -6,7 +6,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * Clean-room model of java.util.TreeMap backed by an index-addressed AVL tree.
+ * The model of java.util.TreeMap backed by an index-addressed AVL tree.
  * All links are integer slot indices so there are no reference cycles between nodes; deleting a node with two
  * children swaps slot links with its in-order successor so surviving slot indices remain bound to their keys.
  * Every view (subMap, headMap, tailMap, descendingMap, reversed) is one class defined by optional bounds and direction.

@@ -57,6 +57,26 @@ public class FutureTask<V> implements RunnableFuture<V> {
         }
     }
 
+    protected synchronized void set(V v) {
+        if (state <= 1) {
+            state = 2;
+            outcome = v;
+            callable = null;
+            notifyAll();
+            done();
+        }
+    }
+
+    protected synchronized void setException(Throwable t) {
+        if (state <= 1) {
+            state = 3;
+            outcome = t;
+            callable = null;
+            notifyAll();
+            done();
+        }
+    }
+
     private synchronized void set(int s, Object value) {
         if (state != 1) return;
         state = s;
@@ -84,6 +104,33 @@ public class FutureTask<V> implements RunnableFuture<V> {
 
     public synchronized boolean isDone() {
         return state >= 2;
+    }
+
+    @Override
+    public synchronized State state() {
+        return switch (state) {
+            case 2 -> State.SUCCESS;
+            case 3 -> State.FAILED;
+            case 4 -> State.CANCELLED;
+            default -> State.RUNNING;
+        };
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public synchronized V resultNow() {
+        if (state == 2) return (V) outcome;
+        if (state == 3) throw new IllegalStateException("Task completed with exception");
+        if (state == 4) throw new IllegalStateException("Task was cancelled");
+        throw new IllegalStateException("Task has not completed");
+    }
+
+    @Override
+    public synchronized Throwable exceptionNow() {
+        if (state == 3) return (Throwable) outcome;
+        if (state == 2) throw new IllegalStateException("Task completed with a result");
+        if (state == 4) throw new IllegalStateException("Task was cancelled");
+        throw new IllegalStateException("Task has not completed");
     }
 
     public synchronized V get() throws InterruptedException, ExecutionException {
