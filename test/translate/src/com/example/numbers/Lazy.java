@@ -9,13 +9,13 @@ import java.util.function.Supplier;
 public final class Lazy {
     private Lazy() {}
 
-    static final Supplier<String> SPLIT = () -> String.valueOf("a,b;c".split("[,;]").length);
+    static final Supplier<String> SPLIT = () -> new java.util.Scanner("a b").next();
 
     public static String made() {
         return SPLIT != null ? "made" : "none";
     }
 
-    /** Run by the translation alone (Java runs the split): what the lambda says. */
+    /** Run by the translation alone (Java runs the scanner): what the lambda says. */
     public static String run() {
         try {
             return SPLIT.get();

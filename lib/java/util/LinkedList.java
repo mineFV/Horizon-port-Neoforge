@@ -364,4 +364,9 @@ public class LinkedList<E> extends AbstractSequentialList<E> implements List<E>,
         for (Node<E> x = first; x != null; x = x.next) result[i++] = x.item;
         return result;
     }
+
+    @Override
+    public LinkedList<E> reversed() {
+        throw new UnsupportedOperationException("LinkedList.reversed isn't modelled (horizon-port-neoforge)");
+    }
 }

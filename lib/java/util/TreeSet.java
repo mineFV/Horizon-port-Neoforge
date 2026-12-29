@@ -1,20 +1,23 @@
 package java.util;
 
 /**
- * The model of java.util.TreeSet: a TreeMap's keys (see TreeMap). Not modelled: the views (headSet, tailSet,
- * subSet, descendingSet, descendingIterator).
+ * Clean-room model of java.util.TreeSet backed by a NavigableMap (TreeMap or its RangeMap view).
  */
 public class TreeSet<E> extends AbstractSet<E> implements NavigableSet<E>, Cloneable, java.io.Serializable {
-    private final TreeMap<E, Object> m;
+    private static final Object MARKER = new Object();
 
-    private static final Object PRESENT = new Object();
+    private transient NavigableMap<E, Object> backing;
+
+    TreeSet(NavigableMap<E, Object> backing) {
+        this.backing = backing;
+    }
 
     public TreeSet() {
-        m = new TreeMap<>();
+        this(new TreeMap<>());
     }
 
     public TreeSet(Comparator<? super E> comparator) {
-        m = new TreeMap<>(comparator);
+        this(new TreeMap<>(comparator));
     }
 
     public TreeSet(Collection<? extends E> c) {
@@ -27,80 +30,158 @@ public class TreeSet<E> extends AbstractSet<E> implements NavigableSet<E>, Clone
         addAll(s);
     }
 
+    @Override
     public Iterator<E> iterator() {
-        return m.keySet().iterator();
+        return backing.navigableKeySet().iterator();
     }
 
+    @Override
+    public Iterator<E> descendingIterator() {
+        return backing.descendingKeySet().iterator();
+    }
+
+    @Override
+    public NavigableSet<E> descendingSet() {
+        return new TreeSet<>(backing.descendingMap());
+    }
+
+    @Override
     public int size() {
-        return m.size();
+        return backing.size();
     }
 
+    @Override
     public boolean isEmpty() {
-        return m.isEmpty();
+        return backing.isEmpty();
     }
 
+    @Override
     public boolean contains(Object o) {
-        return m.containsKey(o);
+        return backing.containsKey(o);
     }
 
+    @Override
     public boolean add(E e) {
-        return m.put(e, PRESENT) == null;
+        return backing.put(e, MARKER) == null;
     }
 
+    @Override
     public boolean remove(Object o) {
-        return m.remove(o) == PRESENT;
+        return backing.remove(o) == MARKER;
     }
 
+    @Override
     public void clear() {
-        m.clear();
+        backing.clear();
     }
 
+    @Override
+    public boolean addAll(Collection<? extends E> c) {
+        return super.addAll(c);
+    }
+
+    @Override
+    public NavigableSet<E> subSet(E fromElement, boolean fromInclusive, E toElement, boolean toInclusive) {
+        return new TreeSet<>(backing.subMap(fromElement, fromInclusive, toElement, toInclusive));
+    }
+
+    @Override
+    public NavigableSet<E> headSet(E toElement, boolean inclusive) {
+        return new TreeSet<>(backing.headMap(toElement, inclusive));
+    }
+
+    @Override
+    public NavigableSet<E> tailSet(E fromElement, boolean inclusive) {
+        return new TreeSet<>(backing.tailMap(fromElement, inclusive));
+    }
+
+    @Override
+    public SortedSet<E> subSet(E fromElement, E toElement) {
+        return subSet(fromElement, true, toElement, false);
+    }
+
+    @Override
+    public SortedSet<E> headSet(E toElement) {
+        return headSet(toElement, false);
+    }
+
+    @Override
+    public SortedSet<E> tailSet(E fromElement) {
+        return tailSet(fromElement, true);
+    }
+
+    @Override
     public Comparator<? super E> comparator() {
-        return m.comparator();
+        return backing.comparator();
     }
 
+    @Override
     public E first() {
-        return m.firstKey();
+        return backing.firstKey();
     }
 
+    @Override
     public E last() {
-        return m.lastKey();
+        return backing.lastKey();
     }
 
+    @Override
     public E lower(E e) {
-        return m.lowerKey(e);
+        return backing.lowerKey(e);
     }
 
+    @Override
     public E floor(E e) {
-        return m.floorKey(e);
+        return backing.floorKey(e);
     }
 
+    @Override
     public E ceiling(E e) {
-        return m.ceilingKey(e);
+        return backing.ceilingKey(e);
     }
 
+    @Override
     public E higher(E e) {
-        return m.higherKey(e);
+        return backing.higherKey(e);
     }
 
+    @Override
     public E pollFirst() {
-        Map.Entry<E, ?> e = m.pollFirstEntry();
-        return (e == null) ? null : e.getKey();
+        Map.Entry<E, ?> e = backing.pollFirstEntry();
+        return e == null ? null : e.getKey();
     }
 
+    @Override
     public E pollLast() {
-        Map.Entry<E, ?> e = m.pollLastEntry();
-        return (e == null) ? null : e.getKey();
+        Map.Entry<E, ?> e = backing.pollLastEntry();
+        return e == null ? null : e.getKey();
     }
 
-    /** Sorted by the set's comparator, which it gives (null for the natural order: a stream's sorted() then does nothing). */
+    @Override
+    public void addFirst(E e) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void addLast(E e) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Object clone() {
+        TreeSet<E> copy;
+        try {
+            copy = (TreeSet<E>) super.clone();
+        } catch (CloneNotSupportedException e) {
+            throw new InternalError(e);
+        }
+        copy.backing = new TreeMap<>(backing);
+        return copy;
+    }
+
+    @Override
     public Spliterator<E> spliterator() {
-        Comparator<? super E> order = m.comparator();
-        return new Spliterators.IteratorSpliterator<E>(this, Spliterator.DISTINCT | Spliterator.SORTED | Spliterator.ORDERED) {
-            @Override
-            public Comparator<? super E> getComparator() {
-                return order;
-            }
-        };
+        return backing.navigableKeySet().spliterator();
     }
 }

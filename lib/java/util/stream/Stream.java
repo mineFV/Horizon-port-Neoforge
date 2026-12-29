@@ -1,5 +1,7 @@
 package java.util.stream;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -10,18 +12,19 @@ import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.BinaryOperator;
 import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
+import java.util.function.LongConsumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToDoubleFunction;
 import java.util.function.ToIntFunction;
 import java.util.function.ToLongFunction;
+import java.util.function.UnaryOperator;
 
-/**
- * The model of java.util.stream.Stream, run one element after another as the JDK runs a sequential stream (a
- * parallel one too: a sequential run is one of the runs it allows). Not modelled: limit, skip, takeWhile, dropWhile,
- * mapMulti, iterate, generate.
- */
+/** The model of java.util.stream.Stream. Gatherers (gather) are not modelled. */
 public interface Stream<T> extends BaseStream<T, Stream<T>> {
     Stream<T> filter(Predicate<? super T> predicate);
 
@@ -31,9 +34,51 @@ public interface Stream<T> extends BaseStream<T, Stream<T>> {
 
     LongStream mapToLong(ToLongFunction<? super T> mapper);
 
-    DoubleStream mapToDouble(java.util.function.ToDoubleFunction<? super T> mapper);
+    DoubleStream mapToDouble(ToDoubleFunction<? super T> mapper);
 
     <R> Stream<R> flatMap(Function<? super T, ? extends Stream<? extends R>> mapper);
+
+    IntStream flatMapToInt(Function<? super T, ? extends IntStream> mapper);
+
+    LongStream flatMapToLong(Function<? super T, ? extends LongStream> mapper);
+
+    DoubleStream flatMapToDouble(Function<? super T, ? extends DoubleStream> mapper);
+
+    default <R> Stream<R> mapMulti(BiConsumer<? super T, ? super Consumer<R>> mapper) {
+        Objects.requireNonNull(mapper);
+        return flatMap(e -> {
+            Builder<R> buf = Stream.builder();
+            mapper.accept(e, buf);
+            return buf.build();
+        });
+    }
+
+    default IntStream mapMultiToInt(BiConsumer<? super T, ? super IntConsumer> mapper) {
+        Objects.requireNonNull(mapper);
+        return flatMapToInt(e -> {
+            IntStream.Builder buf = IntStream.builder();
+            mapper.accept(e, buf);
+            return buf.build();
+        });
+    }
+
+    default LongStream mapMultiToLong(BiConsumer<? super T, ? super LongConsumer> mapper) {
+        Objects.requireNonNull(mapper);
+        return flatMapToLong(e -> {
+            LongStream.Builder buf = LongStream.builder();
+            mapper.accept(e, buf);
+            return buf.build();
+        });
+    }
+
+    default DoubleStream mapMultiToDouble(BiConsumer<? super T, ? super DoubleConsumer> mapper) {
+        Objects.requireNonNull(mapper);
+        return flatMapToDouble(e -> {
+            DoubleStream.Builder buf = DoubleStream.builder();
+            mapper.accept(e, buf);
+            return buf.build();
+        });
+    }
 
     Stream<T> distinct();
 
@@ -42,6 +87,22 @@ public interface Stream<T> extends BaseStream<T, Stream<T>> {
     Stream<T> sorted(Comparator<? super T> comparator);
 
     Stream<T> peek(Consumer<? super T> action);
+
+    Stream<T> limit(long maxSize);
+
+    Stream<T> skip(long n);
+
+    default Stream<T> takeWhile(Predicate<? super T> predicate) {
+        Objects.requireNonNull(predicate);
+        return StreamSupport.stream(new Sources.RefTakeWhileSpliterator<>(spliterator(), predicate), isParallel())
+                .onClose(this::close);
+    }
+
+    default Stream<T> dropWhile(Predicate<? super T> predicate) {
+        Objects.requireNonNull(predicate);
+        return StreamSupport.stream(new Sources.RefDropWhileSpliterator<>(spliterator(), predicate), isParallel())
+                .onClose(this::close);
+    }
 
     void forEach(Consumer<? super T> action);
 
@@ -61,9 +122,8 @@ public interface Stream<T> extends BaseStream<T, Stream<T>> {
 
     <R, A> R collect(Collector<? super T, A, R> collector);
 
-    @SuppressWarnings("unchecked")
     default List<T> toList() {
-        return (List<T>) java.util.Collections.unmodifiableList(new java.util.ArrayList<>(java.util.Arrays.asList(this.toArray())));
+        return Collections.jListFromTrustedArrayNullsAllowed(this.toArray());
     }
 
     Optional<T> min(Comparator<? super T> comparator);
@@ -83,33 +143,49 @@ public interface Stream<T> extends BaseStream<T, Stream<T>> {
     Optional<T> findAny();
 
     static <T> Builder<T> builder() {
-        return new Streams.StreamBuilder<>();
+        return new Sources.RefBuilder<>();
     }
 
     static <T> Stream<T> empty() {
-        return StreamSupport.stream(Spliterators.<T>emptySpliterator(), false);
+        return StreamSupport.stream(Spliterators.emptySpliterator(), false);
     }
 
     static <T> Stream<T> of(T t) {
-        return StreamSupport.stream(Spliterators.spliterator(new Object[] {t}, Spliterator.ORDERED | Spliterator.IMMUTABLE), false);
+        return StreamSupport.stream(new Sources.SingleRefSpliterator<>(t), false);
     }
 
     static <T> Stream<T> ofNullable(T t) {
-        return t == null ? Stream.empty() : Stream.of(t);
+        return t == null ? empty() : of(t);
     }
 
     @SafeVarargs
     static <T> Stream<T> of(T... values) {
-        return java.util.Arrays.stream(values);
+        return Arrays.stream(values);
     }
 
-    @SuppressWarnings("unchecked")
+    static <T> Stream<T> iterate(T seed, UnaryOperator<T> f) {
+        Objects.requireNonNull(f);
+        return StreamSupport.stream(new Sources.RefIterateSpliterator<>(seed, null, f), false);
+    }
+
+    static <T> Stream<T> iterate(T seed, Predicate<? super T> hasNext, UnaryOperator<T> next) {
+        Objects.requireNonNull(next);
+        Objects.requireNonNull(hasNext);
+        return StreamSupport.stream(new Sources.RefIterateSpliterator<>(seed, hasNext, next), false);
+    }
+
+    static <T> Stream<T> generate(Supplier<? extends T> s) {
+        Objects.requireNonNull(s);
+        return StreamSupport.stream(new Sources.RefGenerateSpliterator<>(s), false);
+    }
+
     static <T> Stream<T> concat(Stream<? extends T> a, Stream<? extends T> b) {
         Objects.requireNonNull(a);
         Objects.requireNonNull(b);
-        Spliterator<T> split = new Streams.ConcatSpliterator<>((Spliterator<T>) a.spliterator(), (Spliterator<T>) b.spliterator());
-        Stream<T> stream = StreamSupport.stream(split, a.isParallel() || b.isParallel());
-        return stream.onClose(Streams.composedClose(a, b));
+        Spliterator<? extends T> sa = a.spliterator();
+        Spliterator<? extends T> sb = b.spliterator();
+        return StreamSupport.stream(new Sources.RefConcatSpliterator<T>(sa, sb), a.isParallel() || b.isParallel())
+                .onClose(() -> StreamControl.closeBoth(a, b));
     }
 
     interface Builder<T> extends Consumer<T> {

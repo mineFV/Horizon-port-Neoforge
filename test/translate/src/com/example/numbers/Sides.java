@@ -5,14 +5,14 @@ import net.minecraft.world.level.Level;
 import net.neoforged.fml.loading.FMLEnvironment;
 
 /**
- * The server's side: what only a client runs (here, a split by a regular expression, which isn't translated) is never
+ * The server's side: what only a client runs (here, a java.util.Scanner, which the model hasn't) is never
  * reached, so the method is translated, and still answers as Java does (a null level still throws).
  */
 public final class Sides {
     private Sides() {}
 
     static String client(String text) {
-        return String.valueOf(text.split("[,;]").length);
+        return new java.util.Scanner(text).next();
     }
 
     public static String side(Level level) {

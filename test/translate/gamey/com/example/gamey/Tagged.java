@@ -91,9 +91,9 @@ public final class Tagged {
         return t[0];
     }
 
-    /** A separator that is a regular expression: String.split isn't translated for it. */
+    /** A class of Java's library the model hasn't. */
     public static int words(String s) {
-        return s.split("\\s+").length;
+        return new java.util.Scanner(s).nextInt();
     }
 
     /** A class of the client, named behind a test: a dedicated server doesn't have it, so naming it throws there. */

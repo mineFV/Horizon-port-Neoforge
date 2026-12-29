@@ -140,6 +140,50 @@ public class Collections {
         public E pollLast() {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public NavigableSet<E> descendingSet() {
+            return this;
+        }
+
+        @Override
+        public Iterator<E> descendingIterator() {
+            return iterator();
+        }
+
+        @Override
+        public NavigableSet<E> subSet(E fromElement, boolean fromInclusive, E toElement, boolean toInclusive) {
+            Objects.requireNonNull(fromElement);
+            Objects.requireNonNull(toElement);
+            return this;
+        }
+
+        @Override
+        public NavigableSet<E> headSet(E toElement, boolean inclusive) {
+            Objects.requireNonNull(toElement);
+            return this;
+        }
+
+        @Override
+        public NavigableSet<E> tailSet(E fromElement, boolean inclusive) {
+            Objects.requireNonNull(fromElement);
+            return this;
+        }
+
+        @Override
+        public SortedSet<E> subSet(E fromElement, E toElement) {
+            return subSet(fromElement, true, toElement, false);
+        }
+
+        @Override
+        public SortedSet<E> headSet(E toElement) {
+            return headSet(toElement, false);
+        }
+
+        @Override
+        public SortedSet<E> tailSet(E fromElement) {
+            return tailSet(fromElement, true);
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -468,14 +512,37 @@ public class Collections {
         return new UnmodifiableSequencedMap<>(m);
     }
 
-    /** Its first entry read through, as SequencedMap's default reads it; taking it refused, as every change. */
+    /** Its entries read through; every change refused. */
     static class UnmodifiableSequencedMap<K, V> extends UnmodifiableMap<K, V> implements SequencedMap<K, V> {
+        private final SequencedMap<? extends K, ? extends V> sm;
+
         UnmodifiableSequencedMap(SequencedMap<? extends K, ? extends V> m) {
             super(m);
+            this.sm = m;
+        }
+
+        @Override
+        public SequencedMap<K, V> reversed() {
+            return unmodifiableSequencedMap(sm.reversed());
         }
 
         @Override
         public Map.Entry<K, V> pollFirstEntry() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Map.Entry<K, V> pollLastEntry() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public V putFirst(K k, V v) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public V putLast(K k, V v) {
             throw new UnsupportedOperationException();
         }
     }

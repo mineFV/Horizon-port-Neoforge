@@ -111,26 +111,118 @@ final class JavaWorld {
         return listed;
     }
 
+    /** How many instance fields of each kind a class holds (its superclasses' included): 32-bit primitives (I/F), 64-bit (J/D), lock-free final leaf refs (F), and mutable references (A). */
+    record Counts(int i, int j, int f, int a) {}
+
+    private static final int FINAL = 0x0010;
+    private final Map<String, Set<String>> onceFields = new HashMap<>();
+    private Set<String> reflectedFields;
+
+    /** Whether a descriptor is a final leaf reference type whose objects can never hold a cycle. */
+    private static boolean isLeafRef(String d) {
+        if (d.length() == 2 && d.charAt(0) == '[') return "ZBCSIJFD".indexOf(d.charAt(1)) >= 0;
+        return switch (d) {
+            case "Ljava/lang/String;", "Ljava/lang/Class;", "Ljava/lang/Integer;", "Ljava/lang/Long;",
+                    "Ljava/lang/Float;", "Ljava/lang/Double;", "Ljava/lang/Boolean;", "Ljava/lang/Byte;",
+                    "Ljava/lang/Character;", "Ljava/lang/Short;" -> true;
+            default -> false;
+        };
+    }
+
+    private boolean reflectedField(String cls, String name) {
+        if (reflectedFields == null) {
+            Set<String> s = new HashSet<>();
+            for (Reflection.Found m : reflection().members) if (m.field() != null) s.add(m.owner() + "#" + m.name());
+            reflectedFields = s;
+        }
+        return reflectedFields.contains(cls + "#" + name);
+    }
+
+    /**
+     * Whether a static final Ref field or an instance final leaf-Ref field can live in a lock-free `OnceLock<Ref>`:
+     * written at most once in `<clinit>` / `<init>` outside any loop, never written by reflection, and (for instance
+     * fields) a leaf type that can never participate in a reference cycle.
+     */
+    boolean onceField(String cls, ClassData.Field f) {
+        if ((f.access() & FINAL) == 0 || kind(f.descriptor()) != 'A') return false;
+        if (!f.isStatic()) {
+            if (!isLeafRef(f.descriptor())) return false;
+            if (jar.contains(cls) && reflectedField(cls, f.name())) return false;
+        }
+        return onceFields.computeIfAbsent(cls, this::computeOnceFields).contains((f.isStatic() ? "S:" : "I:") + f.name() + ":" + f.descriptor());
+    }
+
+    private Set<String> computeOnceFields(String cls) {
+        ClassData data = classes.get(cls);
+        if (data == null) return Set.of();
+        Set<String> ok = new HashSet<>();
+        for (ClassData.Field f : data.fields) {
+            if ((f.access() & FINAL) != 0 && kind(f.descriptor()) == 'A' && (f.isStatic() || isLeafRef(f.descriptor()))) {
+                ok.add((f.isStatic() ? "S:" : "I:") + f.name() + ":" + f.descriptor());
+            }
+        }
+        if (ok.isEmpty()) return Set.of();
+        for (ClassData.Method m : data.methods) {
+            if (m.body() == null) continue;
+            List<Bytecode.Insn> code;
+            try {
+                code = Bytecode.decode(m.body().code());
+            } catch (Bytecode.Invalid e) {
+                return Set.of();
+            }
+            List<int[]> back = new ArrayList<>();
+            for (Bytecode.Insn insn : code) {
+                for (int t : insn.targets()) if (t <= insn.pc()) back.add(new int[] {t, insn.pc()});
+            }
+            Set<String> seenInMethod = new HashSet<>();
+            for (Bytecode.Insn insn : code) {
+                int op = insn.op();
+                if (op != Bytecode.PUTSTATIC && op != Bytecode.PUTFIELD) continue;
+                String[] ref = data.pool.member(insn.index());
+                if (!ref[0].equals(cls)) continue;
+                String key = (op == Bytecode.PUTSTATIC ? "S:" : "I:") + ref[1] + ":" + ref[2];
+                if (!ok.contains(key)) continue;
+                String expected = op == Bytecode.PUTSTATIC ? "<clinit>" : "<init>";
+                boolean inLoop = false;
+                for (int[] b : back) if (b[0] <= insn.pc() && insn.pc() <= b[1]) inLoop = true;
+                if (!m.name().equals(expected) || inLoop || !seenInMethod.add(key)) ok.remove(key);
+            }
+        }
+        return ok;
+    }
+
     /** A class of the jar that can have objects: not an interface nor abstract, with every superclass in the jar. */
     boolean concrete(String name) {
         ClassData c = classes.get(name);
         if (c == null || (c.access & (ClassData.INTERFACE | ClassData.ABSTRACT)) != 0) return false;
-        return layout(name) != null;
+        for (String s = c.superName; s != null && !s.equals(OBJECT); ) {
+            ClassData up = classes.get(s);
+            if (up == null) return false;
+            s = up.superName;
+        }
+        return c.superName != null || name.equals(OBJECT);
     }
 
-    /**
-     * The instance fields' types in slot order (I, J, F, D, A), the superclasses' first; null when a superclass
-     * isn't in the jar.
-     */
-    String layout(String name) {
-        if (name.equals(OBJECT)) return "";
+    /** The instance fields' counts by kind, the superclasses' included; null when a superclass isn't in the jar. */
+    Counts counts(String name) {
+        if (name.equals(OBJECT)) return new Counts(0, 0, 0, 0);
         ClassData c = classes.get(name);
         if (c == null || c.superName == null) return null;
-        String sup = layout(c.superName);
+        Counts sup = counts(c.superName);
         if (sup == null) return null;
-        StringBuilder b = new StringBuilder(sup);
-        for (ClassData.Field f : c.fields) if (!f.isStatic()) b.append(kind(f.descriptor()));
-        return b.toString();
+        int i = sup.i(), j = sup.j(), f = sup.f(), a = sup.a();
+        for (ClassData.Field field : c.fields) {
+            if (field.isStatic()) continue;
+            switch (kind(field.descriptor())) {
+                case 'I', 'F' -> i++;
+                case 'J', 'D' -> j++;
+                default -> {
+                    if (onceField(name, field)) f++;
+                    else a++;
+                }
+            }
+        }
+        return new Counts(i, j, f, a);
     }
 
     /** The stack kind of a descriptor: I (int, boolean, byte, char, short), J, F, D, A (a reference). */
@@ -159,7 +251,7 @@ final class JavaWorld {
         return jarDeclared.contains(name + descriptor);
     }
 
-    record FieldAt(String declaring, int slot, char kind, String descriptor, Object constant, String why) {}
+    record FieldAt(String declaring, int slot, char kind, String descriptor, Object constant, boolean once, String why) {}
 
     FieldAt field(String owner, String name, String descriptor, boolean isStatic) {
         if (isStatic) {
@@ -172,35 +264,47 @@ final class JavaWorld {
                 ClassData data = classes.get(c);
                 if (data == null) {
                     if (c.equals(OBJECT)) continue;
-                    return new FieldAt(null, 0, ' ', descriptor, null, "a static field outside the jar: " + owner.replace('/', '.') + "." + name + " (in " + c.replace('/', '.') + " or above it)");
+                    return new FieldAt(null, 0, ' ', descriptor, null, false, "a static field outside the jar: " + owner.replace('/', '.') + "." + name + " (in " + c.replace('/', '.') + " or above it)");
                 }
-                int slot = 0;
+                int si = 0, sj = 0, sf = 0, sa = 0;
                 for (ClassData.Field f : data.fields) {
                     if (!f.isStatic()) continue;
+                    char k = kind(f.descriptor());
+                    boolean once = k == 'A' && onceField(c, f);
+                    int slot = switch (k) {
+                        case 'I', 'F' -> si++;
+                        case 'J', 'D' -> sj++;
+                        default -> once ? sf++ : sa++;
+                    };
                     if (f.name().equals(name) && f.descriptor().equals(descriptor)) {
-                        return new FieldAt(c, slot, kind(descriptor), descriptor, f.constant(), null);
+                        return new FieldAt(c, slot, k, descriptor, f.constant(), once, null);
                     }
-                    slot++;
                 }
                 todo.addAll(data.interfaces);
                 if (data.superName != null) todo.add(data.superName);
             }
-            return new FieldAt(null, 0, ' ', descriptor, null, "a static field it can't find: " + owner.replace('/', '.') + "." + name);
+            return new FieldAt(null, 0, ' ', descriptor, null, false, "a static field it can't find: " + owner.replace('/', '.') + "." + name);
         }
         for (String c = owner; c != null && !c.equals(OBJECT); ) {
             ClassData data = classes.get(c);
-            if (data == null) return new FieldAt(null, 0, ' ', descriptor, null, "a field of a class outside the jar: " + c.replace('/', '.') + "." + name);
-            String before = layout(data.superName);
-            if (before == null) return new FieldAt(null, 0, ' ', descriptor, null, "a field of a class whose superclass is outside the jar: " + c.replace('/', '.') + "." + name);
-            int slot = before.length();
+            if (data == null) return new FieldAt(null, 0, ' ', descriptor, null, false, "a field of a class outside the jar: " + c.replace('/', '.') + "." + name);
+            Counts before = counts(data.superName);
+            if (before == null) return new FieldAt(null, 0, ' ', descriptor, null, false, "a field of a class whose superclass is outside the jar: " + c.replace('/', '.') + "." + name);
+            int si = before.i(), sj = before.j(), sf = before.f(), sa = before.a();
             for (ClassData.Field f : data.fields) {
                 if (f.isStatic()) continue;
-                if (f.name().equals(name) && f.descriptor().equals(descriptor)) return new FieldAt(c, slot, kind(descriptor), descriptor, null, null);
-                slot++;
+                char k = kind(f.descriptor());
+                boolean once = k == 'A' && onceField(c, f);
+                int slot = switch (k) {
+                    case 'I', 'F' -> si++;
+                    case 'J', 'D' -> sj++;
+                    default -> once ? sf++ : sa++;
+                };
+                if (f.name().equals(name) && f.descriptor().equals(descriptor)) return new FieldAt(c, slot, k, descriptor, null, once, null);
             }
             c = data.superName;
         }
-        return new FieldAt(null, 0, ' ', descriptor, null, "a field it can't find: " + owner.replace('/', '.') + "." + name);
+        return new FieldAt(null, 0, ' ', descriptor, null, false, "a field it can't find: " + owner.replace('/', '.') + "." + name);
     }
 
     /**

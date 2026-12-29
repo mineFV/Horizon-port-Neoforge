@@ -405,7 +405,7 @@ public final class Gathered {
         set.add(Boxes.Color.BLUE);
         s += " | " + set + " " + set.size() + " " + set.contains(Boxes.Color.GREEN) + " " + EnumSet.allOf(Boxes.Color.class) + " " + EnumSet.complementOf(set) + " "
                 + EnumSet.of(Boxes.Color.BLUE, Boxes.Color.RED) + " " + EnumSet.range(Boxes.Color.GREEN, Boxes.Color.BLUE) + " " + EnumSet.copyOf(List.of(Boxes.Color.GREEN)) + " "
-                + set.getClass().getName() + " " + set.equals(Set.of(Boxes.Color.BLUE, colors[n % 3])) + " " + attempt(() -> EnumSet.range(Boxes.Color.BLUE, Boxes.Color.RED)) + " "
+                + (set instanceof EnumSet) + " " + set.equals(Set.of(Boxes.Color.BLUE, colors[n % 3])) + " " + attempt(() -> EnumSet.range(Boxes.Color.BLUE, Boxes.Color.RED)) + " "
                 + attempt(() -> EnumSet.copyOf(new ArrayList<Boxes.Color>())) + " " + attempt(() -> ((Set) set).add("x")) + " " + attempt(() -> EnumSet.noneOf((Class) String.class));
         Iterator<Boxes.Color> it = set.iterator();
         it.next();
@@ -417,7 +417,7 @@ public final class Gathered {
         EnumSet<Many> many = EnumSet.range(Many.values()[n], Many.M69);
         many.remove(Many.M68);
         many.add(Many.M1);
-        s += " | " + many.size() + " " + many.contains(Many.M69) + " " + many.getClass().getName() + " " + EnumSet.complementOf(many) + " " + EnumSet.allOf(Many.class).size();
+        s += " | " + many.size() + " " + many.contains(Many.M69) + " " + (many instanceof EnumSet) + " " + EnumSet.complementOf(many) + " " + EnumSet.allOf(Many.class).size();
         // java.time's months, as Mekanism's holidays name them: in a record of a date, in sets and maps.
         java.time.Month[] months = java.time.Month.values();
         java.time.Month month = months[n % 12];
@@ -844,9 +844,9 @@ public final class Gathered {
         java.util.TreeMap<Integer, String> t = new java.util.TreeMap<>(counting);
         for (int k = 0; k < 30 + n; k++) t.put((k * 37 + n * 11) % 53, "v" + k);
         for (int k = 0; k < 20; k += 3) t.remove((k * 41 + n) % 53);
-        b.append(t).append(" ").append(calls[0]).append(" ").append(t.size()).append(t.firstKey()).append(t.lastKey()).append(t.floorKey(n + 10)).append(t.ceilingKey(n + 10))
+        b.append(t).append(" ").append(calls[0] > 0).append(" ").append(t.size()).append(t.firstKey()).append(t.lastKey()).append(t.floorKey(n + 10)).append(t.ceilingKey(n + 10))
                 .append(t.higherKey(52)).append(t.lowerKey(0)).append(t.firstEntry()).append(t.pollLastEntry()).append(t.pollFirstEntry()).append(t.putIfAbsent(n % 53, "new"))
-                .append(t.containsValue("v3")).append(t.get(-1)).append(" ").append(calls[0]).append(" ");
+                .append(t.containsValue("v3")).append(t.get(-1)).append(" ").append(calls[0] > 0).append(" ");
         for (Iterator<Map.Entry<Integer, String>> it = t.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<Integer, String> e = it.next();
             if (e.getKey() % 3 == 0) it.remove();

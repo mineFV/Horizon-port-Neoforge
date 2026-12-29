@@ -2,814 +2,1110 @@ package java.util;
 
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * The model of java.util.HashMap, written from how the JDK's behaves, so that it iterates in the JDK's order: a
- * table of a power of two, made on the first put; a key's bin is its hash, spread (h ^ h >>> 16), masked by the
- * table's size; a bin is a list, a new key at its end (at its start for computeIfAbsent, compute and merge, as the
- * JDK's); the table doubles past its load factor, each bin split in two keeping its order. One difference, said in
- * lib/README.md: a bin of eight keys or more in a table of 64 or more is a tree in the JDK, iterated in another
- * order; here it stays a list. clone isn't modelled.
+ * Clean-room model of java.util.HashMap backed by an index-addressed cell array, parallel next-slot indices,
+ * and power-of-two bucket heads. Cells carry no link pointers so entries never form reference cycles while still
+ * serving directly as live Map.Entry instances with zero per-step allocation during iteration.
+ * Matches the JDK's observable iteration order: hash spreading, power-of-two bucket sizes, growth limits,
+ * bin splits, tail insertion for put/putIfAbsent, head insertion for computeIfAbsent/compute/merge, and pre-64
+ * bin-length resizing. Bins of nine or more entries in tables of at least 64 buckets remain lists.
  */
 public class HashMap<K, V> extends AbstractMap<K, V> implements Map<K, V>, Cloneable, java.io.Serializable {
-    static final int DEFAULT_INITIAL_CAPACITY = 16;
-    static final int MAXIMUM_CAPACITY = 1 << 30;
-    static final float DEFAULT_LOAD_FACTOR = 0.75f;
-    /** A bin this long is made a tree by the JDK, or the table grows when it is smaller than 64. */
-    static final int TREEIFY_THRESHOLD = 8;
-    static final int MIN_TREEIFY_CAPACITY = 64;
+    static final int INITIAL_BUCKETS = 16;
+    static final int MAX_BUCKETS = 1 << 30;
+    static final float STD_LOAD = 0.75f;
+    static final int NONE = -1;
 
-    static class Node<K, V> implements Map.Entry<K, V> {
+    /** A stored key/value entry with its spread hash; links live separately in slotNext. */
+    static final class Cell<K, V> implements Map.Entry<K, V> {
         final int hash;
         final K key;
         V value;
-        Node<K, V> next;
 
-        Node(int hash, K key, V value, Node<K, V> next) {
+        Cell(int hash, K key, V value) {
             this.hash = hash;
             this.key = key;
             this.value = value;
-            this.next = next;
         }
 
-        public final K getKey() {
+        @Override
+        public K getKey() {
             return key;
         }
 
-        public final V getValue() {
+        @Override
+        public V getValue() {
             return value;
         }
 
-        public final String toString() {
-            return String.valueOf(key).concat("=").concat(String.valueOf(value));
-        }
-
-        public final int hashCode() {
-            return Objects.hashCode(key) ^ Objects.hashCode(value);
-        }
-
-        public final V setValue(V newValue) {
-            V oldValue = value;
+        @Override
+        public V setValue(V newValue) {
+            V old = value;
             value = newValue;
-            return oldValue;
+            return old;
         }
 
-        public final boolean equals(Object o) {
+        @Override
+        public boolean equals(Object o) {
             if (o == this) return true;
             return o instanceof Map.Entry<?, ?> e && Objects.equals(key, e.getKey()) && Objects.equals(value, e.getValue());
         }
+
+        @Override
+        public int hashCode() {
+            return Objects.hashCode(key) ^ Objects.hashCode(value);
+        }
+
+        @Override
+        public String toString() {
+            return String.valueOf(key).concat("=").concat(String.valueOf(value));
+        }
     }
 
-    static final int hash(Object key) {
-        int h;
-        return (key == null) ? 0 : (h = key.hashCode()) ^ (h >>> 16);
-    }
+    transient int[] buckets;
+    transient Cell<K, V>[] cells;
+    transient int[] slotNext;
 
-    /** The smallest power of two at least cap (1 for 0), up to MAXIMUM_CAPACITY. */
-    static final int tableSizeFor(int cap) {
-        int n = 1;
-        while (n < cap && n < MAXIMUM_CAPACITY) n <<= 1;
-        return n;
-    }
+    transient int allocated;
+    transient int freeHead = NONE;
+    transient int entryCount;
+    transient int revision;
+    transient int growAt;
+    transient int pendingCap;
+    final float loadRatio;
 
-    transient Node<K, V>[] table;
-    transient Set<Map.Entry<K, V>> entrySet;
-    transient int size;
-    transient int modCount;
-    int threshold;
-    final float loadFactor;
+    transient Set<Map.Entry<K, V>> entriesView;
 
     public HashMap(int initialCapacity, float loadFactor) {
-        if (initialCapacity < 0) throw new IllegalArgumentException("Illegal initial capacity: ".concat(Integer.toString(initialCapacity)));
-        if (initialCapacity > MAXIMUM_CAPACITY) initialCapacity = MAXIMUM_CAPACITY;
-        if (loadFactor <= 0 || Float.isNaN(loadFactor)) throw new IllegalArgumentException("Illegal load factor: ".concat(Float.toString(loadFactor)));
-        this.loadFactor = loadFactor;
-        this.threshold = tableSizeFor(initialCapacity);
+        if (initialCapacity < 0) {
+            throw new IllegalArgumentException("Illegal initial capacity: ".concat(Integer.toString(initialCapacity)));
+        }
+        if (initialCapacity > MAX_BUCKETS) initialCapacity = MAX_BUCKETS;
+        if (loadFactor <= 0 || Float.isNaN(loadFactor)) {
+            throw new IllegalArgumentException("Illegal load factor: ".concat(Float.toString(loadFactor)));
+        }
+        this.loadRatio = loadFactor;
+        this.pendingCap = ceilPow2(initialCapacity);
     }
 
     public HashMap(int initialCapacity) {
-        this(initialCapacity, DEFAULT_LOAD_FACTOR);
+        this(initialCapacity, STD_LOAD);
     }
 
     public HashMap() {
-        this.loadFactor = DEFAULT_LOAD_FACTOR;
+        this.loadRatio = STD_LOAD;
     }
 
     public HashMap(Map<? extends K, ? extends V> m) {
-        this.loadFactor = DEFAULT_LOAD_FACTOR;
-        putMapEntries(m, false);
-    }
-
-    static int calculateHashMapCapacity(int numMappings) {
-        return (int) Math.ceil(numMappings / (double) DEFAULT_LOAD_FACTOR);
+        this.loadRatio = STD_LOAD;
+        insertAllFrom(m, false);
     }
 
     public static <K, V> HashMap<K, V> newHashMap(int numMappings) {
-        if (numMappings < 0) throw new IllegalArgumentException("Negative number of mappings: ".concat(Integer.toString(numMappings)));
-        return new HashMap<>(calculateHashMapCapacity(numMappings));
-    }
-
-    final void putMapEntries(Map<? extends K, ? extends V> m, boolean evict) {
-        int s = m.size();
-        if (s > 0) {
-            if (table == null) {
-                double dt = Math.ceil(s / (double) loadFactor);
-                int t = ((dt < (double) MAXIMUM_CAPACITY) ? (int) dt : MAXIMUM_CAPACITY);
-                if (t > threshold) threshold = tableSizeFor(t);
-            } else {
-                while (s > threshold && table.length < MAXIMUM_CAPACITY) resize();
-            }
-            for (Map.Entry<? extends K, ? extends V> e : m.entrySet()) {
-                K key = e.getKey();
-                V value = e.getValue();
-                putVal(hash(key), key, value, false, evict);
-            }
+        if (numMappings < 0) {
+            throw new IllegalArgumentException("Negative number of mappings: ".concat(Integer.toString(numMappings)));
         }
+        return new HashMap<>(capacityFor(numMappings));
     }
 
-    public int size() {
-        return size;
+    static int capacityFor(int expected) {
+        if (expected <= 0) return 0;
+        long needed = ((long) expected * 4L + 2L) / 3L;
+        return needed >= MAX_BUCKETS ? MAX_BUCKETS : (int) needed;
     }
 
-    public boolean isEmpty() {
-        return size == 0;
+    static int ceilPow2(int n) {
+        if (n <= 1) return 1;
+        if (n >= MAX_BUCKETS) return MAX_BUCKETS;
+        return 1 << (32 - Integer.numberOfLeadingZeros(n - 1));
     }
 
-    public V get(Object key) {
-        Node<K, V> e;
-        return (e = getNode(key)) == null ? null : e.value;
+    static int spreadHash(Object key) {
+        if (key == null) return 0;
+        int h = key.hashCode();
+        return h ^ (h >>> 16);
     }
 
-    final Node<K, V> getNode(Object key) {
-        Node<K, V>[] tab = table;
-        if (tab == null || tab.length == 0) return null;
-        int hash = hash(key);
-        for (Node<K, V> e = tab[(tab.length - 1) & hash]; e != null; e = e.next) {
-            K k;
-            if (e.hash == hash && ((k = e.key) == key || (key != null && key.equals(k)))) return e;
-        }
-        return null;
+    static boolean keysMatch(Object a, Object b) {
+        return a == b || (a != null && a.equals(b));
     }
 
-    public boolean containsKey(Object key) {
-        return getNode(key) != null;
+    /** How many entries a table of the given bucket count holds before doubling. */
+    int limitFor(int bins) {
+        if (bins >= MAX_BUCKETS) return Integer.MAX_VALUE;
+        double scaled = (double) bins * (double) loadRatio;
+        return scaled >= (double) MAX_BUCKETS ? Integer.MAX_VALUE : (int) scaled;
     }
 
-    public V put(K key, V value) {
-        return putVal(hash(key), key, value, false, true);
+    /** Smallest power-of-two bucket count that fits the given number of entries at loadRatio. */
+    int binsFor(int entries) {
+        double raw = (double) entries / (double) loadRatio;
+        if (raw >= (double) MAX_BUCKETS) return MAX_BUCKETS;
+        int whole = (int) raw;
+        return ceilPow2((double) whole < raw ? whole + 1 : whole);
     }
 
-    final V putVal(int hash, K key, V value, boolean onlyIfAbsent, boolean evict) {
-        Node<K, V>[] tab;
-        Node<K, V> p;
-        int n, i;
-        if ((tab = table) == null || (n = tab.length) == 0) n = (tab = resize()).length;
-        if ((p = tab[i = (n - 1) & hash]) == null) {
-            tab[i] = newNode(hash, key, value, null);
-        } else {
-            Node<K, V> e;
-            K k;
-            if (p.hash == hash && ((k = p.key) == key || (key != null && key.equals(k)))) {
-                e = p;
-            } else {
-                for (int binCount = 0;; ++binCount) {
-                    if ((e = p.next) == null) {
-                        p.next = newNode(hash, key, value, null);
-                        if (binCount >= TREEIFY_THRESHOLD - 1) treeifyBin(tab);
-                        break;
-                    }
-                    if (e.hash == hash && ((k = e.key) == key || (key != null && key.equals(k)))) break;
-                    p = e;
-                }
-            }
-            if (e != null) {
-                V oldValue = e.value;
-                if (!onlyIfAbsent || oldValue == null) e.value = value;
-                afterNodeAccess(e);
-                return oldValue;
-            }
-        }
-        ++modCount;
-        if (++size > threshold) resize();
-        afterNodeInsertion(evict);
-        return null;
-    }
+    // Lifecycle hooks overridden by LinkedHashMap to maintain encounter/access order.
+    void onSlotPoolGrown(int newCap) {}
 
-    /** Where the JDK makes a long bin a tree: the table grows when it is smaller than 64; a tree isn't modelled. */
-    final void treeifyBin(Node<K, V>[] tab) {
-        if (tab == null || tab.length < MIN_TREEIFY_CAPACITY) resize();
-    }
+    void onSlotAdded(int slot, boolean atFront, boolean allowEvict) {}
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    final Node<K, V>[] resize() {
-        Node<K, V>[] oldTab = table;
-        int oldCap = (oldTab == null) ? 0 : oldTab.length;
-        int oldThr = threshold;
-        int newCap = 0;
-        int newThr = 0;
+    void onSlotAccessed(int slot) {}
+
+    void onSlotDeleted(int slot) {}
+
+    void onMapCleared() {}
+
+    void resetSubState() {}
+
+    @SuppressWarnings("unchecked")
+    private void growSlotPool(int newCap) {
+        Cell<K, V>[] oldCells = cells;
+        int oldCap = oldCells == null ? 0 : oldCells.length;
+        Cell<K, V>[] nc = (Cell<K, V>[]) new Cell<?, ?>[newCap];
+        int[] nn = new int[newCap];
         if (oldCap > 0) {
-            if (oldCap >= MAXIMUM_CAPACITY) {
-                threshold = Integer.MAX_VALUE;
-                return oldTab;
-            }
-            newCap = oldCap << 1;
-            if (newCap < MAXIMUM_CAPACITY && oldCap >= DEFAULT_INITIAL_CAPACITY) newThr = oldThr << 1;
-        } else if (oldThr > 0) {
-            newCap = oldThr;
+            System.arraycopy(oldCells, 0, nc, 0, oldCap);
+            System.arraycopy(slotNext, 0, nn, 0, oldCap);
+        }
+        cells = nc;
+        slotNext = nn;
+        onSlotPoolGrown(newCap);
+    }
+
+    int allocSlot(int hash, K key, V value, int next) {
+        int s;
+        int fh = freeHead;
+        if (fh != NONE) {
+            s = fh;
+            freeHead = slotNext[s];
         } else {
-            newCap = DEFAULT_INITIAL_CAPACITY;
-            newThr = (int) (DEFAULT_LOAD_FACTOR * DEFAULT_INITIAL_CAPACITY);
-        }
-        if (newThr == 0) {
-            float ft = (float) newCap * loadFactor;
-            newThr = (newCap < MAXIMUM_CAPACITY && ft < (float) MAXIMUM_CAPACITY ? (int) ft : Integer.MAX_VALUE);
-        }
-        threshold = newThr;
-        Node<K, V>[] newTab = (Node<K, V>[]) new Node[newCap];
-        table = newTab;
-        if (oldTab != null) {
-            for (int j = 0; j < oldCap; ++j) {
-                Node<K, V> e = oldTab[j];
-                if (e == null) continue;
-                oldTab[j] = null;
-                Node<K, V> loHead = null, loTail = null, hiHead = null, hiTail = null;
-                for (; e != null; e = e.next) {
-                    if ((e.hash & oldCap) == 0) {
-                        if (loTail == null) loHead = e;
-                        else loTail.next = e;
-                        loTail = e;
-                    } else {
-                        if (hiTail == null) hiHead = e;
-                        else hiTail.next = e;
-                        hiTail = e;
-                    }
-                }
-                if (loTail != null) {
-                    loTail.next = null;
-                    newTab[j] = loHead;
-                }
-                if (hiTail != null) {
-                    hiTail.next = null;
-                    newTab[j + oldCap] = hiHead;
-                }
+            Cell<K, V>[] cs = cells;
+            int idx = allocated;
+            if (cs == null) {
+                int cap = INITIAL_BUCKETS;
+                int[] tbl = buckets;
+                if (tbl != null && tbl.length > cap) cap = Math.min(tbl.length, 256);
+                growSlotPool(cap);
+            } else if (idx == cs.length) {
+                growSlotPool(cs.length << 1);
             }
+            s = idx;
+            allocated = idx + 1;
         }
-        return newTab;
+        cells[s] = new Cell<>(hash, key, value);
+        slotNext[s] = next;
+        return s;
     }
 
-    public void putAll(Map<? extends K, ? extends V> m) {
-        putMapEntries(m, true);
+    void releaseSlot(int s) {
+        cells[s] = null;
+        slotNext[s] = freeHead;
+        freeHead = s;
     }
 
-    public V remove(Object key) {
-        Node<K, V> e;
-        return (e = removeNode(hash(key), key, null, false, true)) == null ? null : e.value;
-    }
-
-    final Node<K, V> removeNode(int hash, Object key, Object value, boolean matchValue, boolean movable) {
-        Node<K, V>[] tab = table;
-        if (tab == null || tab.length == 0) return null;
-        int index = (tab.length - 1) & hash;
-        Node<K, V> prev = null;
-        for (Node<K, V> node = tab[index]; node != null; prev = node, node = node.next) {
-            K k;
-            if (node.hash == hash && ((k = node.key) == key || (key != null && key.equals(k)))) {
-                V v;
-                if (matchValue && !((v = node.value) == value || (value != null && value.equals(v)))) return null;
-                if (prev == null) tab[index] = node.next;
-                else prev.next = node.next;
-                ++modCount;
-                --size;
-                afterNodeRemoval(node);
-                return node;
+    int[] growBuckets() {
+        int[] old = buckets;
+        int oldCap = old == null ? 0 : old.length;
+        int newCap;
+        if (oldCap == 0) {
+            int req = pendingCap;
+            if (req > 0) {
+                newCap = req;
+                pendingCap = 0;
+                growAt = limitFor(newCap);
+            } else {
+                newCap = INITIAL_BUCKETS;
+                growAt = (int) (STD_LOAD * INITIAL_BUCKETS);
             }
+            int[] fresh = new int[newCap];
+            Arrays.fill(fresh, NONE);
+            buckets = fresh;
+            if (cells == null) {
+                growSlotPool(Math.min(Math.max(INITIAL_BUCKETS, newCap), 256));
+            }
+            return fresh;
+        }
+        if (oldCap >= MAX_BUCKETS) {
+            growAt = Integer.MAX_VALUE;
+            return old;
+        }
+        newCap = oldCap << 1;
+        growAt = limitFor(newCap);
+        int[] fresh = new int[newCap];
+        Arrays.fill(fresh, NONE);
+        Cell<K, V>[] cs = cells;
+        int[] next = slotNext;
+        int mask = newCap - 1;
+        for (int b = 0; b < oldCap; b++) {
+            int s = old[b];
+            if (s == NONE) continue;
+            if (next[s] == NONE) {
+                fresh[cs[s].hash & mask] = s;
+                continue;
+            }
+            int stayFirst = NONE, stayLast = NONE;
+            int moveFirst = NONE, moveLast = NONE;
+            while (s != NONE) {
+                int following = next[s];
+                next[s] = NONE;
+                if ((cs[s].hash & oldCap) == 0) {
+                    if (stayLast == NONE) stayFirst = s;
+                    else next[stayLast] = s;
+                    stayLast = s;
+                } else {
+                    if (moveLast == NONE) moveFirst = s;
+                    else next[moveLast] = s;
+                    moveLast = s;
+                }
+                s = following;
+            }
+            fresh[b] = stayFirst;
+            fresh[b + oldCap] = moveFirst;
+        }
+        buckets = fresh;
+        return fresh;
+    }
+
+    int findSlot(int hash, Object key) {
+        int[] tbl = buckets;
+        if (tbl == null || entryCount == 0) return NONE;
+        int s = tbl[hash & (tbl.length - 1)];
+        if (s == NONE) return NONE;
+        Cell<K, V>[] cs = cells;
+        int[] next = slotNext;
+        while (s != NONE) {
+            Cell<K, V> c = cs[s];
+            if (c.hash == hash && keysMatch(c.key, key)) return s;
+            s = next[s];
+        }
+        return NONE;
+    }
+
+    Cell<K, V> findCell(int hash, Object key) {
+        int[] tbl = buckets;
+        if (tbl == null || entryCount == 0) return null;
+        int s = tbl[hash & (tbl.length - 1)];
+        if (s == NONE) return null;
+        Cell<K, V>[] cs = cells;
+        int[] next = slotNext;
+        while (s != NONE) {
+            Cell<K, V> c = cs[s];
+            if (c.hash == hash && keysMatch(c.key, key)) return c;
+            s = next[s];
         }
         return null;
     }
 
-    public void clear() {
-        Node<K, V>[] tab;
-        modCount++;
-        if ((tab = table) != null && size > 0) {
-            size = 0;
-            for (int i = 0; i < tab.length; ++i) tab[i] = null;
+    V insertAtTail(K key, V value, boolean onlyIfAbsent, boolean allowEvict) {
+        int[] tbl = buckets;
+        if (tbl == null) tbl = growBuckets();
+        int h = spreadHash(key);
+        int idx = h & (tbl.length - 1);
+        int cur = tbl[idx];
+        int created;
+        if (cur == NONE) {
+            created = allocSlot(h, key, value, NONE);
+            tbl[idx] = created;
+        } else {
+            Cell<K, V>[] cs = cells;
+            int[] next = slotNext;
+            int prev = NONE;
+            int walked = 0;
+            while (cur != NONE) {
+                Cell<K, V> c = cs[cur];
+                if (c.hash == h && keysMatch(c.key, key)) {
+                    V prior = c.value;
+                    if (!onlyIfAbsent || prior == null) c.value = value;
+                    onSlotAccessed(cur);
+                    return prior;
+                }
+                walked++;
+                prev = cur;
+                cur = next[cur];
+            }
+            created = allocSlot(h, key, value, NONE);
+            slotNext[prev] = created;
+            // Resize small tables when a bin reaches 9 entries, matching the JDK's pre-treeify expansion.
+            if (walked >= 8 && tbl.length < 64) growBuckets();
+        }
+        revision++;
+        int n = entryCount + 1;
+        entryCount = n;
+        if (n > growAt) growBuckets();
+        onSlotAdded(created, false, allowEvict);
+        return null;
+    }
+
+    Cell<K, V> unlinkByKey(int hash, Object key, Object expectedValue, boolean checkValue) {
+        int[] tbl = buckets;
+        if (tbl == null || entryCount == 0) return null;
+        int idx = hash & (tbl.length - 1);
+        int cur = tbl[idx];
+        if (cur == NONE) return null;
+        Cell<K, V>[] cs = cells;
+        int[] next = slotNext;
+        int prev = NONE;
+        while (cur != NONE) {
+            Cell<K, V> c = cs[cur];
+            if (c.hash == hash && keysMatch(c.key, key)) {
+                if (checkValue && !Objects.equals(c.value, expectedValue)) return null;
+                if (prev == NONE) tbl[idx] = next[cur];
+                else next[prev] = next[cur];
+                revision++;
+                entryCount--;
+                onSlotDeleted(cur);
+                releaseSlot(cur);
+                return c;
+            }
+            prev = cur;
+            cur = next[cur];
+        }
+        return null;
+    }
+
+    void deleteLiveSlot(int target) {
+        int[] tbl = buckets;
+        Cell<K, V> c = cells[target];
+        int idx = c.hash & (tbl.length - 1);
+        int[] next = slotNext;
+        int prev = NONE;
+        int cur = tbl[idx];
+        while (cur != NONE) {
+            if (cur == target) {
+                if (prev == NONE) tbl[idx] = next[cur];
+                else next[prev] = next[cur];
+                revision++;
+                entryCount--;
+                onSlotDeleted(cur);
+                releaseSlot(cur);
+                return;
+            }
+            prev = cur;
+            cur = next[cur];
         }
     }
 
+    private void reserveFor(int incoming) {
+        if (buckets == null) {
+            int want = binsFor(incoming);
+            if (want > pendingCap) pendingCap = want;
+        } else {
+            while (incoming > growAt && buckets.length < MAX_BUCKETS) growBuckets();
+        }
+    }
+
+    void insertAllFrom(Map<? extends K, ? extends V> m, boolean allowEvict) {
+        int incoming = m.size();
+        if (incoming == 0) return;
+        reserveFor(incoming);
+        for (Map.Entry<? extends K, ? extends V> e : m.entrySet()) {
+            insertAtTail(e.getKey(), e.getValue(), false, allowEvict);
+        }
+    }
+
+    /** Inserts a newly computed entry at the front of bucket idx, matching the JDK's compute/merge order. */
+    private void prependAtBucket(int[] tbl, int idx, int h, K key, V value, int walked) {
+        int created = allocSlot(h, key, value, tbl[idx]);
+        tbl[idx] = created;
+        if (walked >= 7 && tbl.length < 64) growBuckets();
+        revision++;
+        entryCount++;
+        onSlotAdded(created, false, true);
+    }
+
+    @Override
+    public int size() {
+        return entryCount;
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return entryCount == 0;
+    }
+
+    @Override
+    public V get(Object key) {
+        Cell<K, V> c = findCell(spreadHash(key), key);
+        return c == null ? null : c.value;
+    }
+
+    @Override
+    public V getOrDefault(Object key, V defaultValue) {
+        Cell<K, V> c = findCell(spreadHash(key), key);
+        return c == null ? defaultValue : c.value;
+    }
+
+    @Override
+    public boolean containsKey(Object key) {
+        return findCell(spreadHash(key), key) != null;
+    }
+
+    @Override
+    public V put(K key, V value) {
+        return insertAtTail(key, value, false, true);
+    }
+
+    @Override
+    public void putAll(Map<? extends K, ? extends V> m) {
+        insertAllFrom(m, true);
+    }
+
+    @Override
+    public V remove(Object key) {
+        Cell<K, V> removed = unlinkByKey(spreadHash(key), key, null, false);
+        return removed == null ? null : removed.value;
+    }
+
+    @Override
+    public boolean remove(Object key, Object value) {
+        return unlinkByKey(spreadHash(key), key, value, true) != null;
+    }
+
+    @Override
+    public void clear() {
+        revision++;
+        int[] tbl = buckets;
+        if (tbl != null && entryCount > 0) {
+            Arrays.fill(tbl, NONE);
+            Cell<K, V>[] cs = cells;
+            int upto = allocated;
+            for (int i = 0; i < upto; i++) cs[i] = null;
+            allocated = 0;
+            freeHead = NONE;
+            entryCount = 0;
+            onMapCleared();
+        }
+    }
+
+    @Override
     public boolean containsValue(Object value) {
-        Node<K, V>[] tab = table;
-        if (tab != null && size > 0) {
-            for (Node<K, V> e : tab) {
-                for (; e != null; e = e.next) {
-                    V v;
-                    if ((v = e.value) == value || (value != null && value.equals(v))) return true;
-                }
+        int[] tbl = buckets;
+        if (tbl == null || entryCount == 0) return false;
+        Cell<K, V>[] cs = cells;
+        int[] next = slotNext;
+        for (int b = 0; b < tbl.length; b++) {
+            for (int s = tbl[b]; s != NONE; s = next[s]) {
+                if (Objects.equals(cs[s].value, value)) return true;
             }
         }
         return false;
     }
 
+    @Override
+    public V putIfAbsent(K key, V value) {
+        return insertAtTail(key, value, true, true);
+    }
+
+    @Override
+    public boolean replace(K key, V oldValue, V newValue) {
+        int s = findSlot(spreadHash(key), key);
+        if (s != NONE) {
+            Cell<K, V> c = cells[s];
+            if (Objects.equals(c.value, oldValue)) {
+                c.value = newValue;
+                onSlotAccessed(s);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public V replace(K key, V value) {
+        int s = findSlot(spreadHash(key), key);
+        if (s != NONE) {
+            Cell<K, V> c = cells[s];
+            V prior = c.value;
+            c.value = value;
+            onSlotAccessed(s);
+            return prior;
+        }
+        return null;
+    }
+
+    @Override
+    public V computeIfAbsent(K key, Function<? super K, ? extends V> mappingFunction) {
+        Objects.requireNonNull(mappingFunction);
+        int h = spreadHash(key);
+        int[] tbl = buckets;
+        if (tbl == null || entryCount > growAt) tbl = growBuckets();
+        int idx = h & (tbl.length - 1);
+        Cell<K, V>[] cs = cells;
+        int[] next = slotNext;
+        int found = NONE;
+        int walked = 0;
+        for (int s = tbl[idx]; s != NONE; s = next[s]) {
+            Cell<K, V> c = cs[s];
+            if (c.hash == h && keysMatch(c.key, key)) {
+                found = s;
+                break;
+            }
+            walked++;
+        }
+        if (found != NONE && cs[found].value != null) {
+            onSlotAccessed(found);
+            return cs[found].value;
+        }
+        int before = revision;
+        V computed = mappingFunction.apply(key);
+        if (before != revision) throw new ConcurrentModificationException();
+        if (computed == null) return null;
+        if (found != NONE) {
+            cells[found].value = computed;
+            onSlotAccessed(found);
+            return computed;
+        }
+        prependAtBucket(tbl, idx, h, key, computed, walked);
+        return computed;
+    }
+
+    @Override
+    public V computeIfPresent(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
+        Objects.requireNonNull(remappingFunction);
+        int s = findSlot(spreadHash(key), key);
+        if (s != NONE) {
+            Cell<K, V> c = cells[s];
+            V oldVal = c.value;
+            if (oldVal != null) {
+                int before = revision;
+                V nextVal = remappingFunction.apply(key, oldVal);
+                if (before != revision) throw new ConcurrentModificationException();
+                if (nextVal != null) {
+                    c.value = nextVal;
+                    onSlotAccessed(s);
+                    return nextVal;
+                }
+                deleteLiveSlot(s);
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public V compute(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
+        Objects.requireNonNull(remappingFunction);
+        int h = spreadHash(key);
+        int[] tbl = buckets;
+        if (tbl == null || entryCount > growAt) tbl = growBuckets();
+        int idx = h & (tbl.length - 1);
+        Cell<K, V>[] cs = cells;
+        int[] next = slotNext;
+        int found = NONE;
+        int walked = 0;
+        for (int s = tbl[idx]; s != NONE; s = next[s]) {
+            Cell<K, V> c = cs[s];
+            if (c.hash == h && keysMatch(c.key, key)) {
+                found = s;
+                break;
+            }
+            walked++;
+        }
+        V oldVal = found == NONE ? null : cs[found].value;
+        int before = revision;
+        V nextVal = remappingFunction.apply(key, oldVal);
+        if (before != revision) throw new ConcurrentModificationException();
+        if (found != NONE) {
+            if (nextVal != null) {
+                cells[found].value = nextVal;
+                onSlotAccessed(found);
+            } else {
+                deleteLiveSlot(found);
+            }
+        } else if (nextVal != null) {
+            prependAtBucket(tbl, idx, h, key, nextVal, walked);
+        }
+        return nextVal;
+    }
+
+    @Override
+    public V merge(K key, V value, BiFunction<? super V, ? super V, ? extends V> remappingFunction) {
+        Objects.requireNonNull(value);
+        Objects.requireNonNull(remappingFunction);
+        int h = spreadHash(key);
+        int[] tbl = buckets;
+        if (tbl == null || entryCount > growAt) tbl = growBuckets();
+        int idx = h & (tbl.length - 1);
+        Cell<K, V>[] cs = cells;
+        int[] next = slotNext;
+        int walked = 0;
+        for (int s = tbl[idx]; s != NONE; s = next[s]) {
+            Cell<K, V> c = cs[s];
+            if (c.hash == h && keysMatch(c.key, key)) {
+                V merged = value;
+                if (c.value != null) {
+                    int before = revision;
+                    merged = remappingFunction.apply(c.value, value);
+                    if (before != revision) throw new ConcurrentModificationException();
+                }
+                if (merged == null) {
+                    deleteLiveSlot(s);
+                } else {
+                    c.value = merged;
+                    onSlotAccessed(s);
+                }
+                return merged;
+            }
+            walked++;
+        }
+        prependAtBucket(tbl, idx, h, key, value, walked);
+        return value;
+    }
+
+    @Override
+    public void forEach(BiConsumer<? super K, ? super V> action) {
+        Objects.requireNonNull(action);
+        int[] tbl = buckets;
+        if (entryCount > 0 && tbl != null) {
+            int before = revision;
+            Cell<K, V>[] cs = cells;
+            int[] next = slotNext;
+            for (int b = 0; b < tbl.length; b++) {
+                for (int s = tbl[b]; s != NONE; s = next[s]) {
+                    Cell<K, V> c = cs[s];
+                    action.accept(c.key, c.value);
+                }
+            }
+            if (revision != before) throw new ConcurrentModificationException();
+        }
+    }
+
+    @Override
+    public void replaceAll(BiFunction<? super K, ? super V, ? extends V> function) {
+        Objects.requireNonNull(function);
+        int[] tbl = buckets;
+        if (entryCount > 0 && tbl != null) {
+            int before = revision;
+            Cell<K, V>[] cs = cells;
+            int[] next = slotNext;
+            for (int b = 0; b < tbl.length; b++) {
+                for (int s = tbl[b]; s != NONE; s = next[s]) {
+                    Cell<K, V> c = cs[s];
+                    c.value = function.apply(c.key, c.value);
+                }
+            }
+            if (revision != before) throw new ConcurrentModificationException();
+        }
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Object clone() {
+        HashMap<K, V> copy;
+        try {
+            copy = (HashMap<K, V>) super.clone();
+        } catch (CloneNotSupportedException e) {
+            throw new InternalError(e);
+        }
+        copy.buckets = null;
+        copy.cells = null;
+        copy.slotNext = null;
+        copy.allocated = 0;
+        copy.freeHead = NONE;
+        copy.entryCount = 0;
+        copy.revision = 0;
+        copy.growAt = 0;
+        copy.pendingCap = 0;
+        copy.keySet = null;
+        copy.values = null;
+        copy.entriesView = null;
+        copy.resetSubState();
+        copy.insertAllFrom(this, false);
+        return copy;
+    }
+
+    @Override
     public Set<K> keySet() {
         Set<K> ks = keySet;
         if (ks == null) {
-            ks = new KeySet();
+            ks = new BucketKeyView();
             keySet = ks;
         }
         return ks;
     }
 
-    final class KeySet extends AbstractSet<K> {
-        public final int size() {
-            return size;
-        }
-
-        public final void clear() {
-            HashMap.this.clear();
-        }
-
-        public final Iterator<K> iterator() {
-            return newKeyIterator();
-        }
-
-        public final Spliterator<K> spliterator() {
-            return viewSpliterator(this, KEYS);
-        }
-
-        public final boolean contains(Object o) {
-            return containsKey(o);
-        }
-
-        public final boolean remove(Object key) {
-            return removeNode(hash(key), key, null, false, true) != null;
-        }
-    }
-
+    @Override
     public Collection<V> values() {
         Collection<V> vs = values;
         if (vs == null) {
-            vs = new Values();
+            vs = new BucketValueView();
             values = vs;
         }
         return vs;
     }
 
-    final class Values extends AbstractCollection<V> {
-        public final int size() {
-            return size;
-        }
-
-        public final void clear() {
-            HashMap.this.clear();
-        }
-
-        public final Iterator<V> iterator() {
-            return newValueIterator();
-        }
-
-        public final Spliterator<V> spliterator() {
-            return viewSpliterator(this, VALUES);
-        }
-
-        public final boolean contains(Object o) {
-            return containsValue(o);
-        }
-    }
-
+    @Override
     public Set<Map.Entry<K, V>> entrySet() {
-        Set<Map.Entry<K, V>> es;
-        return (es = entrySet) == null ? (entrySet = new EntrySet()) : es;
+        Set<Map.Entry<K, V>> es = entriesView;
+        if (es == null) {
+            es = new BucketEntryView();
+            entriesView = es;
+        }
+        return es;
     }
 
-    final class EntrySet extends AbstractSet<Map.Entry<K, V>> {
-        public final int size() {
-            return size;
-        }
+    /** Walks buckets and chains using cached array references with fail-fast revision checking. */
+    private abstract class BucketCursor<T> implements Iterator<T> {
+        final int[] tbl;
+        final Cell<K, V>[] cs;
+        final int[] next;
+        int bucketIdx;
+        int upcoming = NONE;
+        int lastSlot = NONE;
+        int expectedRev;
 
-        public final void clear() {
-            HashMap.this.clear();
-        }
-
-        public final Iterator<Map.Entry<K, V>> iterator() {
-            return newEntryIterator();
-        }
-
-        public final Spliterator<Map.Entry<K, V>> spliterator() {
-            return viewSpliterator(this, ENTRIES);
-        }
-
-        public final boolean contains(Object o) {
-            if (!(o instanceof Map.Entry<?, ?> e)) return false;
-            Object key = e.getKey();
-            Node<K, V> candidate = getNode(key);
-            return candidate != null && candidate.equals(e);
-        }
-
-        public final boolean remove(Object o) {
-            if (o instanceof Map.Entry<?, ?> e) {
-                Object key = e.getKey();
-                Object value = e.getValue();
-                return removeNode(hash(key), key, value, true, true) != null;
+        BucketCursor() {
+            this.expectedRev = revision;
+            this.tbl = buckets;
+            this.cs = cells;
+            this.next = slotNext;
+            if (entryCount > 0 && tbl != null) {
+                int len = tbl.length;
+                for (int i = 0; i < len; i++) {
+                    int head = tbl[i];
+                    if (head != NONE) {
+                        bucketIdx = i + 1;
+                        upcoming = head;
+                        break;
+                    }
+                }
             }
-            return false;
-        }
-    }
-
-    // ---- what LinkedHashMap changes ----
-
-    Node<K, V> newNode(int hash, K key, V value, Node<K, V> next) {
-        return new Node<>(hash, key, value, next);
-    }
-
-    void afterNodeAccess(Node<K, V> p) {}
-
-    void afterNodeInsertion(boolean evict) {}
-
-    void afterNodeRemoval(Node<K, V> p) {}
-
-    Iterator<K> newKeyIterator() {
-        return new KeyIterator();
-    }
-
-    Iterator<V> newValueIterator() {
-        return new ValueIterator();
-    }
-
-    Iterator<Map.Entry<K, V>> newEntryIterator() {
-        return new EntryIterator();
-    }
-
-    static final int KEYS = 0, VALUES = 1, ENTRIES = 2;
-
-    /** A view's spliterator: over the table, in its order; LinkedHashMap's go by its iterators. */
-    <X> Spliterator<X> viewSpliterator(Collection<X> view, int kind) {
-        return new HashMapSpliterator<>(this, kind);
-    }
-
-    /**
-     * Over the table, bin after bin. It binds to the table's length, the size and modCount when the traversal starts;
-     * forEachRemaining walks the table it had then and checks modCount once all is done; tryAdvance reads the map's
-     * table each time and checks modCount after each element.
-     */
-    static final class HashMapSpliterator<K, V, X> implements Spliterator<X> {
-        private final HashMap<K, V> map;
-        private final int kind;
-        private Node<K, V> current;
-        private int index;
-        private int fence;
-        private int est;
-        private int expectedModCount;
-
-        HashMapSpliterator(HashMap<K, V> map, int kind) {
-            this.map = map;
-            this.kind = kind;
-            this.index = 0;
-            this.fence = -1;
         }
 
-        private int getFence() {
-            int hi;
-            if ((hi = fence) < 0) {
-                HashMap<K, V> m = map;
-                est = m.size;
-                expectedModCount = m.modCount;
-                Node<K, V>[] tab = m.table;
-                hi = fence = (tab == null) ? 0 : tab.length;
+        @Override
+        public final boolean hasNext() {
+            return upcoming != NONE;
+        }
+
+        final Cell<K, V> stepCell() {
+            if (revision != expectedRev) throw new ConcurrentModificationException();
+            int s = upcoming;
+            if (s == NONE) throw new NoSuchElementException();
+            lastSlot = s;
+            Cell<K, V> cell = cs[s];
+            int follow = next[s];
+            if (follow != NONE) {
+                upcoming = follow;
+            } else {
+                int[] t = tbl;
+                int len = t.length;
+                int bi = bucketIdx;
+                int found = NONE;
+                while (bi < len) {
+                    int head = t[bi++];
+                    if (head != NONE) {
+                        found = head;
+                        break;
+                    }
+                }
+                bucketIdx = bi;
+                upcoming = found;
             }
-            return hi;
+            return cell;
         }
 
-        @SuppressWarnings("unchecked")
-        private X of(Node<K, V> p) {
-            return kind == KEYS ? (X) p.key : kind == VALUES ? (X) p.value : (X) p;
+        @Override
+        public final void remove() {
+            int s = lastSlot;
+            if (s == NONE) throw new IllegalStateException();
+            if (revision != expectedRev) throw new ConcurrentModificationException();
+            lastSlot = NONE;
+            deleteLiveSlot(s);
+            expectedRev = revision;
+        }
+    }
+
+    /** Non-splitting spliterator over table buckets; checks revision on advance and after forEachRemaining. */
+    private abstract class BucketSpliterator<T> implements Spliterator<T> {
+        int[] tbl;
+        Cell<K, V>[] cs;
+        int[] next;
+        int bucketIdx;
+        int current = NONE;
+        /** How many there were as the walk began: the JDK's says so to its end (observed). */
+        int atFirst;
+        int expectedRev;
+        boolean started;
+
+        private void init() {
+            if (!started) {
+                started = true;
+                expectedRev = revision;
+                atFirst = entryCount;
+                tbl = buckets;
+                cs = cells;
+                next = slotNext;
+                advanceToNonEmpty();
+            }
         }
 
-        public Spliterator<X> trySplit() {
+        private void advanceToNonEmpty() {
+            int[] t = tbl;
+            if (t == null) {
+                current = NONE;
+                return;
+            }
+            int len = t.length;
+            int bi = bucketIdx;
+            int found = NONE;
+            while (bi < len) {
+                int head = t[bi++];
+                if (head != NONE) {
+                    found = head;
+                    break;
+                }
+            }
+            bucketIdx = bi;
+            current = found;
+        }
+
+        abstract T extract(Cell<K, V> cell);
+
+        @Override
+        public boolean tryAdvance(Consumer<? super T> action) {
+            Objects.requireNonNull(action);
+            init();
+            int s = current;
+            if (s == NONE) return false;
+            Cell<K, V> cell = cs[s];
+            int follow = next[s];
+            if (follow != NONE) current = follow;
+            else advanceToNonEmpty();
+            action.accept(extract(cell));
+            if (revision != expectedRev) throw new ConcurrentModificationException();
+            return true;
+        }
+
+        @Override
+        public void forEachRemaining(Consumer<? super T> action) {
+            Objects.requireNonNull(action);
+            init();
+            int[] localTbl = tbl;
+            int s = current;
+            int bi = bucketIdx;
+            int len = localTbl == null ? 0 : localTbl.length;
+            while (s != NONE) {
+                action.accept(extract(cells[s]));
+                int follow = slotNext[s];
+                if (follow != NONE) {
+                    s = follow;
+                } else {
+                    s = NONE;
+                    while (bi < len) {
+                        int head = localTbl[bi++];
+                        if (head != NONE) {
+                            s = head;
+                            break;
+                        }
+                    }
+                }
+            }
+            current = NONE;
+            bucketIdx = bi;
+            if (revision != expectedRev) throw new ConcurrentModificationException();
+        }
+
+        @Override
+        public Spliterator<T> trySplit() {
             return null;
         }
 
-        public void forEachRemaining(java.util.function.Consumer<? super X> action) {
-            int i, hi, mc;
-            if (action == null) throw new NullPointerException();
-            HashMap<K, V> m = map;
-            Node<K, V>[] tab = m.table;
-            if ((hi = fence) < 0) {
-                mc = expectedModCount = m.modCount;
-                hi = fence = (tab == null) ? 0 : tab.length;
-            } else {
-                mc = expectedModCount;
-            }
-            if (tab != null && tab.length >= hi && (i = index) >= 0 && (i < (index = hi) || current != null)) {
-                Node<K, V> p = current;
-                current = null;
-                do {
-                    if (p == null) {
-                        p = tab[i++];
-                    } else {
-                        action.accept(of(p));
-                        p = p.next;
-                    }
-                } while (p != null || i < hi);
-                if (m.modCount != mc) throw new ConcurrentModificationException();
-            }
-        }
-
-        public boolean tryAdvance(java.util.function.Consumer<? super X> action) {
-            int hi;
-            if (action == null) throw new NullPointerException();
-            Node<K, V>[] tab = map.table;
-            if (tab != null && tab.length >= (hi = getFence()) && index >= 0) {
-                while (current != null || index < hi) {
-                    if (current == null) {
-                        current = tab[index++];
-                    } else {
-                        X x = of(current);
-                        current = current.next;
-                        action.accept(x);
-                        if (map.modCount != expectedModCount) throw new ConcurrentModificationException();
-                        return true;
-                    }
-                }
-            }
-            return false;
-        }
-
+        @Override
         public long estimateSize() {
-            getFence();
-            return est;
-        }
-
-        public int characteristics() {
-            return (fence < 0 || est == map.size ? Spliterator.SIZED : 0) | (kind == VALUES ? 0 : Spliterator.DISTINCT);
+            return started ? atFirst : entryCount;
         }
     }
 
-    // ---- Map's defaults, as the JDK's HashMap overrides them ----
-
-    public V getOrDefault(Object key, V defaultValue) {
-        Node<K, V> e;
-        return (e = getNode(key)) == null ? defaultValue : e.value;
-    }
-
-    public V putIfAbsent(K key, V value) {
-        return putVal(hash(key), key, value, true, true);
-    }
-
-    public boolean remove(Object key, Object value) {
-        return removeNode(hash(key), key, value, true, true) != null;
-    }
-
-    public boolean replace(K key, V oldValue, V newValue) {
-        Node<K, V> e;
-        V v;
-        if ((e = getNode(key)) != null && ((v = e.value) == oldValue || (v != null && v.equals(oldValue)))) {
-            e.value = newValue;
-            afterNodeAccess(e);
-            return true;
+    private final class BucketKeyView extends AbstractSet<K> {
+        @Override
+        public int size() {
+            return entryCount;
         }
-        return false;
-    }
 
-    public V replace(K key, V value) {
-        Node<K, V> e;
-        if ((e = getNode(key)) != null) {
-            V oldValue = e.value;
-            e.value = value;
-            afterNodeAccess(e);
-            return oldValue;
+        @Override
+        public void clear() {
+            HashMap.this.clear();
         }
-        return null;
-    }
 
-    public V computeIfAbsent(K key, Function<? super K, ? extends V> mappingFunction) {
-        if (mappingFunction == null) throw new NullPointerException();
-        int hash = hash(key);
-        Node<K, V>[] tab;
-        Node<K, V> first;
-        int n, i;
-        int binCount = 0;
-        Node<K, V> old = null;
-        if (size > threshold || (tab = table) == null || (n = tab.length) == 0) n = (tab = resize()).length;
-        if ((first = tab[i = (n - 1) & hash]) != null) {
-            Node<K, V> e = first;
-            K k;
-            do {
-                if (e.hash == hash && ((k = e.key) == key || (key != null && key.equals(k)))) {
-                    old = e;
-                    break;
+        @Override
+        public boolean contains(Object o) {
+            return containsKey(o);
+        }
+
+        @Override
+        public boolean remove(Object key) {
+            return unlinkByKey(spreadHash(key), key, null, false) != null;
+        }
+
+        @Override
+        public Iterator<K> iterator() {
+            return new BucketCursor<K>() {
+                @Override
+                public K next() {
+                    return stepCell().key;
                 }
-                ++binCount;
-            } while ((e = e.next) != null);
-            V oldValue;
-            if (old != null && (oldValue = old.value) != null) {
-                afterNodeAccess(old);
-                return oldValue;
-            }
+            };
         }
-        int mc = modCount;
-        V v = mappingFunction.apply(key);
-        if (mc != modCount) throw new ConcurrentModificationException();
-        if (v == null) return null;
-        if (old != null) {
-            old.value = v;
-            afterNodeAccess(old);
-            return v;
-        }
-        tab[i] = newNode(hash, key, v, first);
-        if (binCount >= TREEIFY_THRESHOLD - 1) treeifyBin(tab);
-        modCount = mc + 1;
-        ++size;
-        afterNodeInsertion(true);
-        return v;
-    }
 
-    public V computeIfPresent(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
-        if (remappingFunction == null) throw new NullPointerException();
-        Node<K, V> e;
-        V oldValue;
-        if ((e = getNode(key)) != null && (oldValue = e.value) != null) {
-            int mc = modCount;
-            V v = remappingFunction.apply(key, oldValue);
-            if (mc != modCount) throw new ConcurrentModificationException();
-            if (v != null) {
-                e.value = v;
-                afterNodeAccess(e);
-                return v;
-            }
-            int hash = hash(key);
-            removeNode(hash, key, null, false, true);
-        }
-        return null;
-    }
-
-    public V compute(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
-        if (remappingFunction == null) throw new NullPointerException();
-        int hash = hash(key);
-        Node<K, V>[] tab;
-        Node<K, V> first;
-        int n, i;
-        int binCount = 0;
-        Node<K, V> old = null;
-        if (size > threshold || (tab = table) == null || (n = tab.length) == 0) n = (tab = resize()).length;
-        if ((first = tab[i = (n - 1) & hash]) != null) {
-            Node<K, V> e = first;
-            K k;
-            do {
-                if (e.hash == hash && ((k = e.key) == key || (key != null && key.equals(k)))) {
-                    old = e;
-                    break;
+        @Override
+        public void forEach(Consumer<? super K> action) {
+            Objects.requireNonNull(action);
+            int[] tbl = buckets;
+            if (entryCount > 0 && tbl != null) {
+                int before = revision;
+                Cell<K, V>[] cs = cells;
+                int[] next = slotNext;
+                for (int b = 0; b < tbl.length; b++) {
+                    for (int s = tbl[b]; s != NONE; s = next[s]) {
+                        action.accept(cs[s].key);
+                    }
                 }
-                ++binCount;
-            } while ((e = e.next) != null);
-        }
-        V oldValue = (old == null) ? null : old.value;
-        int mc = modCount;
-        V v = remappingFunction.apply(key, oldValue);
-        if (mc != modCount) throw new ConcurrentModificationException();
-        if (old != null) {
-            if (v != null) {
-                old.value = v;
-                afterNodeAccess(old);
-            } else {
-                removeNode(hash, key, null, false, true);
+                if (revision != before) throw new ConcurrentModificationException();
             }
-        } else if (v != null) {
-            tab[i] = newNode(hash, key, v, first);
-            if (binCount >= TREEIFY_THRESHOLD - 1) treeifyBin(tab);
-            modCount = mc + 1;
-            ++size;
-            afterNodeInsertion(true);
         }
-        return v;
-    }
 
-    public V merge(K key, V value, BiFunction<? super V, ? super V, ? extends V> remappingFunction) {
-        if (value == null || remappingFunction == null) throw new NullPointerException();
-        int hash = hash(key);
-        Node<K, V>[] tab;
-        Node<K, V> first;
-        int n, i;
-        int binCount = 0;
-        Node<K, V> old = null;
-        if (size > threshold || (tab = table) == null || (n = tab.length) == 0) n = (tab = resize()).length;
-        if ((first = tab[i = (n - 1) & hash]) != null) {
-            Node<K, V> e = first;
-            K k;
-            do {
-                if (e.hash == hash && ((k = e.key) == key || (key != null && key.equals(k)))) {
-                    old = e;
-                    break;
+        @Override
+        public Spliterator<K> spliterator() {
+            return new BucketSpliterator<K>() {
+                @Override
+                K extract(Cell<K, V> cell) {
+                    return cell.key;
                 }
-                ++binCount;
-            } while ((e = e.next) != null);
-        }
-        if (old != null) {
-            V v;
-            if (old.value != null) {
-                int mc = modCount;
-                v = remappingFunction.apply(old.value, value);
-                if (mc != modCount) throw new ConcurrentModificationException();
-            } else {
-                v = value;
-            }
-            if (v != null) {
-                old.value = v;
-                afterNodeAccess(old);
-            } else {
-                removeNode(hash, key, null, false, true);
-            }
-            return v;
-        }
-        tab[i] = newNode(hash, key, value, first);
-        if (binCount >= TREEIFY_THRESHOLD - 1) treeifyBin(tab);
-        ++modCount;
-        ++size;
-        afterNodeInsertion(true);
-        return value;
-    }
 
-    public void forEach(BiConsumer<? super K, ? super V> action) {
-        Node<K, V>[] tab;
-        if (action == null) throw new NullPointerException();
-        if (size > 0 && (tab = table) != null) {
-            int mc = modCount;
-            for (Node<K, V> e : tab) {
-                for (; e != null; e = e.next) action.accept(e.key, e.value);
-            }
-            if (modCount != mc) throw new ConcurrentModificationException();
+                @Override
+                public int characteristics() {
+                    return Spliterator.SIZED | Spliterator.DISTINCT;
+                }
+            };
         }
     }
 
-    public void replaceAll(BiFunction<? super K, ? super V, ? extends V> function) {
-        Node<K, V>[] tab;
-        if (function == null) throw new NullPointerException();
-        if (size > 0 && (tab = table) != null) {
-            int mc = modCount;
-            for (Node<K, V> e : tab) {
-                for (; e != null; e = e.next) e.value = function.apply(e.key, e.value);
+    private final class BucketValueView extends AbstractCollection<V> {
+        @Override
+        public int size() {
+            return entryCount;
+        }
+
+        @Override
+        public void clear() {
+            HashMap.this.clear();
+        }
+
+        @Override
+        public boolean contains(Object o) {
+            return containsValue(o);
+        }
+
+        @Override
+        public Iterator<V> iterator() {
+            return new BucketCursor<V>() {
+                @Override
+                public V next() {
+                    return stepCell().value;
+                }
+            };
+        }
+
+        @Override
+        public void forEach(Consumer<? super V> action) {
+            Objects.requireNonNull(action);
+            int[] tbl = buckets;
+            if (entryCount > 0 && tbl != null) {
+                int before = revision;
+                Cell<K, V>[] cs = cells;
+                int[] next = slotNext;
+                for (int b = 0; b < tbl.length; b++) {
+                    for (int s = tbl[b]; s != NONE; s = next[s]) {
+                        action.accept(cs[s].value);
+                    }
+                }
+                if (revision != before) throw new ConcurrentModificationException();
             }
-            if (modCount != mc) throw new ConcurrentModificationException();
+        }
+
+        @Override
+        public Spliterator<V> spliterator() {
+            return new BucketSpliterator<V>() {
+                @Override
+                V extract(Cell<K, V> cell) {
+                    return cell.value;
+                }
+
+                @Override
+                public int characteristics() {
+                    return Spliterator.SIZED;
+                }
+            };
         }
     }
 
-    // ---- iterators ----
+    private final class BucketEntryView extends AbstractSet<Map.Entry<K, V>> {
+        @Override
+        public int size() {
+            return entryCount;
+        }
 
-    abstract class HashIterator {
-        Node<K, V> next;
-        Node<K, V> current;
-        int expectedModCount;
-        int index;
+        @Override
+        public void clear() {
+            HashMap.this.clear();
+        }
 
-        HashIterator() {
-            expectedModCount = modCount;
-            Node<K, V>[] t = table;
-            current = next = null;
-            index = 0;
-            if (t != null && size > 0) {
-                do {} while (index < t.length && (next = t[index++]) == null);
+        @Override
+        public boolean contains(Object o) {
+            if (!(o instanceof Map.Entry<?, ?> e)) return false;
+            Cell<K, V> c = findCell(spreadHash(e.getKey()), e.getKey());
+            return c != null && Objects.equals(c.value, e.getValue());
+        }
+
+        @Override
+        public boolean remove(Object o) {
+            if (!(o instanceof Map.Entry<?, ?> e)) return false;
+            return unlinkByKey(spreadHash(e.getKey()), e.getKey(), e.getValue(), true) != null;
+        }
+
+        @Override
+        public Iterator<Map.Entry<K, V>> iterator() {
+            return new BucketCursor<Map.Entry<K, V>>() {
+                @Override
+                public Map.Entry<K, V> next() {
+                    return stepCell();
+                }
+            };
+        }
+
+        @Override
+        public void forEach(Consumer<? super Map.Entry<K, V>> action) {
+            Objects.requireNonNull(action);
+            int[] tbl = buckets;
+            if (entryCount > 0 && tbl != null) {
+                int before = revision;
+                Cell<K, V>[] cs = cells;
+                int[] next = slotNext;
+                for (int b = 0; b < tbl.length; b++) {
+                    for (int s = tbl[b]; s != NONE; s = next[s]) {
+                        action.accept(cs[s]);
+                    }
+                }
+                if (revision != before) throw new ConcurrentModificationException();
             }
         }
 
-        public final boolean hasNext() {
-            return next != null;
-        }
+        @Override
+        public Spliterator<Map.Entry<K, V>> spliterator() {
+            return new BucketSpliterator<Map.Entry<K, V>>() {
+                @Override
+                Map.Entry<K, V> extract(Cell<K, V> cell) {
+                    return cell;
+                }
 
-        final Node<K, V> nextNode() {
-            Node<K, V>[] t;
-            Node<K, V> e = next;
-            if (modCount != expectedModCount) throw new ConcurrentModificationException();
-            if (e == null) throw new NoSuchElementException();
-            if ((next = (current = e).next) == null && (t = table) != null) {
-                do {} while (index < t.length && (next = t[index++]) == null);
-            }
-            return e;
-        }
-
-        public final void remove() {
-            Node<K, V> p = current;
-            if (p == null) throw new IllegalStateException();
-            if (modCount != expectedModCount) throw new ConcurrentModificationException();
-            current = null;
-            removeNode(p.hash, p.key, null, false, false);
-            expectedModCount = modCount;
-        }
-    }
-
-    final class KeyIterator extends HashIterator implements Iterator<K> {
-        public final K next() {
-            return nextNode().key;
-        }
-    }
-
-    final class ValueIterator extends HashIterator implements Iterator<V> {
-        public final V next() {
-            return nextNode().value;
-        }
-    }
-
-    final class EntryIterator extends HashIterator implements Iterator<Map.Entry<K, V>> {
-        public final Map.Entry<K, V> next() {
-            return nextNode();
+                @Override
+                public int characteristics() {
+                    return Spliterator.SIZED | Spliterator.DISTINCT;
+                }
+            };
         }
     }
 }

@@ -148,6 +148,11 @@ public interface List<E> extends SequencedCollection<E> {
     }
 
     @Override
+    default List<E> reversed() {
+        throw new UnsupportedOperationException("List.reversed isn't modelled (horizon-port-neoforge)");
+    }
+
+    @Override
     default Spliterator<E> spliterator() {
         if (this instanceof RandomAccess) return new AbstractList.RandomAccessSpliterator<>(this);
         return Spliterators.spliterator(this, Spliterator.ORDERED);

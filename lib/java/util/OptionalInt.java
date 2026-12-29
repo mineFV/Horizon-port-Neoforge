@@ -80,4 +80,8 @@ public final class OptionalInt {
     public String toString() {
         return isPresent ? "OptionalInt[".concat(String.valueOf(value)).concat("]") : "OptionalInt.empty";
     }
+
+    public java.util.stream.IntStream stream() {
+        return isPresent ? java.util.stream.IntStream.of(value) : java.util.stream.IntStream.empty();
+    }
 }

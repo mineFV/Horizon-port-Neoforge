@@ -1,20 +1,26 @@
 package java.util.stream;
 
-import java.util.Iterator;
-import java.util.OptionalInt;
+import java.util.Arrays;
+import java.util.IntSummaryStatistics;
+import java.util.Objects;
 import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.PrimitiveIterator;
 import java.util.Spliterator;
+import java.util.Spliterators;
+import java.util.function.BiConsumer;
 import java.util.function.IntBinaryOperator;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
+import java.util.function.IntSupplier;
+import java.util.function.IntToDoubleFunction;
+import java.util.function.IntToLongFunction;
 import java.util.function.IntUnaryOperator;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Supplier;
 
-/**
- * The model of java.util.stream.IntStream, run as a stream of Integer (the operations get and give ints, as the JDK's).
- * Its iterator and spliterator are of Integer, not the JDK's primitive ones (PrimitiveIterator.OfInt, which isn't
- * modelled).
- */
+/** The model of java.util.stream.IntStream. */
 public interface IntStream extends BaseStream<Integer, IntStream> {
     IntStream filter(IntPredicate predicate);
 
@@ -22,21 +28,42 @@ public interface IntStream extends BaseStream<Integer, IntStream> {
 
     <U> Stream<U> mapToObj(IntFunction<? extends U> mapper);
 
-    LongStream mapToLong(java.util.function.IntToLongFunction mapper);
+    LongStream mapToLong(IntToLongFunction mapper);
 
-    LongStream asLongStream();
+    DoubleStream mapToDouble(IntToDoubleFunction mapper);
 
-    DoubleStream mapToDouble(java.util.function.IntToDoubleFunction mapper);
+    IntStream flatMap(IntFunction<? extends IntStream> mapper);
 
-    DoubleStream asDoubleStream();
-
-    Stream<Integer> boxed();
+    default IntStream mapMulti(IntMapMultiConsumer mapper) {
+        Objects.requireNonNull(mapper);
+        return flatMap(e -> {
+            Builder buf = IntStream.builder();
+            mapper.accept(e, buf);
+            return buf.build();
+        });
+    }
 
     IntStream distinct();
 
     IntStream sorted();
 
     IntStream peek(IntConsumer action);
+
+    IntStream limit(long maxSize);
+
+    IntStream skip(long n);
+
+    default IntStream takeWhile(IntPredicate predicate) {
+        Objects.requireNonNull(predicate);
+        return StreamSupport.intStream(new Sources.IntTakeWhileSpliterator(spliterator(), predicate), isParallel())
+                .onClose(this::close);
+    }
+
+    default IntStream dropWhile(IntPredicate predicate) {
+        Objects.requireNonNull(predicate);
+        return StreamSupport.intStream(new Sources.IntDropWhileSpliterator(spliterator(), predicate), isParallel())
+                .onClose(this::close);
+    }
 
     void forEach(IntConsumer action);
 
@@ -48,6 +75,8 @@ public interface IntStream extends BaseStream<Integer, IntStream> {
 
     OptionalInt reduce(IntBinaryOperator op);
 
+    <R> R collect(Supplier<R> supplier, ObjIntConsumer<R> accumulator, BiConsumer<R, R> combiner);
+
     int sum();
 
     OptionalInt min();
@@ -57,6 +86,8 @@ public interface IntStream extends BaseStream<Integer, IntStream> {
     long count();
 
     OptionalDouble average();
+
+    IntSummaryStatistics summaryStatistics();
 
     boolean anyMatch(IntPredicate predicate);
 
@@ -68,34 +99,89 @@ public interface IntStream extends BaseStream<Integer, IntStream> {
 
     OptionalInt findAny();
 
-    static IntStream empty() {
-        return new IntPipeline(new ReferencePipeline<Integer>(java.util.Spliterators.emptySpliterator(), false));
+    LongStream asLongStream();
+
+    DoubleStream asDoubleStream();
+
+    Stream<Integer> boxed();
+
+    @Override
+    IntStream sequential();
+
+    @Override
+    IntStream parallel();
+
+    @Override
+    PrimitiveIterator.OfInt iterator();
+
+    @Override
+    Spliterator.OfInt spliterator();
+
+    static Builder builder() {
+        return new Sources.IntBuilder();
     }
 
-    static IntStream of(int value) {
-        return jOf(new int[] {value}, 0, 1);
+    static IntStream empty() {
+        return StreamSupport.intStream(Spliterators.emptyIntSpliterator(), false);
+    }
+
+    static IntStream of(int t) {
+        return StreamSupport.intStream(new Sources.SingleIntSpliterator(t), false);
     }
 
     static IntStream of(int... values) {
-        return java.util.Arrays.stream(values);
+        return Arrays.stream(values);
     }
 
-    /** Arrays.stream's: not the JDK's API, a mod (built against the JDK) can't call it. */
-    static IntStream jOf(int[] array, int startInclusive, int endExclusive) {
-        java.util.Objects.requireNonNull(array);
-        if (startInclusive > endExclusive) throw new ArrayIndexOutOfBoundsException("origin(".concat(Integer.toString(startInclusive)).concat(") > fence(").concat(Integer.toString(endExclusive)).concat(")"));
-        if (startInclusive < 0) throw new ArrayIndexOutOfBoundsException(startInclusive);
-        if (endExclusive > array.length) throw new ArrayIndexOutOfBoundsException(endExclusive);
-        return new IntPipeline(new ReferencePipeline<Integer>(new Streams.PrimitiveArraySpliterator(array, null, startInclusive, endExclusive), false));
+    static IntStream iterate(int seed, IntUnaryOperator f) {
+        Objects.requireNonNull(f);
+        return StreamSupport.intStream(new Sources.IntIterateSpliterator(seed, null, f), false);
+    }
+
+    static IntStream iterate(int seed, IntPredicate hasNext, IntUnaryOperator next) {
+        Objects.requireNonNull(next);
+        Objects.requireNonNull(hasNext);
+        return StreamSupport.intStream(new Sources.IntIterateSpliterator(seed, hasNext, next), false);
+    }
+
+    static IntStream generate(IntSupplier s) {
+        Objects.requireNonNull(s);
+        return StreamSupport.intStream(new Sources.IntGenerateSpliterator(s), false);
     }
 
     static IntStream range(int startInclusive, int endExclusive) {
         if (startInclusive >= endExclusive) return empty();
-        return new IntPipeline(new ReferencePipeline<Integer>(new Streams.RangeSpliterator(startInclusive, endExclusive, true), false));
+        return StreamSupport.intStream(new Sources.IntRangeSpliterator(startInclusive, endExclusive - 1), false);
     }
 
     static IntStream rangeClosed(int startInclusive, int endInclusive) {
         if (startInclusive > endInclusive) return empty();
-        return new IntPipeline(new ReferencePipeline<Integer>(new Streams.RangeSpliterator(startInclusive, (long) endInclusive + 1, true), false));
+        return StreamSupport.intStream(new Sources.IntRangeSpliterator(startInclusive, endInclusive), false);
+    }
+
+    static IntStream concat(IntStream a, IntStream b) {
+        Objects.requireNonNull(a);
+        Objects.requireNonNull(b);
+        Spliterator.OfInt sa = a.spliterator();
+        Spliterator.OfInt sb = b.spliterator();
+        return StreamSupport.intStream(new Sources.IntConcatSpliterator(sa, sb), a.isParallel() || b.isParallel())
+                .onClose(() -> StreamControl.closeBoth(a, b));
+    }
+
+    interface Builder extends IntConsumer {
+        @Override
+        void accept(int t);
+
+        default Builder add(int t) {
+            accept(t);
+            return this;
+        }
+
+        IntStream build();
+    }
+
+    @FunctionalInterface
+    interface IntMapMultiConsumer {
+        void accept(int value, IntConsumer ic);
     }
 }

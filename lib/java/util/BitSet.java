@@ -274,4 +274,48 @@ public class BitSet implements Cloneable, java.io.Serializable {
         b.append('}');
         return b.toString();
     }
+
+    public java.util.stream.IntStream stream() {
+        return java.util.stream.StreamSupport.intStream(new BitSpliterator(), false);
+    }
+
+    private final class BitSpliterator implements Spliterator.OfInt {
+        private int nextIndex;
+        private boolean done;
+
+        @Override
+        public boolean tryAdvance(java.util.function.IntConsumer action) {
+            Objects.requireNonNull(action);
+            if (done) return false;
+            int bit = nextSetBit(nextIndex);
+            if (bit < 0) {
+                done = true;
+                return false;
+            }
+            if (bit == Integer.MAX_VALUE) done = true;
+            else nextIndex = bit + 1;
+            action.accept(bit);
+            return true;
+        }
+
+        @Override
+        public Spliterator.OfInt trySplit() {
+            return null;
+        }
+
+        @Override
+        public long estimateSize() {
+            return done ? 0L : cardinality();
+        }
+
+        @Override
+        public int characteristics() {
+            return Spliterator.ORDERED | Spliterator.DISTINCT | Spliterator.SORTED | Spliterator.SIZED;
+        }
+
+        @Override
+        public Comparator<? super Integer> getComparator() {
+            return null;
+        }
+    }
 }

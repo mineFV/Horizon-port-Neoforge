@@ -3,10 +3,8 @@ package java.util;
 import java.util.function.Consumer;
 
 /**
- * The model of java.util.Spliterator, for streams run one element after another: the spliterators of the model's
- * collections don't split (trySplit gives null, which the API allows). Of the primitive kinds, OfInt is here with its
- * defaults as the API specifies them, for the game's libraries' int spliterators (fastutil's IntSpliterator); OfLong
- * and OfDouble aren't, and the model's IntStream doesn't give an OfInt.
+ * The model of java.util.Spliterator, with its primitive subinterfaces OfPrimitive, OfInt, OfLong and OfDouble
+ * and their defaults as the API specifies them.
  */
 public interface Spliterator<T> {
     int ORDERED = 0x00000010;
@@ -84,6 +82,70 @@ public interface Spliterator<T> {
             } else {
                 Objects.requireNonNull(action);
                 forEachRemaining((java.util.function.IntConsumer) action::accept);
+            }
+        }
+    }
+
+    /** A spliterator of longs: a Consumer that isn't a LongConsumer gets them boxed. */
+    interface OfLong extends OfPrimitive<Long, java.util.function.LongConsumer, OfLong> {
+        @Override
+        OfLong trySplit();
+
+        @Override
+        boolean tryAdvance(java.util.function.LongConsumer action);
+
+        @Override
+        default void forEachRemaining(java.util.function.LongConsumer action) {
+            do {
+            } while (tryAdvance(action));
+        }
+
+        @Override
+        default boolean tryAdvance(Consumer<? super Long> action) {
+            if (action instanceof java.util.function.LongConsumer) return tryAdvance((java.util.function.LongConsumer) action);
+            Objects.requireNonNull(action);
+            return tryAdvance((java.util.function.LongConsumer) action::accept);
+        }
+
+        @Override
+        default void forEachRemaining(Consumer<? super Long> action) {
+            if (action instanceof java.util.function.LongConsumer) {
+                forEachRemaining((java.util.function.LongConsumer) action);
+            } else {
+                Objects.requireNonNull(action);
+                forEachRemaining((java.util.function.LongConsumer) action::accept);
+            }
+        }
+    }
+
+    /** A spliterator of doubles: a Consumer that isn't a DoubleConsumer gets them boxed. */
+    interface OfDouble extends OfPrimitive<Double, java.util.function.DoubleConsumer, OfDouble> {
+        @Override
+        OfDouble trySplit();
+
+        @Override
+        boolean tryAdvance(java.util.function.DoubleConsumer action);
+
+        @Override
+        default void forEachRemaining(java.util.function.DoubleConsumer action) {
+            do {
+            } while (tryAdvance(action));
+        }
+
+        @Override
+        default boolean tryAdvance(Consumer<? super Double> action) {
+            if (action instanceof java.util.function.DoubleConsumer) return tryAdvance((java.util.function.DoubleConsumer) action);
+            Objects.requireNonNull(action);
+            return tryAdvance((java.util.function.DoubleConsumer) action::accept);
+        }
+
+        @Override
+        default void forEachRemaining(Consumer<? super Double> action) {
+            if (action instanceof java.util.function.DoubleConsumer) {
+                forEachRemaining((java.util.function.DoubleConsumer) action);
+            } else {
+                Objects.requireNonNull(action);
+                forEachRemaining((java.util.function.DoubleConsumer) action::accept);
             }
         }
     }

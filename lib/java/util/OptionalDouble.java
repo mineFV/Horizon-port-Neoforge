@@ -80,4 +80,8 @@ public final class OptionalDouble {
     public String toString() {
         return isPresent ? "OptionalDouble[".concat(String.valueOf(value)).concat("]") : "OptionalDouble.empty";
     }
+
+    public java.util.stream.DoubleStream stream() {
+        return isPresent ? java.util.stream.DoubleStream.of(value) : java.util.stream.DoubleStream.empty();
+    }
 }

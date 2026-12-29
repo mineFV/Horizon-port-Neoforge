@@ -9,10 +9,13 @@ Messages of the exceptions the model throws follow the JDK the tests run on (`te
 them with the real thing. Two are known to differ, and say so in the module: a NullPointerException has no
 message (the JDK builds one from the bytecode), nor has a ClassCastException (the JDK's names class loaders).
 
-Collections are written from how the JDK's behave, where a program can see it: a HashMap (and HashSet,
-LinkedHashMap's table) iterates in the JDK's order, from the same table sizes, hash spreading, bins, growth and
-splits, and computeIfAbsent, compute and merge put a new key at the start of its bin as the JDK's do. What differs,
-and why:
+Collections are written from how the JDK's behave, where a program can see it: a HashMap (backed by an
+index-addressed Cell array, parallel next-slot indices, and power-of-two bucket heads, avoiding object cycles while
+serving live Map.Entry instances directly; shared by HashSet and extended by LinkedHashMap with parallel prev/next
+index arrays) iterates in the JDK's order, from the same table sizes, hash spreading, bins, growth and splits, pre-64
+bin-length resizing, and computeIfAbsent, compute and merge putting a new key at the start of its bin as the JDK's
+do. EnumMap uses ordinal-indexed value and presence arrays; EnumSet uses a single unified class (OrdinalSet) over a
+long[] of words for any number of enum constants, both with weakly consistent iterators. What differs, and why:
 
 - a bin of nine keys or more in a table of 64 or more is a red-black tree in the JDK, which iterates its root
   first; the model keeps it a list. The JDK's tree orders keys of no common Comparable class by their class names
@@ -24,20 +27,29 @@ and why:
 - a sublist of List.of is a copy (the JDK's is a view; neither can change), and the views Collections'
   unmodifiable maps give of their entries are new objects each time they are iterated.
 
-Streams run as the JDK runs a sequential one, where a program can see it: each element goes through every stage
-before the next comes in, sorted takes them all in first, a short-circuiting operation (anyMatch, findFirst...)
-stops asking for more; count and toArray of a stream whose size is known without running its stages don't run
-them (a peek isn't called) or ask the generator for the array first; a collection is read when the terminal
-operation starts, and ArrayList's and HashMap's spliterators check modCount where the JDK's do (after each
-element for tryAdvance, after all for forEachRemaining). What differs, and why:
+Streams (Stream, IntStream, LongStream, DoubleStream, StreamSupport, Collectors and the summary statistics) chain
+push-driven stage takers from the terminal operation back to the source, and run as the JDK runs a sequential
+stream, where a program can see it: each element goes through every stage before the next comes in (including
+mapMulti callbacks invoking downstream stages synchronously inside accept), sorted takes them all in first,
+short-circuiting operations (anyMatch, findFirst, limit, takeWhile...) stop asking for more, flatMap closes each
+inner stream it opens, close handlers run in registration order with later exceptions suppressed, count and toArray
+of a stream whose size is known without running its stages don't run them (a peek isn't called) or ask the
+generator for the array first, double sums and averages use Kahan compensation with plain-sum infinity fallback as
+the JDK's do, a collection is read when the terminal operation starts, and ArrayList's and HashMap's spliterators
+check modCount where the JDK's do (after each element for tryAdvance, after all for forEachRemaining). Derived
+stream spliterators and iterators advance one source element at a time through the chain into a small queue,
+preserving the JDK's call order, characteristics (including SUBSIZED where the source has it), and size estimates.
+Primitive streams give PrimitiveIterator (OfInt, OfLong, OfDouble) and Spliterator (OfInt, OfLong, OfDouble);
+Spliterators (empty, array, collection, iterator, unknown-size, primitive, iterator adapters, and
+Abstract*Spliterator) split arrays, batches (unsized when the source size is unknown) and ranges, and ArrayDeque,
+Random, BitSet, OptionalInt/Long/Double and Arrays provide their streams and spliterators. What differs, and why:
 
 - a parallel stream runs one element after another: one of the runs a parallel stream allows;
-- the spliterators don't split (trySplit gives null, which the API allows), and an IntStream's or LongStream's
-  iterator and spliterator are of boxes: PrimitiveIterator (OfInt, OfLong, OfDouble), Spliterator.OfInt and
-  ListIterator are modelled as interfaces with the API's defaults, for the game's libraries' int lists (fastutil's),
-  but the model's own streams and lists don't give them (List.listIterator isn't modelled);
+- ArrayList's and HashMap's spliterators and derived stream spliterators don't split (trySplit gives null, which
+  the API allows); ListIterator is modelled as an interface with the API's defaults for the game's libraries
+  (fastutil's), while List.listIterator isn't modelled;
 - a stream's stages have classes of the model's (getClass names them differently);
-- Collectors.toUnmodifiableSet keeps Set.of's order (see above).
+- Collectors.toUnmodifiableSet and toUnmodifiableMap keep Set.of's and Map.of's order (see above).
 
 Elsewhere, where the model makes one of the runs the JDK allows rather than the JDK's own: a WeakReference (soft,
 phantom) is never cleared by the collector (its object stays alive as long as it does), and nothing is ever put in
@@ -92,10 +104,11 @@ where it isn't or can't be told, as another system than a Unix one is. Files: is
 refused where the system refuses (the JDK's exceptions aren't made). Not modelled: the rest of Files, the file system,
 subpath, startsWith, endsWith, relativize, URIs, File.
 
-A TreeMap (and TreeSet) is CLR's red-black tree, as the JDK's: the same keys put and removed in the same order make
-the same tree, and the comparator is asked about the same pairs (the test counts them). A TreeMap made from a
-sorted map is built one put at a time here, where the JDK builds it balanced at once: the same map, other pairs
-compared.
+A TreeMap (and TreeSet, backed by a NavigableMap) is an index-addressed AVL tree (no reference cycles between nodes;
+deleting a two-child node swaps slot links with its in-order successor). Its observable results, order, views
+(subMap, headMap, tailMap, descendingMap, reversed, navigableKeySet, descendingKeySet — all views served by one
+range-and-direction class), exceptions and spliterators match the JDK's; the comparator may be asked about other
+pairs than the JDK's red-black tree asks. A TreeMap made from a sorted map is built one put at a time here.
 
 A started Thread is a thread of the system's, which runs run() as its current thread; Object.wait and notify go
 by the monitors' table (notify wakes every waiter: for all but one, a wake-up of their own, which Java allows). A
@@ -112,12 +125,15 @@ to run once and cancel what runs again and again; shut down at once, they hand b
 order it was due: the JDK's order isn't checked past two). Not modelled: their policies, interrupts (cancelling a task
 that runs, asking to interrupt it, refuses).
 
-A SequencedMap's first entry and a LinkedHashMap's last, taken or removed, are copies that can't be set
-(jdk.internal.util.NullableKeyValueHolder, "not supported"), as the JDK's defaults give them on Java 21 and 25 alike.
-Its values, keys and entries as sequenced views (2026-12-22, for Mekanism's module containers) are those defaults' own,
-SequencedMapView, which call the map's views and refuse adding, observed on both; a LinkedHashMap's too, where the JDK
-gives its values(), keySet() and entrySet() themselves (addAll of nothing is refused here, and `==` tells them apart).
-Not modelled: reversed, and getLast, whose default goes through it.
+A SequencedMap's first and last entries, taken or removed, are copies that can't be set
+(jdk.internal.util.NullableKeyValueHolder, "not supported"), as the JDK's defaults give them on Java 21 and 25 alike
+(TreeMap's own navigable entry methods return AbstractMap.SimpleImmutableEntry, whose setValue throws with no
+message, as the JDK's do). LinkedHashMap implements putFirst, putLast, reversed(), access order, removeEldestEntry,
+and returns its own sequenced keySet(), values() and entrySet() views (`==` holds); LinkedHashSet implements
+addFirst, addLast, getFirst, getLast, removeFirst, removeLast and reversed(). Other SequencedMap implementations use
+SequencedMapView for their default sequenced views. List.reversed(), Deque.reversed(), LinkedList.reversed(), and
+the default SortedMap.reversed()/SortedSet.reversed() (for non-navigable sorted collections) aren't modelled and
+throw UnsupportedOperationException.
 
 java.time (2026-11-26 and 2026-12-22, for Mekanism's holidays): Month's twelve constants and their numbers; LocalDate, a
 date of the ISO calendar from its year, month and day or from the days since 1970, what it says of itself, its order,
@@ -150,14 +166,36 @@ dependent that completes in turn, before the stage's remaining ones, the first a
 CompletionException where the JDK's does, and reports them as its join and get do. Async tasks run each on a thread
 of their own: what the JDK does when its common pool has no parallelism.
 
-String.split is the JDK's fast path alone (a separator of one plain character, or a backslash and one that isn't a
-letter nor a digit): the translator lets a call in only when its separator is such a constant, loaded just before
-the call. Regular expressions aren't modelled.
+java.util.regex (Pattern, Matcher, MatchResult, PatternSyntaxException) implements Java SE 21's public API with a
+compiler to flat bytecode and an iterative heap-stacked backtracking VM (no recursion over the input length, so a
+long text fits a Rust thread's stack): groups (numbered and named), flags and inline modifiers, regions, transparent
+and anchoring bounds, hitEnd and requireEnd, lookahead and lookbehind (bounded and unbounded), atomic groups,
+backreferences, character classes with nesting and intersection, POSIX and Unicode properties from `lib/`'s own
+`Character`, replacements, splits (`split`, `splitWithDelimiters`, `splitAsStream`), `results()`, and the JDK's
+`PatternSyntaxException` descriptions and indices. Compared with Java 21's on every pattern of one to four signs of
+twenty, of five signs of eight, and on random ones (900 000 answers; what is left is below), and translated to Rust in
+`test/translate/` (`Patterns`). Not modelled
+(throws `UnsupportedOperationException`): `Pattern.CANON_EQ`, `\N{...}` character names, `\b{g}`, Unicode scripts
+(`\p{IsLatin}`, `\p{sc=...}`) and blocks (`\p{InGreek}`, `\p{blk=...}`), binary properties absent from `lib/`'s
+`Character` (`IsIdeographic`, `IsEmoji*`, `IsExtended_Pictographic`), and the `Character` predicates it lacks
+(`javaMirrored`, `javaIdeographic`, `javaJavaIdentifier*`, `javaUnicodeIdentifier*`, `javaIdentifierIgnorable`).
+`Matcher.appendReplacement(StringBuffer, String)` and `appendTail(StringBuffer)` are omitted (`StringBuffer` isn't
+in `lib/`). What may differ: `\X` follows UAX #29's core rules from `Character.getType` and code-point ranges (CRLF,
+controls, Hangul, combining marks, variation selectors, regional indicators, basic ZWJ emoji) without full
+`Grapheme_Cluster_Break` or `Indic_Conjunct_Break` tables, so exotic Indic conjuncts or ZWJ sequences may differ;
+`Pattern.namedGroups()` iterates in `HashMap` order rather than the JDK's salted immutable map order; when an
+atomic group `(?>...)` holding a capturing group sits inside a failing repetition branch, the group's last captured
+span can differ on inputs where an earlier search start also reached that branch and failed; and so can a group's that
+an empty turn of a loop captures again by naming itself (`(?=(c|\1*+[^a])){1,2}`: five answers of 670 000).
 
-Not modelled: toArray's runtime types beyond copying an array's own class, Class.getComponentType, limit, skip,
-takeWhile, dropWhile, iterate, generate, DoubleStream, list iterators, reversed views, the views of sorted maps
-and sets (headMap, subSet, descendingMap...), the other concurrent collections, interrupts, cached thread pools,
-CompletableFuture's Async stages, timeouts and either stages.
+String.split looks for a separator of one plain character by itself (a backslash and a sign that isn't a letter nor a
+digit is one too), and has a Pattern split at any other; `matches`, `replaceFirst`, `replaceAll` and
+`splitWithDelimiters` are Pattern's.
+
+Not modelled: toArray's runtime types beyond copying an array's own class, Class.getComponentType, Stream.gather
+and Gatherers, Collectors.groupingByConcurrent, Collectors.toConcurrentMap, list iterators, reversed views of lists
+and deques, the other concurrent collections, interrupts, cached thread pools, CompletableFuture's Async stages,
+timeouts and either stages.
 
 
 A class's loader (Class.getClassLoader) is one object, the mod's, for the mod's own classes and the threads' context

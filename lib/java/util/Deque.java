@@ -57,4 +57,9 @@ public interface Deque<E> extends Queue<E>, SequencedCollection<E> {
     Iterator<E> iterator();
 
     Iterator<E> descendingIterator();
+
+    @Override
+    default Deque<E> reversed() {
+        throw new UnsupportedOperationException("Deque.reversed isn't modelled (horizon-port-neoforge)");
+    }
 }

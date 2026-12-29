@@ -210,7 +210,7 @@ final class Reflection {
                 .append("        _ => return Err(jexception(JID_UNSUPPORTED, Some(\"no field of that number (horizon-port-neoforge)\"))),\n    })\n}\n");
         Map<Character, String> gives = Map.of('V', "()", 'I', "i32", 'J', "i64", 'F', "f32", 'D', "f64", 'A', "Ref");
         calls.forEach((k, text) -> b.append("\n/// A method of these called, its one parameter the value of its kind.\n#[allow(dead_code, unused_variables, clippy::too_many_arguments)]\nfn jmember_call_").append(Character.toLowerCase(k))
-                .append("(i: i32, on: Ref, a: Ref, n: i32, l: i64, f: f32, d: f64) -> JR<").append(gives.get(k)).append("> {\n    match i {\n").append(text)
+                .append("(i: i32, on: &Ref, a: &Ref, n: i32, l: i64, f: f32, d: f64) -> JR<").append(gives.get(k)).append("> {\n    match i {\n").append(text)
                 .append("        _ => Err(jexception(JID_UNSUPPORTED, Some(\"no method of that number (horizon-port-neoforge)\"))),\n    }\n}\n"));
         b.append("\n/// Class.forName's: a class's id, once it is initialized; 0 for one that isn't among these.\n#[allow(dead_code)]\nfn jclass_named(name: &str) -> JR<u32> {\n    match name {\n").append(named)
                 .append("        _ => Ok(0),\n    }\n}\n");

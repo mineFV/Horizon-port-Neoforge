@@ -203,7 +203,7 @@ fn main() {
         p("casts", n.to_string(), show(shapes__casts(n)));
         p("arrays", n.to_string(), show(shapes__arrays(n)));
         p("same", n.to_string(), show(shapes__same(n)));
-        p("callNever", n.to_string(), show(shapes__call_never(None, n)));
+        p("callNever", n.to_string(), show(shapes__call_never(&None, n)));
     }
     // The game's positions and directions, through the translator's stand-ins (game/).
     for a in INTS {
@@ -302,6 +302,9 @@ fn main() {
     for n in 0..16 {
         p("odds", n.to_string(), text(odds__odds(n)));
     }
+    for n in 0..=167 {
+        p("regex", n.to_string(), text(patterns__patterns(n)));
+    }
     for n in 0..9 {
         p("named", n.to_string(), text(named__named(n)));
     }
@@ -374,12 +377,18 @@ fn main() {
         p("turned", f(angle), both);
     }
     if let Ok(made) = std::env::var("HORIZONNEO_MADE") {
-        p("made", String::new(), text(folders__made(jstring(&made))));
+        p("made", String::new(), text(folders__made(&jstring(&made))));
     }
     for n in [1, 2, 5, 100] {
         p("ring", n.to_string(), show(rings__ring(n)));
         p("mixed", n.to_string(), text(rings__mixed(n)));
     }
+    for n in [0, 1, 4] {
+        p("loopHandler", n.to_string(), text(moves__loop_handler(n)));
+        p("reassigned", n.to_string(), text(moves__reassigned(n)));
+    }
+    p("twoThreads", "200".to_string(), text(moves__two_threads(200)));
+    p("allArrays", String::new(), text(moves__all_arrays()));
     std::thread::Builder::new().stack_size(1 << 20).spawn(cycles).unwrap().join().unwrap();
 }
 
@@ -402,7 +411,7 @@ fn cycles() {
     assert_eq!((rings__kept().ok(), rings__arrayed().ok()), (Some(4950), Some(45)));
     let mixed = text(rings__mixed(50));
     jcollect(true);
-    assert_eq!((gone("LinkedHashMap$Entry"), gone("TreeMap$Entry"), gone("Rings$Whole"), gone("Rings$Part")), (50, 50, 1, 50));
+    assert_eq!((gone("LinkedList$Node"), gone("Rings$Whole"), gone("Rings$Part")), (50, 1, 50));
     assert_eq!(text(rings__mixed(50)), mixed);
     // As the bridge does it, between two calls: looked at once they are many, never more of them than that.
     for _ in 0..300 {
