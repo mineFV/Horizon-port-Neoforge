@@ -77,8 +77,25 @@ public class SoundEngine {
     }
 
     /** Those that change as they go do; those that are over are let go. */
+    /** Those that begin later, and in how many ticks. */
+    private final java.util.Map<SoundInstance, Integer> later = new java.util.LinkedHashMap<>();
+
+    public void playDelayed(SoundInstance sound, int delay) {
+        later.put(sound, delay);
+    }
+
     public void tick(boolean isGamePaused) {
-        if (isGamePaused || instanceToChannel.isEmpty()) return;
+        if (isGamePaused) return;
+        for (SoundInstance sound : new ArrayList<>(later.keySet())) {
+            int left = later.get(sound) - 1;
+            if (left > 0) {
+                later.put(sound, left);
+                continue;
+            }
+            later.remove(sound);
+            play(sound);
+        }
+        if (instanceToChannel.isEmpty()) return;
         for (SoundInstance sound : new ArrayList<>(instanceToChannel.keySet())) {
             HorizonPlayed played = (HorizonPlayed) instanceToChannel.get(sound);
             if (played == null) continue;

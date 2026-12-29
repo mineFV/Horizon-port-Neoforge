@@ -37,6 +37,9 @@ public interface Holder<T> extends IHolderExtension<T> {
         return unwrapKey().map(k -> k.location().toString()).orElse("[unregistered]");
     }
 
+    /** Whether one of that owner may write it by its name: one alone anywhere, a registry's in its own. */
+    boolean canSerializeIn(HolderOwner<T> owner);
+
     /** Whether its value is in a tag, as the tags were given (HorizonTags). */
     boolean is(net.minecraft.tags.TagKey<T> tag);
 
@@ -67,6 +70,13 @@ public interface Holder<T> extends IHolderExtension<T> {
         public net.minecraft.resources.ResourceKey<T> key() {
             if (key == null) throw new IllegalStateException("Trying to access unbound value '" + value + "' from registry " + net.neoforged.neoforge.registries.HorizonRegistries.intrusiveOwner(value));
             return key;
+        }
+
+        @Override
+        public boolean canSerializeIn(HolderOwner<T> owner) {
+            // Its registry's; an owner that isn't one of a registry's lookup may be a mod's own.
+            if (owner instanceof HolderLookup.RegistryLookup<?> lookup) return key != null && lookup.key().location().equals(key.registry());
+            return owner != null;
         }
 
         @Override
@@ -151,6 +161,11 @@ public interface Holder<T> extends IHolderExtension<T> {
 
     /** The stand-in for Holder.Direct: a value alone. Observed (RegistryCodecProbe): no key, no tag, bound, its text. */
     record Direct<T>(T value) implements Holder<T> {
+        @Override
+        public boolean canSerializeIn(HolderOwner<T> owner) {
+            return true;
+        }
+
         @Override
         public Kind kind() {
             return Kind.DIRECT;

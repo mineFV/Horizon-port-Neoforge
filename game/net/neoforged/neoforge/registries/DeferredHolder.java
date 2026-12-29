@@ -68,6 +68,11 @@ public class DeferredHolder<R, T extends R> implements Holder<R>, Supplier<T> {
     }
 
     @Override
+    public boolean canSerializeIn(net.minecraft.core.HolderOwner<R> owner) {
+        return !(owner instanceof net.minecraft.core.HolderLookup.RegistryLookup<?> lookup) ? owner != null : lookup.key().location().equals(getKey().registry());
+    }
+
+    @Override
     public java.util.Optional<ResourceKey<R>> unwrapKey() {
         return java.util.Optional.of(key);
     }

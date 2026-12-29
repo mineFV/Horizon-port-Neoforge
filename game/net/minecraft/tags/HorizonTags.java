@@ -54,6 +54,7 @@ public final class HorizonTags {
         }
         TAGS.put(registry, tags);
         if (whole) WHOLE.add(registry);
+        else WHOLE.remove(registry);
         version++;
     }
 

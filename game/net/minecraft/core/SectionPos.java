@@ -76,4 +76,116 @@ public class SectionPos extends Vec3i {
     public static SectionPos of(net.minecraft.world.level.ChunkPos chunkPos, int y) {
         return of(chunkPos.x, y, chunkPos.z);
     }
+
+    @Override
+    public SectionPos offset(int dx, int dy, int dz) {
+        return dx == 0 && dy == 0 && dz == 0 ? this : of(x() + dx, y() + dy, z() + dz);
+    }
+
+    // ---- one as a number (the protocol's own form of it), and a block of one as a short one (compared: probe/PointsProbe)
+
+    public static long asLong(int x, int y, int z) {
+        return (x & 4194303L) << 42 | (z & 4194303L) << 20 | y & 1048575L;
+    }
+
+    public static long asLong(net.minecraft.core.BlockPos blockPos) {
+        return asLong(blockToSectionCoord(blockPos.getX()), blockToSectionCoord(blockPos.getY()), blockToSectionCoord(blockPos.getZ()));
+    }
+
+    public long asLong() {
+        return asLong(getX(), getY(), getZ());
+    }
+
+    public static SectionPos of(long packed) {
+        return of(x(packed), y(packed), z(packed));
+    }
+
+    public static SectionPos of(Position position) {
+        return of(posToSectionCoord(position.x()), posToSectionCoord(position.y()), posToSectionCoord(position.z()));
+    }
+
+    public static long offset(long packed, Direction direction) {
+        return offset(packed, direction.getStepX(), direction.getStepY(), direction.getStepZ());
+    }
+
+    public static long offset(long packed, int dx, int dy, int dz) {
+        return asLong(x(packed) + dx, y(packed) + dy, z(packed) + dz);
+    }
+
+    /** Of a block, its section. */
+    public static long blockToSection(long levelPos) {
+        return asLong(blockToSectionCoord(net.minecraft.core.BlockPos.getX(levelPos)), blockToSectionCoord(net.minecraft.core.BlockPos.getY(levelPos)), blockToSectionCoord(net.minecraft.core.BlockPos.getZ(levelPos)));
+    }
+
+    public static long getZeroNode(int x, int z) {
+        return getZeroNode(asLong(x, 0, z));
+    }
+
+    public static long getZeroNode(long pos) {
+        return pos & -1048576L;
+    }
+
+    public static short sectionRelativePos(net.minecraft.core.BlockPos pos) {
+        return (short) (sectionRelative(pos.getX()) << 8 | sectionRelative(pos.getZ()) << 4 | sectionRelative(pos.getY()));
+    }
+
+    public static int sectionRelativeX(short x) {
+        return x >>> 8 & 15;
+    }
+
+    public static int sectionRelativeY(short y) {
+        return y & 15;
+    }
+
+    public static int sectionRelativeZ(short z) {
+        return z >>> 4 & 15;
+    }
+
+    public int relativeToBlockX(short x) {
+        return minBlockX() + sectionRelativeX(x);
+    }
+
+    public int relativeToBlockY(short y) {
+        return minBlockY() + sectionRelativeY(y);
+    }
+
+    public int relativeToBlockZ(short z) {
+        return minBlockZ() + sectionRelativeZ(z);
+    }
+
+    public net.minecraft.core.BlockPos relativeToBlockPos(short pos) {
+        return new net.minecraft.core.BlockPos(relativeToBlockX(pos), relativeToBlockY(pos), relativeToBlockZ(pos));
+    }
+
+    public int minBlockX() {
+        return sectionToBlockCoord(x());
+    }
+
+    public int maxBlockX() {
+        return sectionToBlockCoord(x(), 15);
+    }
+
+    public int minBlockY() {
+        return sectionToBlockCoord(y());
+    }
+
+    public int maxBlockY() {
+        return sectionToBlockCoord(y(), 15);
+    }
+
+    public int minBlockZ() {
+        return sectionToBlockCoord(z());
+    }
+
+    public int maxBlockZ() {
+        return sectionToBlockCoord(z(), 15);
+    }
+
+    public net.minecraft.core.BlockPos center() {
+        return origin().offset(8, 8, 8);
+    }
+
+    public net.minecraft.world.level.ChunkPos chunk() {
+        return new net.minecraft.world.level.ChunkPos(x(), z());
+    }
 }

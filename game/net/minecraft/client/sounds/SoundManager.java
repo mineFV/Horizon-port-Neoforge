@@ -88,6 +88,10 @@ public class SoundManager extends SimplePreparableReloadListener {
         soundEngine.play(sound);
     }
 
+    public void playDelayed(SoundInstance sound, int delay) {
+        soundEngine.playDelayed(sound, delay);
+    }
+
     public void stop() {
         soundEngine.stopAll();
     }

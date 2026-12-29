@@ -22,6 +22,38 @@ public abstract class ByteBuf implements io.netty.util.ReferenceCounted, Compara
 
     public abstract double readDouble();
 
+    public abstract ByteBuf writeShort(int value);
+
+    public abstract short readShort();
+
+    public abstract int readUnsignedShort();
+
+    public abstract short readUnsignedByte();
+
+    public abstract ByteBuf writeChar(int value);
+
+    public abstract char readChar();
+
+    public abstract ByteBuf writeInt(int value);
+
+    public abstract int readInt();
+
+    public abstract long readUnsignedInt();
+
+    public abstract ByteBuf writeLong(long value);
+
+    public abstract long readLong();
+
+    public abstract ByteBuf writeFloat(float value);
+
+    public abstract float readFloat();
+
+    public abstract ByteBuf writeBytes(byte[] src);
+
+    public abstract ByteBuf readBytes(byte[] dst);
+
+    public abstract boolean isReadable();
+
     @Override
     public ByteBuf asByteBuf() {
         return this;
