@@ -49,6 +49,39 @@ public final class HorizonItemLooks {
         return true;
     }
 
+    /**
+     * What an item is drawn as where the mod's own code made its model (a loader of its own, ModelEvent.ModifyBakingResult): the faces of the one that stack takes (ItemOverrides), as it is
+     * shown there (`display`), held by this client's player (`local`) who uses it or not, written down (HorizonPainter); false: its model is as its file has it, which Horizon draws.
+     */
+    public static boolean made(ItemStack stack, String display, boolean local, boolean using, int remaining, int seed) {
+        Minecraft client = Minecraft.getInstance();
+        ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        net.minecraft.client.resources.model.BakedModel model = client.getModelManager().getModel(net.minecraft.client.resources.model.ModelResourceLocation.inventory(id));
+        if (model instanceof net.minecraft.client.resources.model.SimpleBakedModel && model.getOverrides() == net.minecraft.client.renderer.block.model.ItemOverrides.EMPTY) return false;
+        LocalPlayer holder = local || using ? client.player : null;
+        if (holder != null) holder.horizonUses(stack, using, remaining);
+        try {
+            model = model.getOverrides().resolve(model, stack, client.level, holder, seed);
+        } finally {
+            if (holder != null) holder.horizonUses(null, false, 0);
+        }
+        if (model == null) model = client.getModelManager().getMissingModel();
+        ItemDisplayContext shown = ItemDisplayContext.NONE;
+        for (ItemDisplayContext one : ItemDisplayContext.values()) if (one.getSerializedName().equals(display)) shown = one;
+        // From the corner of its model, where its game turns it about its middle.
+        PoseStack pose = new PoseStack();
+        pose.translate(0.5F, 0.5F, 0.5F);
+        model = model.applyTransform(shown, pose, shown == ItemDisplayContext.FIRST_PERSON_LEFT_HAND || shown == ItemDisplayContext.THIRD_PERSON_LEFT_HAND);
+        pose.translate(-0.5F, -0.5F, -0.5F);
+        for (net.minecraft.client.resources.model.BakedModel pass : model.getRenderPasses(stack, true)) {
+            for (net.minecraft.client.renderer.RenderType type : pass.getRenderTypes(stack, true)) {
+                net.minecraft.client.renderer.entity.ItemRenderer.HORIZON.renderModelLists(pass, stack, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, pose, HorizonPainter.CLIENT.getBuffer(type));
+            }
+        }
+        HorizonPainter.CLIENT.endBatch();
+        return true;
+    }
+
     /** That stack with some energy in it, and so much of the water it holds (of HEIGHTS), for every piece its renderer may draw. */
     public static ItemStack filled(ItemStack stack, int height) {
         IEnergyStorage energy = stack.getCapability(Capabilities.EnergyStorage.ITEM);

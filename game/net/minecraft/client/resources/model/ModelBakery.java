@@ -17,8 +17,9 @@ import net.minecraft.resources.ResourceLocation;
 public class ModelBakery {
     public static final ResourceLocation MISSING_MODEL_LOCATION = ResourceLocation.withDefaultNamespace("builtin/missing");
     public static final ModelResourceLocation MISSING_MODEL_VARIANT = new ModelResourceLocation(MISSING_MODEL_LOCATION, "missing");
-    /** The model whose items are their flat textures given a depth: never baked here. */
+    /** The model whose items are their flat textures given a depth (ItemModelGenerator). */
     public static final BlockModel GENERATION_MARKER = marker("generation marker");
+    private static final net.minecraft.client.renderer.block.model.ItemModelGenerator FLAT = new net.minecraft.client.renderer.block.model.ItemModelGenerator();
     public static final BlockModel BLOCK_ENTITY_MARKER = marker("block entity marker");
 
     private static final String MISSING_MODEL_MESH = "{\"textures\":{\"particle\":\"missingno\",\"missingno\":\"missingno\"},\"elements\":[{\"from\":[0,0,0],\"to\":[16,16,16],\"faces\":{"
@@ -145,7 +146,9 @@ public class ModelBakery {
 
         @Override
         public BakedModel bakeUncached(UnbakedModel model, ModelState state, Function<Material, TextureAtlasSprite> sprites) {
-            if (model instanceof BlockModel block && block.getRootModel() == GENERATION_MARKER) throw net.minecraft.HorizonRefused.of("an item's flat model (minecraft:item/generated) baked");
+            if (model instanceof BlockModel block && block.getRootModel() == GENERATION_MARKER && !block.customData.hasCustomGeometry()) {
+                return FLAT.generateBlockModel(sprites, block).bake(this, block, sprites, state, false);
+            }
             return model.bake(this, sprites, state);
         }
     }

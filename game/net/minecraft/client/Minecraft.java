@@ -63,6 +63,8 @@ public class Minecraft extends net.minecraft.util.thread.ReentrantBlockableEvent
         return timer;
     }
 
+    public final net.minecraft.client.renderer.GameRenderer gameRenderer = new net.minecraft.client.renderer.GameRenderer(null);
+
     public SoundManager getSoundManager() {
         return SoundManager.HORIZON;
     }
@@ -72,9 +74,15 @@ public class Minecraft extends net.minecraft.util.thread.ReentrantBlockableEvent
         return atlas::getSprite;
     }
 
-    /** By the mouse: Horizon moves the focus itself. */
+    private InputType lastInput = InputType.MOUSE;
+
+    /** What was used last: the mouse, Tab or the arrows (HorizonScreens). */
     public InputType getLastInputType() {
-        return InputType.MOUSE;
+        return lastInput;
+    }
+
+    public void setLastInputType(InputType lastInputType) {
+        lastInput = lastInputType;
     }
 
     /** Its own screen closed (null) or changed for another of the mod's (HorizonScreens). */
@@ -147,4 +155,9 @@ public class Minecraft extends net.minecraft.util.thread.ReentrantBlockableEvent
 
     @Override
     public void close() {}
+
+    /** What it hears its server by: none before it is in a world. */
+    public net.minecraft.client.multiplayer.ClientPacketListener getConnection() {
+        return player == null ? null : player.connection;
+    }
 }

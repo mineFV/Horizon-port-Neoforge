@@ -73,6 +73,13 @@ public class EntityRenderDispatcher implements net.minecraft.server.packs.resour
         return camera.getPosition().distanceToSqr(x, y, z);
     }
 
+    /** How it is lit where it is: at its eyes. */
+    public final <E extends Entity> int getPackedLightCoords(E entity, float partialTicks) {
+        net.minecraft.core.BlockPos at = net.minecraft.core.BlockPos.containing(entity.getLightProbePosition(partialTicks));
+        int block = entity.isOnFire() ? 15 : entity.level().getBrightness(net.minecraft.world.level.LightLayer.BLOCK, at);
+        return net.minecraft.client.renderer.LightTexture.pack(block, entity.level().getBrightness(net.minecraft.world.level.LightLayer.SKY, at));
+    }
+
     public Quaternionf cameraOrientation() {
         return camera.rotation();
     }

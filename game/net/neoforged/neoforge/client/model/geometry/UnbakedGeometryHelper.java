@@ -33,7 +33,9 @@ public class UnbakedGeometryHelper {
     public static BakedModel bake(BlockModel blockModel, ModelBaker modelBaker, BlockModel owner, Function<Material, TextureAtlasSprite> spriteGetter, ModelState modelState, boolean guiLight3d) {
         IUnbakedGeometry<?> geometry = blockModel.customData.getCustomGeometry();
         if (geometry != null) return geometry.bake(blockModel.customData, modelBaker, spriteGetter, modelState, blockModel.getOverrides(modelBaker, owner, spriteGetter));
-        if (blockModel.getRootModel() == net.minecraft.client.resources.model.ModelBakery.GENERATION_MARKER) throw net.minecraft.HorizonRefused.of("an item's flat model (minecraft:item/generated) baked");
+        if (blockModel.getRootModel() == net.minecraft.client.resources.model.ModelBakery.GENERATION_MARKER) {
+            return new net.minecraft.client.renderer.block.model.ItemModelGenerator().generateBlockModel(spriteGetter, blockModel).bake(modelBaker, blockModel, spriteGetter, modelState, guiLight3d);
+        }
         ModelState turned = composeRootTransformIntoModelState(modelState, blockModel.customData.getRootTransform());
         return blockModel.bakeVanilla(modelBaker, owner, spriteGetter, turned, guiLight3d);
     }

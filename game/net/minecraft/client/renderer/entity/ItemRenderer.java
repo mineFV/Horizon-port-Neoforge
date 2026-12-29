@@ -44,6 +44,17 @@ public class ItemRenderer implements net.minecraft.server.packs.resources.Resour
         }
     }
 
+    /** Each side's faces, then those of none. */
+    public void renderModelLists(BakedModel model, ItemStack stack, int combinedLight, int combinedOverlay, PoseStack poseStack, VertexConsumer buffer) {
+        net.minecraft.util.RandomSource random = net.minecraft.util.RandomSource.create();
+        for (net.minecraft.core.Direction side : net.minecraft.core.Direction.values()) {
+            random.setSeed(42L);
+            renderQuadList(poseStack, buffer, model.getQuads(null, side, random), stack, combinedLight, combinedOverlay);
+        }
+        random.setSeed(42L);
+        renderQuadList(poseStack, buffer, model.getQuads(null, null, random), stack, combinedLight, combinedOverlay);
+    }
+
     /** An item's own model is Horizon's: what a mod asks of it, its icon's sprite. */
     public BakedModel getModel(ItemStack stack, Level level, LivingEntity entity, int seed) {
         return new HorizonItemModel(stack);
@@ -58,6 +69,11 @@ public class ItemRenderer implements net.minecraft.server.packs.resources.Resour
     public void renderStatic(ItemStack stack, ItemDisplayContext displayContext, int combinedLight, int combinedOverlay, PoseStack poseStack, MultiBufferSource bufferSource, Level level, int seed) {
         if (!(bufferSource instanceof HorizonPainter to)) throw net.minecraft.HorizonRefused.of("an item drawn anywhere but in the world");
         to.item(stack, displayContext, combinedLight, poseStack, seed);
+    }
+
+    /** As one holds it. Its overlay isn't drawn, nor a left hand's turn of it. */
+    public void renderStatic(LivingEntity entity, ItemStack itemStack, ItemDisplayContext diplayContext, boolean leftHand, PoseStack poseStack, MultiBufferSource bufferSource, Level level, int combinedLight, int combinedOverlay, int seed) {
+        if (!itemStack.isEmpty()) renderStatic(itemStack, diplayContext, combinedLight, combinedOverlay, poseStack, bufferSource, level, seed);
     }
 
     @Override

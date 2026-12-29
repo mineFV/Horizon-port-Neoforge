@@ -41,7 +41,24 @@ public abstract class AgeableListModel<E extends Entity> extends EntityModel<E> 
 
     @Override
     public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight, int packedOverlay, int color) {
-        if (young) throw net.minecraft.HorizonRefused.of("a young one's model drawn");
+        // A young one's head and body are each made smaller, and put where they meet (observed: probe/client/ClientProbe).
+        if (young) {
+            poseStack.pushPose();
+            if (scaleHead) {
+                float much = 1.5F / babyHeadScale;
+                poseStack.scale(much, much, much);
+            }
+            poseStack.translate(0.0F, babyYHeadOffset / 16.0F, babyZHeadOffset / 16.0F);
+            for (ModelPart part : headParts()) part.render(poseStack, buffer, packedLight, packedOverlay, color);
+            poseStack.popPose();
+            poseStack.pushPose();
+            float much = 1.0F / babyBodyScale;
+            poseStack.scale(much, much, much);
+            poseStack.translate(0.0F, bodyYOffset / 16.0F, 0.0F);
+            for (ModelPart part : bodyParts()) part.render(poseStack, buffer, packedLight, packedOverlay, color);
+            poseStack.popPose();
+            return;
+        }
         for (ModelPart part : headParts()) part.render(poseStack, buffer, packedLight, packedOverlay, color);
         for (ModelPart part : bodyParts()) part.render(poseStack, buffer, packedLight, packedOverlay, color);
     }

@@ -1,14 +1,196 @@
 package net.minecraft.client.model.geom;
 
+import java.util.stream.Stream;
 import net.minecraft.resources.ResourceLocation;
 
-/** The stand-in for the game's ModelLayers: the names of its models' layers a mod draws with. */
+/** The stand-in for the game's ModelLayers: the names of its models' layers (observed of every one, in the client's own class). */
 public class ModelLayers {
-    public static final ModelLayerLocation CHEST = main("chest");
-    public static final ModelLayerLocation PLAYER = main("player");
-    public static final ModelLayerLocation PLAYER_SLIM = main("player_slim");
+    public static final ModelLayerLocation ALLAY = named("allay", "main");
+    public static final ModelLayerLocation ARMADILLO = named("armadillo", "main");
+    public static final ModelLayerLocation ARMOR_STAND = named("armor_stand", "main");
+    public static final ModelLayerLocation ARMOR_STAND_INNER_ARMOR = named("armor_stand", "inner_armor");
+    public static final ModelLayerLocation ARMOR_STAND_OUTER_ARMOR = named("armor_stand", "outer_armor");
+    public static final ModelLayerLocation AXOLOTL = named("axolotl", "main");
+    public static final ModelLayerLocation BANNER = named("banner", "main");
+    public static final ModelLayerLocation BAT = named("bat", "main");
+    public static final ModelLayerLocation BED_FOOT = named("bed_foot", "main");
+    public static final ModelLayerLocation BED_HEAD = named("bed_head", "main");
+    public static final ModelLayerLocation BEE = named("bee", "main");
+    public static final ModelLayerLocation BELL = named("bell", "main");
+    public static final ModelLayerLocation BLAZE = named("blaze", "main");
+    public static final ModelLayerLocation BOGGED = named("bogged", "main");
+    public static final ModelLayerLocation BOGGED_INNER_ARMOR = named("bogged", "inner_armor");
+    public static final ModelLayerLocation BOGGED_OUTER_ARMOR = named("bogged", "outer_armor");
+    public static final ModelLayerLocation BOGGED_OUTER_LAYER = named("bogged", "outer");
+    public static final ModelLayerLocation BOOK = named("book", "main");
+    public static final ModelLayerLocation BREEZE = named("breeze", "main");
+    public static final ModelLayerLocation BREEZE_WIND = named("breeze_wind", "main");
+    public static final ModelLayerLocation CAT = named("cat", "main");
+    public static final ModelLayerLocation CAT_COLLAR = named("cat", "collar");
+    public static final ModelLayerLocation CAMEL = named("camel", "main");
+    public static final ModelLayerLocation CAVE_SPIDER = named("cave_spider", "main");
+    public static final ModelLayerLocation CHEST = named("chest", "main");
+    public static final ModelLayerLocation CHEST_MINECART = named("chest_minecart", "main");
+    public static final ModelLayerLocation CHICKEN = named("chicken", "main");
+    public static final ModelLayerLocation COD = named("cod", "main");
+    public static final ModelLayerLocation COMMAND_BLOCK_MINECART = named("command_block_minecart", "main");
+    public static final ModelLayerLocation CONDUIT_CAGE = named("conduit", "cage");
+    public static final ModelLayerLocation CONDUIT_EYE = named("conduit", "eye");
+    public static final ModelLayerLocation CONDUIT_SHELL = named("conduit", "shell");
+    public static final ModelLayerLocation CONDUIT_WIND = named("conduit", "wind");
+    public static final ModelLayerLocation COW = named("cow", "main");
+    public static final ModelLayerLocation CREEPER = named("creeper", "main");
+    public static final ModelLayerLocation CREEPER_ARMOR = named("creeper", "armor");
+    public static final ModelLayerLocation CREEPER_HEAD = named("creeper_head", "main");
+    public static final ModelLayerLocation DECORATED_POT_BASE = named("decorated_pot_base", "main");
+    public static final ModelLayerLocation DECORATED_POT_SIDES = named("decorated_pot_sides", "main");
+    public static final ModelLayerLocation DOLPHIN = named("dolphin", "main");
+    public static final ModelLayerLocation DONKEY = named("donkey", "main");
+    public static final ModelLayerLocation DOUBLE_CHEST_LEFT = named("double_chest_left", "main");
+    public static final ModelLayerLocation DOUBLE_CHEST_RIGHT = named("double_chest_right", "main");
+    public static final ModelLayerLocation DRAGON_SKULL = named("dragon_skull", "main");
+    public static final ModelLayerLocation DROWNED = named("drowned", "main");
+    public static final ModelLayerLocation DROWNED_INNER_ARMOR = named("drowned", "inner_armor");
+    public static final ModelLayerLocation DROWNED_OUTER_ARMOR = named("drowned", "outer_armor");
+    public static final ModelLayerLocation DROWNED_OUTER_LAYER = named("drowned", "outer");
+    public static final ModelLayerLocation ELDER_GUARDIAN = named("elder_guardian", "main");
+    public static final ModelLayerLocation ELYTRA = named("elytra", "main");
+    public static final ModelLayerLocation ENDERMAN = named("enderman", "main");
+    public static final ModelLayerLocation ENDERMITE = named("endermite", "main");
+    public static final ModelLayerLocation ENDER_DRAGON = named("ender_dragon", "main");
+    public static final ModelLayerLocation END_CRYSTAL = named("end_crystal", "main");
+    public static final ModelLayerLocation EVOKER = named("evoker", "main");
+    public static final ModelLayerLocation EVOKER_FANGS = named("evoker_fangs", "main");
+    public static final ModelLayerLocation FOX = named("fox", "main");
+    public static final ModelLayerLocation FROG = named("frog", "main");
+    public static final ModelLayerLocation FURNACE_MINECART = named("furnace_minecart", "main");
+    public static final ModelLayerLocation GHAST = named("ghast", "main");
+    public static final ModelLayerLocation GIANT = named("giant", "main");
+    public static final ModelLayerLocation GIANT_INNER_ARMOR = named("giant", "inner_armor");
+    public static final ModelLayerLocation GIANT_OUTER_ARMOR = named("giant", "outer_armor");
+    public static final ModelLayerLocation GLOW_SQUID = named("glow_squid", "main");
+    public static final ModelLayerLocation GOAT = named("goat", "main");
+    public static final ModelLayerLocation GUARDIAN = named("guardian", "main");
+    public static final ModelLayerLocation HOGLIN = named("hoglin", "main");
+    public static final ModelLayerLocation HOPPER_MINECART = named("hopper_minecart", "main");
+    public static final ModelLayerLocation HORSE = named("horse", "main");
+    public static final ModelLayerLocation HORSE_ARMOR = named("horse_armor", "main");
+    public static final ModelLayerLocation HUSK = named("husk", "main");
+    public static final ModelLayerLocation HUSK_INNER_ARMOR = named("husk", "inner_armor");
+    public static final ModelLayerLocation HUSK_OUTER_ARMOR = named("husk", "outer_armor");
+    public static final ModelLayerLocation ILLUSIONER = named("illusioner", "main");
+    public static final ModelLayerLocation IRON_GOLEM = named("iron_golem", "main");
+    public static final ModelLayerLocation LEASH_KNOT = named("leash_knot", "main");
+    public static final ModelLayerLocation LLAMA = named("llama", "main");
+    public static final ModelLayerLocation LLAMA_DECOR = named("llama", "decor");
+    public static final ModelLayerLocation LLAMA_SPIT = named("llama_spit", "main");
+    public static final ModelLayerLocation MAGMA_CUBE = named("magma_cube", "main");
+    public static final ModelLayerLocation MINECART = named("minecart", "main");
+    public static final ModelLayerLocation MOOSHROOM = named("mooshroom", "main");
+    public static final ModelLayerLocation MULE = named("mule", "main");
+    public static final ModelLayerLocation OCELOT = named("ocelot", "main");
+    public static final ModelLayerLocation PANDA = named("panda", "main");
+    public static final ModelLayerLocation PARROT = named("parrot", "main");
+    public static final ModelLayerLocation PHANTOM = named("phantom", "main");
+    public static final ModelLayerLocation PIG = named("pig", "main");
+    public static final ModelLayerLocation PIGLIN = named("piglin", "main");
+    public static final ModelLayerLocation PIGLIN_BRUTE = named("piglin_brute", "main");
+    public static final ModelLayerLocation PIGLIN_BRUTE_INNER_ARMOR = named("piglin_brute", "inner_armor");
+    public static final ModelLayerLocation PIGLIN_BRUTE_OUTER_ARMOR = named("piglin_brute", "outer_armor");
+    public static final ModelLayerLocation PIGLIN_HEAD = named("piglin_head", "main");
+    public static final ModelLayerLocation PIGLIN_INNER_ARMOR = named("piglin", "inner_armor");
+    public static final ModelLayerLocation PIGLIN_OUTER_ARMOR = named("piglin", "outer_armor");
+    public static final ModelLayerLocation PIG_SADDLE = named("pig", "saddle");
+    public static final ModelLayerLocation PILLAGER = named("pillager", "main");
+    public static final ModelLayerLocation PLAYER = named("player", "main");
+    public static final ModelLayerLocation PLAYER_HEAD = named("player_head", "main");
+    public static final ModelLayerLocation PLAYER_INNER_ARMOR = named("player", "inner_armor");
+    public static final ModelLayerLocation PLAYER_OUTER_ARMOR = named("player", "outer_armor");
+    public static final ModelLayerLocation PLAYER_SLIM = named("player_slim", "main");
+    public static final ModelLayerLocation PLAYER_SLIM_INNER_ARMOR = named("player_slim", "inner_armor");
+    public static final ModelLayerLocation PLAYER_SLIM_OUTER_ARMOR = named("player_slim", "outer_armor");
+    public static final ModelLayerLocation PLAYER_SPIN_ATTACK = named("spin_attack", "main");
+    public static final ModelLayerLocation POLAR_BEAR = named("polar_bear", "main");
+    public static final ModelLayerLocation PUFFERFISH_BIG = named("pufferfish_big", "main");
+    public static final ModelLayerLocation PUFFERFISH_MEDIUM = named("pufferfish_medium", "main");
+    public static final ModelLayerLocation PUFFERFISH_SMALL = named("pufferfish_small", "main");
+    public static final ModelLayerLocation RABBIT = named("rabbit", "main");
+    public static final ModelLayerLocation RAVAGER = named("ravager", "main");
+    public static final ModelLayerLocation SALMON = named("salmon", "main");
+    public static final ModelLayerLocation SHEEP = named("sheep", "main");
+    public static final ModelLayerLocation SHEEP_FUR = named("sheep", "fur");
+    public static final ModelLayerLocation SHIELD = named("shield", "main");
+    public static final ModelLayerLocation SHULKER = named("shulker", "main");
+    public static final ModelLayerLocation SHULKER_BULLET = named("shulker_bullet", "main");
+    public static final ModelLayerLocation SILVERFISH = named("silverfish", "main");
+    public static final ModelLayerLocation SKELETON = named("skeleton", "main");
+    public static final ModelLayerLocation SKELETON_HORSE = named("skeleton_horse", "main");
+    public static final ModelLayerLocation SKELETON_INNER_ARMOR = named("skeleton", "inner_armor");
+    public static final ModelLayerLocation SKELETON_OUTER_ARMOR = named("skeleton", "outer_armor");
+    public static final ModelLayerLocation SKELETON_SKULL = named("skeleton_skull", "main");
+    public static final ModelLayerLocation SLIME = named("slime", "main");
+    public static final ModelLayerLocation SLIME_OUTER = named("slime", "outer");
+    public static final ModelLayerLocation SNIFFER = named("sniffer", "main");
+    public static final ModelLayerLocation SNOW_GOLEM = named("snow_golem", "main");
+    public static final ModelLayerLocation SPAWNER_MINECART = named("spawner_minecart", "main");
+    public static final ModelLayerLocation SPIDER = named("spider", "main");
+    public static final ModelLayerLocation SQUID = named("squid", "main");
+    public static final ModelLayerLocation STRAY = named("stray", "main");
+    public static final ModelLayerLocation STRAY_INNER_ARMOR = named("stray", "inner_armor");
+    public static final ModelLayerLocation STRAY_OUTER_ARMOR = named("stray", "outer_armor");
+    public static final ModelLayerLocation STRAY_OUTER_LAYER = named("stray", "outer");
+    public static final ModelLayerLocation STRIDER = named("strider", "main");
+    public static final ModelLayerLocation STRIDER_SADDLE = named("strider", "saddle");
+    public static final ModelLayerLocation TADPOLE = named("tadpole", "main");
+    public static final ModelLayerLocation TNT_MINECART = named("tnt_minecart", "main");
+    public static final ModelLayerLocation TRADER_LLAMA = named("trader_llama", "main");
+    public static final ModelLayerLocation TRIDENT = named("trident", "main");
+    public static final ModelLayerLocation TROPICAL_FISH_LARGE = named("tropical_fish_large", "main");
+    public static final ModelLayerLocation TROPICAL_FISH_LARGE_PATTERN = named("tropical_fish_large", "pattern");
+    public static final ModelLayerLocation TROPICAL_FISH_SMALL = named("tropical_fish_small", "main");
+    public static final ModelLayerLocation TROPICAL_FISH_SMALL_PATTERN = named("tropical_fish_small", "pattern");
+    public static final ModelLayerLocation TURTLE = named("turtle", "main");
+    public static final ModelLayerLocation VEX = named("vex", "main");
+    public static final ModelLayerLocation VILLAGER = named("villager", "main");
+    public static final ModelLayerLocation VINDICATOR = named("vindicator", "main");
+    public static final ModelLayerLocation WARDEN = named("warden", "main");
+    public static final ModelLayerLocation WANDERING_TRADER = named("wandering_trader", "main");
+    public static final ModelLayerLocation WIND_CHARGE = named("wind_charge", "main");
+    public static final ModelLayerLocation WITCH = named("witch", "main");
+    public static final ModelLayerLocation WITHER = named("wither", "main");
+    public static final ModelLayerLocation WITHER_ARMOR = named("wither", "armor");
+    public static final ModelLayerLocation WITHER_SKELETON = named("wither_skeleton", "main");
+    public static final ModelLayerLocation WITHER_SKELETON_INNER_ARMOR = named("wither_skeleton", "inner_armor");
+    public static final ModelLayerLocation WITHER_SKELETON_OUTER_ARMOR = named("wither_skeleton", "outer_armor");
+    public static final ModelLayerLocation WITHER_SKELETON_SKULL = named("wither_skeleton_skull", "main");
+    public static final ModelLayerLocation WITHER_SKULL = named("wither_skull", "main");
+    public static final ModelLayerLocation WOLF = named("wolf", "main");
+    public static final ModelLayerLocation WOLF_ARMOR = named("wolf_armor", "main");
+    public static final ModelLayerLocation ZOGLIN = named("zoglin", "main");
+    public static final ModelLayerLocation ZOMBIE = named("zombie", "main");
+    public static final ModelLayerLocation ZOMBIE_HEAD = named("zombie_head", "main");
+    public static final ModelLayerLocation ZOMBIE_HORSE = named("zombie_horse", "main");
+    public static final ModelLayerLocation ZOMBIE_INNER_ARMOR = named("zombie", "inner_armor");
+    public static final ModelLayerLocation ZOMBIE_OUTER_ARMOR = named("zombie", "outer_armor");
+    public static final ModelLayerLocation ZOMBIE_VILLAGER = named("zombie_villager", "main");
+    public static final ModelLayerLocation ZOMBIE_VILLAGER_INNER_ARMOR = named("zombie_villager", "inner_armor");
+    public static final ModelLayerLocation ZOMBIE_VILLAGER_OUTER_ARMOR = named("zombie_villager", "outer_armor");
+    public static final ModelLayerLocation ZOMBIFIED_PIGLIN = named("zombified_piglin", "main");
+    public static final ModelLayerLocation ZOMBIFIED_PIGLIN_INNER_ARMOR = named("zombified_piglin", "inner_armor");
+    public static final ModelLayerLocation ZOMBIFIED_PIGLIN_OUTER_ARMOR = named("zombified_piglin", "outer_armor");
 
-    private static ModelLayerLocation main(String path) {
-        return new ModelLayerLocation(ResourceLocation.withDefaultNamespace(path), "main");
+    public ModelLayers() {}
+
+    private static ModelLayerLocation named(String path, String layer) {
+        return new ModelLayerLocation(ResourceLocation.withDefaultNamespace(path), layer);
+    }
+
+    /** Of a kind of wood, the mod's own by its own namespace. */
+    public static ModelLayerLocation createSignModelName(net.minecraft.world.level.block.state.properties.WoodType woodType) {
+        return new ModelLayerLocation(ResourceLocation.parse(woodType.name()).withPrefix("sign/"), "main");
+    }
+
+    public static ModelLayerLocation createHangingSignModelName(net.minecraft.world.level.block.state.properties.WoodType woodType) {
+        return new ModelLayerLocation(ResourceLocation.parse(woodType.name()).withPrefix("hanging_sign/"), "main");
     }
 }

@@ -155,6 +155,7 @@ public final class HorizonBridge {
                 bus.post(event);
                 if (event.getRegistry() instanceof net.minecraft.core.HorizonRegistry<?> filled) filled.horizonFill();
             }
+            posted(bus, new net.neoforged.neoforge.registries.DataPackRegistryEvent.NewRegistry(), "DataPackRegistryEvent.NewRegistry");
             // Observed, with those that follow (essais' explore ModEvents): before the configs are read.
             java.util.Map<net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.LivingEntity>, net.minecraft.world.entity.ai.attributes.AttributeSupplier> living = new java.util.HashMap<>();
             posted(bus, new net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent(living), "EntityAttributeCreationEvent");
@@ -222,6 +223,7 @@ public final class HorizonBridge {
      */
     public static void dataLoaded(boolean reload) {
         newItems();
+        if (!reload) net.neoforged.neoforge.registries.HorizonDataRegistries.read();
         net.minecraft.world.item.crafting.RecipeManager recipes = net.minecraft.world.item.crafting.RecipeManager.horizonMade();
         net.neoforged.neoforge.event.AddReloadListenerEvent listeners = new net.neoforged.neoforge.event.AddReloadListenerEvent(
                 net.minecraft.server.ReloadableServerResources.horizonMade(recipes), net.minecraft.core.HorizonAccess.INSTANCE);
@@ -950,6 +952,9 @@ public final class HorizonBridge {
                 net.minecraft.world.ItemInteractionResult answer = net.minecraft.core.cauldron.HorizonCauldrons.use(LEVEL.getBlockState(hit.getBlockPos()), LEVEL, hit.getBlockPos(), player, hand, stack);
                 if (answer == null) answer = LEVEL.getBlockState(hit.getBlockPos()).useItemOn(stack, LEVEL, player, hand, hit);
                 result = answer == net.minecraft.world.ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION ? 4 : answered(answer.result());
+            } else if (how == 4) {
+                // With an empty hand, or what it holds left aside.
+                result = answered(LEVEL.getBlockState(hit.getBlockPos()).useWithoutItem(LEVEL, player, hit));
             } else if (how == 1) {
                 result = answered(stack.getItem().onItemUseFirst(stack, new net.minecraft.world.item.context.UseOnContext(player, hand, hit)));
             } else if (how == 2) {
@@ -1199,7 +1204,7 @@ public final class HorizonBridge {
 
     /** An entity of the mod's own, by Horizon's number, drawn by its own renderer. */
     public static boolean clientEntity(int id, float yRot, float partialTick, int light) {
-        net.minecraft.world.entity.Entity entity = net.minecraft.world.entity.HorizonEntities.seen(id);
+        net.minecraft.world.entity.Entity entity = net.minecraft.world.entity.HorizonCopies.of(id);
         return entity != null && net.minecraft.client.renderer.entity.EntityRenderDispatcher.HORIZON.horizonRender(entity, yRot, partialTick, light);
     }
 
@@ -1936,6 +1941,14 @@ public final class HorizonBridge {
                 : net.minecraft.client.HorizonItemLooks.filled(new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(item))), height);
         String mod = own() == null ? "" : own().getModId();
         return !stack.isEmpty() && net.minecraft.client.HorizonItemLooks.draw(stack, event -> client(mod, event));
+    }
+
+    /** The faces of the model the mod's own code gives a stack, left to be taken (HorizonDrawing); false: its model is its file's. */
+    public static boolean itemMade(CompoundTag tag, String display, boolean local, boolean using, int remaining, int seed) {
+        net.minecraft.world.item.ItemStack stack = net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag);
+        if (stack.isEmpty()) return false;
+        clientLoad();
+        return net.minecraft.client.HorizonItemLooks.made(stack, display, local, using, remaining, seed);
     }
 
     /** The numbers the model of a stack changes by. */

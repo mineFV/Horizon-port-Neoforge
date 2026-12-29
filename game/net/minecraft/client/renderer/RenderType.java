@@ -27,10 +27,24 @@ public abstract class RenderType extends RenderStateShard {
     public static final RenderType TRIPWIRE = block("tripwire", TRANSIENT_BUFFER_SIZE, true, true, BLOCK_SHEET_MIPPED, TRANSLUCENT_TRANSPARENCY, WEATHER_TARGET);
     private static final RenderType LIGHTNING = plain("lightning", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, true, LIGHTNING_TRANSPARENCY, CULL, WEATHER_TARGET, NO_LAYERING);
     private static final RenderType LINES = plain("lines", DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, false, TRANSLUCENT_TRANSPARENCY, NO_CULL, ITEM_ENTITY_TARGET, VIEW_OFFSET_Z_LAYERING);
-    private static final RenderType GUI = plain("gui", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, false, TRANSLUCENT_TRANSPARENCY, CULL, MAIN_TARGET, NO_LAYERING);
-    private static final RenderType GUI_OVERLAY = plain("gui_overlay", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, false, TRANSLUCENT_TRANSPARENCY, CULL, MAIN_TARGET, NO_LAYERING);
+    private static final RenderType GUI = screen("gui", SMALL_BUFFER_SIZE, COLOR_DEPTH_WRITE);
+    private static final RenderType GUI_OVERLAY = screen("gui_overlay", TRANSIENT_BUFFER_SIZE, COLOR_WRITE);
     private static final RenderType GUI_TEXT_HIGHLIGHT = plain("gui_text_highlight", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, false, TRANSLUCENT_TRANSPARENCY, CULL, MAIN_TARGET, NO_LAYERING);
-    private static final RenderType GUI_GHOST_RECIPE_OVERLAY = plain("gui_ghost_recipe_overlay", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, false, TRANSLUCENT_TRANSPARENCY, CULL, MAIN_TARGET, NO_LAYERING);
+    private static final RenderType GUI_GHOST_RECIPE_OVERLAY = screen("gui_ghost_recipe_overlay", TRANSIENT_BUFFER_SIZE, COLOR_WRITE);
+    private static final RenderType LEASH = create("leash", DefaultVertexFormat.POSITION_COLOR_LIGHTMAP, VertexFormat.Mode.TRIANGLE_STRIP, TRANSIENT_BUFFER_SIZE,
+            CompositeState.builder().setCullState(NO_CULL).setLightmapState(LIGHTMAP).createCompositeState(false));
+    private static final RenderType TEXT_BACKGROUND = create("text_background", DefaultVertexFormat.POSITION_COLOR_LIGHTMAP, VertexFormat.Mode.QUADS, TRANSIENT_BUFFER_SIZE, false, true,
+            CompositeState.builder().setTransparencyState(TRANSLUCENT_TRANSPARENCY).setLightmapState(LIGHTMAP).createCompositeState(false));
+    private static final RenderType TEXT_BACKGROUND_SEE_THROUGH = create("text_background_see_through", DefaultVertexFormat.POSITION_COLOR_LIGHTMAP, VertexFormat.Mode.QUADS, TRANSIENT_BUFFER_SIZE, false, true,
+            CompositeState.builder().setTransparencyState(TRANSLUCENT_TRANSPARENCY).setLightmapState(LIGHTMAP).setDepthTestState(NO_DEPTH_TEST).setWriteMaskState(COLOR_WRITE).createCompositeState(false));
+    private static final RenderType LINE_STRIP = plain("line_strip", DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINE_STRIP, false, TRANSLUCENT_TRANSPARENCY, NO_CULL, ITEM_ENTITY_TARGET, VIEW_OFFSET_Z_LAYERING);
+    private static final RenderType DEBUG_FILLED_BOX = plain("debug_filled_box", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLE_STRIP, true, TRANSLUCENT_TRANSPARENCY, CULL, MAIN_TARGET, VIEW_OFFSET_Z_LAYERING);
+    private static final RenderType DEBUG_QUADS = plain("debug_quads", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, true, TRANSLUCENT_TRANSPARENCY, NO_CULL, MAIN_TARGET, NO_LAYERING);
+    private static final RenderType DEBUG_SECTION_QUADS = plain("debug_section_quads", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, true, TRANSLUCENT_TRANSPARENCY, CULL, MAIN_TARGET, VIEW_OFFSET_Z_LAYERING);
+    private static final RenderType DRAGON_RAYS = create("dragon_rays", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES, TRANSIENT_BUFFER_SIZE,
+            CompositeState.builder().setTransparencyState(LIGHTNING_TRANSPARENCY).setWriteMaskState(COLOR_WRITE).createCompositeState(false));
+    private static final RenderType TRANSLUCENT_MOVING_BLOCK = create("translucent_moving_block", DefaultVertexFormat.BLOCK, VertexFormat.Mode.QUADS, SMALL_BUFFER_SIZE, false, true,
+            CompositeState.builder().setLightmapState(LIGHTMAP).setTextureState(BLOCK_SHEET_MIPPED).setTransparencyState(TRANSLUCENT_TRANSPARENCY).setOutputState(ITEM_ENTITY_TARGET).createCompositeState(true));
     public static final ImmutableList<RenderType> CHUNK_BUFFER_LAYERS = ImmutableList.<RenderType>builder().add(SOLID).add(CUTOUT_MIPPED).add(CUTOUT).add(TRANSLUCENT).add(TRIPWIRE).build();
 
     /** Those with a texture, by their name and it: the game keeps each one it makes. */
@@ -59,6 +73,10 @@ public abstract class RenderType extends RenderStateShard {
     private static RenderType plain(String name, VertexFormat format, VertexFormat.Mode mode, boolean sorted, TransparencyStateShard transparency, CullStateShard cull, OutputStateShard output, LayeringStateShard layering) {
         return create(name, format, mode, TRANSIENT_BUFFER_SIZE, false, sorted,
                 CompositeState.builder().setTransparencyState(transparency).setCullState(cull).setOutputState(output).setLayeringState(layering).createCompositeState(false));
+    }
+
+    private static RenderType screen(String name, int size, WriteMaskStateShard writes) {
+        return create(name, DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, size, CompositeState.builder().setTransparencyState(TRANSLUCENT_TRANSPARENCY).setWriteMaskState(writes).createCompositeState(false));
     }
 
     /** An entity's, on that texture: lit, and coloured where it is hurt; `outline` where it is drawn around when it glows. */
@@ -176,7 +194,147 @@ public abstract class RenderType extends RenderStateShard {
     }
 
     public static RenderType eyes(ResourceLocation location) {
-        return entity("eyes", location, false, false, true, ADDITIVE_TRANSPARENCY, CULL, MAIN_TARGET, NO_LIGHTMAP, NO_LAYERING, COLOR_WRITE);
+        return once("eyes " + location, () -> create("eyes", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, TRANSIENT_BUFFER_SIZE, false, true,
+                on(location).setTransparencyState(ADDITIVE_TRANSPARENCY).setWriteMaskState(COLOR_WRITE).createCompositeState(false)));
+    }
+
+    // ---- those the game keeps for itself, which a mod may name too (each compared whole: probe/client/WaysProbe)
+
+    public static RenderType entityCutoutNoCullZOffset(ResourceLocation location, boolean outline) {
+        return entity("entity_cutout_no_cull_z_offset", location, outline, true, false, NO_TRANSPARENCY, NO_CULL, MAIN_TARGET, LIGHTMAP, VIEW_OFFSET_Z_LAYERING, COLOR_DEPTH_WRITE);
+    }
+
+    public static RenderType entityCutoutNoCullZOffset(ResourceLocation location) {
+        return entityCutoutNoCullZOffset(location, true);
+    }
+
+    /** One of a texture's, by its name and it, made once. */
+    private static RenderType once(String key, java.util.function.Supplier<RenderType> made) {
+        RenderType type = TEXTURED.get(key);
+        if (type == null) {
+            type = made.get();
+            TEXTURED.put(key, type);
+        }
+        return type;
+    }
+
+    private static CompositeState.CompositeStateBuilder on(ResourceLocation texture) {
+        return CompositeState.builder().setTextureState(new TextureStateShard(texture, false, false));
+    }
+
+    public static RenderType entitySmoothCutout(ResourceLocation location) {
+        return once("entity_smooth_cutout " + location, () -> create("entity_smooth_cutout", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, TRANSIENT_BUFFER_SIZE,
+                on(location).setCullState(NO_CULL).setLightmapState(LIGHTMAP).createCompositeState(true)));
+    }
+
+    public static RenderType entityDecal(ResourceLocation location) {
+        return once("entity_decal " + location, () -> create("entity_decal", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, TRANSIENT_BUFFER_SIZE,
+                on(location).setDepthTestState(EQUAL_DEPTH_TEST).setCullState(NO_CULL).setLightmapState(LIGHTMAP).setOverlayState(OVERLAY).createCompositeState(false)));
+    }
+
+    public static RenderType entityNoOutline(ResourceLocation location) {
+        return entity("entity_no_outline", location, false, false, true, TRANSLUCENT_TRANSPARENCY, NO_CULL, MAIN_TARGET, LIGHTMAP, NO_LAYERING, COLOR_WRITE);
+    }
+
+    public static RenderType entityShadow(ResourceLocation location) {
+        return entity("entity_shadow", location, false, false, false, TRANSLUCENT_TRANSPARENCY, CULL, MAIN_TARGET, LIGHTMAP, VIEW_OFFSET_Z_LAYERING, COLOR_WRITE);
+    }
+
+    public static RenderType createArmorDecalCutoutNoCull(ResourceLocation id) {
+        return create("armor_decal_cutout_no_cull", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, TRANSIENT_BUFFER_SIZE, true, false,
+                on(id).setCullState(NO_CULL).setLightmapState(LIGHTMAP).setOverlayState(OVERLAY).setLayeringState(VIEW_OFFSET_Z_LAYERING).setDepthTestState(EQUAL_DEPTH_TEST).createCompositeState(true));
+    }
+
+    public static RenderType breezeEyes(ResourceLocation location) {
+        return entity("entity_translucent_emissive", location, false, true, true, TRANSLUCENT_TRANSPARENCY, NO_CULL, MAIN_TARGET, NO_LIGHTMAP, NO_LAYERING, COLOR_WRITE);
+    }
+
+    public static RenderType breezeWind(ResourceLocation location, float u, float v) {
+        return create("breeze_wind", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, TRANSIENT_BUFFER_SIZE, false, true,
+                on(location).setTexturingState(new OffsetTexturingStateShard(u, v)).setTransparencyState(TRANSLUCENT_TRANSPARENCY).setCullState(NO_CULL).setLightmapState(LIGHTMAP).createCompositeState(false));
+    }
+
+    public static RenderType energySwirl(ResourceLocation location, float u, float v) {
+        return create("energy_swirl", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, TRANSIENT_BUFFER_SIZE, false, true,
+                on(location).setTexturingState(new OffsetTexturingStateShard(u, v)).setTransparencyState(ADDITIVE_TRANSPARENCY).setCullState(NO_CULL).setLightmapState(LIGHTMAP).setOverlayState(OVERLAY)
+                        .createCompositeState(false));
+    }
+
+    public static RenderType beaconBeam(ResourceLocation location, boolean colorFlag) {
+        return once("beacon_beam " + colorFlag + " " + location, () -> create("beacon_beam", DefaultVertexFormat.BLOCK, VertexFormat.Mode.QUADS, TRANSIENT_BUFFER_SIZE, false, true,
+                on(location).setTransparencyState(colorFlag ? TRANSLUCENT_TRANSPARENCY : NO_TRANSPARENCY).setWriteMaskState(colorFlag ? COLOR_WRITE : COLOR_DEPTH_WRITE).createCompositeState(false)));
+    }
+
+    /** A font's: over all, or a hair before what it is on. */
+    private static RenderType letters(String name, ResourceLocation location, boolean through, boolean before) {
+        return once(name + " " + location, () -> {
+            // The one that is seen through walls has the same name whether it is of an intensity or not, as NeoForge names it.
+            String named = name.equals("text_intensity_see_through") ? "neoforge_text_see_through" : "neoforge_" + name;
+            CompositeState.CompositeStateBuilder made = on(location).setTransparencyState(TRANSLUCENT_TRANSPARENCY).setLightmapState(LIGHTMAP);
+            if (through) made.setDepthTestState(NO_DEPTH_TEST).setWriteMaskState(COLOR_WRITE);
+            if (before) made.setLayeringState(POLYGON_OFFSET_LAYERING);
+            return create(named, DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 256, false, true, made.createCompositeState(false));
+        });
+    }
+
+    public static RenderType text(ResourceLocation location) {
+        return letters("text", location, false, false);
+    }
+
+    public static RenderType textIntensity(ResourceLocation id) {
+        return letters("text_intensity", id, false, false);
+    }
+
+    public static RenderType textPolygonOffset(ResourceLocation id) {
+        return letters("text_polygon_offset", id, false, true);
+    }
+
+    public static RenderType textIntensityPolygonOffset(ResourceLocation id) {
+        return letters("text_intensity_polygon_offset", id, false, true);
+    }
+
+    public static RenderType textSeeThrough(ResourceLocation location) {
+        return letters("text_see_through", location, true, false);
+    }
+
+    public static RenderType textIntensitySeeThrough(ResourceLocation id) {
+        return letters("text_intensity_see_through", id, true, false);
+    }
+
+    public static RenderType textBackground() {
+        return TEXT_BACKGROUND;
+    }
+
+    public static RenderType textBackgroundSeeThrough() {
+        return TEXT_BACKGROUND_SEE_THROUGH;
+    }
+
+    public static RenderType leash() {
+        return LEASH;
+    }
+
+    public static RenderType lineStrip() {
+        return LINE_STRIP;
+    }
+
+    public static RenderType debugFilledBox() {
+        return DEBUG_FILLED_BOX;
+    }
+
+    public static RenderType debugQuads() {
+        return DEBUG_QUADS;
+    }
+
+    public static RenderType debugSectionQuads() {
+        return DEBUG_SECTION_QUADS;
+    }
+
+    public static RenderType dragonRays() {
+        return DRAGON_RAYS;
+    }
+
+    public static RenderType translucentMovingBlock() {
+        return TRANSLUCENT_MOVING_BLOCK;
     }
 
     /** Not the game's: NeoForge's for a model's items (NeoForgeRenderTypes). */
@@ -258,6 +416,7 @@ public abstract class RenderType extends RenderStateShard {
         final LayeringStateShard layeringState;
         final OutputStateShard outputState;
         final WriteMaskStateShard writeMaskState;
+        final TexturingStateShard texturingState;
         final boolean outline;
 
         private CompositeState(CompositeStateBuilder b, boolean outline) {
@@ -271,6 +430,7 @@ public abstract class RenderType extends RenderStateShard {
             this.layeringState = b.layeringState;
             this.outputState = b.outputState;
             this.writeMaskState = b.writeMaskState;
+            this.texturingState = b.texturingState;
             this.outline = outline;
         }
 
@@ -287,6 +447,11 @@ public abstract class RenderType extends RenderStateShard {
         public int horizonBlend() {
             return transparencyState == NO_TRANSPARENCY ? 0 : transparencyState == TRANSLUCENT_TRANSPARENCY ? 1
                     : transparencyState == ADDITIVE_TRANSPARENCY || transparencyState == LIGHTNING_TRANSPARENCY ? 2 : 3;
+        }
+
+        /** Not the game's: how far its picture is moved, across and down. */
+        float[] horizonMoved() {
+            return texturingState instanceof OffsetTexturingStateShard moved ? new float[] {moved.u, moved.v} : new float[2];
         }
 
         /** Not the game's: whether the light where it is counts. */
@@ -325,6 +490,7 @@ public abstract class RenderType extends RenderStateShard {
             private LayeringStateShard layeringState = NO_LAYERING;
             private OutputStateShard outputState = MAIN_TARGET;
             private WriteMaskStateShard writeMaskState = COLOR_DEPTH_WRITE;
+            private TexturingStateShard texturingState = DEFAULT_TEXTURING;
 
             CompositeStateBuilder() {}
 
@@ -370,6 +536,11 @@ public abstract class RenderType extends RenderStateShard {
 
             public CompositeStateBuilder setOutputState(OutputStateShard outputState) {
                 this.outputState = outputState;
+                return this;
+            }
+
+            public CompositeStateBuilder setTexturingState(TexturingStateShard texturingState) {
+                this.texturingState = texturingState;
                 return this;
             }
 

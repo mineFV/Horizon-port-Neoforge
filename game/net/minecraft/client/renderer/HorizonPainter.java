@@ -64,13 +64,12 @@ public final class HorizonPainter extends MultiBufferSource.BufferSource {
         if (state == null) throw net.minecraft.HorizonRefused.of("drawing the world with a way to draw of a mod's own class: " + type.horizonName());
         int blend = state.horizonBlend();
         return (blend == 1 || blend == 3 ? 1 : blend == 2 ? 2 : 0) | (state.horizonLit() ? 4 : 0) | (state.horizonCulled() ? 8 : 0) | (state.horizonThrough() ? 16 : 0)
-                | (type.mode() == VertexFormat.Mode.LINES ? 32 : 0);
+                | (HorizonVertices.lines(type.mode()) ? 32 : 0);
     }
 
     private static void write(HorizonVertices batch) {
         if (batch.count == 0) return;
-        VertexFormat.Mode mode = batch.type.mode();
-        if (mode != VertexFormat.Mode.QUADS && mode != VertexFormat.Mode.LINES) throw net.minecraft.HorizonRefused.of("drawing the world in " + mode);
+        batch.inFours();
         ResourceLocation texture = batch.type.horizonState() == null ? null : batch.type.horizonState().horizonTexture();
         int[] numbers = new int[1 + batch.count * 2];
         numbers[0] = way(batch.type);
