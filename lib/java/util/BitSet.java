@@ -69,6 +69,15 @@ public class BitSet implements Cloneable, java.io.Serializable {
         return all;
     }
 
+    public static BitSet valueOf(java.nio.LongBuffer lb) {
+        java.nio.LongBuffer own = lb.slice();
+        int end = own.remaining();
+        while (end > 0 && own.get(end - 1) == 0L) end--;
+        long[] cells = new long[end];
+        for (int i = 0; i < end; i++) cells[i] = own.get(i);
+        return new BitSet(cells);
+    }
+
     public static BitSet valueOf(byte[] bytes) {
         return valueOf(ByteBuffer.wrap(bytes));
     }

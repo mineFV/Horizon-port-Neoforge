@@ -130,4 +130,8 @@ public final class Short extends Number implements Comparable<Short> {
     public static String toString(short s) {
         return Long.toString(s);
     }
+
+    public java.util.Optional<java.lang.constant.DynamicConstantDesc<Short>> describeConstable() {
+        return java.util.Optional.of(java.lang.constant.DynamicConstantDesc.jBox(this));
+    }
 }

@@ -1,8 +1,9 @@
 package java.util.concurrent;
 
+import java.util.Collection;
 import java.util.List;
 
-/** The model of java.util.concurrent.ExecutorService: invokeAll and invokeAny aren't modelled. */
+/** The model of java.util.concurrent.ExecutorService. */
 public interface ExecutorService extends Executor, AutoCloseable {
     void shutdown();
 
@@ -20,17 +21,34 @@ public interface ExecutorService extends Executor, AutoCloseable {
 
     Future<?> submit(Runnable task);
 
+    <T> List<Future<T>> invokeAll(Collection<? extends Callable<T>> tasks) throws InterruptedException;
+
+    <T> List<Future<T>> invokeAll(Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit)
+            throws InterruptedException;
+
+    <T> T invokeAny(Collection<? extends Callable<T>> tasks) throws InterruptedException, ExecutionException;
+
+    <T> T invokeAny(Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit)
+            throws InterruptedException, ExecutionException, TimeoutException;
+
     /** Shut down, then waits for the tasks to end, as the JDK's default. */
     @Override
     default void close() {
-        shutdown();
         boolean terminated = isTerminated();
-        while (!terminated) {
-            try {
-                terminated = awaitTermination(1L, TimeUnit.DAYS);
-            } catch (InterruptedException e) {
-                shutdownNow();
+        if (!terminated) {
+            shutdown();
+            boolean interrupted = false;
+            while (!terminated) {
+                try {
+                    terminated = awaitTermination(1L, TimeUnit.DAYS);
+                } catch (InterruptedException e) {
+                    if (!interrupted) {
+                        shutdownNow();
+                        interrupted = true;
+                    }
+                }
             }
+            if (interrupted) Thread.currentThread().interrupt();
         }
     }
 }

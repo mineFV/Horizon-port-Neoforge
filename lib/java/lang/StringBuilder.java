@@ -5,7 +5,7 @@ package java.lang;
  * the array grows by isn't observable, so it isn't the JDK's; capacity() isn't modelled, nor Appendable, code points
  * beyond reverse, or chars().
  */
-public final class StringBuilder implements java.io.Serializable, Comparable<StringBuilder>, CharSequence {
+public final class StringBuilder implements java.io.Serializable, Comparable<StringBuilder>, CharSequence, Appendable {
     private char[] value;
     private int count;
 
@@ -363,6 +363,20 @@ public final class StringBuilder implements java.io.Serializable, Comparable<Str
 
     public String toString() {
         return new String(value, 0, count);
+    }
+
+    public StringBuilder append(StringBuffer sb) {
+        return append(sb == null ? "null" : sb.toString());
+    }
+
+    @Override
+    public java.util.stream.IntStream chars() {
+        return CharSequence.super.chars();
+    }
+
+    @Override
+    public java.util.stream.IntStream codePoints() {
+        return CharSequence.super.codePoints();
     }
 
     public CharSequence subSequence(int start, int end) {

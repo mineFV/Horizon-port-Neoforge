@@ -362,4 +362,21 @@ public final class Integer extends Number implements Comparable<Integer> {
         return new NumberFormatException("Error at index ".concat(Integer.toString(errPos - beginIndex))
                 .concat(" in: \"").concat(s.subSequence(beginIndex, endIndex).toString()).concat("\""));
     }
+
+    public static Integer getInteger(String nm) {
+        return getInteger(nm, null);
+    }
+
+    public static Integer getInteger(String nm, int val) {
+        Integer result = getInteger(nm, null);
+        return result == null ? Integer.valueOf(val) : result;
+    }
+
+    public static Integer getInteger(String nm, Integer val) {
+        return val;
+    }
+
+    public java.util.Optional<Integer> describeConstable() {
+        return java.util.Optional.of(this);
+    }
 }

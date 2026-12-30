@@ -34,6 +34,7 @@ public final class Double extends Number implements Comparable<Double> {
     static native double jParse(String text);
 
     public static double parseDouble(String s) {
+        if (FloatingText.isHexFloat(s)) return FloatingText.parseHexDouble(s);
         return jParse(FloatingText.read(s));
     }
 
@@ -172,5 +173,9 @@ public final class Double extends Number implements Comparable<Double> {
 
     public int hashCode() {
         return hashCode(value);
+    }
+
+    public java.util.Optional<Double> describeConstable() {
+        return java.util.Optional.of(this);
     }
 }

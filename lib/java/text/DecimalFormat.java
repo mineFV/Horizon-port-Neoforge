@@ -19,12 +19,16 @@ public class DecimalFormat extends NumberFormat {
     private final boolean integer;
     /** The fields of the instance, or null where the model has no data (refused when used). */
     private final String[] fields;
+    private final int minIntDigits;
+    private final int minFracDigits;
 
     DecimalFormat(String key, boolean integer) {
         this.key = key;
         this.integer = integer;
         String record = key.startsWith("!") ? null : jData(key);
         this.fields = record == null ? null : split(split(record, '\u0001')[integer ? 0 : 1], '\u0002');
+        this.minIntDigits = 1;
+        this.minFracDigits = 0;
     }
 
     /** The default locale's number format. */
@@ -39,13 +43,30 @@ public class DecimalFormat extends NumberFormat {
     public DecimalFormat(String pattern, DecimalFormatSymbols symbols) {
         int point = pattern.indexOf('.'), whole = point < 0 ? pattern.length() : point;
         boolean plain = whole > 0 && (point >= 0 && point + 1 < pattern.length() || pattern.charAt(whole - 1) == '0');
-        for (int i = 0; i < pattern.length() && plain; i++) plain = i == point || pattern.charAt(i) == '#' || i == whole - 1 && pattern.charAt(i) == '0';
+        int intZeros = 0, fracZeros = 0;
+        boolean seenIntZero = false, seenFracHash = false;
+        for (int i = 0; i < pattern.length() && plain; i++) {
+            char c = pattern.charAt(i);
+            if (i == point) continue;
+            if (i < whole) {
+                if (c == '0') { seenIntZero = true; intZeros++; }
+                else if (c == '#' && !seenIntZero) {}
+                else plain = false;
+            } else {
+                if (c == '0' && !seenFracHash) fracZeros++;
+                else if (c == '#') seenFracHash = true;
+                else plain = false;
+            }
+        }
         if (!plain) throw new UnsupportedOperationException("the number format's pattern " + pattern + " isn't modelled (horizon-port-neoforge)");
         String[] of = symbols.of.fields();
-        // Two that read the same are equal, however they were written ("##0.#" and "#.#").
-        String read = "#0" + (point < 0 ? "" : pattern.substring(point));
+        int effMinInt = Math.max(1, intZeros);
+        String intPart = (effMinInt > 1 ? "" : "#") + "0".repeat(effMinInt);
+        String read = intPart + (point < 0 ? "" : pattern.substring(point));
         this.key = symbols.of.key + '\u0001' + read;
         this.integer = false;
+        this.minIntDigits = effMinInt;
+        this.minFracDigits = fracZeros;
         this.fields = of.clone();
         fields[MAXIMUM_FRACTION] = String.valueOf(point < 0 ? 0 : pattern.length() - point - 1);
         fields[PATTERN] = read;
@@ -137,7 +158,7 @@ public class DecimalFormat extends NumberFormat {
     @Override
     public int getMinimumIntegerDigits() {
         fields();
-        return 1;
+        return minIntDigits;
     }
 
     @Override
@@ -148,15 +169,12 @@ public class DecimalFormat extends NumberFormat {
     @Override
     public int getMinimumFractionDigits() {
         fields();
-        return 0;
+        return minFracDigits;
     }
 
+    @Override
     public Object clone() {
-        try {
-            return super.clone();
-        } catch (CloneNotSupportedException e) {
-            throw new InternalError(e);
-        }
+        return super.clone();
     }
 
     public boolean equals(Object obj) {
@@ -172,7 +190,10 @@ public class DecimalFormat extends NumberFormat {
         String[] f = fields();
         boolean negative = number < 0;
         String digits = Long.toString(number);
-        return text(f, negative, negative ? digits.substring(1) : digits, "");
+        String whole = negative ? digits.substring(1) : digits;
+        if (whole.length() < minIntDigits) whole = "0".repeat(minIntDigits - whole.length()) + whole;
+        String frac = minFracDigits > 0 ? "0".repeat(minFracDigits) : "";
+        return text(f, negative, whole, frac);
     }
 
     @Override
@@ -245,9 +266,11 @@ public class DecimalFormat extends NumberFormat {
             fraction = digits.substring(point);
         }
         int last = fraction.length();
-        while (last > 0 && fraction.charAt(last - 1) == '0') last--;
+        while (last > minFracDigits && fraction.charAt(last - 1) == '0') last--;
         fraction = fraction.substring(0, last);
+        if (fraction.length() < minFracDigits) fraction = fraction + "0".repeat(minFracDigits - fraction.length());
         if (whole.isEmpty()) whole = "0";
+        if (whole.length() < minIntDigits) whole = "0".repeat(minIntDigits - whole.length()) + whole;
         return text(f, negative, whole, fraction);
     }
 

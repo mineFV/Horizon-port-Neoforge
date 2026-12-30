@@ -31,6 +31,28 @@ public enum TimeUnit {
         return sourceUnit.to(sourceDuration, scale);
     }
 
+    public long convert(java.time.Duration duration) {
+        long secs = duration.getSeconds();
+        int nano = duration.getNano();
+        if (secs < 0L && nano > 0) {
+            secs++;
+            nano -= 1_000_000_000;
+        }
+        if (this == SECONDS) return secs;
+        if (scale > SECONDS.scale) return SECONDS.to(secs, scale);
+        long ratio = SECONDS.scale / scale;
+        long max = Long.MAX_VALUE / ratio;
+        if (secs > max) return Long.MAX_VALUE;
+        if (secs < -max) return Long.MIN_VALUE;
+        long scaled = secs * ratio;
+        long extra = nano / scale;
+        long sum = scaled + extra;
+        if (((scaled ^ sum) & (extra ^ sum)) < 0L) {
+            return secs >= 0L ? Long.MAX_VALUE : Long.MIN_VALUE;
+        }
+        return sum;
+    }
+
     public long toNanos(long duration) {
         return to(duration, NANOSECONDS.scale);
     }

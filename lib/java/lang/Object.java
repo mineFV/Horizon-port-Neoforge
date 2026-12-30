@@ -22,12 +22,18 @@ public class Object {
     private native Object jClone();
 
     public final void wait() throws InterruptedException {
-        jWait(0L);
+        if (jWait(0L, 0, Thread.currentThread().threadId())) throw new InterruptedException();
     }
 
     public final void wait(long timeoutMillis) throws InterruptedException {
         if (timeoutMillis < 0) throw new IllegalArgumentException("timeout value is negative");
-        jWait(timeoutMillis);
+        if (jWait(timeoutMillis, 0, Thread.currentThread().threadId())) throw new InterruptedException();
+    }
+
+    public final void wait(long timeoutMillis, int nanos) throws InterruptedException {
+        if (timeoutMillis < 0) throw new IllegalArgumentException("timeoutMillis value is negative");
+        if (nanos < 0 || nanos > 999999) throw new IllegalArgumentException("nanosecond timeout value out of range");
+        if (jWait(timeoutMillis, nanos, Thread.currentThread().threadId())) throw new InterruptedException();
     }
 
     public final void notify() {
@@ -38,7 +44,7 @@ public class Object {
         jNotify();
     }
 
-    private native void jWait(long timeoutMillis);
+    private native boolean jWait(long timeoutMillis, int nanos, long tid);
 
     private native void jNotify();
 

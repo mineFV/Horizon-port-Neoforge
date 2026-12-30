@@ -127,4 +127,8 @@ public final class Byte extends Number implements Comparable<Byte> {
     public static String toString(byte s) {
         return Long.toString(s);
     }
+
+    public java.util.Optional<java.lang.constant.DynamicConstantDesc<Byte>> describeConstable() {
+        return java.util.Optional.of(java.lang.constant.DynamicConstantDesc.jBox(this));
+    }
 }

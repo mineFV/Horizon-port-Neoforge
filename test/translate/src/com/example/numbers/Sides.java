@@ -5,14 +5,14 @@ import net.minecraft.world.level.Level;
 import net.neoforged.fml.loading.FMLEnvironment;
 
 /**
- * The server's side: what only a client runs (here, a java.util.Scanner, which the model hasn't) is never
+ * The server's side: what only a client runs (here, a java.io.StreamTokenizer, which the model hasn't) is never
  * reached, so the method is translated, and still answers as Java does (a null level still throws).
  */
 public final class Sides {
     private Sides() {}
 
     static String client(String text) {
-        return new java.util.Scanner(text).next();
+        return new java.io.StreamTokenizer(new java.io.StringReader(text)).toString();
     }
 
     public static String side(Level level) {

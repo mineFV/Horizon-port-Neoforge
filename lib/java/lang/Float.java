@@ -38,6 +38,7 @@ public final class Float extends Number implements Comparable<Float> {
     static native float jParse(String text);
 
     public static float parseFloat(String s) {
+        if (FloatingText.isHexFloat(s)) return FloatingText.parseHexFloat(s);
         return jParse(FloatingText.read(s));
     }
 
@@ -235,5 +236,9 @@ public final class Float extends Number implements Comparable<Float> {
 
     public int hashCode() {
         return hashCode(value);
+    }
+
+    public java.util.Optional<Float> describeConstable() {
+        return java.util.Optional.of(this);
     }
 }

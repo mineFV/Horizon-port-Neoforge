@@ -93,7 +93,7 @@ public final class Tagged {
 
     /** A class of Java's library the model hasn't. */
     public static int words(String s) {
-        return new java.util.Scanner(s).nextInt();
+        return new java.io.StreamTokenizer(new java.io.StringReader(s)).lineno();
     }
 
     /** A class of the client, named behind a test: a dedicated server doesn't have it, so naming it throws there. */

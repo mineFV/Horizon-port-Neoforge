@@ -10,8 +10,23 @@ package java.lang;
  * that waits otherwise, once it is done. Not modelled: priorities, groups, handlers, virtual threads.
  */
 public class Thread implements Runnable {
+    public enum State {
+        NEW,
+        RUNNABLE,
+        BLOCKED,
+        WAITING,
+        TIMED_WAITING,
+        TERMINATED
+    }
+
+    @FunctionalInterface
+    public interface UncaughtExceptionHandler {
+        void uncaughtException(Thread t, Throwable e);
+    }
+
     private static int threadInitNumber;
     private static long threadSeqNumber;
+    private static volatile UncaughtExceptionHandler defaultUncaughtExceptionHandler;
 
     private final long tid;
     private volatile String name;
@@ -19,6 +34,7 @@ public class Thread implements Runnable {
     private boolean daemon;
     /** 0: new, 1: alive, 2: terminated. */
     private int state;
+    private volatile UncaughtExceptionHandler uncaughtExceptionHandler;
     private java.util.IdentityHashMap<ThreadLocal<?>, Object> locals;
 
     private static synchronized int nextThreadNum() {
@@ -83,12 +99,21 @@ public class Thread implements Runnable {
         try {
             t.run();
         } catch (Throwable e) {
-            jPrintError("Exception in thread \"".concat(t.getName()).concat("\" ").concat(e.toString()));
+            UncaughtExceptionHandler h = t.getUncaughtExceptionHandler();
+            if (h != null) {
+                try {
+                    h.uncaughtException(t, e);
+                } catch (Throwable ignored) {
+                }
+            } else {
+                jPrintError("Exception in thread \"".concat(t.getName()).concat("\" ").concat(e.toString()));
+            }
         } finally {
             synchronized (t) {
                 t.state = 2;
                 t.notifyAll();
             }
+            jClearPermit(t.tid);
         }
     }
 
@@ -120,33 +145,60 @@ public class Thread implements Runnable {
         }
     }
 
-    private volatile boolean interrupted;
+    public final void join(long millis, int nanos) throws InterruptedException {
+        if (millis < 0) throw new IllegalArgumentException("timeout value is negative");
+        if (nanos < 0 || nanos > 999999) throw new IllegalArgumentException("nanosecond timeout value out of range");
+        if (nanos > 0 && millis < Long.MAX_VALUE) millis++;
+        join(millis);
+    }
 
     public void interrupt() {
-        interrupted = true;
+        jInterrupt(tid);
     }
 
     public boolean isInterrupted() {
-        return interrupted;
+        return jIsInterrupted(tid, false);
     }
 
     /** Whether it was told to stop since it last asked. */
     public static boolean interrupted() {
-        Thread now = currentThread();
-        boolean was = now.interrupted;
-        now.interrupted = false;
-        return was;
+        return jIsInterrupted(currentThread().tid, true);
     }
+
+    public static native boolean holdsLock(Object obj);
 
     public static void sleep(long millis) throws InterruptedException {
         if (millis < 0) throw new IllegalArgumentException("timeout value is negative");
-        long end = System.nanoTime() + millis * 1000000;
-        long left = millis;
-        do {
-            if (interrupted()) throw new InterruptedException("sleep interrupted");
-            jSleep(Math.min(left, 20));
-            left = (end - System.nanoTime() + 999999) / 1000000;
-        } while (left > 0);
+        if (jSleepNanos(millis, 0, currentThread().tid)) throw new InterruptedException("sleep interrupted");
+    }
+
+    public static void sleep(long millis, int nanos) throws InterruptedException {
+        if (millis < 0) throw new IllegalArgumentException("timeout value is negative");
+        if (nanos < 0 || nanos > 999999) throw new IllegalArgumentException("nanosecond timeout value out of range");
+        if (jSleepNanos(millis, nanos, currentThread().tid)) throw new InterruptedException("sleep interrupted");
+    }
+
+    public State getState() {
+        synchronized (this) {
+            return state == 0 ? State.NEW : state == 2 ? State.TERMINATED : State.RUNNABLE;
+        }
+    }
+
+    public UncaughtExceptionHandler getUncaughtExceptionHandler() {
+        UncaughtExceptionHandler h = uncaughtExceptionHandler;
+        return h != null ? h : defaultUncaughtExceptionHandler;
+    }
+
+    public void setUncaughtExceptionHandler(UncaughtExceptionHandler ueh) {
+        uncaughtExceptionHandler = ueh;
+    }
+
+    public static UncaughtExceptionHandler getDefaultUncaughtExceptionHandler() {
+        return defaultUncaughtExceptionHandler;
+    }
+
+    public static void setDefaultUncaughtExceptionHandler(UncaughtExceptionHandler ueh) {
+        defaultUncaughtExceptionHandler = ueh;
     }
 
     public static void onSpinWait() {}
@@ -203,7 +255,13 @@ public class Thread implements Runnable {
 
     private static native String jSystemName();
 
-    private static native void jSleep(long millis);
+    private static native boolean jSleepNanos(long millis, int nanos, long tid);
+
+    private static native void jInterrupt(long tid);
+
+    private static native boolean jIsInterrupted(long tid, boolean clear);
+
+    private static native void jClearPermit(long tid);
 
     private static native void jPrintError(String text);
 }

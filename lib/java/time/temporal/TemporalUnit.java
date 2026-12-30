@@ -1,13 +1,22 @@
 package java.time.temporal;
 
-/** The model of java.time.temporal.TemporalUnit: a unit of dates or times. Not modelled: its duration, adding it, a mod's own. */
+import java.time.Duration;
+
+/** The model of java.time.temporal.TemporalUnit. */
 public interface TemporalUnit {
+    Duration getDuration();
+
     boolean isDurationEstimated();
 
     boolean isDateBased();
 
     boolean isTimeBased();
 
-    @Override
-    String toString();
+    default boolean isSupportedBy(Temporal temporal) {
+        return temporal.isSupported(this);
+    }
+
+    <R extends Temporal> R addTo(R temporal, long amount);
+
+    long between(Temporal temporal1Inclusive, Temporal temporal2Exclusive);
 }

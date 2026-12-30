@@ -1,13 +1,14 @@
 package java.util;
 
+import java.util.random.RandomGenerator;
+
 /**
  * The model of java.util.Random: the linear congruential generator its specification gives (the 48-bit seed, next,
  * nextInt with a bound, nextLong, nextDouble...), so that a seeded Random gives the JDK's numbers. new Random()'s
  * seed comes from nanoTime (the JDK's too, mixed with a counter of its own). Its methods hold the object's monitor:
- * the JDK's are safe from several threads. Not modelled: nextGaussian (it needs StrictMath.log), the streams, the
- * bounded ranges of RandomGenerator (nextInt(origin, bound)...).
+ * the JDK's are safe from several threads.
  */
-public class Random implements java.io.Serializable {
+public class Random implements RandomGenerator, java.io.Serializable {
     private static final long MULTIPLIER = 0x5DEECE66DL;
     private static final long ADDEND = 0xBL;
     private static final long MASK = (1L << 48) - 1;
@@ -29,6 +30,35 @@ public class Random implements java.io.Serializable {
 
     public Random(long seed) {
         this.seed = initialScramble(seed);
+    }
+
+    public static Random from(RandomGenerator generator) {
+        Objects.requireNonNull(generator);
+        if (generator instanceof Random r) return r;
+        return new WrappedGenerator(generator);
+    }
+
+    private static final class WrappedGenerator extends Random {
+        private final RandomGenerator gen;
+
+        WrappedGenerator(RandomGenerator gen) {
+            super(0L);
+            this.gen = gen;
+        }
+
+        @Override public void setSeed(long seed) { throw new UnsupportedOperationException(); }
+        @Override protected int next(int bits) { return gen.nextInt() >>> (32 - bits); }
+        @Override public boolean nextBoolean() { return gen.nextBoolean(); }
+        @Override public void nextBytes(byte[] bytes) { gen.nextBytes(bytes); }
+        @Override public int nextInt() { return gen.nextInt(); }
+        @Override public int nextInt(int bound) { return gen.nextInt(bound); }
+        @Override public int nextInt(int origin, int bound) { return gen.nextInt(origin, bound); }
+        @Override public long nextLong() { return gen.nextLong(); }
+        @Override public long nextLong(long bound) { return gen.nextLong(bound); }
+        @Override public long nextLong(long origin, long bound) { return gen.nextLong(origin, bound); }
+        @Override public float nextFloat() { return gen.nextFloat(); }
+        @Override public double nextDouble() { return gen.nextDouble(); }
+        @Override public double nextGaussian() { return gen.nextGaussian(); }
     }
 
     private static long initialScramble(long seed) {

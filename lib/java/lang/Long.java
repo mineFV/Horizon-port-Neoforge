@@ -423,4 +423,21 @@ public final class Long extends Number implements Comparable<Long> {
         if (s.charAt(beginIndex) == '-') throw new NumberFormatException("Illegal leading minus sign on unsigned string " + s.subSequence(beginIndex, endIndex) + ".");
         return endIndex - beginIndex <= least(radix) ? parseLong(s, beginIndex, endIndex, radix) : lastApart(s, beginIndex, endIndex, radix);
     }
+
+    public static Long getLong(String nm) {
+        return getLong(nm, null);
+    }
+
+    public static Long getLong(String nm, long val) {
+        Long result = getLong(nm, null);
+        return result == null ? Long.valueOf(val) : result;
+    }
+
+    public static Long getLong(String nm, Long val) {
+        return val;
+    }
+
+    public java.util.Optional<Long> describeConstable() {
+        return java.util.Optional.of(this);
+    }
 }

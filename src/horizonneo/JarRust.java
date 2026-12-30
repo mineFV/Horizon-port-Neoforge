@@ -3257,22 +3257,34 @@ final class JarRust {
             }
 
             /// Java's monitors: by object, the thread that holds it and how many times (they are reentrant); how many threads
-            /// wait for one another holds, which a release wakes; and by object, those in its wait: how many, and how many
-            /// notifies it had since the first of them came. A release or a notify no one waits for wakes no one: each is a
-            /// call to the system.
+            /// wait for one another holds, which a release wakes; by object, those in its wait: how many, and how many
+            /// notifies it had since the first of them came; plus per-thread interrupt flags and LockSupport permits keyed
+            /// by monotonic thread id. A release or a notify no one waits for wakes no one: each is a call to the system.
             #[allow(dead_code)]
             struct JMonitors {
                 held: std::collections::HashMap<usize, (std::thread::ThreadId, u32)>,
                 blocked: usize,
                 waiting: std::collections::HashMap<usize, (u32, u64)>,
+                interrupted: std::collections::HashSet<i64>,
+                permits: std::collections::HashSet<i64>,
             }
 
             /// The monitors; what a release wakes; what a notify wakes.
             #[allow(dead_code)]
             static JMONITORS: LazyLock<(Mutex<JMonitors>, Condvar, Condvar)> = LazyLock::new(|| {
-                let none = JMonitors { held: std::collections::HashMap::new(), blocked: 0, waiting: std::collections::HashMap::new() };
+                let none = JMonitors {
+                    held: std::collections::HashMap::new(),
+                    blocked: 0,
+                    waiting: std::collections::HashMap::new(),
+                    interrupted: std::collections::HashSet::new(),
+                    permits: std::collections::HashSet::new(),
+                };
                 (Mutex::new(none), Condvar::new(), Condvar::new())
             });
+
+            /// Condition variable waking threads parked in LockSupport or sleeping in Thread.sleep.
+            #[allow(dead_code)]
+            static JPARK_CV: Condvar = Condvar::new();
 
             /// Waits for a monitor another thread holds to be let go (or a wake-up of its own: the caller looks again).
             #[allow(dead_code)]

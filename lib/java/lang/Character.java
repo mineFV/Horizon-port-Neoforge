@@ -91,7 +91,7 @@ public final class Character implements java.io.Serializable, Comparable<Charact
 
     public static int codePointAt(char[] a, int index, int limit) {
         if (index < 0 || index >= limit || limit > a.length) {
-            throw new IndexOutOfBoundsException();
+            throw new ArrayIndexOutOfBoundsException();
         }
         char c1 = a[index];
         if (isHighSurrogate(c1) && index + 1 < limit) {
@@ -117,7 +117,7 @@ public final class Character implements java.io.Serializable, Comparable<Charact
 
     public static int codePointBefore(char[] a, int index, int start) {
         if (index <= start || start < 0 || index > a.length) {
-            throw new IndexOutOfBoundsException();
+            throw new ArrayIndexOutOfBoundsException();
         }
         int i = index - 1;
         char c2 = a[i];
@@ -441,6 +441,174 @@ public final class Character implements java.io.Serializable, Comparable<Charact
     public static String toString(int codePoint) {
         return new String(toChars(codePoint));
     }
+
+    public static boolean isIdentifierIgnorable(char ch) {
+        return isIdentifierIgnorable((int) ch);
+    }
+
+    public static boolean isIdentifierIgnorable(int codePoint) {
+        if ((codePoint >= 0x0000 && codePoint <= 0x0008)
+                || (codePoint >= 0x000E && codePoint <= 0x001B)
+                || (codePoint >= 0x007F && codePoint <= 0x009F)) {
+            return true;
+        }
+        return getType(codePoint) == FORMAT;
+    }
+
+    public static boolean isJavaIdentifierStart(char ch) {
+        return isJavaIdentifierStart((int) ch);
+    }
+
+    public static boolean isJavaIdentifierStart(int codePoint) {
+        int t = getType(codePoint);
+        return isLetter(codePoint) || t == LETTER_NUMBER || t == CURRENCY_SYMBOL || t == CONNECTOR_PUNCTUATION;
+    }
+
+    public static boolean isJavaIdentifierPart(char ch) {
+        return isJavaIdentifierPart((int) ch);
+    }
+
+    public static boolean isJavaIdentifierPart(int codePoint) {
+        if (isJavaIdentifierStart(codePoint)) return true;
+        int t = getType(codePoint);
+        return t == DECIMAL_DIGIT_NUMBER || t == COMBINING_SPACING_MARK || t == NON_SPACING_MARK
+                || isIdentifierIgnorable(codePoint);
+    }
+
+    public static boolean isUnicodeIdentifierStart(char ch) {
+        return isUnicodeIdentifierStart((int) ch);
+    }
+
+    public static boolean isUnicodeIdentifierStart(int codePoint) {
+        return isLetter(codePoint) || getType(codePoint) == LETTER_NUMBER;
+    }
+
+    public static boolean isUnicodeIdentifierPart(char ch) {
+        return isUnicodeIdentifierPart((int) ch);
+    }
+
+    public static boolean isUnicodeIdentifierPart(int codePoint) {
+        if (isUnicodeIdentifierStart(codePoint)) return true;
+        int t = getType(codePoint);
+        return t == CONNECTOR_PUNCTUATION || t == DECIMAL_DIGIT_NUMBER
+                || t == COMBINING_SPACING_MARK || t == NON_SPACING_MARK
+                || isIdentifierIgnorable(codePoint);
+    }
+
+    @Deprecated
+    public static boolean isJavaLetter(char ch) {
+        return isJavaIdentifierStart(ch);
+    }
+
+    @Deprecated
+    public static boolean isJavaLetterOrDigit(char ch) {
+        return isJavaIdentifierPart(ch);
+    }
+
+    public static int getNumericValue(char ch) {
+        return getNumericValue((int) ch);
+    }
+
+    public static int getNumericValue(int codePoint) {
+        int d = jDigit(codePoint);
+        if (d >= 0) return d;
+        return -1;
+    }
+
+    public static char toTitleCase(char ch) {
+        return (char) toTitleCase((int) ch);
+    }
+
+    public static int toTitleCase(int codePoint) {
+        return switch (codePoint) {
+            case 0x01C4, 0x01C5, 0x01C6 -> 0x01C5;
+            case 0x01C7, 0x01C8, 0x01C9 -> 0x01C8;
+            case 0x01CA, 0x01CB, 0x01CC -> 0x01CB;
+            case 0x01F1, 0x01F2, 0x01F3 -> 0x01F2;
+            default -> toUpperCase(codePoint);
+        };
+    }
+
+    public java.util.Optional<java.lang.constant.DynamicConstantDesc<Character>> describeConstable() {
+        return java.util.Optional.of(java.lang.constant.DynamicConstantDesc.jBox(this));
+    }
+
+    public static boolean isIdeographic(int codePoint) {
+        return (codePoint >= 0x4E00 && codePoint <= 0x9FFF)
+                || (codePoint >= 0x3400 && codePoint <= 0x4DBF)
+                || (codePoint >= 0xF900 && codePoint <= 0xFAFF)
+                || (codePoint >= 0x20000 && codePoint <= 0x2FA1F)
+                || (codePoint >= 0x30000 && codePoint <= 0x323AF)
+                || codePoint == 0x3006 || codePoint == 0x3007 || (codePoint >= 0x3021 && codePoint <= 0x3029)
+                || (codePoint >= 0x3038 && codePoint <= 0x303A);
+    }
+
+    public static boolean isMirrored(char ch) {
+        return isMirrored((int) ch);
+    }
+
+    public static boolean isMirrored(int cp) {
+        return switch (cp) {
+            case '(', ')', '<', '>', '[', ']', '{', '}', '\u00AB', '\u00BB',
+                 '\u2039', '\u203A', '\u2045', '\u2046', '\u2329', '\u232A',
+                 '\u3008', '\u3009', '\u300A', '\u300B', '\u300C', '\u300D',
+                 '\u300E', '\u300F', '\u3010', '\u3011', '\u3014', '\u3015',
+                 '\uFF08', '\uFF09', '\uFF1C', '\uFF1E', '\uFF3B', '\uFF3D',
+                 '\uFF5B', '\uFF5D' -> true;
+            default -> false;
+        };
+    }
+
+    public static byte getDirectionality(char ch) {
+        return getDirectionality((int) ch);
+    }
+
+    public static byte getDirectionality(int cp) {
+        if (!isValidCodePoint(cp)) return DIRECTIONALITY_UNDEFINED;
+        int t = getType(cp);
+        if (t == UNASSIGNED) return DIRECTIONALITY_UNDEFINED;
+        if (cp == 0x000A || cp == 0x000D || cp == 0x001C || cp == 0x001D || cp == 0x001E || cp == 0x0085 || t == PARAGRAPH_SEPARATOR) {
+            return DIRECTIONALITY_PARAGRAPH_SEPARATOR;
+        }
+        if (cp == 0x0009 || cp == 0x000B || cp == 0x001F) return DIRECTIONALITY_SEGMENT_SEPARATOR;
+        if (cp == ' ' || cp == 0x000C || t == SPACE_SEPARATOR) return DIRECTIONALITY_WHITESPACE;
+        if (t == CONTROL || t == FORMAT) return DIRECTIONALITY_BOUNDARY_NEUTRAL;
+        if (t == NON_SPACING_MARK || t == ENCLOSING_MARK) return DIRECTIONALITY_NONSPACING_MARK;
+        if (cp >= 0x0660 && cp <= 0x0669) return DIRECTIONALITY_ARABIC_NUMBER;
+        if (cp >= '0' && cp <= '9' || t == DECIMAL_DIGIT_NUMBER) return DIRECTIONALITY_EUROPEAN_NUMBER;
+        if (cp == '+' || cp == '-') return DIRECTIONALITY_EUROPEAN_NUMBER_SEPARATOR;
+        if (cp == '#' || cp == '$' || cp == '%' || t == CURRENCY_SYMBOL) return DIRECTIONALITY_EUROPEAN_NUMBER_TERMINATOR;
+        if (cp == ',' || cp == '.' || cp == ':' || cp == '/') return DIRECTIONALITY_COMMON_NUMBER_SEPARATOR;
+        if ((cp >= 0x0590 && cp <= 0x05FF)) return DIRECTIONALITY_RIGHT_TO_LEFT;
+        if ((cp >= 0x0600 && cp <= 0x06FF)) return DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC;
+        if (isLetter(cp) || t == LETTER_NUMBER || t == COMBINING_SPACING_MARK) return DIRECTIONALITY_LEFT_TO_RIGHT;
+        return DIRECTIONALITY_OTHER_NEUTRALS;
+    }
+
+    public static final byte DIRECTIONALITY_UNDEFINED = -1;
+    public static final byte DIRECTIONALITY_LEFT_TO_RIGHT = 0;
+    public static final byte DIRECTIONALITY_RIGHT_TO_LEFT = 1;
+    public static final byte DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC = 2;
+    public static final byte DIRECTIONALITY_EUROPEAN_NUMBER = 3;
+    public static final byte DIRECTIONALITY_EUROPEAN_NUMBER_SEPARATOR = 4;
+    public static final byte DIRECTIONALITY_EUROPEAN_NUMBER_TERMINATOR = 5;
+    public static final byte DIRECTIONALITY_ARABIC_NUMBER = 6;
+    public static final byte DIRECTIONALITY_COMMON_NUMBER_SEPARATOR = 7;
+    public static final byte DIRECTIONALITY_NONSPACING_MARK = 8;
+    public static final byte DIRECTIONALITY_BOUNDARY_NEUTRAL = 9;
+    public static final byte DIRECTIONALITY_PARAGRAPH_SEPARATOR = 10;
+    public static final byte DIRECTIONALITY_SEGMENT_SEPARATOR = 11;
+    public static final byte DIRECTIONALITY_WHITESPACE = 12;
+    public static final byte DIRECTIONALITY_OTHER_NEUTRALS = 13;
+    public static final byte DIRECTIONALITY_LEFT_TO_RIGHT_EMBEDDING = 14;
+    public static final byte DIRECTIONALITY_LEFT_TO_RIGHT_OVERRIDE = 15;
+    public static final byte DIRECTIONALITY_RIGHT_TO_LEFT_EMBEDDING = 16;
+    public static final byte DIRECTIONALITY_RIGHT_TO_LEFT_OVERRIDE = 17;
+    public static final byte DIRECTIONALITY_POP_DIRECTIONAL_FORMAT = 18;
+    public static final byte DIRECTIONALITY_LEFT_TO_RIGHT_ISOLATE = 19;
+    public static final byte DIRECTIONALITY_RIGHT_TO_LEFT_ISOLATE = 20;
+    public static final byte DIRECTIONALITY_FIRST_STRONG_ISOLATE = 21;
+    public static final byte DIRECTIONALITY_POP_DIRECTIONAL_ISOLATE = 22;
 
     /** The code point's lower (upper) case as a text where it isn't its simple one, else null. Not the JDK's API. */
     static native String jLowerText(int codePoint);

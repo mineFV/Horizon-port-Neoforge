@@ -1,28 +1,37 @@
 package java.time.temporal;
 
-/** The model of java.time.temporal.ChronoUnit: the standard units, from nanoseconds up, by their names. Not modelled: their durations. */
+import java.time.Duration;
+
+/** The model of java.time.temporal.ChronoUnit. */
 public enum ChronoUnit implements TemporalUnit {
-    NANOS("Nanos"),
-    MICROS("Micros"),
-    MILLIS("Millis"),
-    SECONDS("Seconds"),
-    MINUTES("Minutes"),
-    HOURS("Hours"),
-    HALF_DAYS("HalfDays"),
-    DAYS("Days"),
-    WEEKS("Weeks"),
-    MONTHS("Months"),
-    YEARS("Years"),
-    DECADES("Decades"),
-    CENTURIES("Centuries"),
-    MILLENNIA("Millennia"),
-    ERAS("Eras"),
-    FOREVER("Forever");
+    NANOS("Nanos", Duration.ofNanos(1)),
+    MICROS("Micros", Duration.ofNanos(1000)),
+    MILLIS("Millis", Duration.ofNanos(1_000_000)),
+    SECONDS("Seconds", Duration.ofSeconds(1)),
+    MINUTES("Minutes", Duration.ofSeconds(60)),
+    HOURS("Hours", Duration.ofSeconds(3600)),
+    HALF_DAYS("HalfDays", Duration.ofSeconds(43200)),
+    DAYS("Days", Duration.ofSeconds(86400)),
+    WEEKS("Weeks", Duration.ofSeconds(7L * 86400L)),
+    MONTHS("Months", Duration.ofSeconds(31556952L / 12L)),
+    YEARS("Years", Duration.ofSeconds(31556952L)),
+    DECADES("Decades", Duration.ofSeconds(31556952L * 10L)),
+    CENTURIES("Centuries", Duration.ofSeconds(31556952L * 100L)),
+    MILLENNIA("Millennia", Duration.ofSeconds(31556952L * 1000L)),
+    ERAS("Eras", Duration.ofSeconds(31556952L * 1_000_000_000L)),
+    FOREVER("Forever", Duration.ofSeconds(Long.MAX_VALUE, 999_999_999L));
 
     private final String name;
+    private final Duration duration;
 
-    ChronoUnit(String name) {
+    ChronoUnit(String name, Duration duration) {
         this.name = name;
+        this.duration = duration;
+    }
+
+    @Override
+    public Duration getDuration() {
+        return duration;
     }
 
     @Override
@@ -40,7 +49,13 @@ public enum ChronoUnit implements TemporalUnit {
         return compareTo(DAYS) < 0;
     }
 
-    /** One of them between two times or dates, as those count it. */
+    @Override
+    @SuppressWarnings("unchecked")
+    public <R extends Temporal> R addTo(R temporal, long amount) {
+        return (R) temporal.plus(amount, this);
+    }
+
+    @Override
     public long between(Temporal temporal1Inclusive, Temporal temporal2Exclusive) {
         return temporal1Inclusive.until(temporal2Exclusive, this);
     }

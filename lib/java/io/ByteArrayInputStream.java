@@ -12,6 +12,7 @@ public class ByteArrayInputStream extends InputStream {
 
     public ByteArrayInputStream(byte[] buf) {
         this.buf = buf;
+        this.pos = 0;
         this.count = buf.length;
     }
 
@@ -23,38 +24,55 @@ public class ByteArrayInputStream extends InputStream {
     }
 
     @Override
-    public int read() {
-        return pos < count ? buf[pos++] & 255 : -1;
+    public synchronized int read() {
+        return pos < count ? buf[pos++] & 0xFF : -1;
     }
 
     @Override
-    public int read(byte[] b, int off, int len) {
+    public synchronized int read(byte[] b, int off, int len) {
         Objects.checkFromIndexSize(off, len, b.length);
         if (pos >= count) return -1;
-        int n = Math.min(len, count - pos);
-        if (n <= 0) return 0;
-        System.arraycopy(buf, pos, b, off, n);
-        pos += n;
-        return n;
+        int avail = count - pos;
+        if (len > avail) len = avail;
+        if (len <= 0) return 0;
+        System.arraycopy(buf, pos, b, off, len);
+        pos += len;
+        return len;
     }
 
     @Override
-    public byte[] readAllBytes() {
+    public synchronized byte[] readAllBytes() {
         byte[] rest = Arrays.copyOfRange(buf, pos, count);
         pos = count;
         return rest;
     }
 
     @Override
-    public byte[] readNBytes(int len) {
-        if (len < 0) throw new IllegalArgumentException("len < 0");
-        byte[] next = Arrays.copyOfRange(buf, pos, pos + Math.min(len, count - pos));
-        pos += next.length;
-        return next;
+    public synchronized int readNBytes(byte[] b, int off, int len) {
+        int n = read(b, off, len);
+        return n == -1 ? 0 : n;
     }
 
     @Override
-    public int available() {
+    public synchronized long transferTo(OutputStream out) throws IOException {
+        int len = count - pos;
+        if (len > 0) {
+            out.write(buf, pos, len);
+            pos = count;
+        }
+        return len;
+    }
+
+    @Override
+    public synchronized long skip(long n) {
+        long avail = count - pos;
+        if (n < avail) avail = n < 0L ? 0L : n;
+        pos += (int) avail;
+        return avail;
+    }
+
+    @Override
+    public synchronized int available() {
         return count - pos;
     }
 
@@ -64,5 +82,15 @@ public class ByteArrayInputStream extends InputStream {
     }
 
     @Override
-    public void close() {}
+    public void mark(int readAheadLimit) {
+        mark = pos;
+    }
+
+    @Override
+    public synchronized void reset() {
+        pos = mark;
+    }
+
+    @Override
+    public void close() throws IOException {}
 }

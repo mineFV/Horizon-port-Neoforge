@@ -24,4 +24,8 @@ public interface Predicate<T> {
         java.util.Objects.requireNonNull(target);
         return (Predicate<T>) target.negate();
     }
+
+    static <T> Predicate<T> isEqual(Object targetRef) {
+        return targetRef == null ? java.util.Objects::isNull : object -> targetRef.equals(object);
+    }
 }

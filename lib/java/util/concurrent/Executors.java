@@ -1,24 +1,49 @@
 package java.util.concurrent;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 
 /**
- * The model of java.util.concurrent.Executors: fixed pools of threads (a single one among them), their threads
- * named "pool-N-thread-M" and started as tasks come, as the JDK's; the scheduled pools, a single thread's hidden behind
- * an executor that is no more than one. Not modelled: the cached pools, work stealing, invokeAll.
+ * The model of java.util.concurrent.Executors: factory methods for fixed, single-thread, cached,
+ * scheduled, and work-stealing pools, unconfigurable wrappers, and default thread factories.
  */
 public class Executors {
     private Executors() {}
 
+    public static ExecutorService newFixedThreadPool(int nThreads) {
+        return new ThreadPoolExecutor(nThreads, nThreads, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
+    }
+
+    public static ExecutorService newFixedThreadPool(int nThreads, ThreadFactory threadFactory) {
+        return new ThreadPoolExecutor(nThreads, nThreads, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(), threadFactory);
+    }
+
+    public static ExecutorService newWorkStealingPool(int parallelism) {
+        return new ForkJoinPool(parallelism, ForkJoinPool.defaultForkJoinWorkerThreadFactory, null, true);
+    }
+
+    public static ExecutorService newWorkStealingPool() {
+        return new ForkJoinPool(Math.max(1, ForkJoinPool.commonPool().getParallelism()),
+                ForkJoinPool.defaultForkJoinWorkerThreadFactory, null, true);
+    }
+
     public static ExecutorService newSingleThreadExecutor() {
-        return new Pool(1, defaultThreadFactory());
+        return new AutoShutdownDelegatedExecutorService(
+                new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>()));
     }
 
     public static ExecutorService newSingleThreadExecutor(ThreadFactory threadFactory) {
-        if (threadFactory == null) throw new NullPointerException();
-        return new Pool(1, threadFactory);
+        return new AutoShutdownDelegatedExecutorService(
+                new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(), threadFactory));
+    }
+
+    public static ExecutorService newCachedThreadPool() {
+        return new ThreadPoolExecutor(0, Integer.MAX_VALUE, 60L, TimeUnit.SECONDS, new SynchronousQueue<>());
+    }
+
+    public static ExecutorService newCachedThreadPool(ThreadFactory threadFactory) {
+        return new ThreadPoolExecutor(0, Integer.MAX_VALUE, 60L, TimeUnit.SECONDS, new SynchronousQueue<>(), threadFactory);
     }
 
     public static ScheduledExecutorService newSingleThreadScheduledExecutor() {
@@ -37,80 +62,26 @@ public class Executors {
         return new ScheduledThreadPoolExecutor(corePoolSize, threadFactory);
     }
 
-    /** newSingleThreadScheduledExecutor's: the pool of one thread, which can't be reached as one. */
-    private static final class DelegatedScheduledExecutorService implements ScheduledExecutorService {
-        private final ScheduledExecutorService e;
-
-        DelegatedScheduledExecutorService(ScheduledExecutorService executor) {
-            e = executor;
-        }
-
-        public void execute(Runnable command) {
-            e.execute(command);
-        }
-
-        public void shutdown() {
-            e.shutdown();
-        }
-
-        public List<Runnable> shutdownNow() {
-            return e.shutdownNow();
-        }
-
-        public boolean isShutdown() {
-            return e.isShutdown();
-        }
-
-        public boolean isTerminated() {
-            return e.isTerminated();
-        }
-
-        public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
-            return e.awaitTermination(timeout, unit);
-        }
-
-        public <T> Future<T> submit(Callable<T> task) {
-            return e.submit(task);
-        }
-
-        public <T> Future<T> submit(Runnable task, T result) {
-            return e.submit(task, result);
-        }
-
-        public Future<?> submit(Runnable task) {
-            return e.submit(task);
-        }
-
-        public ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit) {
-            return e.schedule(command, delay, unit);
-        }
-
-        public <V> ScheduledFuture<V> schedule(Callable<V> callable, long delay, TimeUnit unit) {
-            return e.schedule(callable, delay, unit);
-        }
-
-        public ScheduledFuture<?> scheduleAtFixedRate(Runnable command, long initialDelay, long period, TimeUnit unit) {
-            return e.scheduleAtFixedRate(command, initialDelay, period, unit);
-        }
-
-        public ScheduledFuture<?> scheduleWithFixedDelay(Runnable command, long initialDelay, long delay, TimeUnit unit) {
-            return e.scheduleWithFixedDelay(command, initialDelay, delay, unit);
-        }
+    public static ExecutorService unconfigurableExecutorService(ExecutorService executor) {
+        Objects.requireNonNull(executor);
+        return new DelegatedExecutorService(executor);
     }
 
-    public static ExecutorService newFixedThreadPool(int nThreads) {
-        if (nThreads <= 0) throw new IllegalArgumentException();
-        return new Pool(nThreads, defaultThreadFactory());
+    public static ScheduledExecutorService unconfigurableScheduledExecutorService(ScheduledExecutorService executor) {
+        Objects.requireNonNull(executor);
+        return new DelegatedScheduledExecutorService(executor);
     }
 
-    public static ExecutorService newFixedThreadPool(int nThreads, ThreadFactory threadFactory) {
-        if (nThreads <= 0) throw new IllegalArgumentException();
-        if (threadFactory == null) throw new NullPointerException();
-        return new Pool(nThreads, threadFactory);
+    public static ThreadFactory defaultThreadFactory() {
+        return new DefaultThreadFactory();
+    }
+
+    public static ThreadFactory privilegedThreadFactory() {
+        return new DefaultThreadFactory();
     }
 
     public static <T> Callable<T> callable(Runnable task, T result) {
-        if (task == null) throw new NullPointerException();
+        Objects.requireNonNull(task);
         return () -> {
             task.run();
             return result;
@@ -127,14 +98,11 @@ public class Executors {
         return poolNumber++;
     }
 
-    public static ThreadFactory defaultThreadFactory() {
-        return new DefaultThreadFactory();
-    }
-
     private static final class DefaultThreadFactory implements ThreadFactory {
         private final String namePrefix = "pool-".concat(Integer.toString(nextPoolNumber())).concat("-thread-");
         private int threadNumber = 1;
 
+        @Override
         public Thread newThread(Runnable r) {
             int number;
             synchronized (this) {
@@ -146,127 +114,98 @@ public class Executors {
         }
     }
 
-    /**
-     * A fixed pool: a new thread for each task until there are nThreads of them, the tasks after queued; its
-     * threads take tasks until the pool is shut down and the queue empty. A task that throws (by execute) ends its
-     * thread, which another replaces, as the JDK's do.
-     */
-    static final class Pool implements ExecutorService {
-        private final int size;
-        private final ThreadFactory factory;
-        private final ArrayDeque<Runnable> queue = new ArrayDeque<>();
-        private int workers;
-        private boolean shutdown;
+    private static class DelegatedExecutorService implements ExecutorService {
+        private final ExecutorService e;
 
-        Pool(int size, ThreadFactory factory) {
-            this.size = size;
-            this.factory = factory;
+        DelegatedExecutorService(ExecutorService executor) {
+            e = executor;
         }
 
-        public void execute(Runnable command) {
-            if (command == null) throw new NullPointerException();
-            synchronized (this) {
-                if (shutdown) throw new RejectedExecutionException("Task ".concat(String.valueOf(command)).concat(" rejected from ").concat(String.valueOf(this)));
-                if (workers < size) {
-                    workers++;
-                    startWorker(command);
-                    return;
-                }
-                queue.addLast(command);
-                notifyAll();
-            }
+        @Override
+        public void execute(Runnable command) { e.execute(command); }
+
+        @Override
+        public void shutdown() { e.shutdown(); }
+
+        @Override
+        public List<Runnable> shutdownNow() { return e.shutdownNow(); }
+
+        @Override
+        public boolean isShutdown() { return e.isShutdown(); }
+
+        @Override
+        public boolean isTerminated() { return e.isTerminated(); }
+
+        @Override
+        public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
+            return e.awaitTermination(timeout, unit);
         }
 
-        private void startWorker(Runnable first) {
-            Thread t = factory.newThread(() -> work(first));
-            if (t == null) throw new RejectedExecutionException();
-            t.start();
+        @Override
+        public Future<?> submit(Runnable task) { return e.submit(task); }
+
+        @Override
+        public <T> Future<T> submit(Callable<T> task) { return e.submit(task); }
+
+        @Override
+        public <T> Future<T> submit(Runnable task, T result) { return e.submit(task, result); }
+
+        @Override
+        public <T> List<Future<T>> invokeAll(Collection<? extends Callable<T>> tasks) throws InterruptedException {
+            return e.invokeAll(tasks);
         }
 
-        private void work(Runnable first) {
-            Runnable task = first;
-            boolean failed = true;
-            try {
-                while (task != null) {
-                    task.run();
-                    task = take();
-                }
-                failed = false;
-            } finally {
-                synchronized (this) {
-                    workers--;
-                    if (failed && !shutdown && workers < size && !queue.isEmpty()) {
-                        workers++;
-                        startWorker(queue.pollFirst());
-                    }
-                    notifyAll();
-                }
-            }
+        @Override
+        public <T> List<Future<T>> invokeAll(Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit)
+                throws InterruptedException {
+            return e.invokeAll(tasks, timeout, unit);
         }
 
-        /** The next task, or null once shut down with nothing left. */
-        private synchronized Runnable take() {
-            while (queue.isEmpty()) {
-                if (shutdown) return null;
-                try {
-                    wait();
-                } catch (InterruptedException e) {
-                    return null;
-                }
-            }
-            return queue.pollFirst();
+        @Override
+        public <T> T invokeAny(Collection<? extends Callable<T>> tasks) throws InterruptedException, ExecutionException {
+            return e.invokeAny(tasks);
         }
 
-        public synchronized void shutdown() {
-            shutdown = true;
-            notifyAll();
+        @Override
+        public <T> T invokeAny(Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit)
+                throws InterruptedException, ExecutionException, TimeoutException {
+            return e.invokeAny(tasks, timeout, unit);
+        }
+    }
+
+    private static final class AutoShutdownDelegatedExecutorService extends DelegatedExecutorService {
+        AutoShutdownDelegatedExecutorService(ExecutorService executor) {
+            super(executor);
+        }
+    }
+
+    private static final class DelegatedScheduledExecutorService extends DelegatedExecutorService
+            implements ScheduledExecutorService {
+        private final ScheduledExecutorService se;
+
+        DelegatedScheduledExecutorService(ScheduledExecutorService executor) {
+            super(executor);
+            this.se = executor;
         }
 
-        public synchronized List<Runnable> shutdownNow() {
-            shutdown = true;
-            List<Runnable> left = new ArrayList<>(queue);
-            queue.clear();
-            notifyAll();
-            return left;
+        @Override
+        public ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit) {
+            return se.schedule(command, delay, unit);
         }
 
-        public synchronized boolean isShutdown() {
-            return shutdown;
+        @Override
+        public <V> ScheduledFuture<V> schedule(Callable<V> callable, long delay, TimeUnit unit) {
+            return se.schedule(callable, delay, unit);
         }
 
-        public synchronized boolean isTerminated() {
-            return shutdown && workers == 0;
+        @Override
+        public ScheduledFuture<?> scheduleAtFixedRate(Runnable command, long initialDelay, long period, TimeUnit unit) {
+            return se.scheduleAtFixedRate(command, initialDelay, period, unit);
         }
 
-        public synchronized boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
-            long end = System.nanoTime() + unit.toNanos(timeout);
-            while (!(shutdown && workers == 0)) {
-                long left = (end - System.nanoTime()) / 1_000_000L;
-                if (left <= 0) return false;
-                wait(left);
-            }
-            return true;
-        }
-
-        public <T> Future<T> submit(Callable<T> task) {
-            if (task == null) throw new NullPointerException();
-            FutureTask<T> f = new FutureTask<>(task);
-            execute(f);
-            return f;
-        }
-
-        public <T> Future<T> submit(Runnable task, T result) {
-            if (task == null) throw new NullPointerException();
-            FutureTask<T> f = new FutureTask<>(task, result);
-            execute(f);
-            return f;
-        }
-
-        public Future<?> submit(Runnable task) {
-            if (task == null) throw new NullPointerException();
-            FutureTask<Object> f = new FutureTask<>(task, null);
-            execute(f);
-            return f;
+        @Override
+        public ScheduledFuture<?> scheduleWithFixedDelay(Runnable command, long initialDelay, long delay, TimeUnit unit) {
+            return se.scheduleWithFixedDelay(command, initialDelay, delay, unit);
         }
     }
 }

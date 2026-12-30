@@ -119,13 +119,10 @@ public class CopyOnWriteArrayList<E> implements List<E>, RandomAccess, Cloneable
     public <T> T[] toArray(T[] a) {
         Object[] cur = snapshot;
         int n = cur.length;
-        if (a.length < n) {
-            T[] out = (T[]) Arrays.copyOf(cur, n, a.getClass());
-            return out;
-        }
-        System.arraycopy(cur, 0, a, 0, n);
-        if (a.length > n) a[n] = null;
-        return a;
+        T[] out = a.length >= n ? a : Arrays.copyOf(a, n);
+        System.arraycopy(cur, 0, out, 0, n);
+        if (out.length > n) out[n] = null;
+        return out;
     }
 
     @Override

@@ -417,7 +417,37 @@ public class CompletableFuture<T> implements Future<T>, CompletionStage<T> {
     }
 
     public CompletionStage<T> minimalCompletionStage() {
-        return copy();
+        CompletableFuture<T> dst = new MinimalStage<>();
+        registerListener(new Listener(() -> {
+            Object raw = currentOutcome();
+            if (raw instanceof FailureBox fb) dst.finishWith(packStageFailure(fb.error));
+            else dst.finishWith(raw);
+        }));
+        return dst;
+    }
+
+    private static final class MinimalStage<T> extends CompletableFuture<T> {
+        @Override public CompletableFuture<T> toCompletableFuture() { return copy(); }
+        @Override public T get() { throw new UnsupportedOperationException(); }
+        @Override public T get(long timeout, TimeUnit unit) { throw new UnsupportedOperationException(); }
+        @Override public T getNow(T valueIfAbsent) { throw new UnsupportedOperationException(); }
+        @Override public T join() { throw new UnsupportedOperationException(); }
+        @Override public boolean isDone() { throw new UnsupportedOperationException(); }
+        @Override public boolean isCancelled() { throw new UnsupportedOperationException(); }
+        @Override public boolean isCompletedExceptionally() { throw new UnsupportedOperationException(); }
+        @Override public boolean cancel(boolean mayInterruptIfRunning) { throw new UnsupportedOperationException(); }
+        @Override public boolean complete(T value) { throw new UnsupportedOperationException(); }
+        @Override public boolean completeExceptionally(Throwable ex) { throw new UnsupportedOperationException(); }
+        @Override public void obtrudeValue(T value) { throw new UnsupportedOperationException(); }
+        @Override public void obtrudeException(Throwable ex) { throw new UnsupportedOperationException(); }
+        @Override public int getNumberOfDependents() { throw new UnsupportedOperationException(); }
+        @Override public CompletableFuture<T> completeAsync(Supplier<? extends T> s, Executor e) { throw new UnsupportedOperationException(); }
+        @Override public CompletableFuture<T> completeAsync(Supplier<? extends T> s) { throw new UnsupportedOperationException(); }
+        @Override public CompletableFuture<T> orTimeout(long t, TimeUnit u) { throw new UnsupportedOperationException(); }
+        @Override public CompletableFuture<T> completeOnTimeout(T v, long t, TimeUnit u) { throw new UnsupportedOperationException(); }
+        @Override public T resultNow() { throw new UnsupportedOperationException(); }
+        @Override public Throwable exceptionNow() { throw new UnsupportedOperationException(); }
+        @Override public State state() { throw new UnsupportedOperationException(); }
     }
 
     public CompletableFuture<T> completeAsync(Supplier<? extends T> supplier, Executor executor) {

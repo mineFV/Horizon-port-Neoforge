@@ -807,6 +807,84 @@ final class Library {
                         })
                     }
                     """)),
+            Map.entry("java/time/ZoneId.jZoneOffset(Ljava/lang/String;J)I", new Native("jnative_zone_offset", """
+                    /// Offset in seconds east of UTC for an IANA zone id read from /usr/share/zoneinfo/ via jlocaltime.
+                    /// Returns i32::MIN if the zone file cannot be read or parsed.
+                    #[allow(dead_code)]
+                    fn jnative_zone_offset(id: &Ref, seconds: i64) -> JR<i32> {
+                        static CACHE: LazyLock<Mutex<std::collections::HashMap<String, Option<Vec<u8>>>>> =
+                            LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+                        let name = jstring_text(id);
+                        let mut cache = jlock(&CACHE);
+                        let bytes = cache.entry(name.clone()).or_insert_with(|| {
+                            if name.is_empty() || name.contains("..") || name.starts_with('/') {
+                                return None;
+                            }
+                            let path = format!("/usr/share/zoneinfo/{name}");
+                            std::fs::read(path).ok()
+                        });
+                        match bytes.as_deref().and_then(|f| jlocaltime::offset_in(f, seconds)) {
+                            Some(off) => Ok(off),
+                            None => Ok(i32::MIN),
+                        }
+                    }
+                    """)),
+            Map.entry("java/time/ZoneId.jSystemZoneId()Ljava/lang/String;", new Native("jnative_system_zone_id", """
+                    /// Best-effort IANA id for the system default zone (from TZ or /etc/localtime symlink), or null.
+                    #[allow(dead_code)]
+                    fn jnative_system_zone_id() -> JR<Ref> {
+                        if let Some(tz) = std::env::var_os("TZ") {
+                            let s = tz.to_string_lossy();
+                            let s = s.strip_prefix(':').unwrap_or(&s);
+                            let s = s.strip_prefix("posix/").unwrap_or(s);
+                            if !s.is_empty() && !s.contains("..") && std::fs::metadata(format!("/usr/share/zoneinfo/{s}")).is_ok() {
+                                return Ok(jstring(s));
+                            }
+                        }
+                        if let Ok(link) = std::fs::read_link("/etc/localtime") {
+                            let s = link.to_string_lossy();
+                            if let Some(idx) = s.find("zoneinfo/") {
+                                let name = &s[idx + "zoneinfo/".len()..];
+                                let name = name.strip_prefix("posix/").unwrap_or(name);
+                                if !name.is_empty() {
+                                    return Ok(jstring(name));
+                                }
+                            }
+                        }
+                        Ok(None)
+                    }
+                    """)),
+            Map.entry("java/security/SecureRandom.jFillEntropy([B)V", new Native("jnative_secure_random_entropy", """
+                    /// Fills a Java byte[] with OS cryptographic entropy from /dev/urandom (falling back to RandomState mixing).
+                    #[allow(dead_code)]
+                    fn jnative_secure_random_entropy(buf: &Ref) -> JR<()> {
+                        use std::io::Read;
+                        let JData::Byte(s) = &jobj(buf)?.data else { unreachable!() };
+                        let len = s.len();
+                        if len == 0 { return Ok(()); }
+                        let mut tmp = vec![0u8; len];
+                        let ok = std::fs::File::open("/dev/urandom")
+                            .and_then(|mut f| f.read_exact(&mut tmp))
+                            .is_ok();
+                        if !ok {
+                            use std::hash::{BuildHasher, Hasher};
+                            static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+                            let mut pos = 0;
+                            while pos < len {
+                                let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+                                h.write_u64(SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+                                let word = h.finish().to_le_bytes();
+                                let n = (len - pos).min(8);
+                                tmp[pos..pos + n].copy_from_slice(&word[..n]);
+                                pos += n;
+                            }
+                        }
+                        for i in 0..len {
+                            s[i].store(tmp[i] as i8, Ordering::Release);
+                        }
+                        Ok(())
+                    }
+                    """)),
             Map.entry("java/lang/System.nanoTime()J", new Native("jnative_system_nano_time", """
                     /// System.nanoTime: nanoseconds from the first time it is asked (the JDK's origin is arbitrary too).
                     #[allow(dead_code)]
@@ -1017,11 +1095,85 @@ final class Library {
                         jatomic_a_cas(this, expected, value)
                     }
                     """)),
-            Map.entry("java/lang/Object.jWait(J)V", new Native("jnative_object_wait", """
-                    /// Object.wait: lets the monitor go, waits for a notify on the object (or the time, or a wake-up
-                    /// of its own, which Java allows), then takes the monitor back as many times as it was held.
+            Map.entry("java/util/concurrent/atomic/AtomicIntegerArray.jSwap([III)I", new Native("jnative_atomic_int_array_swap", """
                     #[allow(dead_code)]
-                    fn jnative_object_wait(this: &Ref, millis: i64) -> JR<()> {
+                    fn jnative_atomic_int_array_swap(arr: &Ref, i: i32, value: i32) -> JR<i32> {
+                        let JData::Int(s) = &jobj(arr)?.data else { unreachable!() };
+                        let idx = jindex(s.len(), i)?;
+                        Ok(s[idx].swap(value, Ordering::AcqRel))
+                    }
+                    """)),
+            Map.entry("java/util/concurrent/atomic/AtomicIntegerArray.jCas([IIII)Z", new Native("jnative_atomic_int_array_cas", """
+                    #[allow(dead_code)]
+                    fn jnative_atomic_int_array_cas(arr: &Ref, i: i32, expected: i32, value: i32) -> JR<bool> {
+                        let JData::Int(s) = &jobj(arr)?.data else { unreachable!() };
+                        let idx = jindex(s.len(), i)?;
+                        Ok(s[idx].compare_exchange(expected, value, Ordering::AcqRel, Ordering::Acquire).is_ok())
+                    }
+                    """)),
+            Map.entry("java/util/concurrent/atomic/AtomicIntegerArray.jAdd([III)I", new Native("jnative_atomic_int_array_add", """
+                    #[allow(dead_code)]
+                    fn jnative_atomic_int_array_add(arr: &Ref, i: i32, delta: i32) -> JR<i32> {
+                        let JData::Int(s) = &jobj(arr)?.data else { unreachable!() };
+                        let idx = jindex(s.len(), i)?;
+                        Ok(s[idx].fetch_add(delta, Ordering::AcqRel))
+                    }
+                    """)),
+            Map.entry("java/util/concurrent/atomic/AtomicLongArray.jSwap([JIJ)J", new Native("jnative_atomic_long_array_swap", """
+                    #[allow(dead_code)]
+                    fn jnative_atomic_long_array_swap(arr: &Ref, i: i32, value: i64) -> JR<i64> {
+                        let JData::Long(s) = &jobj(arr)?.data else { unreachable!() };
+                        let idx = jindex(s.len(), i)?;
+                        Ok(s[idx].swap(value, Ordering::AcqRel))
+                    }
+                    """)),
+            Map.entry("java/util/concurrent/atomic/AtomicLongArray.jCas([JIJJ)Z", new Native("jnative_atomic_long_array_cas", """
+                    #[allow(dead_code)]
+                    fn jnative_atomic_long_array_cas(arr: &Ref, i: i32, expected: i64, value: i64) -> JR<bool> {
+                        let JData::Long(s) = &jobj(arr)?.data else { unreachable!() };
+                        let idx = jindex(s.len(), i)?;
+                        Ok(s[idx].compare_exchange(expected, value, Ordering::AcqRel, Ordering::Acquire).is_ok())
+                    }
+                    """)),
+            Map.entry("java/util/concurrent/atomic/AtomicLongArray.jAdd([JIJ)J", new Native("jnative_atomic_long_array_add", """
+                    #[allow(dead_code)]
+                    fn jnative_atomic_long_array_add(arr: &Ref, i: i32, delta: i64) -> JR<i64> {
+                        let JData::Long(s) = &jobj(arr)?.data else { unreachable!() };
+                        let idx = jindex(s.len(), i)?;
+                        Ok(s[idx].fetch_add(delta, Ordering::AcqRel))
+                    }
+                    """)),
+            Map.entry("java/util/concurrent/atomic/AtomicReferenceArray.jSwap([Ljava/lang/Object;ILjava/lang/Object;)Ljava/lang/Object;", new Native("jnative_atomic_ref_array_swap", """
+                    #[allow(dead_code)]
+                    fn jnative_atomic_ref_array_swap(arr: &Ref, i: i32, value: &Ref) -> JR<Ref> {
+                        let JData::Refs(n, m) = &jobj(arr)?.data else { unreachable!() };
+                        let idx = jindex(*n as usize, i)?;
+                        let v = (*value).clone();
+                        jnote(&v);
+                        Ok(std::mem::replace(&mut jlock(m)[idx], v))
+                    }
+                    """)),
+            Map.entry("java/util/concurrent/atomic/AtomicReferenceArray.jCas([Ljava/lang/Object;ILjava/lang/Object;Ljava/lang/Object;)Z", new Native("jnative_atomic_ref_array_cas", """
+                    #[allow(dead_code)]
+                    fn jnative_atomic_ref_array_cas(arr: &Ref, i: i32, expected: &Ref, value: &Ref) -> JR<bool> {
+                        let JData::Refs(n, m) = &jobj(arr)?.data else { unreachable!() };
+                        let idx = jindex(*n as usize, i)?;
+                        let mut g = jlock(m);
+                        if !jsame(&g[idx], expected) {
+                            return Ok(false);
+                        }
+                        let v = (*value).clone();
+                        jnote(&v);
+                        g[idx] = v;
+                        Ok(true)
+                    }
+                    """)),
+            Map.entry("java/lang/Object.jWait(JIJ)Z", new Native("jnative_object_wait", """
+                    /// Object.wait: checks monitor ownership first, then interrupt status, then releases the monitor
+                    /// and waits for a notify, timeout, or interrupt, finally re-acquiring the monitor as many times
+                    /// as it was held. Returns true if interrupted (interrupt status cleared).
+                    #[allow(dead_code)]
+                    fn jnative_object_wait(this: &Ref, millis: i64, nanos: i32, tid: i64) -> JR<bool> {
                         let key = Arc::as_ptr(jobj(this)?) as usize;
                         // Last to go: once nothing here is held any more.
                         let _away;
@@ -1032,6 +1184,9 @@ final class Library {
                             Some((owner, count)) if *owner == me => *count,
                             _ => return Err(jexception(JID_ILLEGAL_MONITOR, Some("current thread is not owner"))),
                         };
+                        if m.interrupted.remove(&tid) {
+                            return Ok(true);
+                        }
                         let here = m.waiting.entry(key).or_insert((0, 0));
                         here.0 += 1;
                         let seen = here.1;
@@ -1040,8 +1195,15 @@ final class Library {
                             released.notify_all();
                         }
                         _away = JRunning::away();
-                        let until = if millis > 0 { std::time::Instant::now().checked_add(std::time::Duration::from_millis(millis as u64)) } else { None };
-                        while m.waiting.get(&key).is_some_and(|here| here.1 == seen) {
+                        let timed = millis > 0 || nanos > 0;
+                        let until = if timed {
+                            let dur = std::time::Duration::from_millis(millis as u64)
+                                .saturating_add(std::time::Duration::from_nanos(nanos as u64));
+                            std::time::Instant::now().checked_add(dur)
+                        } else {
+                            None
+                        };
+                        while !m.interrupted.contains(&tid) && m.waiting.get(&key).is_some_and(|here| here.1 == seen) {
                             match until {
                                 None => m = notified.wait(m).unwrap_or_else(|e| e.into_inner()),
                                 Some(t) => {
@@ -1064,7 +1226,7 @@ final class Library {
                             m = jmonitor_blocked(m, released);
                         }
                         m.held.insert(key, (me, count));
-                        Ok(())
+                        Ok(m.interrupted.remove(&tid))
                     }
                     """)),
             Map.entry("java/lang/Object.jNotify()V", new Native("jnative_object_notify", """
@@ -1144,12 +1306,246 @@ final class Library {
                         Ok(jstring(std::thread::current().name().unwrap_or("main")))
                     }
                     """)),
-            Map.entry("java/lang/Thread.jSleep(J)V", new Native("jnative_thread_sleep", """
+            Map.entry("java/lang/Thread.jSleepNanos(JIJ)Z", new Native("jnative_thread_sleep_nanos", """
+                    /// Thread.sleep: interruptible timed wait on the park condvar. Returns true if interrupted.
                     #[allow(dead_code)]
-                    fn jnative_thread_sleep(millis: i64) -> JR<()> {
+                    fn jnative_thread_sleep_nanos(millis: i64, nanos: i32, tid: i64) -> JR<bool> {
+                        let (lock, _, _) = &*JMONITORS;
+                        let mut m = jlock(lock);
+                        if m.interrupted.remove(&tid) {
+                            return Ok(true);
+                        }
+                        if millis == 0 && nanos == 0 {
+                            return Ok(false);
+                        }
                         let _away = JRunning::away();
-                        std::thread::sleep(std::time::Duration::from_millis(millis as u64));
+                        let dur = std::time::Duration::from_millis(millis as u64)
+                            .saturating_add(std::time::Duration::from_nanos(nanos as u64));
+                        let until = std::time::Instant::now().checked_add(dur);
+                        while !m.interrupted.contains(&tid) {
+                            match until {
+                                None => m = JPARK_CV.wait(m).unwrap_or_else(|e| e.into_inner()),
+                                Some(t) => {
+                                    let now = std::time::Instant::now();
+                                    if now >= t {
+                                        break;
+                                    }
+                                    m = JPARK_CV.wait_timeout(m, t - now).unwrap_or_else(|e| e.into_inner()).0;
+                                }
+                            }
+                        }
+                        Ok(m.interrupted.remove(&tid))
+                    }
+                    """)),
+            Map.entry("java/lang/Thread.jInterrupt(J)V", new Native("jnative_thread_interrupt", """
+                    #[allow(dead_code)]
+                    fn jnative_thread_interrupt(tid: i64) -> JR<()> {
+                        let (lock, _, notified) = &*JMONITORS;
+                        let mut m = jlock(lock);
+                        m.interrupted.insert(tid);
+                        notified.notify_all();
+                        JPARK_CV.notify_all();
                         Ok(())
+                    }
+                    """)),
+            Map.entry("java/lang/Thread.jIsInterrupted(JZ)Z", new Native("jnative_thread_is_interrupted", """
+                    #[allow(dead_code)]
+                    fn jnative_thread_is_interrupted(tid: i64, clear: bool) -> JR<bool> {
+                        let (lock, _, _) = &*JMONITORS;
+                        let mut m = jlock(lock);
+                        Ok(if clear { m.interrupted.remove(&tid) } else { m.interrupted.contains(&tid) })
+                    }
+                    """)),
+            Map.entry("java/lang/Thread.jClearPermit(J)V", new Native("jnative_thread_clear_permit", """
+                    #[allow(dead_code)]
+                    fn jnative_thread_clear_permit(tid: i64) -> JR<()> {
+                        let (lock, _, _) = &*JMONITORS;
+                        let mut m = jlock(lock);
+                        m.permits.remove(&tid);
+                        Ok(())
+                    }
+                    """)),
+            Map.entry("java/lang/Thread.holdsLock(Ljava/lang/Object;)Z", new Native("jnative_thread_holds_lock", """
+                    #[allow(dead_code)]
+                    fn jnative_thread_holds_lock(obj: &Ref) -> JR<bool> {
+                        let key = Arc::as_ptr(jobj(obj)?) as usize;
+                        let me = std::thread::current().id();
+                        let (lock, _, _) = &*JMONITORS;
+                        let m = jlock(lock);
+                        Ok(matches!(m.held.get(&key), Some((owner, _)) if *owner == me))
+                    }
+                    """)),
+            Map.entry("java/util/concurrent/locks/LockSupport.jPark(JZJ)V", new Native("jnative_lock_support_park", """
+                    /// LockSupport parking: consumes an available permit or returns if interrupted (leaving
+                    /// interrupt status set), otherwise waits on JPARK_CV until unparked, interrupted, or timed out.
+                    #[allow(dead_code)]
+                    fn jnative_lock_support_park(tid: i64, timed: bool, nanos: i64) -> JR<()> {
+                        if timed && nanos <= 0 {
+                            return Ok(());
+                        }
+                        let (lock, _, _) = &*JMONITORS;
+                        let mut m = jlock(lock);
+                        if m.permits.remove(&tid) || m.interrupted.contains(&tid) {
+                            return Ok(());
+                        }
+                        let _away = JRunning::away();
+                        let until = if timed {
+                            std::time::Instant::now().checked_add(std::time::Duration::from_nanos(nanos as u64))
+                        } else {
+                            None
+                        };
+                        while !m.permits.contains(&tid) && !m.interrupted.contains(&tid) {
+                            match until {
+                                None => m = JPARK_CV.wait(m).unwrap_or_else(|e| e.into_inner()),
+                                Some(t) => {
+                                    let now = std::time::Instant::now();
+                                    if now >= t {
+                                        break;
+                                    }
+                                    m = JPARK_CV.wait_timeout(m, t - now).unwrap_or_else(|e| e.into_inner()).0;
+                                }
+                            }
+                        }
+                        m.permits.remove(&tid);
+                        Ok(())
+                    }
+                    """)),
+            Map.entry("java/util/concurrent/locks/LockSupport.jUnpark(J)V", new Native("jnative_lock_support_unpark", """
+                    #[allow(dead_code)]
+                    fn jnative_lock_support_unpark(tid: i64) -> JR<()> {
+                        let (lock, _, _) = &*JMONITORS;
+                        let mut m = jlock(lock);
+                        m.permits.insert(tid);
+                        JPARK_CV.notify_all();
+                        Ok(())
+                    }
+                    """)),
+            Map.entry("java/util/concurrent/ForkJoinPool.jAvailableProcessors()I", new Native("jnative_fjp_available_processors", """
+                    #[allow(dead_code)]
+                    fn jnative_fjp_available_processors() -> JR<i32> {
+                        Ok(std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(1))
+                    }
+                    """)),
+            Map.entry("java/nio/ByteOrder.jIsLittleEndian()Z", new Native("jnative_byte_order_le", """
+                    #[allow(dead_code)]
+                    fn jnative_byte_order_le() -> JR<bool> {
+                        Ok(cfg!(target_endian = "little"))
+                    }
+                    """)),
+            Map.entry("java/io/FileHandle.jCall(IJLjava/lang/String;[BII)J", new Native("jnative_file_call", """
+                    /// Streaming file I/O and metadata dispatch for File, FileInputStream, FileOutputStream, and Files.
+                    /// Ops: 1=openRead, 2=openWrite, 3=openAppend, 4=read, 5=write, 6=flush, 7=close,
+                    ///      8=skip, 9=available, 10=stat(bits: 1=exists, 2=file, 4=dir), 11=length,
+                    ///      12=mkdir, 13=mkdirs, 14=delete. Negative returns: -1=EOF, -2=NotFound, -3=IOError.
+                    #[allow(dead_code)]
+                    fn jnative_file_call(op: i32, fd: i64, path: &Ref, buf: &Ref, off: i32, len: i32) -> JR<i64> {
+                        use std::io::{Read, Seek, SeekFrom, Write};
+                        static TABLE: LazyLock<Mutex<(i64, std::collections::HashMap<i64, std::fs::File>)>> =
+                            LazyLock::new(|| Mutex::new((1, std::collections::HashMap::new())));
+                        match op {
+                            1 | 2 | 3 => {
+                                let p = jstring_text(path);
+                                let res = if op == 1 {
+                                    std::fs::File::open(&p)
+                                } else {
+                                    std::fs::OpenOptions::new().write(true).create(true)
+                                        .truncate(op == 2).append(op == 3).open(&p)
+                                };
+                                match res {
+                                    Ok(f) => {
+                                        let mut g = jlock(&TABLE);
+                                        let id = g.0;
+                                        g.0 += 1;
+                                        g.1.insert(id, f);
+                                        Ok(id)
+                                    }
+                                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(-2),
+                                    Err(_) => Ok(-3),
+                                }
+                            }
+                            4 => {
+                                let JData::Byte(s) = &jobj(buf)?.data else { unreachable!() };
+                                let o = off as usize;
+                                let l = len as usize;
+                                let mut tmp = vec![0u8; l];
+                                let mut g = jlock(&TABLE);
+                                let Some(f) = g.1.get_mut(&fd) else { return Ok(-3); };
+                                match f.read(&mut tmp) {
+                                    Ok(0) => Ok(-1),
+                                    Ok(n) => {
+                                        for i in 0..n {
+                                            s[o + i].store(tmp[i] as i8, Ordering::Release);
+                                        }
+                                        Ok(n as i64)
+                                    }
+                                    Err(_) => Ok(-3),
+                                }
+                            }
+                            5 => {
+                                let JData::Byte(s) = &jobj(buf)?.data else { unreachable!() };
+                                let o = off as usize;
+                                let l = len as usize;
+                                let mut tmp = vec![0u8; l];
+                                for i in 0..l {
+                                    tmp[i] = s[o + i].load(Ordering::Acquire) as u8;
+                                }
+                                let mut g = jlock(&TABLE);
+                                let Some(f) = g.1.get_mut(&fd) else { return Ok(-3); };
+                                match f.write_all(&tmp) {
+                                    Ok(()) => Ok(l as i64),
+                                    Err(_) => Ok(-3),
+                                }
+                            }
+                            6 => {
+                                let mut g = jlock(&TABLE);
+                                let Some(f) = g.1.get_mut(&fd) else { return Ok(-3); };
+                                Ok(if f.flush().is_ok() { 0 } else { -3 })
+                            }
+                            7 => {
+                                let mut g = jlock(&TABLE);
+                                g.1.remove(&fd);
+                                Ok(0)
+                            }
+                            8 => {
+                                let mut g = jlock(&TABLE);
+                                let Some(f) = g.1.get_mut(&fd) else { return Ok(-3); };
+                                let pos = match f.stream_position() { Ok(p) => p, Err(_) => return Ok(-3) };
+                                let target = if off as i64 >= 0 { pos.saturating_add(len as u64) } else { pos };
+                                let _ = target;
+                                let delta = ((off as i64) << 32) | ((len as u32) as i64);
+                                match f.seek(SeekFrom::Current(delta)) {
+                                    Ok(new_pos) => Ok((new_pos as i64) - (pos as i64)),
+                                    Err(_) => Ok(-3),
+                                }
+                            }
+                            9 => {
+                                let mut g = jlock(&TABLE);
+                                let Some(f) = g.1.get_mut(&fd) else { return Ok(-3); };
+                                let pos = match f.stream_position() { Ok(p) => p, Err(_) => return Ok(-3) };
+                                let total = match f.metadata() { Ok(m) => m.len(), Err(_) => return Ok(0) };
+                                let rem = total.saturating_sub(pos);
+                                Ok(rem.min(i32::MAX as u64) as i64)
+                            }
+                            10 => {
+                                let p = jstring_text(path);
+                                match std::fs::metadata(&p) {
+                                    Ok(m) => Ok(1 | if m.is_file() { 2 } else { 0 } | if m.is_dir() { 4 } else { 0 }),
+                                    Err(_) => Ok(0),
+                                }
+                            }
+                            11 => {
+                                let p = jstring_text(path);
+                                Ok(std::fs::metadata(&p).map(|m| m.len() as i64).unwrap_or(0))
+                            }
+                            12 => Ok(if std::fs::create_dir(jstring_text(path)).is_ok() { 1 } else { 0 }),
+                            13 => Ok(if std::fs::create_dir_all(jstring_text(path)).is_ok() { 1 } else { 0 }),
+                            14 => {
+                                let p = jstring_text(path);
+                                let ok = std::fs::remove_file(&p).is_ok() || std::fs::remove_dir(&p).is_ok();
+                                Ok(if ok { 1 } else { 0 })
+                            }
+                            _ => Ok(-3),
+                        }
                     }
                     """)),
             Map.entry("java/lang/Thread.jPrintError(Ljava/lang/String;)V", new Native("jnative_thread_print_error", """

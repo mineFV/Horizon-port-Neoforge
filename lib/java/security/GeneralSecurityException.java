@@ -1,0 +1,18 @@
+package java.security;
+
+/** The model of java.security.GeneralSecurityException. */
+public class GeneralSecurityException extends Exception {
+    public GeneralSecurityException() {}
+
+    public GeneralSecurityException(String msg) {
+        super(msg);
+    }
+
+    public GeneralSecurityException(String message, Throwable cause) {
+        super(message, cause);
+    }
+
+    public GeneralSecurityException(Throwable cause) {
+        super(cause);
+    }
+}

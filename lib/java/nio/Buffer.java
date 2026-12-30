@@ -111,6 +111,8 @@ public abstract class Buffer {
 
     public abstract Buffer slice();
 
+    public abstract Buffer slice(int index, int length);
+
     public abstract Buffer duplicate();
 
     /** The next index to read, the position moved past it. */
@@ -121,11 +123,25 @@ public abstract class Buffer {
         return p;
     }
 
+    final int nextGetIndex(int nb) {
+        int p = position;
+        if (limit - p < nb) throw new BufferUnderflowException();
+        position = p + nb;
+        return p;
+    }
+
     /** The next index to write, the position moved past it. */
     final int nextPutIndex() {
         int p = position;
         if (p >= limit) throw new BufferOverflowException();
         position = p + 1;
+        return p;
+    }
+
+    final int nextPutIndex(int nb) {
+        int p = position;
+        if (limit - p < nb) throw new BufferOverflowException();
+        position = p + nb;
         return p;
     }
 

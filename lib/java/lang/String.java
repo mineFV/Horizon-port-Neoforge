@@ -54,6 +54,23 @@ public final class String implements java.io.Serializable, Comparable<String>, C
         this(bytes, 0, bytes.length, charset);
     }
 
+    public String(byte[] bytes, int offset, int length, String charsetName) throws java.io.UnsupportedEncodingException {
+        this(bytes, offset, length, lookupCharset(charsetName));
+    }
+
+    public String(byte[] bytes, String charsetName) throws java.io.UnsupportedEncodingException {
+        this(bytes, 0, bytes.length, charsetName);
+    }
+
+    private static java.nio.charset.Charset lookupCharset(String charsetName) throws java.io.UnsupportedEncodingException {
+        if (charsetName == null) throw new NullPointerException();
+        try {
+            return java.nio.charset.Charset.forName(charsetName);
+        } catch (java.nio.charset.IllegalCharsetNameException | java.nio.charset.UnsupportedCharsetException e) {
+            throw new java.io.UnsupportedEncodingException(charsetName);
+        }
+    }
+
     public String(byte[] bytes, int offset, int length) {
         this(bytes, offset, length, java.nio.charset.StandardCharsets.UTF_8);
     }
@@ -64,6 +81,34 @@ public final class String implements java.io.Serializable, Comparable<String>, C
 
     public String(StringBuilder builder) {
         this.value = builder.toString().value;
+    }
+
+    public String(StringBuffer buffer) {
+        this.value = buffer.toString().value;
+    }
+
+    public String(int[] codePoints, int offset, int count) {
+        java.util.Objects.checkFromIndexSize(offset, count, codePoints.length);
+        int charLen = 0;
+        for (int i = 0; i < count; i++) {
+            int cp = codePoints[offset + i];
+            if (!Character.isValidCodePoint(cp)) {
+                throw new IllegalArgumentException("Not a valid Unicode code point: 0x" + Integer.toHexString(cp));
+            }
+            charLen += Character.charCount(cp);
+        }
+        char[] out = new char[charLen];
+        int p = 0;
+        for (int i = 0; i < count; i++) {
+            int cp = codePoints[offset + i];
+            if (Character.isBmpCodePoint(cp)) {
+                out[p++] = (char) cp;
+            } else {
+                out[p++] = Character.highSurrogate(cp);
+                out[p++] = Character.lowSurrogate(cp);
+            }
+        }
+        this.value = out;
     }
 
     /** A string over these units, which nothing else changes (the model's own, and the translator's). */
@@ -335,6 +380,10 @@ public final class String implements java.io.Serializable, Comparable<String>, C
     public byte[] getBytes(java.nio.charset.Charset charset) {
         if (charset == null) throw new NullPointerException();
         return charset.jEncode(value);
+    }
+
+    public byte[] getBytes(String charsetName) throws java.io.UnsupportedEncodingException {
+        return lookupCharset(charsetName).jEncode(value);
     }
 
     /** In the default charset: UTF-8, as the JDK's has been since Java 18 (JEP 400). */
@@ -801,5 +850,37 @@ public final class String implements java.io.Serializable, Comparable<String>, C
         int kept = parts;
         while (limit == 0 && kept > 0 && cut[kept - 1].isEmpty()) kept--;
         return kept == parts ? cut : java.util.Arrays.copyOf(cut, kept);
+    }
+
+    public boolean contentEquals(StringBuffer sb) {
+        return contentEquals((CharSequence) sb);
+    }
+
+    public String toLowerCase() {
+        return toLowerCase(java.util.Locale.ROOT);
+    }
+
+    public String toUpperCase() {
+        return toUpperCase(java.util.Locale.ROOT);
+    }
+
+    @Deprecated
+    public void getBytes(int srcBegin, int srcEnd, byte[] dst, int dstBegin) {
+        if (srcBegin < 0) throw new StringIndexOutOfBoundsException(srcBegin);
+        if (srcEnd > value.length) throw new StringIndexOutOfBoundsException(srcEnd);
+        if (srcBegin > srcEnd) throw new StringIndexOutOfBoundsException(srcEnd - srcBegin);
+        for (int i = srcBegin; i < srcEnd; i++) {
+            dst[dstBegin++] = (byte) value[i];
+        }
+    }
+
+    @Override
+    public java.util.stream.IntStream chars() {
+        return CharSequence.super.chars();
+    }
+
+    @Override
+    public java.util.stream.IntStream codePoints() {
+        return CharSequence.super.codePoints();
     }
 }

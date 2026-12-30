@@ -9,7 +9,7 @@ import java.util.function.Supplier;
 public final class Lazy {
     private Lazy() {}
 
-    static final Supplier<String> SPLIT = () -> new java.util.Scanner("a b").next();
+    static final Supplier<String> SPLIT = () -> new java.io.StreamTokenizer(new java.io.StringReader("a b")).toString();
 
     public static String made() {
         return SPLIT != null ? "made" : "none";

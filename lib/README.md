@@ -218,9 +218,109 @@ digit is one too), and has a Pattern split at any other; `matches`, `replaceFirs
 
 Not modelled: toArray's and Arrays.copyOf's runtime array allocation to a different array class beyond copying an
 array's own class or Object[], Stream.gather and Gatherers, Collectors.groupingByConcurrent,
-Collectors.toConcurrentMap, interrupts, cached thread pools, BitSet.valueOf(LongBuffer), StringBuffer,
-java.util.random.RandomGenerator, system-property lookups (Boolean.getBoolean, Integer.getInteger, Long.getLong),
-String.toLowerCase()/toUpperCase() without Locale, BigDecimal arithmetic, and TimeUnit.convert(Duration).
+Collectors.toConcurrentMap, `Character.getName`/`codePointOf`/`UnicodeBlock`/`UnicodeScript`/`isEmoji*` tables,
+and `System.lineSeparator()` / `System.getProperty` (system properties are not modelled; `Integer.getInteger` and
+`Long.getLong` return their fallback values).
+
+### Concurrency, locks, queues, pools, and atomics (2026-12-30)
+
+- Runtime support (`JarRust.java`, `Library.java`): `JMonitors` tracks per-thread interrupt flags and `LockSupport`
+  parking permits alongside object wait condvars (`Object.wait(long, int)` is interruptible and wakes on `notify`,
+  `notifyAll`, timeout, or `Thread.interrupt()`; `Thread.sleep(long, int)` and `LockSupport.park*`/`unpark` block
+  under `JRunning::away()` so cycle collection never stalls).
+- `java.util.concurrent.locks`: `Lock`, `Condition`, `ReadWriteLock`, `LockSupport`, `ReentrantLock` (fair/nonfair),
+  `ReentrantReadWriteLock`, and `StampedLock` (write, read, optimistic read, conversions, views).
+- `java.util.concurrent`: `BlockingQueue`, `BlockingDeque`, `ArrayBlockingQueue`, `LinkedBlockingQueue`,
+  `LinkedBlockingDeque`, `PriorityBlockingQueue`, `DelayQueue`, `SynchronousQueue` (fair/nonfair handoff),
+  `CountDownLatch`, `CyclicBarrier`, `BrokenBarrierException`, `Semaphore`, `Exchanger`, `Phaser`,
+  `ThreadPoolExecutor` (core/max pool, keep-alive, rejection handlers, shutdown/shutdownNow/awaitTermination),
+  `Executors` factories (`newFixedThreadPool`, `newCachedThreadPool`, `newSingleThreadExecutor`,
+  `newScheduledThreadPool`, `newSingleThreadScheduledExecutor`, `newWorkStealingPool`, `unconfigurable*`),
+  `AbstractExecutorService`, `CompletionService`, `ExecutorCompletionService`, `ForkJoinPool`, `ForkJoinTask`,
+  `RecursiveTask`, `RecursiveAction`, `ForkJoinWorkerThread`, and `Flow` (`SubmissionPublisher` etc.).
+- `java.util.concurrent.atomic`: `AtomicIntegerArray`, `AtomicLongArray`, `AtomicReferenceArray`, `LongAdder`,
+  `DoubleAdder`, `LongAccumulator`, `DoubleAccumulator`, `AtomicMarkableReference`, `AtomicStampedReference`.
+  `CompletableFuture.minimalCompletionStage()` now returns a non-mutating stage rejecting completion/blocking calls
+  with `UnsupportedOperationException`.
+
+### I/O, charsets, and NIO buffers (2026-12-30)
+
+- `java.nio.charset`: `Charset`, `StandardCharsets`, `CharsetEncoder`, `CharsetDecoder`, `CoderResult`,
+  `CodingErrorAction`, and charset exceptions for `US-ASCII`, `ISO-8859-1`, `UTF-8`, `UTF-16BE`, `UTF-16LE`, and
+  `UTF-16` (with BOM handling and standard aliases).
+- `java.io` & `java.nio.channels`: `Reader`, `Writer`, `FilterReader`, `FilterWriter`, `BufferedReader`,
+  `BufferedWriter`, `InputStreamReader`, `OutputStreamWriter`, `StringReader`, `StringWriter` (backed by
+  `StringBuffer`), `CharArrayReader`, `CharArrayWriter`, `PrintWriter`, `PrintStream` (extended to arbitrary
+  `OutputStream`s with `Charset` and `autoFlush`), `ByteArrayOutputStream`, `FilterInputStream`,
+  `BufferedInputStream`, `BufferedOutputStream`, `DataInput`, `DataOutput`, `DataInputStream`, `DataOutputStream`,
+  `SequenceInputStream`, `PushbackInputStream`, `PushbackReader`, `LineNumberReader`, `File`, `FileInputStream`,
+  `FileOutputStream`, `FileReader`, `FileWriter` (backed by a streaming `std::fs::File` table in `Library.java`),
+  `EOFException`, `UTFDataFormatException`, `UnsupportedEncodingException`, `InterruptedIOException`, and
+  `Channels.newChannel`/`newInputStream`/`newReader`.
+- `java.nio`: `ByteOrder`, full `ByteBuffer` (heap, direct-reporting heap, read-only, byte order, primitive
+  accessors, `as*Buffer` views, `slice`, `duplicate`, `compact`, `mismatch`, `alignmentOffset`, `alignedSlice`),
+  and `CharBuffer`, `ShortBuffer`, `IntBuffer`, `LongBuffer`, `FloatBuffer`, `DoubleBuffer` (heap and byte-buffer
+  views, slices, duplicates, read-only).
+
+### Compression (`java.util.zip`, 2026-12-30)
+
+- `Checksum`, `CRC32`, `CRC32C` (Castagnoli), `Adler32`, `DataFormatException`, `ZipException`, `Inflater`
+  (table-driven two-level Huffman decoder over a 32 KiB ring window, supporting RFC 1950/1951 stored, fixed, and
+  dynamic Huffman blocks plus preset dictionaries), `Deflater` (hash-chain LZ77 with stored and fixed Huffman
+  blocks), `InflaterInputStream`, `DeflaterOutputStream`, `InflaterOutputStream`, `GZIPInputStream`,
+  `GZIPOutputStream`, `ZipEntry`, `ZipInputStream`, and `ZipOutputStream`.
+- `Deflater`'s compression levels may emit different valid RFC 1950/1951 compressed byte streams than the JDK's
+  zlib (never invalid ones; any compliant inflater including the JDK's and ours inflates them to identical bytes).
+
+### Arbitrary-precision numbers (`java.math`, 2026-12-30)
+
+- `RoundingMode`, `MathContext`, `BigInteger` (little-endian unsigned 32-bit limbs with 64-bit word arithmetic,
+  Karatsuba multiplication above 48 limbs, Knuth Algorithm D division, Newton `sqrt`, Miller-Rabin primality,
+  exact IEEE-754 `floatValue`/`doubleValue` rounding), and `BigDecimal` (full arithmetic, `divide`,
+  `divideAndRemainder`, `sqrt`, `pow`, `toEngineeringString`, exact `BigDecimal(double)`).
+- `BigInteger.probablePrime` and `new BigInteger(int, int, Random)` draw valid primes of the requested bit length,
+  which may be a different prime than the JDK's for the same `Random` seed.
+
+### Date and time (`java.time`, 2026-12-30)
+
+- Full `java.time` (`Instant`, `Duration`, `Period`, `DayOfWeek`, `Month`, `Year`, `YearMonth`, `MonthDay`,
+  `LocalDate`, `LocalTime`, `LocalDateTime`, `ZoneId`, `ZoneOffset`, `ZonedDateTime`, `OffsetDateTime`,
+  `OffsetTime`, `Clock`), `java.time.temporal` (`ChronoField`, `ChronoUnit`, `IsoFields`, `WeekFields`,
+  `JulianFields`, `ValueRange`, `TemporalQueries`, `TemporalAdjusters`), `java.time.chrono` (`IsoChronology`
+  alone), `java.time.zone` (`ZoneRules`, `ZoneOffsetTransition`, `ZoneRulesException`), and `java.time.format`
+  (`DateTimeFormatter`, `DateTimeFormatterBuilder`, `FormatStyle`, `TextStyle`, `ResolverStyle`, `SignStyle`,
+  `DecimalStyle`, `DateTimeParseException`) for `Locale.ROOT` and English locales.
+- Named zones resolve via `/usr/share/zoneinfo` TZif files (`src/horizonneo/localtime.rs`); non-ISO chronologies
+  and non-ROOT/non-English localized text/styles throw `UnsupportedOperationException`.
+
+### Text formats, utilities, security, networking, and `java.lang` (2026-12-30)
+
+- `java.text`: `ParsePosition`, `FieldPosition`, `ParseException`, `CharacterIterator`,
+  `AttributedCharacterIterator`, `Format`, `NumberFormat` (extended with `format(Object, StringBuffer, FieldPosition)`,
+  `parse`, and `getPercentInstance`), `DecimalFormat` (extended for `0` integer/fraction padding patterns),
+  `DateFormat`, `DateFormatSymbols`, `SimpleDateFormat`, `MessageFormat`, `ChoiceFormat` (for `Locale.ROOT` and
+  English; currency subformat in `MessageFormat` throws `UnsupportedOperationException`).
+- `java.util`: `Formatter` (full class supporting `%b/%h/%s/%c/%d/%o/%x/%e/%f/%g/%a/%t/%%/%n`, `BigInteger`,
+  `BigDecimal`, `Formattable`, and all `IllegalFormatException` subclasses, also backing `String.format`),
+  `Dictionary`, `Hashtable`, `Properties` (including `.properties` and XML `loadFromXML`/`storeToXML` +
+  `InvalidPropertiesFormatException`), `Base64` (Basic, URL, MIME, wrapping streams), `HexFormat`, `Timer`,
+  `TimerTask`, `SplittableRandom` (SplitMix64), `java.util.random.RandomGenerator` (implemented by `Random` and
+  `SplittableRandom`; `nextGaussian()`/`nextExponential()` use Marsaglia polar / inverse-log rather than the JDK's
+  Ziggurat table), `EventObject`, `EventListener`, `InputMismatchException`, `Scanner`, `Date`, `TimeZone`,
+  `SimpleTimeZone`, `BitSet.valueOf(LongBuffer)`, and missing default/static methods on `Predicate`, `LongPredicate`,
+  and `LongUnaryOperator`.
+- `java.security`: `MessageDigest` (`MD5`, `SHA-1`, `SHA-224`, `SHA-256`, `SHA-384`, `SHA-512`),
+  `MessageDigestSpi`, `GeneralSecurityException`, `NoSuchAlgorithmException`, `DigestException`, and `SecureRandom`
+  (backed by `/dev/urandom` native entropy in `Library.java`).
+- `java.net`: `URI` (RFC 3986 parsing, normalization, resolution, relativization, ASCII encoding),
+  `URISyntaxException`, `URLEncoder`, `URLDecoder`, `MalformedURLException`, and `URL` (minimal name/spec holder).
+- `java.lang`: `StringBuffer`, `Math` and `StrictMath` (complete Java 21 API including exact/floor/ceil division,
+  `multiplyHigh`/`unsignedMultiplyHigh`, `fma`, `IEEEremainder`, `scalb`, `ulp`, `nextAfter`/`nextUp`/`nextDown`,
+  `rint`, `copySign`, `getExponent`, `clamp`), hex float parsing in `FloatingText`, `String` (`StringBuffer` /
+  `int[]` constructors, `toLowerCase()`, `toUpperCase()`, `chars()`, `codePoints()`, `contentEquals(StringBuffer)`,
+  `getBytes(int, int, byte[], int)`), `StringBuilder` (`append(StringBuffer)`, `chars()`, `codePoints()`),
+  `Character` (identifier/ignorable/numeric/titlecase/mirrored/ideographic/directionality methods), and
+  `describeConstable()` on boxed primitives (`java.lang.constant.Constable`, `ConstantDesc`, `DynamicConstantDesc`).
 
 
 A class's loader (Class.getClassLoader) is one object, the mod's, for the mod's own classes and the threads' context
