@@ -594,6 +594,9 @@ final class SdkRust {
                         _ => return,
                     };
                     read_burning(&*host);
+                    if let Some(time) = host.level(OVERWORLD).and_then(|level| level.game_time(&*host)) {
+                        TIME.store(time, std::sync::atomic::Ordering::Relaxed);
+                    }
                     if post {
                         says::placed_none();
                         says::healed(host);
@@ -1771,11 +1774,15 @@ final class SdkRust {
                     }
                     ["loaded", x, z] => host.is_loaded([x.parse::<i32>().ok()? << 4, host.min_y(), z.parse::<i32>().ok()? << 4]).to_string(),
                     ["outputsignal", ..] => "false".to_string(),
+                    // The server's, as its tick began: who only looks at a level isn't told its time.
+                    ["time"] => TIME.load(std::sync::atomic::Ordering::Relaxed).to_string(),
                     [what, x, y, z, more @ ..] => around(host, what, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], more)?,
                     about => of_states(host, about)?,
                 };
                 Some(answer.encode_utf16().collect())
             }
+
+            static TIME: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
             /// What such a hook may be asked of a place besides its block: its light, whether it sees the sky, what its block holds up, its power.
             fn around(host: &dyn LevelHost, what: &str, at: [i32; 3], more: &[&str]) -> Option<String> {
