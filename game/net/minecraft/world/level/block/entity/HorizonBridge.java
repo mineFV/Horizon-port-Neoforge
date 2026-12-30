@@ -121,9 +121,11 @@ public final class HorizonBridge {
         return new net.neoforged.bus.api.HorizonEventBus();
     }
 
-    /** The mod's container, from its neoforge.mods.toml, which its constructor may be given with its bus. */
+    /** A mod's container, from its neoforge.mods.toml, which its constructor may be given with its bus: that mod is the active one until the next (capabilities, once all are made). */
     public static net.neoforged.fml.ModContainer container(String modId, String version, String displayName, net.neoforged.bus.api.IEventBus bus) {
-        return new net.neoforged.fml.HorizonModContainer(modId, version, displayName, bus);
+        net.neoforged.fml.ModContainer made = new net.neoforged.fml.HorizonModContainer(modId, version, displayName, bus);
+        net.neoforged.fml.HorizonModContainer.horizonActive(made);
+        return made;
     }
 
     /** The game's ids of a registry ("item", "fluid"), comma-separated, given before the mod loads (HorizonRegistries.known). */

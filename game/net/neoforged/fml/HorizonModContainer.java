@@ -13,8 +13,6 @@ public final class HorizonModContainer extends ModContainer {
         super(new Info(modId, displayName, new DefaultArtifactVersion(version)));
         this.bus = bus;
         ModList.get().horizonAdd(this);
-        // Its constructor, which runs next, finds it as its own.
-        horizonActive(this);
     }
 
     @Override
