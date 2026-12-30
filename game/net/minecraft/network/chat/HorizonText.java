@@ -86,13 +86,57 @@ public final class HorizonText {
      * A text in the game's JSON form, as /tellraw and ComponentSerialization take it (its public format), for Horizon to
      * draw (TextHost::text_from_json): "text" for a literal, "translate" with "fallback" and "with" for a translation (an
      * argument that isn't a text as the literal of its String.valueOf, as a translation formats it), the style's colour
-     * (TextColor.serialize: a name or #RRGGBB) and formats where they are set, the siblings in "extra". Click and hover
-     * events aren't written.
+     * (TextColor.serialize: a name or #RRGGBB) and formats where they are set, the siblings in "extra"; what a click does
+     * and what shows under the mouse as Minecraft writes them since 1.21.5 (an item by its id and count alone).
      */
     public static String json(Component c) {
         StringBuilder out = new StringBuilder();
         json(c, out);
         return out.toString();
+    }
+
+    private static void click(ClickEvent event, StringBuilder out) {
+        String value = event.getValue();
+        String key = switch (event.getAction()) {
+            case OPEN_URL -> "url";
+            case OPEN_FILE -> "path";
+            case RUN_COMMAND, SUGGEST_COMMAND -> "command";
+            case CHANGE_PAGE -> "page";
+            case COPY_TO_CLIPBOARD -> "value";
+        };
+        out.append(",\"click_event\":{\"action\":");
+        quote(event.getAction().getSerializedName(), out);
+        out.append(",\"").append(key).append("\":");
+        if (event.getAction() == ClickEvent.Action.CHANGE_PAGE && value.matches("[0-9]{1,9}")) out.append(Integer.parseInt(value));
+        else quote(value, out);
+        out.append('}');
+    }
+
+    private static void hover(HoverEvent event, StringBuilder out) {
+        out.append(",\"hover_event\":{\"action\":");
+        quote(event.getAction().getSerializedName(), out);
+        Component text = event.getValue(HoverEvent.Action.SHOW_TEXT);
+        HoverEvent.ItemStackInfo item = event.getValue(HoverEvent.Action.SHOW_ITEM);
+        HoverEvent.EntityTooltipInfo being = event.getValue(HoverEvent.Action.SHOW_ENTITY);
+        if (text != null) {
+            out.append(",\"value\":");
+            json(text, out);
+        } else if (item != null) {
+            net.minecraft.world.item.ItemStack stack = item.getItemStack();
+            out.append(",\"id\":");
+            quote(String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem())), out);
+            out.append(",\"count\":").append(stack.getCount());
+        } else if (being != null) {
+            out.append(",\"id\":");
+            quote(String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(being.type)), out);
+            out.append(",\"uuid\":");
+            quote(being.id.toString(), out);
+            if (being.name.isPresent()) {
+                out.append(",\"name\":");
+                json(being.name.get(), out);
+            }
+        }
+        out.append('}');
     }
 
     private static void json(Component c, StringBuilder out) {
@@ -136,6 +180,12 @@ public final class HorizonText {
         flag("underlined", style.underlined, out);
         flag("strikethrough", style.strikethrough, out);
         flag("obfuscated", style.obfuscated, out);
+        if (style.insertion != null) {
+            out.append(",\"insertion\":");
+            quote(style.insertion, out);
+        }
+        if (style.clickEvent != null) click(style.clickEvent, out);
+        if (style.hoverEvent != null) hover(style.hoverEvent, out);
         java.util.List<Component> siblings = c.getSiblings();
         if (!siblings.isEmpty()) {
             out.append(",\"extra\":[");
