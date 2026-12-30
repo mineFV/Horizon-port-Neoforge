@@ -75,6 +75,12 @@ final class HorizonEvents {
         ALL.put("chunk_unload", net.neoforged.neoforge.event.level.ChunkEvent.Unload.class);
         ALL.put("damaged", net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post.class);
         ALL.put("impact", net.neoforged.neoforge.event.entity.ProjectileImpactEvent.class);
+        ALL.put("item_tooltip", net.neoforged.neoforge.event.entity.player.ItemTooltipEvent.class);
+        ALL.put("living_drops", net.neoforged.neoforge.event.entity.living.LivingDropsEvent.class);
+        ALL.put("left_click_block", PlayerInteractEvent.LeftClickBlock.class);
+        ALL.put("right_click_item", PlayerInteractEvent.RightClickItem.class);
+        ALL.put("entity_interact", PlayerInteractEvent.EntityInteract.class);
+        ALL.put("entity_interact_at", PlayerInteractEvent.EntityInteractSpecific.class);
         ALL.put("picks_up", net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent.Pre.class);
         ALL.put("fov", net.neoforged.neoforge.client.event.ComputeFovModifierEvent.class);
         ALL.put("movement", net.neoforged.neoforge.client.event.MovementInputUpdateEvent.class);
@@ -116,7 +122,7 @@ final class HorizonEvents {
         return ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(id));
     }
 
-    private static void send(Event event) {
+    static void send(Event event) {
         HorizonBridge.ticked(event, event.getClass().getSimpleName());
     }
 
@@ -198,6 +204,40 @@ final class HorizonEvents {
                 net.neoforged.neoforge.event.entity.ProjectileImpactEvent event = new net.neoforged.neoforge.event.entity.ProjectileImpactEvent(shot, ray);
                 send(event);
                 out.putBoolean("cancelled", event.isCanceled());
+            }
+            case "item_tooltip" -> out.put("lines", HorizonTold.tooltip(about));
+            case "living_drops" -> {
+                LivingEntity dies = living(about);
+                if (dies != null) HorizonTold.drops(dies, source(about), about, out);
+            }
+            case "left_click_block" -> {
+                PlayerInteractEvent.LeftClickBlock event = new PlayerInteractEvent.LeftClickBlock(player(about), new BlockPos(about.getInt("bx"), about.getInt("by"), about.getInt("bz")),
+                        Direction.from3DDataValue(about.getInt("face")), PlayerInteractEvent.LeftClickBlock.Action.START);
+                send(event);
+                // Neither the block's answer nor the digging can be kept alone from Horizon's: a click whose digging is refused is refused whole.
+                out.putBoolean("cancelled", event.isCanceled() || event.getUseItem().isFalse());
+            }
+            case "right_click_item" -> {
+                PlayerInteractEvent.RightClickItem event = new PlayerInteractEvent.RightClickItem(player(about), about.getInt("hand") == 0 ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
+                send(event);
+                out.putBoolean("cancelled", event.isCanceled());
+                out.putInt("result", HorizonBridge.answered(event.getCancellationResult()));
+            }
+            case "entity_interact", "entity_interact_at" -> {
+                net.minecraft.world.entity.Entity target = HorizonEntities.byNumber(about.getInt("entity"));
+                if (target == null) return out;
+                InteractionHand hand = about.getInt("hand") == 0 ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+                if (name.equals("entity_interact")) {
+                    PlayerInteractEvent.EntityInteract event = new PlayerInteractEvent.EntityInteract(player(about), hand, target);
+                    send(event);
+                    out.putBoolean("cancelled", event.isCanceled());
+                    out.putInt("result", HorizonBridge.answered(event.getCancellationResult()));
+                } else {
+                    PlayerInteractEvent.EntityInteractSpecific event = new PlayerInteractEvent.EntityInteractSpecific(player(about), hand, target, new Vec3(about.getDouble("x"), about.getDouble("y"), about.getDouble("z")));
+                    send(event);
+                    out.putBoolean("cancelled", event.isCanceled());
+                    out.putInt("result", HorizonBridge.answered(event.getCancellationResult()));
+                }
             }
             // A player over something on the ground: whether they take it.
             case "picks_up" -> {

@@ -111,13 +111,35 @@ final class LoadProbe {
             t.setB(null);
             return t.getA() + t.getB() + t.equals(new Tuple<>("b", null));
         });
-        p("the features' names", () -> FeatureFlags.REGISTRY.getAllFlags().keySet());
+        p("the features' names", () -> new TreeSet<>(FeatureFlags.REGISTRY.getAllFlags().keySet()));
         p("all the features", () -> FeatureFlags.REGISTRY.allFlags().contains(FeatureFlags.BUNDLE) + " " + FeatureFlags.REGISTRY.isSubset(FeatureFlags.VANILLA_SET));
         p("some features' names", () -> new TreeSet<>(FeatureFlags.REGISTRY.toNames(FeatureFlags.REGISTRY.subset(FeatureFlags.BUNDLE, FeatureFlags.VANILLA))));
         p("a feature by its name", () -> FeatureFlags.REGISTRY.getFlag(ResourceLocation.withDefaultNamespace("bundle")) == FeatureFlags.BUNDLE);
         p("a feature there isn't", () -> FeatureFlags.REGISTRY.getFlag(ResourceLocation.withDefaultNamespace("nothing")));
         p("no feature", () -> FeatureFlags.REGISTRY.subset().isEmpty());
         p("the system", () -> Util.getPlatform() + " " + Util.getPlatform().telemetryName() + " " + List.of(Util.OS.values()));
+        p("what shows under the mouse", () -> {
+            net.minecraft.network.chat.HoverEvent text = new net.minecraft.network.chat.HoverEvent(net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, Component.literal("a"));
+            return text + " " + text.getAction() + " " + text.getAction().getSerializedName() + text.getAction().isAllowedFromServer() + " " + text.getValue(net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT) + text.getValue(net.minecraft.network.chat.HoverEvent.Action.SHOW_ITEM) + " "
+                    + text.equals(new net.minecraft.network.chat.HoverEvent(net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, Component.literal("a"))) + text.equals(new net.minecraft.network.chat.HoverEvent(net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, Component.literal("b")));
+        });
+        p("how grave a message is", () -> {
+            StringBuilder b = new StringBuilder();
+            for (org.apache.logging.log4j.Level one : new org.apache.logging.log4j.Level[] {org.apache.logging.log4j.Level.OFF, org.apache.logging.log4j.Level.FATAL, org.apache.logging.log4j.Level.ERROR, org.apache.logging.log4j.Level.WARN, org.apache.logging.log4j.Level.INFO,
+                    org.apache.logging.log4j.Level.DEBUG, org.apache.logging.log4j.Level.TRACE, org.apache.logging.log4j.Level.ALL}) {
+                b.append(one).append(one.name()).append(one.intLevel()).append(one.compareTo(org.apache.logging.log4j.Level.WARN)).append(one.isMoreSpecificThan(org.apache.logging.log4j.Level.WARN)).append(one.isLessSpecificThan(org.apache.logging.log4j.Level.WARN))
+                        .append(one.isInRange(org.apache.logging.log4j.Level.ERROR, org.apache.logging.log4j.Level.INFO)).append(' ');
+            }
+            return b.append(org.apache.logging.log4j.Level.toLevel("warn")).append(org.apache.logging.log4j.Level.toLevel("no")).append(org.apache.logging.log4j.Level.toLevel(null, org.apache.logging.log4j.Level.OFF)).append(org.apache.logging.log4j.Level.getLevel("info")).append(org.apache.logging.log4j.Level.valueOf(" error "));
+        });
+        p("a level there isn't", () -> org.apache.logging.log4j.Level.valueOf("no"));
+        p("marks", () -> {
+            org.apache.logging.log4j.Marker a = org.apache.logging.log4j.MarkerManager.getMarker("horizonprobe-a"), b = org.apache.logging.log4j.MarkerManager.getMarker("horizonprobe-b"), c = org.apache.logging.log4j.MarkerManager.getMarker("horizonprobe-c");
+            a.addParents(b, c);
+            b.addParents(c);
+            return (a == org.apache.logging.log4j.MarkerManager.getMarker("horizonprobe-a")) + " " + a + " " + a.hasParents() + c.hasParents() + " " + a.getParents().length + c.getParents() + " " + a.isInstanceOf(c) + a.isInstanceOf("horizonprobe-b") + c.isInstanceOf(a) + a.equals(b) + " "
+                    + a.remove(b) + a.remove(b) + a + " " + org.apache.logging.log4j.MarkerManager.exists("horizonprobe-a") + org.apache.logging.log4j.MarkerManager.exists("horizonprobe-z");
+        });
         p("a function kept", () -> {
             int[] times = {0};
             java.util.function.BiFunction<String, Integer, String> f = Util.memoize((a, b) -> a + b + times[0]++);

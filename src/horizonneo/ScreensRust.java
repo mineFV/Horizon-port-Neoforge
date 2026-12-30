@@ -45,7 +45,7 @@ final class ScreensRust {
             static OWN: Mutex<BTreeMap<String, [i32; 2]>> = Mutex::new(BTreeMap::new());
             /// The client's ticks since the last frame and since the game began, the part of a tick gone (its bits).
             static TICKS: AtomicI32 = AtomicI32::new(0);
-            static ALL_TICKS: AtomicU32 = AtomicU32::new(0);
+            pub static ALL_TICKS: AtomicU32 = AtomicU32::new(0);
             static PARTIAL: AtomicU32 = AtomicU32::new(0);
             /// The sounds the mod's Java plays, by the number it knows each by: Horizon's; and the last number given.
             static SOUNDS: Mutex<(u32, BTreeMap<u32, SoundRef>)> = Mutex::new((0, BTreeMap::new()));

@@ -26,7 +26,7 @@ final class EventsRust {
             use mod_api::{
                 BlockClick, ChunkTicketLevel, ChunkTicketLevelUpdatedEvent, ClientHost, Compound, EntityInvulnerabilityCheckEvent, FogData, FogType, Hand, Host, InteractionResult, ItemCraftedEvent, ItemPlace, ItemStack, LivingDeathEvent,
                 LevelRef, LivingFallEvent, LivingIncomingDamageEvent, LivingJumpPowerEvent, MouseScrollingEvent, PlayerRef, ServerHost, Tag, TriState,
-                ComputeFovModifierEvent, ItemPickedUpEvent, ProjectileImpactEvent, LivingDamagePostEvent, MovementInputEvent, Reduction,
+                ComputeFovModifierEvent, ItemDrop, ItemPickedUpEvent, ItemTooltipEvent, LeftClickBlockEvent, LivingDropsEvent, ProjectileImpactEvent, LivingDamagePostEvent, MovementInputEvent, Reduction,
             };
 
             use crate::bridge;
@@ -531,6 +531,157 @@ final class EventsRust {
                 let dimension = level.and_then(|l| l.dimension().id(&*host)).map(|d| d.to_string());
                 let done = bridge::event("death", said, &mut |question: &[u16]| crate::answer(&mut *host, level, dimension.as_deref(), question, false));
                 if done.is_some_and(|done| yes(&done, "cancelled")) { Flow::Cancel } else { Flow::Continue }
+            }
+
+            /// A stack's whole tooltip, as the mod's listeners leave it: a line they leave stays as Horizon has it.
+            pub fn tooltip(host: &dyn ClientHost, event: &mut ItemTooltipEvent<'_>) {
+                if !heard("item_tooltip") {
+                    return;
+                }
+                let Some(stack) = event.stack.to_nbt(host) else {
+                    return;
+                };
+                let mut lines = Vec::new();
+                for (text, _) in event.lines.iter() {
+                    let mut line = Compound::new();
+                    if let Ok(tag) = host.text_to_nbt(text) {
+                        line.insert("line".into(), tag);
+                    }
+                    line.insert("plain".into(), Tag::String(text.plain().as_str().into()));
+                    lines.push(Tag::Compound(line));
+                }
+                let mut said = about(event.player, "");
+                said.insert("stack".into(), Tag::Compound(stack));
+                said.insert("advanced".into(), Tag::Byte(event.advanced.into()));
+                said.insert("lines".into(), Tag::List(lines));
+                // Asked at each frame: kept for half a second, and as long as the same keys are held.
+                static TOLD: crate::Looked<Option<Vec<String>>> = crate::Looked::new();
+                let now = crate::screens::ALL_TICKS.load(Ordering::Relaxed) / 10;
+                let told = TOLD.get(format!("{now} {} {said:?}", crate::screens::held(host)), || {
+                    let done = bridge::client_event("item_tooltip", said, &mut crate::screens::client(host))?;
+                    let Some(Tag::List(left)) = done.get(&"lines".into()) else {
+                        return None;
+                    };
+                    Some(left.iter().filter_map(|l| if let Tag::String(s) = l { Some(s.to_string_lossy().to_string()) } else { None }).collect())
+                });
+                let Some(told) = told else {
+                    return;
+                };
+                let was = std::mem::take(event.lines);
+                for line in told {
+                    if let Some(at) = line.strip_prefix('=').and_then(|n| n.parse::<usize>().ok()) {
+                        event.lines.extend(was.get(at).cloned());
+                    } else if let Ok(Some(text)) = host.text_from_json(&line) {
+                        event.lines.push((text, u32::MAX));
+                    }
+                }
+            }
+
+            /// What one leaves as they die, as the mod's listeners leave it: what of it they leave stays as Horizon has it.
+            pub fn drops(host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'_>) -> Flow {
+                if event.cancelled || !heard("living_drops") {
+                    return Flow::Continue;
+                }
+                let player = known(event.entity).filter(|_| event.kind == "minecraft:player");
+                let mut said = match &player {
+                    Some((uuid, name)) => about(*uuid, name),
+                    None => Compound::new(),
+                };
+                said.insert("entity".into(), Tag::Int(event.entity as i32));
+                source(&mut said, event.source);
+                said.insert("hit".into(), Tag::Byte(event.recently_hit.into()));
+                let mut all = Vec::new();
+                for d in event.drops.iter() {
+                    let mut one = Compound::new();
+                    one.insert("stack".into(), Tag::Compound(d.stack.to_nbt(&*host).unwrap_or_else(Compound::new)));
+                    for (key, v) in ["x", "y", "z", "mx", "my", "mz"].iter().zip(d.position.iter().chain(&d.velocity)) {
+                        one.insert((*key).into(), double(*v));
+                    }
+                    one.insert("delay".into(), Tag::Int(d.pickup_delay as i32));
+                    all.push(Tag::Compound(one));
+                }
+                said.insert("drops".into(), Tag::List(all));
+                let level = host.entity(event.entity).and_then(|e| e.level(&*host));
+                let dimension = level.and_then(|l| l.dimension().id(&*host)).map(|d| d.to_string());
+                let Some(done) = bridge::event("living_drops", said, &mut |question: &[u16]| crate::answer(&mut *host, level, dimension.as_deref(), question, false)) else {
+                    return Flow::Continue;
+                };
+                if yes(&done, "cancelled") {
+                    event.cancelled = true;
+                    return Flow::Cancel;
+                }
+                if let Some(Tag::List(left)) = done.get(&"drops".into()) {
+                    let was = std::mem::take(event.drops);
+                    let number = |of: &Compound, key: &str| if let Some(Tag::Double(bits)) = of.get(&key.into()) { f64::from_bits(*bits) } else { 0.0 };
+                    for one in left.iter() {
+                        let Tag::Compound(one) = one else {
+                            continue;
+                        };
+                        if let Some(Tag::Int(at)) = one.get(&"was".into()) {
+                            event.drops.extend(was.get(*at as usize).cloned());
+                        } else if let Some(Tag::Compound(stack)) = one.get(&"stack".into()) {
+                            if let Some(stack) = ItemStack::from_nbt(&*host, stack) {
+                                event.drops.push(ItemDrop::new(stack, ["x", "y", "z"].map(|k| number(one, k)), ["mx", "my", "mz"].map(|k| number(one, k)), 10));
+                            }
+                        }
+                    }
+                }
+                Flow::Continue
+            }
+
+            /// The player who acts, and in which level: what is told of them.
+            fn acting(host: &dyn ServerHost) -> Option<(Compound, Option<LevelRef>, Option<String>)> {
+                let player = host.players().acting_player()?;
+                let level = player.level(host);
+                let dimension = level.and_then(|l| l.dimension().id(host)).map(|d| d.to_string());
+                Some((about(player.uuid(), &player.name(host).unwrap_or_default()), level, dimension))
+            }
+
+            /// A player hits a block: whether the game goes on with it, as the mod's listeners leave it.
+            pub fn hits(host: &mut dyn ServerHost, event: &mut LeftClickBlockEvent) -> Flow {
+                if event.cancelled || !heard("left_click_block") {
+                    return Flow::Continue;
+                }
+                let Some((mut said, level, dimension)) = acting(&*host) else {
+                    return Flow::Continue;
+                };
+                for (key, v) in ["bx", "by", "bz"].iter().zip(event.pos) {
+                    said.insert((*key).into(), Tag::Int(v));
+                }
+                said.insert("face".into(), Tag::Int(crate::blocks::side_of(event.face)));
+                let done = bridge::event("left_click_block", said, &mut |question: &[u16]| crate::answer(&mut *host, level, dimension.as_deref(), question, false));
+                if done.is_some_and(|done| yes(&done, "cancelled")) {
+                    event.cancelled = true;
+                    return Flow::Cancel;
+                }
+                Flow::Continue
+            }
+
+            /// A player uses the item in hand in the air: what comes of it when the mod's listeners took it.
+            pub fn uses(host: &mut dyn ServerHost, hand: Hand) -> Option<InteractionResult> {
+                if !heard("right_click_item") {
+                    return None;
+                }
+                let (mut said, level, dimension) = acting(&*host)?;
+                said.insert("hand".into(), Tag::Int(i32::from(hand == Hand::Off)));
+                let done = bridge::event("right_click_item", said, &mut |question: &[u16]| crate::answer(&mut *host, level, dimension.as_deref(), question, false))?;
+                click_said(&done).2
+            }
+
+            /// A player uses a being, at a place of it or as a whole: what comes of it when the mod's listeners took it.
+            pub fn interacts(host: &mut dyn ServerHost, entity: i32, hand: Hand, at: Option<[f64; 3]>) -> Option<InteractionResult> {
+                let what = if at.is_some() { "entity_interact_at" } else { "entity_interact" };
+                if !heard(what) {
+                    return None;
+                }
+                let (mut said, level, dimension) = acting(&*host)?;
+                said.insert("entity".into(), Tag::Int(entity));
+                said.insert("hand".into(), Tag::Int(i32::from(hand == Hand::Off)));
+                for (key, v) in ["x", "y", "z"].iter().zip(at.unwrap_or_default()) {
+                    said.insert((*key).into(), double(v));
+                }
+                let done = bridge::event(what, said, &mut |question: &[u16]| crate::answer(&mut *host, level, dimension.as_deref(), question, false))?;
+                click_said(&done).2
             }
 
             /// What happens to a player that needs no more than who they are: "logged_in", "logged_out", "respawned"; "changed_dimension", with where from and to.

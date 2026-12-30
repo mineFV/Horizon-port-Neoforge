@@ -281,7 +281,7 @@ final class SdkRust {
             use mod_api::command::{CommandArgumentValue, CommandSource};
             use mod_api::{
                 AffectNeighborsAfterRemovalEvent, AnvilUpdateEvent, AttachmentCodec, AttachmentType, BiomeSearch, BlockDropsEvent, BlockEntityDrawContext, BlockEntityItemError,
-                BlockEntityPart, BlockEntityRef, BlockEntityRenderBoundingBoxEvent, BlockSide, ResourceHandler, Transaction, BlockEntitySubmitEvent, BakeModelLoaderEvent, CameraPoseEvent, Command, EntityInteractSpecificEvent, MenuClickedEvent, ItemModelUpdateEvent, RegisterCommandsEvent, RegisterItemModelsEvent, RegisterModelLoadersEvent, RegisterSpecialModelRendererEvent, RunModCommandEvent, DispenseItemEvent, Dispensed, PlayerBreakSpeedEvent, ServerTickRateChangedEvent, InputKeyEvent, KeyAction, ClientInformationUpdatedEvent, MainHand, AttributeModifier, AttributeOperation, BreakBlockEvent, CanPerformActionEvent, EquipmentSlotGroup, HurtEnemyEvent, InventoryTickEvent, ItemAttributeModifierEvent,
+                BlockEntityPart, BlockEntityRef, BlockEntityRenderBoundingBoxEvent, BlockSide, ResourceHandler, Transaction, BlockEntitySubmitEvent, BakeModelLoaderEvent, CameraPoseEvent, Command, EntityInteractEvent, EntityInteractSpecificEvent, ItemTooltipEvent, LivingDropsEvent, MenuClickedEvent, ItemModelUpdateEvent, RegisterCommandsEvent, RegisterItemModelsEvent, RegisterModelLoadersEvent, RegisterSpecialModelRendererEvent, RunModCommandEvent, DispenseItemEvent, Dispensed, PlayerBreakSpeedEvent, ServerTickRateChangedEvent, InputKeyEvent, KeyAction, ClientInformationUpdatedEvent, MainHand, AttributeModifier, AttributeOperation, BreakBlockEvent, CanPerformActionEvent, EquipmentSlotGroup, HurtEnemyEvent, InventoryTickEvent, ItemAttributeModifierEvent,
                 ItemInteractMobEvent, LivingEntityUseItemFinishEvent, LivingEntityUseItemStartEvent, OnUseTickEvent, ReleaseUsingEvent, UseAnimation, UseAnimationEvent, UseDurationEvent, ChunkLoadEvent, ChunkSentEvent, ChunkUnloadEvent, ComputeFogColorEvent, RenderFogEvent, ClientResourcesReloadedEvent, RegisterEntityRenderersEvent,
                 RegisterRenderPipelinesEvent, RenderLevelStageEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
                 BlockEntityUpdateTagEvent, BlockHighlightEvent, EntityInvulnerabilityCheckEvent, EntityLeaveLevelEvent, EntityPlaceEvent, EntityRef, EntitySizeEvent, EntityTickListenedEvent,
@@ -776,6 +776,9 @@ final class SdkRust {
 
                 /// A player begins to break a block: one of the mod's may do something of it (says.rs).
                 fn left_click_block(&self, host: &mut dyn ServerHost, event: &mut LeftClickBlockEvent) -> Flow {
+                    if let Flow::Cancel = events::hits(host, event) {
+                        return Flow::Cancel;
+                    }
                     says::attacked(host, event);
                     Flow::Continue
                 }
@@ -1288,8 +1291,30 @@ final class SdkRust {
                             *event.cancellation_result = InteractionResult::Consume;
                             return Flow::Cancel;
                         }
+                        if let Some(result) = events::uses(host, event.click.hand) {
+                            *event.cancellation_result = result;
+                            return Flow::Cancel;
+                        }
                     }
                     Flow::Continue
+                }
+
+                /// A player uses a being: the mod's listeners first.
+                fn entity_interact(&self, side: HostSide<'_>, event: &mut EntityInteractEvent<'_>) -> Option<InteractionResult> {
+                    let HostSide::Server(host) = side else {
+                        return None;
+                    };
+                    events::interacts(host, event.entity, event.hand, None)
+                }
+
+                /// What one leaves as they die (events.rs).
+                fn living_drops(&self, host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'_>) -> Flow {
+                    events::drops(host, event)
+                }
+
+                /// A stack's whole tooltip (events.rs).
+                fn item_tooltip(&self, host: &dyn ClientHost, event: &mut ItemTooltipEvent<'_>) {
+                    events::tooltip(host, event);
                 }
 
                 /// A block is about to tell its neighbours that it changed: where it is, kept for those of the mod's beside it
@@ -1410,6 +1435,9 @@ final class SdkRust {
 
                 /// A player right-clicks one of the mod's own entities: its Java answers (bridge.rs, entity_interacts).
                 fn entity_interact_specific(&self, host: &mut dyn ServerHost, event: &mut EntityInteractSpecificEvent<'_>) -> Flow {
+                    if events::interacts(host, event.entity, Hand::Main, Some(event.location)).is_some() {
+                        return Flow::Cancel;
+                    }
                     if !types::ENTITIES.iter().any(|e| e.0 == event.kind) {
                         return Flow::Continue;
                     }
