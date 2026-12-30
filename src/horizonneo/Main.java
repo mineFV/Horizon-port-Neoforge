@@ -102,69 +102,72 @@ public final class Main {
         NeoForgeFrontend frontend = frontend(jar);
         String id = frontend.info().id();
         Path dir = line.options().containsKey("--out") ? Path.of(line.options().get("--out")) : Path.of("out", id.replaceAll("[^A-Za-z0-9_-]", "_") + "-translated");
-        Map<String, ClassData> outside = Map.of();
-        String read = "no --server: the supertypes of the game's classes aren't known";
-        if (line.options().containsKey("--server")) {
-            Path server = Path.of(line.options().get("--server"));
+        List<Path> jars = List.of();
+        String serverArg = line.options().get("--server");
+        if (serverArg != null) {
+            Path server = Path.of(serverArg);
             if (!Files.isDirectory(server.resolve("libraries"))) throw new Usage(server + " isn't a NeoForge server: it has no libraries/ folder");
-            List<Path> jars = Dump.classpath(server);
-            outside = JavaWorld.outside(jars);
-            read = "the supertypes of " + outside.size() + " classes of the game, NeoForge and their libraries, from " + jars.size() + " jars in " + server;
+            jars = Dump.classpath(server);
         }
-        Map<String, ClassData> model = new java.util.TreeMap<>(Library.classes());
-        Map<String, String> leftOut = Library.checkStandIns(model, outside);
-        model.keySet().removeAll(leftOut.keySet());
-        long standIns = model.keySet().stream().filter(Library::standIn).count();
-        StringBuilder game = new StringBuilder(outside.isEmpty()
-                ? "Stand-ins for the game: " + standIns + " classes, not checked against the game's (no --server)."
-                : "Stand-ins for the game: " + standIns + " classes, checked against the game's.");
-        for (var e : leftOut.entrySet()) game.append("\n- left out: ").append(e.getKey().replace('/', '.')).append(": ").append(e.getValue());
-        JarRust.Result r = JarRust.translate(jar, model, outside, line.has("--refuse-when-run"), line.options().containsKey("--bridge"));
-        java.nio.file.Files.createDirectories(dir);
-        java.nio.file.Files.writeString(dir.resolve("translated.rs"), r.rust(), java.nio.charset.StandardCharsets.UTF_8);
-        java.nio.file.Files.writeString(dir.resolve("translation.md"), JarRust.report(r).replaceFirst("\n\n", "\n\nRead: " + java.util.regex.Matcher.quoteReplacement(read) + ".\n\n" + java.util.regex.Matcher.quoteReplacement(game.toString()) + "\n\n"),
-                java.nio.charset.StandardCharsets.UTF_8);
-        out.println("Read: " + read + ".");
-        out.println(game);
-        out.println(jar.path().getFileName() + ": " + r.translated().size() + " of " + r.methods() + " methods translated from their bytecode, by this tool's own translator");
-        if (line.has("--refuse-when-run")) {
-            int places = r.at().values().stream().mapToInt(Map::size).sum();
-            out.println("  refusing when run: " + r.whole().size() + " methods written all the same, refusing when called; " + places + " instructions in " + r.at().size()
-                    + " translated methods (translation.md lists them)");
-            long made = r.calls().values().stream().filter(by -> !by.isEmpty()).count();
-            out.println("  refusing when run: " + r.calls().size() + (r.calls().size() == 1 ? " virtual call" : " virtual calls") + " on some classes (" + made
-                    + " made by the mod's own code; translation.md lists them)");
-        }
-        int shown = 0;
-        for (var e : r.reasons().entrySet()) {
-            if (shown++ == 8) break;
-            out.println("  not translated: " + e.getValue() + ", " + e.getKey());
-        }
-        if (line.has("--blockers")) {
-            java.nio.file.Files.writeString(dir.resolve("blockers.md"), Blockers.report(JarRust.classes(jar), model, outside, JarRust.carried(jar), r.translated(), r.why()), java.nio.charset.StandardCharsets.UTF_8);
-            out.println("Written: " + dir.resolve("blockers.md") + ", what keeps the mod's methods out, piece by piece (an estimate).");
-        }
-        if (line.has("--blockers-for")) {
-            List<String> names = List.of(line.options().get("--blockers-for").split(","));
-            java.nio.file.Files.writeString(dir.resolve("blockers-for.md"), Blockers.forMethods(JarRust.classes(jar), model, outside, JarRust.carried(jar), r.translated(), r.why(), names),
+        try (OpenLibraries.Index open = OpenLibraries.Index.open(jar, jars)) {
+            Map<String, ClassData> outside = open.outside();
+            String read = jars.isEmpty() ? "no --server: the supertypes of the game's classes aren't known"
+                    : "the supertypes of " + outside.size() + " classes of the game, NeoForge and their libraries, from " + jars.size() + " jars in " + serverArg;
+            Map<String, ClassData> model = new java.util.TreeMap<>(Library.classes());
+            Map<String, String> leftOut = Library.checkStandIns(model, outside);
+            model.keySet().removeAll(leftOut.keySet());
+            long standIns = model.keySet().stream().filter(Library::standIn).count();
+            StringBuilder game = new StringBuilder(outside.isEmpty()
+                    ? "Stand-ins for the game: " + standIns + " classes, not checked against the game's (no --server)."
+                    : "Stand-ins for the game: " + standIns + " classes, checked against the game's.");
+            for (var e : leftOut.entrySet()) game.append("\n- left out: ").append(e.getKey().replace('/', '.')).append(": ").append(e.getValue());
+            JarRust.Result r = JarRust.translate(jar, model, outside, open, line.has("--refuse-when-run"), line.options().containsKey("--bridge"));
+            java.nio.file.Files.createDirectories(dir);
+            java.nio.file.Files.writeString(dir.resolve("translated.rs"), r.rust(), java.nio.charset.StandardCharsets.UTF_8);
+            java.nio.file.Files.writeString(dir.resolve("translation.md"), JarRust.report(r).replaceFirst("\n\n", "\n\nRead: " + java.util.regex.Matcher.quoteReplacement(read) + ".\n\n" + java.util.regex.Matcher.quoteReplacement(game.toString()) + "\n\n"),
                     java.nio.charset.StandardCharsets.UTF_8);
-            out.println("Written: " + dir.resolve("blockers-for.md") + ", what keeps the methods named out, piece by piece (an estimate).");
-        }
-        if (line.has("--bridge")) {
-            List<String> missing = new ArrayList<>();
-            Map<String, String> functions = BridgeRust.functions(r, missing);
-            if (functions == null) {
-                out.println("problem: no bridge: the translation lacks " + String.join(", ", missing));
-            } else {
-                String nbt = line.has("--sdk-bridge") ? BridgeRust.SDK_NBT : BridgeRust.GAME_NBT;
-                java.nio.file.Files.writeString(dir.resolve("bridge.rs"), BridgeRust.module(line.options().get("--bridge"), frontend.info(), functions, Map.of(), false, nbt),
-                        java.nio.charset.StandardCharsets.UTF_8);
-                out.println("Written: " + dir.resolve("bridge.rs") + ", Horizon's side of the bridge, which reaches the translation as " + line.options().get("--bridge")
-                        + (line.has("--sdk-bridge") ? ", for an SDK package (its NBT from mod_api)." : "."));
+            out.println("Read: " + read + ".");
+            out.println(game);
+            out.println(jar.path().getFileName() + ": " + r.translated().size() + " of " + r.methods() + " methods translated from their bytecode, by this tool's own translator");
+            if (line.has("--refuse-when-run")) {
+                int places = r.at().values().stream().mapToInt(Map::size).sum();
+                out.println("  refusing when run: " + r.whole().size() + " methods written all the same, refusing when called; " + places + " instructions in " + r.at().size()
+                        + " translated methods (translation.md lists them)");
+                long made = r.calls().values().stream().filter(by -> !by.isEmpty()).count();
+                out.println("  refusing when run: " + r.calls().size() + (r.calls().size() == 1 ? " virtual call" : " virtual calls") + " on some classes (" + made
+                        + " made by the mod's own code; translation.md lists them)");
             }
+            int shown = 0;
+            for (var e : r.reasons().entrySet()) {
+                if (shown++ == 8) break;
+                out.println("  not translated: " + e.getValue() + ", " + e.getKey());
+            }
+            if (line.has("--blockers")) {
+                java.nio.file.Files.writeString(dir.resolve("blockers.md"), Blockers.report(JarRust.classes(jar), model, outside, JarRust.carried(jar), r.translated(), r.why()), java.nio.charset.StandardCharsets.UTF_8);
+                out.println("Written: " + dir.resolve("blockers.md") + ", what keeps the mod's methods out, piece by piece (an estimate).");
+            }
+            if (line.has("--blockers-for")) {
+                List<String> names = List.of(line.options().get("--blockers-for").split(","));
+                java.nio.file.Files.writeString(dir.resolve("blockers-for.md"), Blockers.forMethods(JarRust.classes(jar), model, outside, JarRust.carried(jar), r.translated(), r.why(), names),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                out.println("Written: " + dir.resolve("blockers-for.md") + ", what keeps the methods named out, piece by piece (an estimate).");
+            }
+            if (line.has("--bridge")) {
+                List<String> missing = new ArrayList<>();
+                Map<String, String> functions = BridgeRust.functions(r, missing);
+                if (functions == null) {
+                    out.println("problem: no bridge: the translation lacks " + String.join(", ", missing));
+                } else {
+                    String nbt = line.has("--sdk-bridge") ? BridgeRust.SDK_NBT : BridgeRust.GAME_NBT;
+                    java.nio.file.Files.writeString(dir.resolve("bridge.rs"), BridgeRust.module(line.options().get("--bridge"), frontend.info(), functions, Map.of(), false, nbt),
+                            java.nio.charset.StandardCharsets.UTF_8);
+                    out.println("Written: " + dir.resolve("bridge.rs") + ", Horizon's side of the bridge, which reaches the translation as " + line.options().get("--bridge")
+                            + (line.has("--sdk-bridge") ? ", for an SDK package (its NBT from mod_api)." : "."));
+                }
+            }
+            out.println("Written: " + dir.resolve("translated.rs") + " and " + dir.resolve("translation.md") + ". Nothing was compiled or run.");
+            return DONE;
         }
-        out.println("Written: " + dir.resolve("translated.rs") + " and " + dir.resolve("translation.md") + ". Nothing was compiled or run.");
-        return DONE;
     }
 
     // ---- dump ----
@@ -408,7 +411,11 @@ public final class Main {
                   left as a folder under todo/ to check, or packed as it is with
                   --allow-approximate.
                   --server: the translation reads that NeoForge server's libraries, as translate
-                  --server does, and its jars' tags are kept for the package. --refuse-when-run:
+                  --server does, translates reached classes of open libraries (fastutil, JOML,
+                  Guava, Gson, commons, Brigadier, DataFixerUpper, Netty, ASM, SLF4J...) and jars
+                  the mod carries (META-INF/jarjar/) that the model doesn't have, copies their
+                  licence files under licenses/<jar>/ (and lists them in the package's README.md),
+                  and keeps the server's tags for the package. --refuse-when-run:
                   what can't be translated refuses when it runs, as translate --refuse-when-run.
                   Horizon's two tools: in --horizon-tools, else the HORIZON_TOOLS variable, else
                   where cargo builds them in --horizon-src (cargo build --release
@@ -435,7 +442,13 @@ public final class Main {
                   --server: a NeoForge server's folder (as for dump): the supertypes of the
                   classes in its libraries (the game's, NeoForge's, theirs) are read, so a
                   question such as "is this class of the mod a List?" can be answered
-                  when the class implements one of the game's interfaces. Only the
+                  when the class implements one of the game's interfaces. Reached classes of
+                  open libraries in those jars (fastutil, JOML, Guava, Gson, commons, Brigadier,
+                  DataFixerUpper, Netty, ASM, SLF4J...) and of jars the mod carries in
+                  META-INF/jarjar/ (nested jars too, highest version winning) that the model
+                  doesn't have are translated on demand from their own bytecode (never classes
+                  of the game, NeoForge or FML), and listed in translation.md under
+                  "Libraries translated with it". Only the
                   server's classes: the client's stay unknown. A class that is neither
                   the jar's, the server's, one the jar carries nor Java's (another
                   mod's, the client's) isn't there when the mod runs: an instruction

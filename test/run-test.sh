@@ -163,7 +163,7 @@ H=test/fixture/horizon-src
 
 echo; echo "== unit tests"
 javac --release 21 -Xlint:all -Werror -cp build/classes -d "$B/classes" test/java/horizonneo/*.java
-for t in TomlTest JoinTest JsonTest MetadataTest ClassDataTest LibraryTest AnalyzerTest ReportTest ContentTest DumpTest DeclarationsTest MachinesTest BlockersTest SdkTest DropsTest BoxesTest CellsTest EntitiesTest ScreensTest ServerTagsTest WorldgenTest MovedTest AdvancementsTest ItemContentTest TintedTest ItemModelsTest ObjTest FluidsTest VibrationsTest TagRemovalsTest EndermenTest ArmsTest AdjustedTest; do
+for t in TomlTest JoinTest JsonTest MetadataTest ClassDataTest LibraryTest OpenLibrariesTest AnalyzerTest ReportTest ContentTest DumpTest DeclarationsTest MachinesTest BlockersTest SdkTest DropsTest BoxesTest CellsTest EntitiesTest ScreensTest ServerTagsTest WorldgenTest MovedTest AdvancementsTest ItemContentTest TintedTest ItemModelsTest ObjTest FluidsTest VibrationsTest TagRemovalsTest EndermenTest ArmsTest AdjustedTest; do
   # Their arguments, for the tests that read them: the first mod's classes, its jar, the stand-ins' jar, the second mod's jar.
   java -cp "build/classes:$B/classes" "horizonneo.$t" "$B/mod" "$J" "$B/jars/neoforge-stubs.jar" "$B/jars/oddities.jar" || failures=$((failures + 1))
 done
@@ -985,6 +985,9 @@ if command -v rustc > /dev/null; then
 else
   echo "  (skipped: running the translation: there is no rustc here)"
 fi
+
+echo
+bash test/translate/library.sh || failures=$((failures + 1))
 
 echo; echo "== standins"
 # The stand-ins (game/) against a made-up server whose game is a copy of them: the same answers; then a copy whose

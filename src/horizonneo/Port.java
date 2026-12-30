@@ -53,10 +53,16 @@ final class Port {
         try {
             Path bundle = Files.createDirectory(work.resolve("bundle"));
             Map<String, Object> machines = machines(o.facts(), jar, o.server());
-            JarRust.Result java = machines == null ? null : translation(jar, o);
+            List<Path> serverJars = o.server() == null ? List.of() : Dump.classpath(o.server());
+            JarRust.Result java;
+            Machines.Made made;
             Path sdk = bundle.resolve(Machines.SDK_FOLDER);
-            Machines.Made made = java == null ? null : Machines.write(sdk, info, machines, java);
-            if (made != null && made.bridgeProblem() == null) declare(sdk, jar, o, machines);
+            try (OpenLibraries.Index open = OpenLibraries.Index.open(jar, serverJars)) {
+                java = machines == null ? null : translation(jar, o, open);
+                made = java == null ? null : Machines.write(sdk, info, machines, java);
+                if (made != null && made.bridgeProblem() == null) declare(sdk, jar, o, machines, java);
+                if (java != null && !java.libraries().isEmpty()) open.copyLicences(java.libraries(), bundle.resolve("licenses"));
+            }
             Outcome outcome = new Outcome(Content.carry(jar, analysis, tools, Files.createDirectory(work.resolve("content")), bundle, o.approximate(), o.facts()), java, made);
             // Its items whose own code draws their bar or their tooltip's lines, its blocks that do something of their own: the Java is asked for them. By what the content declares.
             Path content = bundle.resolve(outcome.content().folder() == null ? Content.FOLDER : outcome.content().folder());
@@ -83,7 +89,9 @@ final class Port {
      * What the package declares of the mod besides its code, each in a file of `sdk/` for `pack --sdk`: from the facts and the machines file `dump` wrote,
      * the server's jars, and the mod's own.
      */
-    private static void declare(Path sdk, ModJar jar, Options o, Map<String, Object> machines) throws IOException {
+    private static void declare(Path sdk, ModJar jar, Options o, Map<String, Object> machines, JarRust.Result java) throws IOException {
+        // Open libraries translated with the mod, for the package's README.md.
+        if (java != null && !java.libraries().isEmpty()) SdkPack.writeLibraries(sdk, java.libraries());
         // Its recipe serializers, registered with the bridge's code.
         SdkPack.writeRecipeTypes(sdk, o.facts());
         // Its blocks' items, whose placing gives their block entity the stack's components.
@@ -111,14 +119,22 @@ final class Port {
 
     /**
      * This tool's translation of the jar for the bridge: with the server's libraries read (the game's supertypes, the
-     * stand-ins checked against its classes, as translate --server does) when the options give a server.
+     * stand-ins checked against its classes, and reached open libraries translated on demand, as translate --server
+     * does) when the options give a server, and carried jars translated on demand.
      */
     static JarRust.Result translation(ModJar jar, Options o) throws IOException {
-        if (o.server() == null && !o.refuseWhenRun()) return JarRust.translate(JarRust.classes(jar), Library.classes(), Map.of());
-        Map<String, ClassData> outside = o.server() == null ? Map.of() : JavaWorld.outside(Dump.classpath(o.server()));
+        List<Path> serverJars = o.server() == null ? List.of() : Dump.classpath(o.server());
+        try (OpenLibraries.Index open = OpenLibraries.Index.open(jar, serverJars)) {
+            return translation(jar, o, open);
+        }
+    }
+
+    private static JarRust.Result translation(ModJar jar, Options o, OpenLibraries.Index open) throws IOException {
+        if (o.server() == null && !o.refuseWhenRun() && open.hasNoOpen()) return JarRust.translate(JarRust.classes(jar), Library.classes(), Map.of());
+        Map<String, ClassData> outside = open.outside();
         Map<String, ClassData> model = new java.util.TreeMap<>(Library.classes());
         model.keySet().removeAll(Library.checkStandIns(model, outside).keySet());
-        return JarRust.translate(jar, model, outside, o.refuseWhenRun());
+        return JarRust.translate(jar, model, outside, open, o.refuseWhenRun(), true);
     }
 
     /**

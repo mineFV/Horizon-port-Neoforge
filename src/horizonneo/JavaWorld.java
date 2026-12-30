@@ -28,12 +28,19 @@ final class JavaWorld {
     /** The arrays of primitives, with fixed ids 1 to 8 (their stores truncate by their kind). */
     static final List<String> PRIMITIVE_ARRAYS = List.of("[Z", "[B", "[C", "[S", "[I", "[J", "[F", "[D");
 
-    /** The jar's classes and the library model's (`Library`): what the translator knows of. */
+    /** The jar's classes, the library model's (`Library`) and reached open library classes (`OpenLibraries`). */
     final Map<String, ClassData> classes;
     /** The jar's own classes. */
     final Set<String> jar;
+    /** Reached open library classes translated from their own jars (neither in `jar` nor in the model). */
+    final Set<String> openClasses = new java.util.TreeSet<>();
     /** Classes outside the jar and the model, known for their supertypes alone. */
     private final Map<String, ClassData> outside;
+    /** Lazy source of open library classes, for on-demand discovery and carried jar lookups. */
+    private final OpenLibraries.Index openIndex;
+    /** True while JarRust is discovering which open library classes the mod reaches. */
+    boolean discovering;
+    private final Set<String> openChecked = new HashSet<>();
     /** Ids by type: a class's internal name, an array's descriptor, a lambda's key. */
     private final Map<String, Integer> ids = new TreeMap<>();
     private int next = PRIMITIVE_ARRAYS.size() + 1;
@@ -51,13 +58,60 @@ final class JavaWorld {
      * supertypes alone: they answer subtype questions, and are never translated nor laid out.
      */
     JavaWorld(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside) {
+        this(jar, model, outside, OpenLibraries.Index.EMPTY, Set.of());
+    }
+
+    JavaWorld(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside,
+            OpenLibraries.Index openIndex, Set<String> openClasses) {
         this.outside = outside;
+        this.openIndex = openIndex == null ? OpenLibraries.Index.EMPTY : openIndex;
+        this.openClasses.addAll(openClasses);
         Map<String, ClassData> all = new TreeMap<>(model);
         all.putAll(jar);
         this.classes = all;
         this.jar = new java.util.TreeSet<>(jar.keySet());
         for (int i = 0; i < PRIMITIVE_ARRAYS.size(); i++) ids.put(PRIMITIVE_ARRAYS.get(i), i + 1);
         for (String name : classes.keySet()) if (concrete(name)) ids.put(name, next++);
+    }
+
+    /** Whether {@code name} is an open library class translated from its own jar (neither mod nor model). */
+    boolean isOpen(String name) {
+        return openClasses.contains(name);
+    }
+
+    /** Whether {@code name} belongs to a jar the mod carries ({@code META-INF/jarjar/}) and isn't forbidden. */
+    boolean isCarried(String name) {
+        return openIndex.isCarriedOpen(name);
+    }
+
+    /**
+     * During discovery, loads {@code type} (and its open supertypes) on demand if it is an open library class not
+     * already in {@code jar} or the model. A no-op once discovery is finished.
+     */
+    void onReference(String type) {
+        if (!discovering || type == null || type.isEmpty()) return;
+        String name = type;
+        while (name.startsWith("[")) name = name.substring(1);
+        if (name.length() <= 1) return;
+        if (name.startsWith("L") && name.endsWith(";")) name = name.substring(1, name.length() - 1);
+        ensureOpen(name);
+    }
+
+    void ensureOpen(String name) {
+        if (!discovering || name == null || name.isEmpty() || !openChecked.add(name)) return;
+        ClassData c = classes.get(name);
+        if (c == null && openIndex.hasOpen(name)) {
+            c = openIndex.openClass(name);
+            if (c != null) {
+                classes.put(name, c);
+                openClasses.add(name);
+                supers.clear();
+            }
+        }
+        if (c != null) {
+            if (c.superName != null) ensureOpen(c.superName);
+            for (String iface : c.interfaces) ensureOpen(iface);
+        }
     }
 
     // ---- ids ----
@@ -103,10 +157,10 @@ final class JavaWorld {
      * public, concrete class of the jar, a subtype of the service, with a public constructor without parameters.
      */
     List<String> providers(String service) {
-        if (!jar.contains(service)) return null;
+        if (!jar.contains(service) && !isCarried(service)) return null;
         List<String> listed = services.getOrDefault(service, List.of());
         for (String p : listed) {
-            ClassData c = jar.contains(p) ? classes.get(p) : null;
+            ClassData c = (jar.contains(p) || isCarried(p)) ? classes.get(p) : null;
             if (c == null || !concrete(p) || (c.access & ClassData.PUBLIC) == 0 || !Boolean.TRUE.equals(subtype(p, service))) return null;
             boolean constructor = false;
             for (ClassData.Method m : c.methods) if (m.name().equals("<init>") && m.descriptor().equals("()V") && (m.access() & ClassData.PUBLIC) != 0) constructor = true;
@@ -318,7 +372,7 @@ final class JavaWorld {
      */
     String[] standsFor(String owner, String name, String descriptor, boolean read) {
         // Named by a class of the mod's too: its code reads what it has of the game's by its own name (this.yBodyRot).
-        if (field(owner, name, descriptor, false).why() == null) return null;
+        if (isOpen(owner) || field(owner, name, descriptor, false).why() == null) return null;
         String[] method = read ? new String[] {"horizonField_" + name, "()" + descriptor} : new String[] {"horizonPut_" + name, "(" + descriptor + ")V"};
         for (String c = owner; c != null && classes.containsKey(c); c = classes.get(c).superName) if (declared(c, method[0], method[1]) != null) return method;
         return null;
@@ -384,12 +438,14 @@ final class JavaWorld {
         return found;
     }
 
-    /** A type's superclass and interfaces, from the jar, the model, the JDK or the classes outside; null when none has it. */
+    /** A type's superclass and interfaces, from the jar, the model, the JDK, the classes outside or carried jars; null when none has it. */
     private ClassData known(String name) {
         ClassData c = classes.get(name);
         if (c != null) return c;
         c = jdkClass(name);
-        return c != null ? c : outside.get(name);
+        if (c != null) return c;
+        c = outside.get(name);
+        return c != null ? c : openIndex.openClass(name);
     }
 
     /**
@@ -651,7 +707,7 @@ final class JavaWorld {
      */
     boolean absent(String c) {
         if (!outside.containsKey("net/minecraft/server/MinecraftServer") || c.startsWith("[") || Library.library(c)) return false;
-        return !classes.containsKey(c) && !outside.containsKey(c) && !carried.contains(c) && jdkClass(c) == null;
+        return !classes.containsKey(c) && !outside.containsKey(c) && !carried.contains(c) && !openIndex.hasOpen(c) && jdkClass(c) == null;
     }
 
     /** Whether class c, of neither the jar nor the model, is there when the mod runs: one of the server's libraries, known only with --server; not one a dedicated server won't load. */

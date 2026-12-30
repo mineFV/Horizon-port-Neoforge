@@ -246,7 +246,7 @@ final class SdkPack {
         content2 = content2.done(drops);
         sources.put(SdkRust.TYPES, (SdkRust.types(types, leftOut, content2.serializers(), kept.menus(), tabs, components, placed, looks, models.transmitters(), models.layered(),
                 drops, kept.bare(), drawn) + "\n" + Entities.table(kinds) + "\n" + WorldTextures.table(world, squared) + "\n" + Models.table(models.sided(), models.tinted(), items.fluidItem()) + "\n" + logged(logged) + "\n" + cells.table() + "\n" + Vibrations.table(Vibrations.read(code, owned, modelNotes)) + "\n" + Endermen.table(Endermen.read(code, owned, modelNotes)) + "\n" + lang + "\n" + advancements + "\n" + fluids.table()).getBytes(StandardCharsets.UTF_8));
-        sources.put("README.md", readme(id, content2, tabs, modelNotes, kept, tags).getBytes(StandardCharsets.UTF_8));
+        sources.put("README.md", readme(id, content2, tabs, modelNotes, kept, tags, libraries(code.resolve(LIBRARIES))).getBytes(StandardCharsets.UTF_8));
         long sourceBytes = 0;
         for (byte[] b : sources.values()) sourceBytes += b.length;
         for (Path p : copied.values()) sourceBytes += Files.size(p);
@@ -407,6 +407,38 @@ final class SdkPack {
             if (owned.contains(namespace(block)) && ticking.contains(block)) bare.put(block, n);
         });
         return new Kept(menus, leftOut, bare);
+    }
+
+    /** The file, in the bundle's sdk/, that `port` writes: the open libraries translated with the mod, and their licences. */
+    static final String LIBRARIES = "libraries.json";
+
+    static void writeLibraries(Path folder, List<OpenLibraries.Translated> libraries) throws IOException {
+        List<Object> list = new ArrayList<>();
+        for (OpenLibraries.Translated lib : libraries) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("jar", lib.jar());
+            m.put("licence", lib.licence());
+            list.add(m);
+        }
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("schema", 1);
+        root.put("libraries", list);
+        Files.writeString(folder.resolve(LIBRARIES), Json.write(root) + "\n", StandardCharsets.UTF_8);
+    }
+
+    static List<OpenLibraries.Summary> libraries(Path file) throws IOException {
+        List<OpenLibraries.Summary> out = new ArrayList<>();
+        if (!Files.isRegularFile(file)) return out;
+        try {
+            for (Object o : Json.array(Json.object(Json.parse(Files.readString(file, StandardCharsets.UTF_8))).get("libraries"))) {
+                Map<String, Object> m = Json.object(o);
+                String jar = Json.text(m, "jar"), licence = Json.text(m, "licence");
+                if (jar != null && licence != null) out.add(new OpenLibraries.Summary(jar, licence));
+            }
+        } catch (Json.Invalid e) {
+            throw new IOException(file + " can't be read: " + e.getMessage());
+        }
+        return out;
     }
 
     /** The file, in the bundle's sdk/, that `port` writes: each recipe serializer of the mod's, with its recipe type, from the facts. */
@@ -1141,9 +1173,17 @@ final class SdkPack {
     }
 
     static String readme(String id, Filtered f, List<Tab> tabs, List<String> models, Kept menus, ServerTags.Carried tags) {
+        return readme(id, f, tabs, models, menus, tags, List.of());
+    }
+
+    static String readme(String id, Filtered f, List<Tab> tabs, List<String> models, Kept menus, ServerTags.Carried tags, List<OpenLibraries.Summary> libraries) {
         StringBuilder b = new StringBuilder("# " + id + ", an SDK package written by horizon-port-neoforge\n\n");
         b.append("The mod's own Java, translated, runs its block entities (src/). Its recipe serializers are registered raw: the game keeps\n");
         b.append("their recipes as JSON for the mod to read.\n");
+        if (!libraries.isEmpty()) {
+            b.append("\n## Libraries\n\nOpen libraries translated from their own jars with the mod's Java:\n\n");
+            for (OpenLibraries.Summary lib : libraries) b.append("- `").append(lib.jar()).append("` (").append(lib.licence()).append(")\n");
+        }
         for (String n : models) b.append("\nModels: ").append(n).append(".\n");
         for (String n : f.worldgen()) b.append("\nWorld generation: ").append(n).append(".\n");
         if (!menus.menus().isEmpty() || !menus.leftOut().isEmpty()) {

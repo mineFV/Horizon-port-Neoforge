@@ -109,6 +109,7 @@ final class MethodRust {
         for (ClassData.Handler h : m.body().handlers()) {
             // One that isn't there can't be thrown, and the class that catches it never links: none of its methods runs (JavaWorld.unlinkable).
             if (h.type() == null || world.absent(h.type())) continue;
+            world.onReference(h.type());
             if (where(h.type(), world) != null) return new Check("it catches an exception of " + where(h.type(), world) + ": " + h.type().replace('/', '.'), needs);
             needs.add(new Need("test", null, h.type(), null, null));
         }
@@ -347,6 +348,7 @@ final class MethodRust {
                 if (c instanceof String) return text(world, needs);
                 if (c instanceof ClassData.TypeName t && world.concrete(CLASS)) {
                     // A class constant: the runtime's one object for that type.
+                    world.onReference(t.descriptor());
                     needs.add(new Need("new", null, CLASS, null, null));
                     needs.add(new Need("class", null, t.descriptor(), null, null));
                     return null;
@@ -355,6 +357,7 @@ final class MethodRust {
             }
             case GETSTATIC, PUTSTATIC -> {
                 String[] t = pool.member(i.index());
+                world.onReference(t[0]);
                 if (where(t[0], world) != null) return "it reads or writes a static field of " + where(t[0], world) + ": " + t[0].replace('/', '.') + "." + t[1];
                 JavaWorld.FieldAt f = world.field(t[0], t[1], t[2], true);
                 if (f.why() != null) return "it uses " + f.why();
@@ -363,6 +366,7 @@ final class MethodRust {
             }
             case GETFIELD, PUTFIELD -> {
                 String[] t = pool.member(i.index());
+                world.onReference(t[0]);
                 if (where(t[0], world) != null) return "it reads or writes a field of " + where(t[0], world) + ": " + t[0].replace('/', '.') + "." + t[1];
                 JavaWorld.FieldAt f = world.field(t[0], t[1], t[2], false);
                 String[] method = world.standsFor(t[0], t[1], t[2], i.op() == GETFIELD);
@@ -384,6 +388,7 @@ final class MethodRust {
                 // ServiceLoader: the providers of every service whose class object there may be, made there (JarRust).
                 if (t[0].equals(CLASS) && t[1].equals("jServiceNew")) needs.add(new Need("services", null, null, null, null));
                 if (library(call) != null) return null;
+                world.onReference(t[0]);
                 if (where(t[0], world) != null) return "it calls " + where(t[0], world) + ": " + display(call);
                 String declaring = null;
                 for (String c = t[0]; c != null && world.cls(c) != null; c = world.cls(c).superName) {
@@ -400,16 +405,28 @@ final class MethodRust {
                     }
                     declaring = t[0];
                 }
-                needs.add(new Need("call", new JarRust.Id(declaring, t[1], t[2]), null, null, null));
+                JarRust.Id calleeId = new JarRust.Id(declaring, t[1], t[2]);
+                ClassData.Method calleeMethod = world.declared(declaring, t[1], t[2]);
+                if (calleeMethod != null && calleeMethod.body() == null && world.isOpen(declaring) && Library.nativeOf(calleeId) == null) {
+                    return "it calls a native method: " + display(call);
+                }
+                needs.add(new Need("call", calleeId, null, null, null));
                 if (needsInit(owner, declaring, world)) needs.add(new Need("init", null, declaring, null, null));
                 return null;
             }
             case INVOKESPECIAL -> {
                 String[] t = pool.member(i.index());
                 if (t[0].equals(JavaWorld.OBJECT) && t[1].equals("<init>")) return null;
+                world.onReference(t[0]);
                 if (where(t[0], world) != null) return "it calls " + where(t[0], world) + ": " + display(new Call(t[0], t[1], t[2]));
                 JavaWorld.Selected s = world.special(owner, t[0], t[1], t[2]);
                 if (s.why() != null) return "it calls " + display(new Call(t[0], t[1], t[2])) + ": " + s.why();
+                if (s.id() != null && world.isOpen(s.id().owner())) {
+                    ClassData.Method calleeMethod = world.declared(s.id().owner(), s.id().name(), s.id().descriptor());
+                    if (calleeMethod != null && calleeMethod.body() == null && Library.nativeOf(s.id()) == null) {
+                        return "it calls a native method: " + display(new Call(t[0], t[1], t[2]));
+                    }
+                }
                 needs.add(new Need("call", s.id(), null, null, null));
                 return null;
             }
@@ -427,10 +444,15 @@ final class MethodRust {
                     needs.add(new Need("dispatch", null, HANDLE, "jInvoke", HANDLE_CALL));
                     return null;
                 }
+                world.onReference(t[0]);
                 if (where(t[0], world) != null) return "it calls " + where(t[0], world) + ": " + display(new Call(t[0], t[1], t[2]));
                 ClassData.Method declared = world.declared(t[0], t[1], t[2]);
                 if (declared != null && (declared.access() & 0x0002) != 0) {
-                    needs.add(new Need("call", new JarRust.Id(t[0], t[1], t[2]), null, null, null));
+                    JarRust.Id calleeId = new JarRust.Id(t[0], t[1], t[2]);
+                    if (declared.body() == null && world.isOpen(t[0]) && Library.nativeOf(calleeId) == null) {
+                        return "it calls a native method: " + display(new Call(t[0], t[1], t[2]));
+                    }
+                    needs.add(new Need("call", calleeId, null, null, null));
                 } else {
                     needs.add(new Need("dispatch", null, t[0], t[1], t[2]));
                 }
@@ -442,11 +464,13 @@ final class MethodRust {
                     ClassData.Bootstrap b = pool.bootstrap(i.index());
                     if (b.owner().equals("java/lang/invoke/StringConcatFactory")) return concatNeeds(i, pool, world, needs);
                     if (b.owner().equals("java/lang/runtime/ObjectMethods")) return objectMethodsNeeds(owner, i, pool, world, needs);
-                    if (b.owner().equals(SWITCH_BOOTSTRAPS) && b.name().equals("typeSwitch")) return typeSwitchNeeds(b, needs);
+                    if (b.owner().equals(SWITCH_BOOTSTRAPS) && b.name().equals("typeSwitch")) return typeSwitchNeeds(b, world, needs);
                     if (b.owner().equals(SWITCH_BOOTSTRAPS) && b.name().equals("enumSwitch")) return enumSwitchNeeds(b, needs);
                     String[] d = pool.dynamic(i.index());
                     return "it uses an invokedynamic that isn't a plain lambda nor a text joined: " + b.owner().replace('/', '.') + "." + b.name() + " (" + d[0] + ")";
                 }
+                world.onReference(JavaWorld.type(ClassData.returns(site.site())));
+                world.onReference(site.owner());
                 String why = lambdaWhy(site, world, needs);
                 if (why != null) return why;
                 String key = JavaWorld.lambdaKey(owner, i.index());
@@ -463,6 +487,7 @@ final class MethodRust {
                 taken.addAll(ClassData.parameters(site.descriptor()));
                 for (int k = 0; k < given.size(); k++) {
                     if (!primitive(given.get(k)) && !given.get(k).equals(taken.get(k)) && !taken.get(k).equals("Ljava/lang/Object;")) {
+                        world.onReference(taken.get(k));
                         needs.add(new Need("test", null, JavaWorld.type(taken.get(k)), null, null));
                     }
                 }
@@ -495,6 +520,7 @@ final class MethodRust {
             }
             case NEW -> {
                 String c = pool.className(i.index());
+                world.onReference(c);
                 if (where(c, world) != null && outside(c) != null) return "it makes an object of " + outside(c) + ": " + c.replace('/', '.');
                 if (world.cls(c) == null) return "it makes an object of another library or mod: " + c.replace('/', '.');
                 if (!world.concrete(c)) return "it makes an object whose superclass is outside the jar: " + c.replace('/', '.');
@@ -510,6 +536,7 @@ final class MethodRust {
             }
             case ANEWARRAY -> {
                 String c = pool.className(i.index()), made = "[" + (c.startsWith("[") ? c : "L" + c + ";");
+                world.onReference(c);
                 String why = arrayWhy(made, world);
                 if (why != null) return why;
                 needs.add(new Need("new", null, made, null, null));
@@ -522,11 +549,14 @@ final class MethodRust {
             case CHECKCAST, INSTANCEOF -> {
                 // A class that isn't there: a null passes, anything else throws (absentAt); nothing is asked of a type.
                 if (absentClass(i, pool, world) != null) return null;
-                needs.add(new Need("test", null, pool.className(i.index()), null, null));
+                String target = pool.className(i.index());
+                world.onReference(target);
+                needs.add(new Need("test", null, target, null, null));
                 return null;
             }
             case MULTIANEWARRAY -> {
                 String c = pool.className(i.index());
+                world.onReference(c);
                 String why = arrayWhy(c, world);
                 if (why != null) return why;
                 // Each dimension it makes is an array of its own type: new int[2][3] makes an [[I and two [I.
@@ -587,11 +617,12 @@ final class MethodRust {
      * an instance of, or that it is (a text, an enum's constant); else the number of labels. A number's label isn't
      * translated yet.
      */
-    private static String typeSwitchNeeds(ClassData.Bootstrap b, List<Need> needs) {
+    private static String typeSwitchNeeds(ClassData.Bootstrap b, JavaWorld world, List<Need> needs) {
         for (Object a : b.arguments()) {
             if (a instanceof ClassData.EnumLabel) needs.add(new Need("call", ENUM_NAME, null, null, null));
             String type = switchedOn(a);
             if (type == null) return "it switches on a pattern with a number among its cases: not translated yet";
+            world.onReference(type);
             needs.add(new Need("test", null, type, null, null));
         }
         return null;
@@ -639,9 +670,11 @@ final class MethodRust {
         if (!b.name().equals("bootstrap") || a.size() < 2 || !(a.get(0) instanceof ClassData.TypeName record) || !(a.get(1) instanceof String names)) {
             return "it uses an invokedynamic that isn't a plain lambda nor a text joined: java.lang.runtime.ObjectMethods." + b.name();
         }
+        world.onReference(record.descriptor());
         List<JavaWorld.FieldAt> fields = new ArrayList<>();
         for (int k = 2; k < a.size(); k++) {
             if (!(a.get(k) instanceof ClassData.Handle h) || h.kind() != 1) return "a record's " + d[0] + " reads a component in a way not translated yet";
+            world.onReference(h.owner());
             JavaWorld.FieldAt f = world.field(h.owner(), h.name(), h.descriptor(), false);
             if (f.why() != null) return "it uses " + f.why();
             fields.add(f);
@@ -1273,7 +1306,7 @@ final class MethodRust {
 
         /** "_ours" in a stand-in for one of the game's classes, whose monitors may be let go while its thread waits for the world (JarRust, jours_let_go). */
         private String ours() {
-            return world.jar.contains(owner) || Library.library(owner) ? "" : "_ours";
+            return world.jar.contains(owner) || Library.library(owner) || world.isOpen(owner) ? "" : "_ours";
         }
 
         Writer(String owner, ClassData.Method m, ClassData.Pool pool, String function, JavaWorld world, Names names) {

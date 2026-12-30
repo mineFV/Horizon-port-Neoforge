@@ -26,6 +26,7 @@ final class Porting {
         if (content.packed()) b.append("| `").append(content.folder()).append("/`, `").append(content.file()).append("` | Its data and assets, as a content mod of Horizon's |\n");
         else if (content.folder() != null) b.append("| `").append(content.folder()).append("/` | Its data and assets, not packed |\n");
         if (!content.leftOut().isEmpty()) b.append("| `").append(Content.LEFT_OUT).append("/` | The files of its data that a content mod can't hold |\n");
+        if (o.java() != null && !o.java().libraries().isEmpty()) b.append("| `licenses/` | Licence and notice files of the open libraries translated with the mod |\n");
         b.append("| `report/` | `report.md`: what the mod does, and what became of each part").append(o.java() == null ? "" : "; `translation.md`: each of its methods; `machines.md`: each of its blocks with a block entity").append(" |\n");
 
         b.append("\n## What is left out\n\n");

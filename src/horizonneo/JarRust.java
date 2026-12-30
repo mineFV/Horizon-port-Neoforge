@@ -70,9 +70,14 @@ final class JarRust {
      * or the stand-ins' code does.
      */
     record Result(int methods, Map<Id, String> translated, Map<Id, String> why, String rust, Map<Id, String> functions, Map<Id, String> refusing,
-            Map<Id, String> whole, Map<Id, Map<Integer, String>> at, Map<String, Set<Id>> calls) {
+            Map<Id, String> whole, Map<Id, Map<Integer, String>> at, Map<String, Set<Id>> calls, List<OpenLibraries.Translated> libraries) {
         Result(int methods, Map<Id, String> translated, Map<Id, String> why, String rust, Map<Id, String> functions, Map<Id, String> refusing) {
-            this(methods, translated, why, rust, functions, refusing, Map.of(), Map.of(), Map.of());
+            this(methods, translated, why, rust, functions, refusing, Map.of(), Map.of(), Map.of(), List.of());
+        }
+
+        Result(int methods, Map<Id, String> translated, Map<Id, String> why, String rust, Map<Id, String> functions, Map<Id, String> refusing,
+                Map<Id, String> whole, Map<Id, Map<Integer, String>> at, Map<String, Set<Id>> calls) {
+            this(methods, translated, why, rust, functions, refusing, whole, at, calls, List.of());
         }
 
         /** How many methods each reason keeps out, the most first. */
@@ -116,7 +121,15 @@ final class JarRust {
 
     /** bridged: whether a bridge is written over it (JavaWorld). */
     static Result translate(ModJar jar, Map<String, ClassData> model, Map<String, ClassData> outside, boolean refuseWhenRun, boolean bridged) throws IOException {
-        return translate(classes(jar), model, outside, services(jar), carried(jar), order(jar), refuseWhenRun, bridged, mods(jar));
+        try (OpenLibraries.Index open = OpenLibraries.Index.open(jar, List.of())) {
+            return translate(jar, model, outside, open, refuseWhenRun, bridged);
+        }
+    }
+
+    /** open: lazy index of open libraries from the server and the mod's carried jars (OpenLibraries). */
+    static Result translate(ModJar jar, Map<String, ClassData> model, Map<String, ClassData> outside, OpenLibraries.Index open,
+            boolean refuseWhenRun, boolean bridged) throws IOException {
+        return translate(classes(jar), model, outside, open, services(jar), carried(jar), order(jar), refuseWhenRun, bridged, mods(jar));
     }
 
     /** The ids of the jar's mods, in the order NeoForge loads them; none when its metadata can't be read. */
@@ -144,25 +157,11 @@ final class JarRust {
     }
 
     /**
-     * The classes in the jars the mod carries (META-INF/jarjar/*.jar, which NeoForge loads with it), by internal name:
-     * there when it runs, though not read (JavaWorld.carried).
+     * The classes in the jars the mod carries (META-INF/jarjar/*.jar, and nested ones), by internal name:
+     * there when it runs, never taken for absent (JavaWorld.carried).
      */
     static Set<String> carried(ModJar jar) throws IOException {
-        Set<String> out = new TreeSet<>();
-        try (ZipFile zip = new ZipFile(jar.path().toFile())) {
-            Enumeration<? extends ZipEntry> entries = zip.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry e = entries.nextElement();
-                if (e.isDirectory() || !e.getName().startsWith("META-INF/jarjar/") || !e.getName().endsWith(".jar")) continue;
-                try (java.util.zip.ZipInputStream nested = new java.util.zip.ZipInputStream(zip.getInputStream(e))) {
-                    for (ZipEntry n; (n = nested.getNextEntry()) != null; ) {
-                        String name = n.getName();
-                        if (!n.isDirectory() && name.endsWith(".class") && !name.startsWith("META-INF/")) out.add(name.substring(0, name.length() - ".class".length()));
-                    }
-                }
-            }
-        }
-        return out;
+        return OpenLibraries.carriedClassNames(jar);
     }
 
     /**
@@ -244,9 +243,236 @@ final class JarRust {
     /** order: the jar's classes in the order of its entries (`order`), for FML's @EventBusSubscriber classes. mods: the ids of its mods, in the order they are loaded (`mods`). */
     static Result translate(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside, Map<String, List<String>> services,
             Set<String> carried, List<String> order, boolean refuseWhenRun, boolean bridged, List<String> mods) {
-        JavaWorld world = new JavaWorld(jar, Library.named(Library.kinds(Library.glue(model, jar), jar), jar), outside);
-        world.services.putAll(services);
-        world.carried.addAll(carried);
+        return translate(jar, model, outside, OpenLibraries.Index.EMPTY, services, carried, order, refuseWhenRun, bridged, mods);
+    }
+
+    /** What on-demand discovery found of open libraries: the classes reached, and the methods reached in them. */
+    private record Discovery(Map<String, ClassData> classes, Set<Id> methods) {}
+
+    /**
+     * Walks outwards from the mod's methods (and the bridge's when bridged) to find only the open library classes and
+     * methods that are actually reached. Unreached classes of a server's 40 000 are never parsed.
+     */
+    private static Discovery discoverOpen(Map<String, ClassData> jar, Map<String, ClassData> baseModel, Map<String, ClassData> outside,
+            OpenLibraries.Index open, Map<String, List<String>> services, Set<String> carried, List<String> order,
+            boolean refuseWhenRun, boolean bridged) {
+        JavaWorld dw = new JavaWorld(jar, baseModel, outside, open, Set.of());
+        dw.services.putAll(services);
+        dw.carried.addAll(carried);
+        dw.order.addAll(order);
+        dw.refuseWhenRun = refuseWhenRun;
+        dw.bridged = bridged;
+        dw.discovering = true;
+
+        // Mod classes may extend or implement open library types.
+        for (String c : jar.keySet()) dw.ensureOpen(c);
+
+        java.util.Deque<Id> todo = new java.util.ArrayDeque<>();
+        Set<Id> visited = new java.util.HashSet<>();
+        Set<String> instClasses = new java.util.HashSet<>(), instArrays = new java.util.HashSet<>(),
+                instLambdas = new java.util.HashSet<>(), constants = new java.util.HashSet<>();
+        Set<Need> dispatches = new java.util.HashSet<>();
+        boolean[] flags = new boolean[2]; // 0: enumsSeen, 1: servicesSeen
+
+        java.util.function.Consumer<Id> enqueue = new java.util.function.Consumer<>() {
+            @Override
+            public void accept(Id id) {
+                if (id == null || id.owner().equals("[")) return;
+                dw.ensureOpen(id.owner());
+                if (visited.add(id)) todo.add(id);
+                for (Id extra : Library.callsOf(id)) accept(extra);
+            }
+        };
+        java.util.function.Consumer<String> enqueueInit = type -> {
+            dw.onReference(type);
+            for (String c : dw.initOrder(type)) {
+                if (dw.declared(c, "<clinit>", "()V") != null) enqueue.accept(new Id(c, "<clinit>", "()V"));
+            }
+        };
+        java.util.function.Consumer<String> addClass = c -> {
+            dw.onReference(c);
+            if (!instClasses.add(c)) return;
+            enqueueInit.accept(c);
+            for (Need d : dispatches) {
+                if (Boolean.TRUE.equals(dw.subtype(c, d.type()))) {
+                    JavaWorld.Selected s = dw.select(c, d.name(), d.descriptor());
+                    if (s.id() != null) enqueue.accept(s.id());
+                }
+            }
+            if (flags[0] && dw.enumClass(c)) enqueue.accept(new Id(c, "values", "()[L" + c + ";"));
+        };
+        java.util.function.Consumer<String> addArray = a -> {
+            dw.onReference(a);
+            if (!instArrays.add(a)) return;
+            for (Need d : dispatches) {
+                if (Boolean.TRUE.equals(dw.subtype(a, d.type()))) {
+                    JavaWorld.Selected s = arraySelects(dw, d.name(), d.descriptor());
+                    if (s.id() != null) enqueue.accept(s.id());
+                }
+            }
+        };
+        java.util.function.Consumer<String> addLambda = key -> {
+            if (!instLambdas.add(key)) return;
+            for (Need d : dispatches) {
+                if (Boolean.TRUE.equals(dw.subtype(key, d.type()))) {
+                    ClassData.LambdaSite site = dw.lambdas.get(key);
+                    if (site != null && !(site.samName().equals(d.name()) && site.erased().equals(d.descriptor()))) {
+                        JavaWorld.Selected s = dw.selectOnLambda(key, d.name(), d.descriptor());
+                        if (s.id() != null) enqueue.accept(s.id());
+                    }
+                }
+            }
+        };
+        java.util.function.Consumer<String> addServiceProviders = service -> {
+            dw.onReference(service);
+            for (String p : dw.services.getOrDefault(service, List.of())) dw.onReference(p);
+            List<String> ps = dw.providers(service);
+            if (ps == null) return;
+            for (String p : ps) {
+                addClass.accept(p);
+                enqueue.accept(new Id(p, "<init>", "()V"));
+                enqueueInit.accept(p);
+            }
+        };
+        java.util.function.Consumer<String> addConstant = t -> {
+            dw.onReference(t);
+            if (!constants.add(t)) return;
+            if (flags[0] && dw.enumClass(t)) enqueue.accept(new Id(t, "values", "()[L" + t + ";"));
+            if (flags[1] && dw.services.containsKey(t)) addServiceProviders.accept(t);
+        };
+
+        for (String c : Library.thrownClasses()) if (dw.concrete(c)) addClass.accept(c);
+        if (dw.concrete(MethodRust.STRING)) {
+            addClass.accept(MethodRust.STRING);
+            addArray.accept("[C");
+        }
+        if (dw.concrete(MethodRust.CLASS)) addClass.accept(MethodRust.CLASS);
+        for (List<String> mods : serverMods(dw).values()) for (String mod : mods) if (dw.concrete(mod)) addClass.accept(mod);
+        for (String client : clientMods(dw)) if (dw.concrete(client)) addClass.accept(client);
+
+        for (ClassData c : jar.values()) {
+            for (ClassData.Method m : c.methods) if (m.body() != null) enqueue.accept(new Id(c.name, m.name(), m.descriptor()));
+        }
+        if (bridged) {
+            for (ClassData c : baseModel.values()) {
+                if (!Library.bridge(c.name)) continue;
+                for (ClassData.Method m : c.methods) if (m.body() != null) enqueue.accept(new Id(c.name, m.name(), m.descriptor()));
+            }
+        }
+
+        while (!todo.isEmpty()) {
+            Id id = todo.poll();
+            ClassData owner = dw.cls(id.owner());
+            if (owner == null) continue;
+            dw.ensureOpen(id.owner());
+            ClassData.Method m = dw.declared(id.owner(), id.name(), id.descriptor());
+            if (m == null || m.body() == null) continue;
+            if (MethodRust.initsOnEntry(id.owner(), m, dw)) enqueueInit.accept(id.owner());
+            MethodRust.Check check;
+            try {
+                check = MethodRust.check(id.owner(), m, owner.pool, dw);
+            } catch (ClassData.Malformed | Bytecode.Invalid e) {
+                continue;
+            }
+            for (Need n : check.needs()) {
+                switch (n.kind()) {
+                    case "call", "body" -> enqueue.accept(n.id());
+                    case "lambda" -> {
+                        addLambda.accept(n.type());
+                        enqueue.accept(n.id());
+                    }
+                    case "init", "bodyinit" -> enqueueInit.accept(n.type());
+                    case "new" -> {
+                        if (n.type().startsWith("[")) addArray.accept(n.type());
+                        else addClass.accept(n.type());
+                    }
+                    case "newvia" -> {
+                        addClass.accept(n.type());
+                        enqueue.accept(n.id());
+                    }
+                    case "class" -> addConstant.accept(n.type());
+                    case "enums" -> {
+                        if (!flags[0]) {
+                            flags[0] = true;
+                            for (String c : List.copyOf(instClasses)) if (dw.enumClass(c)) enqueue.accept(new Id(c, "values", "()[L" + c + ";"));
+                            for (String t : List.copyOf(constants)) if (dw.enumClass(t)) enqueue.accept(new Id(t, "values", "()[L" + t + ";"));
+                        }
+                    }
+                    case "services" -> {
+                        if (!flags[1]) {
+                            flags[1] = true;
+                            for (String t : List.copyOf(constants)) if (dw.services.containsKey(t)) addServiceProviders.accept(t);
+                        }
+                    }
+                    case "dispatch" -> {
+                        dw.onReference(n.type());
+                        if (!dispatches.add(n)) break;
+                        for (String a : List.copyOf(instArrays)) {
+                            if (Boolean.TRUE.equals(dw.subtype(a, n.type()))) {
+                                JavaWorld.Selected s = arraySelects(dw, n.name(), n.descriptor());
+                                if (s.id() != null) enqueue.accept(s.id());
+                            }
+                        }
+                        for (String c : List.copyOf(instClasses)) {
+                            if (Boolean.TRUE.equals(dw.subtype(c, n.type()))) {
+                                JavaWorld.Selected s = dw.select(c, n.name(), n.descriptor());
+                                if (s.id() != null) enqueue.accept(s.id());
+                            }
+                        }
+                        for (String key : List.copyOf(instLambdas)) {
+                            if (Boolean.TRUE.equals(dw.subtype(key, n.type()))) {
+                                ClassData.LambdaSite site = dw.lambdas.get(key);
+                                if (site != null && !(site.samName().equals(n.name()) && site.erased().equals(n.descriptor()))) {
+                                    JavaWorld.Selected s = dw.selectOnLambda(key, n.name(), n.descriptor());
+                                    if (s.id() != null) enqueue.accept(s.id());
+                                }
+                            }
+                        }
+                    }
+                    default -> {
+                    }
+                }
+            }
+        }
+        Map<String, ClassData> foundClasses = new TreeMap<>();
+        for (String name : dw.openClasses) foundClasses.put(name, dw.cls(name));
+        Set<Id> foundMethods = new java.util.HashSet<>();
+        for (Id id : visited) if (dw.openClasses.contains(id.owner())) foundMethods.add(id);
+        return new Discovery(foundClasses, foundMethods);
+    }
+
+    static Result translate(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside, OpenLibraries.Index open,
+            Map<String, List<String>> services, Set<String> carried, List<String> order, boolean refuseWhenRun, boolean bridged, List<String> mods) {
+        OpenLibraries.Index index = open == null ? OpenLibraries.Index.EMPTY : open;
+        Map<String, List<String>> allServices = new TreeMap<>();
+        services.forEach((s, ps) -> allServices.put(s, new ArrayList<>(ps)));
+        index.services().forEach((s, ps) -> {
+            List<String> target = allServices.computeIfAbsent(s, k -> new ArrayList<>());
+            for (String p : ps) if (!target.contains(p)) target.add(p);
+        });
+        Set<String> allCarried = new TreeSet<>(carried);
+        allCarried.addAll(index.carriedNames());
+        Map<String, ClassData> baseModel = Library.named(Library.kinds(Library.glue(model, jar), jar), jar);
+        Discovery discovered = index.hasNoOpen() ? new Discovery(Map.of(), Set.of())
+                : discoverOpen(jar, baseModel, outside, index, allServices, allCarried, order, refuseWhenRun, bridged);
+        Map<String, ClassData> effectiveModel = baseModel;
+        if (!discovered.classes().isEmpty()) {
+            // If a carried library references game constants or item/block kinds, keep those in the model too.
+            boolean refsGame = discovered.classes().values().stream().anyMatch(c -> c.classRefs.stream().anyMatch(r -> r.startsWith("net/minecraft/")));
+            if (refsGame) {
+                Map<String, ClassData> combined = new TreeMap<>(jar);
+                discovered.classes().forEach(combined::putIfAbsent);
+                effectiveModel = Library.named(Library.kinds(Library.glue(model, jar), combined), combined);
+            }
+            Map<String, ClassData> withOpen = new TreeMap<>(effectiveModel);
+            discovered.classes().forEach(withOpen::putIfAbsent);
+            effectiveModel = withOpen;
+        }
+        JavaWorld world = discovered.classes().isEmpty()
+                ? new JavaWorld(jar, effectiveModel, outside)
+                : new JavaWorld(jar, effectiveModel, outside, index, discovered.classes().keySet());
+        world.services.putAll(allServices);
+        world.carried.addAll(allCarried);
         world.order.addAll(order);
         world.mods = List.copyOf(mods);
         world.refuseWhenRun = refuseWhenRun;
@@ -263,10 +489,15 @@ final class JarRust {
         Map<Id, ClassData.Method> bodies = new HashMap<>();
         for (ClassData c : world.classes.values()) {
             boolean own = world.jar.contains(c.name);
+            boolean isOpen = world.isOpen(c.name);
             for (ClassData.Method m : c.methods) {
-                if (m.body() == null) continue;
-                if (own) methods++;
                 Id id = new Id(c.name, m.name(), m.descriptor());
+                if (m.body() == null) {
+                    if (isOpen && (m.access() & 0x0100) != 0 && Library.nativeOf(id) == null) why.put(id, "it is a native method");
+                    continue;
+                }
+                if (isOpen && !discovered.methods().contains(id)) continue;
+                if (own) methods++;
                 MethodRust.Check check;
                 try {
                     check = MethodRust.check(c.name, m, c.pool, world);
@@ -278,7 +509,9 @@ final class JarRust {
                     if (refuseWhenRun) {
                         // Written all the same: a call to it refuses.
                         whole.put(id, check.why());
-                        needs.put(id, new ArrayList<>());
+                        List<Need> initOnly = new ArrayList<>();
+                        if (isOpen && MethodRust.initsOnEntry(c.name, m, world) && !world.initLeaves(c.name)) initOnly.add(new Need("init", null, c.name, null, null));
+                        needs.put(id, initOnly);
                         owners.put(id, c);
                         bodies.put(id, m);
                     }
@@ -399,6 +632,8 @@ final class JarRust {
             }
             break;
         }
+        // Stats per open library jar that had classes or methods written.
+        List<OpenLibraries.Translated> libraries = libraryStats(world, index, functionNames.keySet(), whole, at);
         // The model's own methods aren't the mod's: only the mod's are reported.
         // HORIZONNEO_ALL_REASONS (a diagnostic): keep the reasons of the model's and the bridge's methods too.
         if (System.getenv("HORIZONNEO_ALL_REASONS") == null) why.keySet().removeIf(id -> !world.jar.contains(id.owner()));
@@ -406,7 +641,50 @@ final class JarRust {
         Map<Id, Map<Integer, String>> atOwn = new TreeMap<>();
         for (Map.Entry<Id, String> e : whole.entrySet()) if (world.jar.contains(e.getKey().owner()) && functionNames.containsKey(e.getKey())) wholeOwn.put(e.getKey(), e.getValue());
         for (Map.Entry<Id, Map<Integer, String>> e : at.entrySet()) if (translated.containsKey(e.getKey())) atOwn.put(e.getKey(), e.getValue());
-        return new Result(methods, translated, why, rust, functionNames, refusing, wholeOwn, atOwn, calls);
+        return new Result(methods, translated, why, rust, functionNames, refusing, wholeOwn, atOwn, calls, libraries);
+    }
+
+    /** Per-jar statistics for the open library classes and methods written into the translation. */
+    private static List<OpenLibraries.Translated> libraryStats(JavaWorld world, OpenLibraries.Index index, Set<Id> written,
+            Map<Id, String> whole, Map<Id, Map<Integer, String>> at) {
+        if (world.openClasses.isEmpty()) return List.of();
+        Map<String, Set<String>> classesByJar = new TreeMap<>();
+        Map<String, Set<String>> licencesByJar = new TreeMap<>();
+        Map<String, Integer> methodsByJar = new TreeMap<>();
+        Map<String, Integer> refusingByJar = new TreeMap<>();
+        Map<String, Map<String, Integer>> reasonsByJar = new TreeMap<>();
+        for (Id id : written) {
+            if (!world.isOpen(id.owner())) continue;
+            String jarName = index.jarOf(id.owner());
+            if (jarName == null) continue;
+            classesByJar.computeIfAbsent(jarName, k -> new TreeSet<>()).add(id.owner());
+            String lic = index.licenceOf(id.owner());
+            if (lic != null) licencesByJar.computeIfAbsent(jarName, k -> new TreeSet<>()).add(lic);
+            methodsByJar.merge(jarName, 1, Integer::sum);
+            Map<Integer, String> places = at.get(id);
+            if (places != null) {
+                for (String w : places.values()) {
+                    refusingByJar.merge(jarName, 1, Integer::sum);
+                    reasonsByJar.computeIfAbsent(jarName, k -> new HashMap<>()).merge(kind(w), 1, Integer::sum);
+                }
+            }
+            if (whole.containsKey(id)) {
+                refusingByJar.merge(jarName, 1, Integer::sum);
+                reasonsByJar.computeIfAbsent(jarName, k -> new HashMap<>()).merge(kind(whole.get(id)), 1, Integer::sum);
+            }
+        }
+        List<OpenLibraries.Translated> out = new ArrayList<>();
+        for (String jarName : classesByJar.keySet()) {
+            Map<String, Integer> sortedReasons = new LinkedHashMap<>();
+            reasonsByJar.getOrDefault(jarName, Map.of()).entrySet().stream()
+                    .sorted((a, b) -> b.getValue() - a.getValue() != 0 ? b.getValue() - a.getValue() : a.getKey().compareTo(b.getKey()))
+                    .forEach(e -> sortedReasons.put(e.getKey(), e.getValue()));
+            String licence = String.join(", ", licencesByJar.getOrDefault(jarName, Set.of()));
+            out.add(new OpenLibraries.Translated(jarName, licence.isEmpty() ? "unknown" : licence,
+                    classesByJar.get(jarName).size(), methodsByJar.getOrDefault(jarName, 0),
+                    refusingByJar.getOrDefault(jarName, 0), sortedReasons));
+        }
+        return out;
     }
 
     /**
@@ -558,7 +836,7 @@ final class JarRust {
 
     /** The jar's methods, and the bridge's (HorizonBridge: what Horizon's hook points call, Library.bridge): all else is written for them. */
     private static boolean first(JavaWorld world, Id id) {
-        return world.jar.contains(id.owner()) || world.bridged && Library.bridge(id.owner());
+        return world.jar.contains(id.owner()) || world.bridged && !world.isOpen(id.owner()) && Library.bridge(id.owner());
     }
 
     /**
@@ -866,7 +1144,7 @@ final class JarRust {
         // The mod's object: the bridge makes it, no method does.
         if (serverMods(world).values().stream().anyMatch(all -> all.contains(instance)) || clientMods(world).contains(instance)) return false;
         String owner = instance.startsWith(JavaWorld.LAMBDA) ? instance.substring(JavaWorld.LAMBDA.length(), instance.indexOf('#')) : instance;
-        if (world.jar.contains(owner) || (world.cls(owner) != null && Library.standIn(owner))) return true;
+        if (world.jar.contains(owner) || (world.cls(owner) != null && (Library.standIn(owner) || world.isOpen(owner)))) return true;
         // The model's own classes too (java.*), but those the runtime makes itself (no method of it is their maker): a
         // ServiceLoader's iterator whose next can't be translated otherwise kept every Iterator.next out (Mekanism:
         // 9528 methods against 11964).
@@ -1487,7 +1765,7 @@ final class JarRust {
                 boolean all = providers != null;
                 if (all) for (String p : providers) if (functions.get(new Id(p, "<init>", "()V")) == null) all = false;
                 if (!all) {
-                    if (world.jar.contains(service)) count.append("        ").append(world.id(service)).append(" => -1,\n");
+                    if (world.jar.contains(service) || world.isCarried(service)) count.append("        ").append(world.id(service)).append(" => -1,\n");
                     continue;
                 }
                 int s = world.id(service);
@@ -1985,7 +2263,7 @@ final class JarRust {
                 if (!Boolean.TRUE.equals(world.subtype(c, owner))) continue;
                 JavaWorld.Selected sel = world.select(c, method, descriptor);
                 if (world.refuseWhenRun && !written(sel.id())) {
-                    refused.computeIfAbsent(called + " on " + c.replace('/', '.') + ": " + (sel.why() != null ? sel.why() : "the method isn't written"), x -> new ArrayList<>()).add(world.id(c));
+                    refused.computeIfAbsent(called + " on " + c.replace('/', '.') + ": " + (sel.why() != null ? sel.why() : unwrittenWhy(sel.id())), x -> new ArrayList<>()).add(world.id(c));
                     continue;
                 }
                 arms.computeIfAbsent(function(sel.id()), x -> new ArrayList<>()).add(world.id(c));
@@ -2024,6 +2302,14 @@ final class JarRust {
         /** Whether a method selected is written (or is a native of the model's), so a dispatcher's arm can call it. */
         boolean written(Id id) {
             return id != null && (functions.containsKey(id) || Library.nativeOf(id) != null || id.owner().equals("["));
+        }
+
+        private String unwrittenWhy(Id id) {
+            if (id != null && world.isOpen(id.owner())) {
+                ClassData.Method m = world.declared(id.owner(), id.name(), id.descriptor());
+                if (m != null && m.body() == null && (m.access() & 0x0100) != 0) return "it is a native method";
+            }
+            return "the method isn't written";
         }
 
         /** A record's equals, hashCode or toString, as ObjectMethods.bootstrap makes it. */
@@ -3661,6 +3947,21 @@ final class JarRust {
             b.append("\n## Virtual calls refusing on some classes\n\nA virtual call refuses when it runs on an object of a class that selects no translated method for it (an UnsupportedOperationException saying why), though no instruction of its caller is listed above: the call, the class, why, and the mod's methods that make it.\n\n");
             r.calls().forEach((said, by) -> b.append("- ").append(said).append(by.isEmpty() ? "; made by the library model's or the stand-ins' code alone"
                     : "; made by " + String.join(", ", by.stream().map(id -> "`" + id.display() + "`").toList())).append('\n'));
+        }
+        if (!r.libraries().isEmpty()) {
+            b.append("\n## Libraries translated with it\n\nOpen libraries translated from their own jars on demand (only what is reached).\n\n");
+            b.append("| Jar | Licence | Classes | Methods | Refusing instructions | First reasons |\n|---|---|---|---|---|---|\n");
+            for (OpenLibraries.Translated lib : r.libraries()) {
+                List<String> top = new ArrayList<>();
+                int shown = 0;
+                for (Map.Entry<String, Integer> e : lib.reasons().entrySet()) {
+                    if (shown++ == 5) break;
+                    top.add(e.getKey() + " (" + e.getValue() + ")");
+                }
+                b.append("| `").append(lib.jar()).append("` | ").append(lib.licence().replace("|", "\\|")).append(" | ")
+                        .append(lib.classes()).append(" | ").append(lib.methods()).append(" | ").append(lib.refusing()).append(" | ")
+                        .append(top.isEmpty() ? "none" : String.join(", ", top).replace("|", "\\|")).append(" |\n");
+            }
         }
         return b.toString();
     }
