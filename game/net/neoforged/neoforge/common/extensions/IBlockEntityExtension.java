@@ -21,6 +21,12 @@ public interface IBlockEntityExtension {
         ((net.minecraft.world.level.block.entity.BlockEntity) this).loadWithComponents(tag, lookupProvider);
     }
 
+    /** What its server's own packet brings a client's (observed: probe/ShownProbe): read as what it saves is, when it says something, unless its class says. */
+    default void onDataPacket(net.minecraft.network.Connection net, net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket pkt, net.minecraft.core.HolderLookup.Provider lookupProvider) {
+        net.minecraft.nbt.CompoundTag tag = pkt.getTag();
+        if (!tag.isEmpty()) ((net.minecraft.world.level.block.entity.BlockEntity) this).loadWithComponents(tag, lookupProvider);
+    }
+
     /** Observed: nothing on a server's level (a model's data is the client's). */
     default void requestModelDataUpdate() {}
 

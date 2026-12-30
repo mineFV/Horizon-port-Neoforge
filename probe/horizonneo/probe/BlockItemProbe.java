@@ -24,7 +24,7 @@ final class BlockItemProbe {
     static final DeferredRegister<net.minecraft.world.level.block.entity.BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, "horizonprobe");
 
     /** A block entity of the probe's, saving one number of its own: what its saves add to it. */
-    static final class Saved extends net.minecraft.world.level.block.entity.BlockEntity {
+    static class Saved extends net.minecraft.world.level.block.entity.BlockEntity {
         Saved(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
             super(SAVED.get(), pos, state);
         }
@@ -159,6 +159,9 @@ final class BlockItemProbe {
             return 0.25F;
         }
     });
+    /** Leaves of the mod's own, in no tag. */
+    static final DeferredBlock<Block> LEAVES = BLOCKS.register("leaves", () -> new net.minecraft.world.level.block.LeavesBlock(BlockBehaviour.Properties.of()));
+
     /** What NEIGHBOR's own neighborChanged was given, each time it ran. */
     static final java.util.List<String> NEIGHBORED = new java.util.ArrayList<>();
     static final DeferredBlock<Block> NEIGHBOR = BLOCKS.register("neighbor", () -> new Block(BlockBehaviour.Properties.of()) {
@@ -247,6 +250,7 @@ final class BlockItemProbe {
         clones();
         neighbours();
         weakly();
+        joined();
         signals();
         events();
         progress();
@@ -417,6 +421,14 @@ final class BlockItemProbe {
             WITH.get().defaultBlockState().onNeighborChange(null, from, at);
             return NEIGHBORED;
         });
+    }
+
+    /**
+     * What a fence never joins: leaves by their class, the mod's own too. The game's own were each asked by essais' explore Exceptions (its tags aren't known here); a pumpkin of the mod's own class for
+     * one isn't among them (observed 2026-12-30).
+     */
+    static void joined() {
+        p("block exceptions", () -> Block.isExceptionForConnection(LEAVES.get().defaultBlockState()));
     }
 
     /** Whether a change is heard through a solid block (NeoForge's getWeakChanges): a block of the mod's, its own, the game's, each asked with nothing around. */

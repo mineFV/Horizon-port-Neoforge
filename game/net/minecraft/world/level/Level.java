@@ -201,6 +201,11 @@ public abstract class Level extends AttachmentHolder implements LevelAccessor, A
 
     public void updateNeighborsAtExceptFromFacing(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block, net.minecraft.core.Direction skipSide) {}
 
+    /** Nothing but on the server's (ServerLevel; observed on a client: its blocks aren't told). */
+    public void neighborChanged(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block neighborBlock, net.minecraft.core.BlockPos neighborPos) {}
+
+    public void neighborChanged(net.minecraft.world.level.block.state.BlockState state, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block neighborBlock, net.minecraft.core.BlockPos neighborPos, boolean movedByPiston) {}
+
     /** Its server's, one object (observed). */
     public GameRules getGameRules() {
         return GameRules.horizonWorld();

@@ -118,6 +118,12 @@ public class Block extends BlockBehaviour implements ItemLike, IBlockExtension {
 
     private String descriptionId;
 
+    /** Those a fence, a wall or a pane doesn't join though a face of theirs is full (observed on each of the game's, essais' explore Exceptions, and on some of the probe's: BlockItemProbe). */
+    public static boolean isExceptionForConnection(BlockState state) {
+        return state.getBlock() instanceof LeavesBlock || state.getBlock().horizonOther() && state.is(net.minecraft.tags.BlockTags.LEAVES) || state.is(Blocks.BARRIER) || state.is(Blocks.CARVED_PUMPKIN)
+                || state.is(Blocks.JACK_O_LANTERN) || state.is(Blocks.MELON) || state.is(Blocks.PUMPKIN) || state.is(net.minecraft.tags.BlockTags.SHULKER_BOXES);
+    }
+
     /** Whether a shape fills that side of its place. */
     public static boolean isFaceFull(net.minecraft.world.phys.shapes.VoxelShape shape, net.minecraft.core.Direction face) {
         return isShapeFullBlock(shape.getFaceShape(face));

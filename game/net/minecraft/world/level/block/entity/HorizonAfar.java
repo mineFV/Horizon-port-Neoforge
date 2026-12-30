@@ -14,6 +14,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.HorizonPlayer;
 import net.minecraft.server.level.ServerLevel;
@@ -96,7 +97,7 @@ public final class HorizonAfar {
         for (Map.Entry<ServerLevel, java.util.Set<BlockPos>> e : changed.entrySet()) {
             for (BlockPos pos : e.getValue()) {
                 try {
-                    for (HorizonPlayer player : watching(e.getKey(), pos)) tile(player, e.getKey(), pos);
+                    for (HorizonPlayer player : watching(e.getKey(), pos)) news(player, e.getKey(), pos);
                 } catch (UnsupportedOperationException | LinkageError stopped) {
                     failed.accept("what a block entity says of itself isn't told who plays from another game: " + net.minecraft.HorizonRefused.why(stopped));
                 }
@@ -133,6 +134,17 @@ public final class HorizonAfar {
         values.add(pos);
         values.add(entity.getUpdateTag(HorizonAccess.INSTANCE));
         tell(player, "tile", values);
+    }
+
+    /** What it says as it changes: by the packet its class makes for that, nothing when it makes none (BlockEntity.getUpdatePacket). */
+    private static void news(Player player, ServerLevel level, BlockPos pos) {
+        BlockEntity entity = level.getBlockEntity(pos);
+        if (entity == null || entity instanceof HorizonGameBlockEntity) return;
+        if (!(entity.getUpdatePacket() instanceof ClientboundBlockEntityDataPacket packet)) return;
+        HorizonValues values = new HorizonValues();
+        values.add(pos);
+        values.add(packet.getTag());
+        tell(player, "news", values);
     }
 
     /** The mod's own entities who plays elsewhere is shown, by their number, and by whom. */
@@ -203,8 +215,8 @@ public final class HorizonAfar {
 
     // ---- in the game of who plays on another's server
 
-    /** What that server said of the block entities there, by their places. */
-    private static final Map<BlockPos, CompoundTag> TAGS = new HashMap<>();
+    /** What that server said of the block entities there with their chunks, and as they changed since, by their places. */
+    private static final Map<BlockPos, CompoundTag> TAGS = new HashMap<>(), NEWS = new HashMap<>();
 
     /** One of these came. */
     public static void receive(String kind, HorizonValues values) {
@@ -213,14 +225,23 @@ public final class HorizonAfar {
                 BlockPos pos = (BlockPos) values.take();
                 CompoundTag tag = (CompoundTag) values.take();
                 TAGS.put(pos, tag);
+                NEWS.remove(pos);
                 BlockEntity there = HorizonBridge.keptAt(ClientLevel.HORIZON, pos);
                 // Told before its chunk came (again): one is made of it once it is in sight.
                 if (there != null && !ClientLevel.HORIZON.isLoaded(pos)) HorizonBridge.letGo(pos);
                 else if (there != null) there.handleUpdateTag(tag, HorizonAccess.INSTANCE);
             }
+            case "!news" -> {
+                BlockPos pos = (BlockPos) values.take();
+                CompoundTag tag = (CompoundTag) values.take();
+                NEWS.put(pos, tag);
+                BlockEntity there = HorizonBridge.keptAt(ClientLevel.HORIZON, pos);
+                if (there != null) news(there, tag);
+            }
             case "!gone" -> {
                 BlockPos pos = (BlockPos) values.take();
                 TAGS.remove(pos);
+                NEWS.remove(pos);
                 if (HorizonBridge.keptAt(ClientLevel.HORIZON, pos) != null) HorizonBridge.letGo(pos);
             }
             case "!menu" -> menu(values);
@@ -250,8 +271,14 @@ public final class HorizonAfar {
         made.setLevel(ClientLevel.HORIZON);
         CompoundTag tag = TAGS.get(made.getBlockPos());
         if (tag != null) made.handleUpdateTag(tag, HorizonAccess.INSTANCE);
+        CompoundTag since = NEWS.get(made.getBlockPos());
+        if (since != null) news(made, since);
         made.clearRemoved();
         return made;
+    }
+
+    private static void news(BlockEntity there, CompoundTag tag) {
+        there.onDataPacket(net.minecraft.network.Connection.HORIZON, ClientboundBlockEntityDataPacket.create(there, (e, registries) -> tag), HorizonAccess.INSTANCE);
     }
 
     /** One of the mod's blocks with a block entity is seen there: whether the client has its own; one of another block that was there goes. */
@@ -264,6 +291,7 @@ public final class HorizonAfar {
     /** The client is in another world than it was, or in none: nothing of that one stays. */
     static void left() {
         TAGS.clear();
+        NEWS.clear();
         net.minecraft.world.entity.HorizonEntities.forgetAll();
         for (BlockPos pos : HorizonBridge.keptPlaces()) HorizonBridge.letGo(pos);
     }

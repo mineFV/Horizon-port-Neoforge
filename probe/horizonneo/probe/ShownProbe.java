@@ -132,6 +132,44 @@ final class ShownProbe {
             it.removeComponentsFromTag(tag);
             return it.getUpdateTag(level.registryAccess()) + " " + it.getUpdatePacket() + packet.getTag() + packet.getPos() + (packet.getType() == it.getType()) + other.getTag() + tag + it.getModelData().getProperties().size();
         });
+        p("shown neighbour told", () -> {
+            BlockPos at = new BlockPos(9, 91, 9), from = at.above();
+            BlockState was = level.getBlockState(at);
+            level.setBlock(at, BlockItemProbe.NEIGHBOR.get().defaultBlockState(), 2);
+            BlockItemProbe.NEIGHBORED.clear();
+            level.neighborChanged(at, BlockItemProbe.WITH.get(), from);
+            level.neighborChanged(BlockItemProbe.NEIGHBOR.get().defaultBlockState(), at, BlockItemProbe.WITH.get(), from, true);
+            // By the state given, whatever stands there; nothing for air.
+            level.neighborChanged(BlockItemProbe.NEIGHBOR.get().defaultBlockState(), from, BlockItemProbe.WITH.get(), at, false);
+            level.neighborChanged(from, BlockItemProbe.NEIGHBOR.get(), at);
+            String told = BlockItemProbe.NEIGHBORED.toString();
+            level.setBlock(at, was, 2);
+            return told;
+        });
+        p("shown data packet", () -> {
+            StringBuilder told = new StringBuilder();
+            BlockItemProbe.Saved it = new BlockItemProbe.Saved(new BlockPos(7, 91, 7), BlockItemProbe.WITH.get().defaultBlockState()) {
+                @Override
+                protected void loadAdditional(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+                    super.loadAdditional(tag, registries);
+                    told.append("loaded ").append(tag).append(registries == level.registryAccess()).append(' ');
+                }
+
+                @Override
+                public void handleUpdateTag(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+                    told.append("handled ").append(tag).append(' ');
+                }
+            };
+            it.setLevel(level);
+            for (int n = 0; n < 3; n++) {
+                net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+                if (n > 0) tag.putInt("count", n);
+                if (n > 1) tag.put("components", new net.minecraft.nbt.CompoundTag());
+                it.onDataPacket(null, ClientboundBlockEntityDataPacket.create(it, (e, r) -> tag), level.registryAccess());
+                told.append(';');
+            }
+            return told;
+        });
         p("shown model data", () -> {
             var a = new net.neoforged.neoforge.client.model.data.ModelProperty<String>();
             var c = new net.neoforged.neoforge.client.model.data.ModelProperty<Integer>();

@@ -275,6 +275,19 @@ public class ServerLevel extends Level implements WorldGenLevel {
         net.minecraft.world.level.HorizonWorld.neighbours(this, pos, block, skipSide);
     }
 
+    /** The block there told that one beside it changed (observed: probe/ShownProbe): at once, by the state it has there. */
+    @Override
+    public void neighborChanged(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block neighborBlock, net.minecraft.core.BlockPos neighborPos) {
+        neighborChanged(getBlockState(pos), pos, neighborBlock, neighborPos, false);
+    }
+
+    /** That state's block told so, whatever stands there. */
+    @Override
+    public void neighborChanged(net.minecraft.world.level.block.state.BlockState state, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block neighborBlock,
+            net.minecraft.core.BlockPos neighborPos, boolean movedByPiston) {
+        state.handleNeighborChanged(this, pos, neighborBlock, neighborPos, movedByPiston);
+    }
+
     /** Not modelled: what closing a level does is the game's. */
     @Override
     public native void close();
