@@ -26,10 +26,10 @@ final class Machines {
 
     /**
      * What was written. blocks: those with a block entity. types: their types. ticked: the types the bridge ticks, each
-     * with the one block that makes it. notes: by block, what isn't carried over. bridgeProblem: why there is no code
+     * with the blocks whose block entity ticks on the server. notes: by block, what isn't carried over. bridgeProblem: why there is no code
      * for the package, or null.
      */
-    record Made(int blocks, int types, Map<String, String> ticked, Map<String, List<String>> notes, String bridgeProblem) {}
+    record Made(int blocks, int types, Map<String, List<String>> ticked, Map<String, List<String>> notes, String bridgeProblem) {}
 
     static Map<String, Object> read(Path file) throws IOException {
         Map<String, Object> m;
@@ -119,19 +119,13 @@ final class Machines {
             String type = Json.text(m, "block_entity");
             if (type != null && Boolean.TRUE.equals(m.get("ticks_on_server"))) ticking.computeIfAbsent(type, k -> new ArrayList<>()).add(id);
         });
-        // The bridge makes a type's block entity by the block it was made by: one, or which one isn't told by its type alone.
-        Map<String, String> ticked = new TreeMap<>();
-        ticking.forEach((type, made) -> {
-            if (made.size() == 1) ticked.put(type, made.get(0));
-            else made.forEach(b -> notes.computeIfAbsent(b, k -> new ArrayList<>()).add("its block entity type is made by " + made.size() + " blocks: which one made it isn't told by the type, so it doesn't tick"));
-        });
         int types = Json.object(machines.get("block_entity_types")).size();
         List<String> missing = new ArrayList<>();
         Map<String, String> functions = BridgeRust.functions(java, missing);
         if (functions == null) return new Made(blocks.size(), types, Map.of(), notes, "the translation lacks " + String.join(", ", missing));
-        writeSdk(folder, BridgeRust.module("crate::java", info, functions, given(machines), false, BridgeRust.SDK_NBT), sdkTypes(blocks, ticked));
+        writeSdk(folder, BridgeRust.module("crate::java", info, functions, given(machines), false, BridgeRust.SDK_NBT), sdkTypes(blocks, ticking));
         Files.writeString(folder.resolve(JAVA), java.rust(), StandardCharsets.UTF_8);
-        return new Made(blocks.size(), types, ticked, notes, null);
+        return new Made(blocks.size(), types, ticking, notes, null);
     }
 
     /** Writes the SDK package's code into `folder`: bridge.rs and types.json. */
@@ -143,7 +137,7 @@ final class Machines {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", t.id());
             m.put("blocks", new ArrayList<Object>(t.blocks()));
-            m.put("ticker", t.ticker());
+            m.put("ticking", new ArrayList<Object>(t.ticking()));
             list.add(m);
         }
         Map<String, Object> root = new LinkedHashMap<>();
@@ -153,17 +147,17 @@ final class Machines {
     }
 
     /**
-     * Each block entity type the machines file gives a block of, with all the blocks that make it, in id order; its
-     * ticker is the block the bridge runs it with (`bridged`: it ticks on the server, made by that one block).
+     * Each block entity type the machines file gives a block of, with all the blocks that make it, in id order, and those
+     * whose block entity the bridge ticks (`bridged`: it ticks on the server).
      */
-    static List<SdkRust.Type> sdkTypes(Map<String, Map<String, Object>> blocks, Map<String, String> bridged) {
+    static List<SdkRust.Type> sdkTypes(Map<String, Map<String, Object>> blocks, Map<String, List<String>> bridged) {
         Map<String, List<String>> byType = new TreeMap<>();
         blocks.forEach((id, m) -> {
             String type = Json.text(m, "block_entity");
             if (type != null) byType.computeIfAbsent(type, k -> new ArrayList<>()).add(id);
         });
         List<SdkRust.Type> out = new ArrayList<>();
-        byType.forEach((type, made) -> out.add(new SdkRust.Type(type, made, bridged.get(type))));
+        byType.forEach((type, made) -> out.add(new SdkRust.Type(type, made, bridged.getOrDefault(type, List.of()))));
         return out;
     }
 

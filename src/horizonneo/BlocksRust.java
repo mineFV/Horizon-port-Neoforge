@@ -64,7 +64,7 @@ final class BlocksRust {
             impl Does {
                 pub fn of(block: &str, uses: u32) -> Self {
                     let kind = types::TYPES.iter().find(|t| t.1.contains(&block));
-                    let machine = kind.is_some_and(|t| t.2.is_some()) || types::CONTAINERS.iter().any(|c| c.0 == block) || types::FILLERS.contains(&block);
+                    let machine = kind.is_some_and(|t| t.2.contains(&block)) || types::CONTAINERS.iter().any(|c| c.0 == block) || types::FILLERS.contains(&block);
                     Does { uses, kept: kind.is_some(), machine }
                 }
             }

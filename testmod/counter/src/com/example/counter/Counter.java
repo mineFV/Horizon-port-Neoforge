@@ -118,6 +118,10 @@ public final class Counter {
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.COUNTER.get(), (counter, side) -> counter);
         // A pile takes and gives through its top and its bottom alone.
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.PILE.get(), (pile, side) -> side != null && side.getAxis().isVertical() ? pile : null);
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ModBlockEntities.PILE.get(), (pile, side) -> side == net.minecraft.core.Direction.UP ? pile.energy
+                : side == net.minecraft.core.Direction.DOWN ? pile.getLevel().getCapability(Capabilities.EnergyStorage.BLOCK, pile.getBlockPos().below(), net.minecraft.core.Direction.UP) : null);
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, ModBlockEntities.PILE.get(), (pile, side) -> side == net.minecraft.core.Direction.UP ? pile.tank
+                : side == net.minecraft.core.Direction.DOWN ? pile.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, pile.getBlockPos().below(), net.minecraft.core.Direction.UP) : null);
         if (itemsRegistered == 1 && event.isBlockRegistered(Capabilities.ItemHandler.BLOCK, ModBlocks.COUNTER.get())) capabilities++;
     }
 

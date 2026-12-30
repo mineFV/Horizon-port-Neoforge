@@ -49,8 +49,8 @@ final class DropsTest {
         String stamp = "{\"function\": \"m:stamp\", \"word\": \"a\\nb\", \"at\": [1, {\"to\": 2}]}";
         tables.put("m:own", table("m:own", stamp + ", " + named + ", {\"function\": \"m:contents\"}, {\"function\": \"m:contents\", \"conditions\": []}"));
         tables.put("m:mine", newer("m:mine", "{\"type\": \"m:contents\", \"kept\": true}"));
-        List<SdkRust.Type> types = List.of(new SdkRust.Type("m:cube", List.of("m:cube", "m:lost"), "m:cube"),
-                new SdkRust.Type("m:tile", List.of("m:all", "m:plain", "m:sometimes", "m:short", "m:new", "m:one", "m:maybe", "m:own", "m:mine"), null));
+        List<SdkRust.Type> types = List.of(new SdkRust.Type("m:cube", List.of("m:cube", "m:lost"), List.of("m:cube")),
+                new SdkRust.Type("m:tile", List.of("m:all", "m:plain", "m:sometimes", "m:short", "m:new", "m:one", "m:maybe", "m:own", "m:mine"), List.of()));
         List<Drops.Drop> drops = Drops.of(types, tables);
         c.same("each block whose table copies something whatever the break is, in the types' order", List.of(
                 new Drops.Drop("m:cube", "m:cube", "m:cube", "name,m:energy,m:config"),
@@ -95,7 +95,7 @@ final class DropsTest {
             c.same("left out", Map.of("loot tables naming m:rare, which only the mod registers", List.of("data/m/loot_table/blocks/odd.json")), kept.leftOut());
             String readme = SdkPack.readme("m", kept, List.of(), List.of());
             c.yes("README.md says so", readme.contains("\n1 file of " + why + ".\n  - `data/m/loot_table/blocks/chest.json`\n"));
-            List<Drops.Drop> carried = SdkPack.drops(List.of(new SdkRust.Type("m:chest", List.of("m:chest"), null), new SdkRust.Type("m:cube", List.of("m:cube", "m:odd"), "m:cube")), kept);
+            List<Drops.Drop> carried = SdkPack.drops(List.of(new SdkRust.Type("m:chest", List.of("m:chest"), List.of()), new SdkRust.Type("m:cube", List.of("m:cube", "m:odd"), List.of("m:cube"))), kept);
             c.same("the drops of the tables the package carries, written ones too", List.of(
                     new Drops.Drop("m:chest", "m:chest", "m:chest", "name\n{\"function\": \"m:contents\"}"), new Drops.Drop("m:cube", "m:cube", "m:cube", "name,m:energy,m:config")), carried);
             c.same("one whose functions its Java does lacks nothing", Map.of(), kept.done(carried).lacking());

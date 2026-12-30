@@ -481,7 +481,7 @@ echo '{}' > "$K2/b/content/data/m/horizon/block/press.json"
 echo '{"block.m.cube": "Cube"}' > "$K2/b/content/assets/m/lang/en_us.json"
 echo '{"values": []}' > "$K2/b/content/data/c/tags/item/ingots.json"
 echo '// the bridge' > "$K2/b/sdk/bridge.rs"
-printf '{"schema": 1, "types": [\n {"id": "m:cube", "blocks": ["m:cube"], "ticker": "m:cube"},\n {"id": "m:press", "blocks": ["m:big_press", "m:press"], "ticker": null},\n {"id": "m:stolen", "blocks": ["minecraft:furnace"], "ticker": null}\n]}\n' > "$K2/b/sdk/types.json"
+printf '{"schema": 1, "types": [\n {"id": "m:cube", "blocks": ["m:cube"], "ticking": ["m:cube"]},\n {"id": "m:press", "blocks": ["m:big_press", "m:press"], "ticking": []},\n {"id": "m:stolen", "blocks": ["minecraft:furnace"], "ticking": []}\n]}\n' > "$K2/b/sdk/types.json"
 printf '// the translation\n    mod translation {}\n' > "$K2/b/sdk/java.rs"
 # A recipe of the mod's serializer whose type is the mod's (registered raw), one whose type is the game's crafting (a crafting kind of
 # the mod's own), one whose type is the game's smelting, a placed feature of the game's and a structure: the third and the last left out; the serializers' types as `port` writes them from the facts.
@@ -523,7 +523,7 @@ says "$K2/b/sdk/m/horizon-mod.toml" "horizon = \"$SDKC\""
 says "$K2/b/sdk/m/horizon-mod.toml" "mixins = \"$SDKM\""
 says "$K2/b/sdk/m/Cargo.toml" 'horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }'
 says "$K2/b/sdk/m/Cargo.toml" 'version = "1.2.3"'
-says "$K2/b/sdk/m/src/types.rs" '("m:cube", &["m:cube"], Some("m:cube")),'
+says "$K2/b/sdk/m/src/types.rs" '("m:cube", &["m:cube"], &["m:cube"]),'
 says "$K2/b/sdk/m/src/types.rs" "//   m:press: its block m:big_press isn't declared in the content"
 lacks "$K2/b/sdk/m/src/types.rs" '("m:press"'
 says "$K2/b/sdk/m/src/types.rs" '    ("m:cube", "m:cube", "m:cube", "m:energy"),'
@@ -1058,7 +1058,7 @@ echo; echo "== bridge"
 # Horizon's NBT (test/bridge/) and run as Horizon's block-entity tick runs it: the mod's own Java counts the ticks and saves them.
 exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
 # All but Counter.chance, which calls Math.random: the model refuses it, its method reference refusing when run.
-says "$OUT" "counter.jar: 349 of 350 methods translated from their bytecode"
+says "$OUT" "counter.jar: 354 of 355 methods translated from their bytecode"
 says "$BR/out/translated.rs" "const JCLIENT_MODS: i32 = 1;"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
 says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
@@ -1289,8 +1289,16 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     # A thread the mod starts waits for its answer in one of the stand-ins' classes: another turn that goes through it doesn't.
     # One who plays from another game: told of a block entity as the tick it was put there in ends, once more each time its block changed (lit six times or put out), of none of a chunk they haven't, and
     # not once they left.
-    says "$BR/ran.txt" 'told elsewhere: 9 !tile'
-    says "$BR/ran.txt" 'then, in 60 ticks: 9 !tile, 9 !tile, 9 !tile, 9 !tile, 9 !tile, 9 !tile'
+    says "$BR/ran.txt" 'told elsewhere: 9 !news'
+    # Energy and fluids between two mods, each a program of its own: what a side of the mod's block gives others (some through its top, none beside), and what its Java asks of another mod's below it.
+    says "$BR/ran.txt" 'its energy: beside none, on top 0, 0 of 1000'
+    says "$BR/ran.txt" '500 given: 200 tried, 200 done; 100 taken: 50 tried, 50 done; 150 left'
+    says "$BR/ran.txt" 'the energy below: 70 of 90, 20 given, 0 taken'
+    says "$BR/ran.txt" 'water fits: 1, lava: 0; 1500 poured: 1500 tried, 1500 done, then 500; 200 drawn: 200; of lava: 0'
+    says "$BR/ran.txt" 'the tanks below: 250 poured, 250 drawn; one of no fluid'
+    says "$BR/ran.txt" 'its tanks: beside None, on top Some([("minecraft:water", 1800, 2000)]), below Some([("minecraft:lava", 300, 4000), ("-", 0, 4000)])'
+    says "$BR/ran.txt" 'power put below 1 40 true; power there below 1; power gives below 1; tank size below 1; tank fill below 1 600 true minecraft:lava'
+    says "$BR/ran.txt" 'then, in 60 ticks: 9 !news, 9 !news, 9 !news, 9 !news, 9 !news, 9 !news'
     says "$BR/ran.txt" 'no one there: nothing'
     says "$BR/ran.txt" 'beside one that waits: Some("yes=Byte(0)"), true'
     says "$BR/ran.txt" "unheard: true"
@@ -1389,7 +1397,7 @@ echo; echo "== from the jar to the package"
 # `port` on made-up facts of the Counter mod, then `pack` on a stand-in for an SDK's folder.
 if [ -x "$TOOLS/horizon-port-pack" ] && [ -x "$TOOLS/cargo-horizon-mod" ]; then
   exits 0 tool port "$B/jars/counter.jar" --horizon-tools "$TOOLS" --facts test/fixture/facts/counter.json --refuse-when-run --out "$BR/ported"
-  says "$OUT" 'Java: 350 of 350 methods translated to Rust'
+  says "$OUT" 'Java: 355 of 355 methods translated to Rust'
   says "$OUT" "Machines: 1 block with a block entity; 1 type ticked by the mod's own Java (report/machines.md)"
   says "$OUT" 'Content: counter.hmod'
   for f in sdk/java.rs sdk/bridge.rs sdk/types.json sdk/recipes.json sdk/configs.json content/horizon-mod.toml report/translation.md; do is_file "$BR/ported/$f"; done
@@ -1405,7 +1413,7 @@ if [ -x "$TOOLS/horizon-port-pack" ] && [ -x "$TOOLS/cargo-horizon-mod" ]; then
   exits 0 tool pack "$BR/ported" --sdk "$BR/sdk"
   says "$OUT" "Packed $PWD/$BR/ported/sdk/counter.hmod and its folder $PWD/$BR/ported/sdk/counter: an SDK package"
   says "$OUT" "1 block entity type declared, 1 ticked by the mod's own Java, translated"
-  says "$BR/ported/sdk/counter/src/types.rs" '("counter:counter", &["counter:counter"], Some("counter:counter")),'
+  says "$BR/ported/sdk/counter/src/types.rs" '("counter:counter", &["counter:counter"], &["counter:counter"]),'
   says "$BR/ported/sdk/counter/src/java.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
 else
   echo "  (skipped: from the jar to the package, for want of Horizon's two tools)"

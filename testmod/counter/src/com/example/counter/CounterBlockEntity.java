@@ -215,4 +215,15 @@ public class CounterBlockEntity extends BlockEntity implements IItemHandlerModif
         }
         if (!items.isEmpty()) tag.put("Items", items);
     }
+
+    /** What a client is shown of it: its count, with its chunk and each time it changes. */
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return saveCustomOnly(registries);
+    }
+
+    @Override
+    public net.minecraft.network.protocol.Packet<net.minecraft.network.protocol.game.ClientGamePacketListener> getUpdatePacket() {
+        return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
+    }
 }

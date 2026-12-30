@@ -14,9 +14,13 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
  * builds: at its first tick it reads the counter north of it, which may not have ticked yet; at the second it sets one above it, and uses
  * its block entity at once; at the fourth it puts a pump in its place, and at the fifth it takes that away. It notes what it finds
  * each time, with what the counter was told (CounterBlockEntity.GOINGS, x = 1000 and beyond).
+ * Through its top it gives some energy and a tank of water too; through its bottom, those of what is below it, another mod's (Counter.capabilities).
  */
 public class PileBlockEntity extends BlockEntity implements IItemHandlerModifiable {
     static final int MOST = 1000;
+    final net.neoforged.neoforge.energy.EnergyStorage energy = new net.neoforged.neoforge.energy.EnergyStorage(1000, 200, 50);
+    final net.neoforged.neoforge.fluids.capability.templates.FluidTank tank = new net.neoforged.neoforge.fluids.capability.templates.FluidTank(2000,
+            stack -> stack.getFluid() == net.minecraft.world.level.material.Fluids.WATER);
     private ItemStack held = ItemStack.EMPTY;
     private int ticks;
     private String notes = "";

@@ -1440,6 +1440,45 @@ fn built() {
     println!("given by its Java: {}, {}", side(&slot, 1, bridge::Reach::Give(0, stack("minecraft:diamond", 3))), side(&slot, 1, bridge::Reach::All));
     println!("shown by its Java: {}, drawn: {}, {}", side(&slot, 1, bridge::Reach::Show(0, 5)), side(&slot, 1, bridge::Reach::Draw(0, 5)), side(&slot, 1, bridge::Reach::All));
     println!("nowhere: {}", bridge::reach(o([70, 8, 9]), 1, Vec::new(), bridge::Reach::All, &mut world).is_none());
+    // Its energy and its tank through its top, as another mod's package asks them (shares.rs), and through its bottom those of what stands below: another mod's, which its Java asks of Horizon.
+    let asked = std::cell::RefCell::new(Vec::<String>::new());
+    let below = format!("{} {} {}", PILE[0], PILE[1] - 1, PILE[2]);
+    let mut with = |question: &[u16]| -> Option<Vec<u16>> {
+        let q = bare(question);
+        let told = if q == format!("block {below}") {
+            "other:battery".to_string()
+        } else if q.starts_with("power ") || q.starts_with("tank ") {
+            asked.borrow_mut().push(q.replace(&below, "below"));
+            let mut words = q.split(' ');
+            match (words.next(), words.next()) {
+                (Some("power"), Some("there" | "gives")) => "0",
+                (Some("power"), Some("held")) => "70",
+                (Some("power"), Some("most")) => "90",
+                (Some("power"), Some("takes")) => "1",
+                (Some("power"), _) => "20",
+                (_, Some("size")) => "2",
+                (_, Some("held")) => if q.ends_with(" 0") { "minecraft:lava 300" } else { "-" },
+                (_, Some("most")) => "4000",
+                (_, Some("fits")) => "1",
+                _ => "250",
+            }
+            .to_string()
+        } else {
+            return world(question);
+        };
+        Some(told.encode_utf16().collect())
+    };
+    let shown = |n: Option<u32>| n.map_or("none".to_string(), |n| n.to_string());
+    let mut power = |side: i32, what: i32, amount: u32| shown(bridge::side_energy(o(PILE), side, what, amount, &mut with));
+    println!("its energy: beside {}, on top {}, {} of {}", power(2, 0, 0), power(1, 0, 0), power(1, 1, 0), power(1, 2, 0));
+    println!("500 given: {} tried, {} done; 100 taken: {} tried, {} done; {} left", power(1, 3, 500), power(1, 5, 500), power(1, 4, 100), power(1, 6, 100), power(1, 1, 0));
+    println!("the energy below: {} of {}, {} given, {} taken", power(0, 1, 0), power(0, 2, 0), power(0, 5, 40), power(0, 6, 40));
+    let mut fluid = |side: i32, what: i32, tank: usize, fluid: &str, amount: u32| shown(bridge::side_fluids(o(PILE), side, what, tank, fluid, amount, &mut with));
+    println!("water fits: {}, lava: {}; 1500 poured: {} tried, {} done, then {}; 200 drawn: {}; of lava: {}", fluid(1, 0, 0, "minecraft:water", 1), fluid(1, 0, 0, "minecraft:lava", 1),
+        fluid(1, 1, 0, "minecraft:water", 1500), fluid(1, 3, 0, "minecraft:water", 1500), fluid(1, 3, 0, "minecraft:water", 1500), fluid(1, 4, 0, "minecraft:water", 200), fluid(1, 4, 0, "minecraft:lava", 200));
+    println!("the tanks below: {} poured, {} drawn; one of no fluid's name: {}", fluid(0, 3, 0, "minecraft:lava", 600), fluid(0, 4, 0, "minecraft:lava", 600), fluid(0, 3, 0, "other:slime", 600));
+    println!("its tanks: beside {:?}, on top {:?}, below {:?}", bridge::side_tanks(o(PILE), 2, &mut with), bridge::side_tanks(o(PILE), 1, &mut with), bridge::side_tanks(o(PILE), 0, &mut with));
+    println!("asked of what is below: {}", asked.borrow().join("; "));
     // The counter beside it was kept, though it never ticks here: its seconds are written when the server stops.
     let ended = bridge::server_stopping(&mut world);
     let seconds = ended.writes.iter().find(|w| w.pos == o(counter)).and_then(|w| w.after.get(&JavaString::from("seconds")).cloned());

@@ -34,14 +34,14 @@ final class MachinesTest {
             Machines.Made made = Machines.write(dir.resolve("sdk"), info("m"), read, bridged());
             c.same("no problem", null, made.bridgeProblem());
             c.same("the blocks and their types", List.of(5, 3), List.of(made.blocks(), made.types()));
-            c.same("the types it ticks: those one block alone makes", Map.of("m:press_type", "m:press"), made.ticked());
-            c.yes("the others said, each by its block", made.notes().keySet().equals(java.util.Set.of("m:small_crate", "m:big_crate")) && made.notes().get("m:big_crate").get(0).contains("is made by 2 blocks"));
+            c.same("the types it ticks, each by the blocks whose block entity does", Map.of("m:press_type", List.of("m:press"), "m:crate_type", List.of("m:big_crate", "m:small_crate")), made.ticked());
+            c.yes("nothing of them left aside", made.notes().isEmpty());
             c.same("the translation as it is", "pub fn jexport_mod() {}", java.nio.file.Files.readString(dir.resolve("sdk/java.rs")));
             c.yes("the bridge reaches it", java.nio.file.Files.readString(dir.resolve("sdk/bridge.rs")).contains("use crate::java as j;"));
             Map<String, Object> types = Json.object(Json.parse(java.nio.file.Files.readString(dir.resolve("sdk/types.json"))));
-            c.same("each type, its blocks, and which ticks", "[{id=m:crate_type, blocks=[m:big_crate, m:small_crate], ticker=null}, {id=m:lamp_type, blocks=[m:lamp], ticker=null}, {id=m:press_type, blocks=[m:press], ticker=m:press}]",
+            c.same("each type, its blocks, and which ticks", "[{id=m:crate_type, blocks=[m:big_crate, m:small_crate], ticking=[m:big_crate, m:small_crate]}, {id=m:lamp_type, blocks=[m:lamp], ticking=[]}, {id=m:press_type, blocks=[m:press], ticking=[m:press]}]",
                     types.get("types").toString());
-            c.yes("in words", Machines.words(made).get(0).startsWith("What NeoForge gave of them in a server (`dump`): 5 blocks with a block entity, of 3 types, each placed alone and new. What they do is the mod's own Java, translated: Horizon ticks 1 type"));
+            c.yes("in words", Machines.words(made).get(0).startsWith("What NeoForge gave of them in a server (`dump`): 5 blocks with a block entity, of 3 types, each placed alone and new. What they do is the mod's own Java, translated: Horizon ticks 2 types"));
             String report = Machines.report(read, made);
             c.yes("the report, block by block", report.contains("| `m:press` | `m:press_type` | yes |  | progress |  |\n") && report.contains("| `m:lamp` | `m:lamp_type` | no |  | progress |  |\n"));
             c.yes("what wasn't read is said, with why", report.contains("| `m:broken` |  | no |  | progress | block_entity couldn't be read (java.lang.IllegalStateException: no level) |"));

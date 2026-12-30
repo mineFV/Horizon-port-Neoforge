@@ -155,6 +155,12 @@ final class BridgeRust {
     static final List<String[]> USES = List.of(new String[][] {
             {"usedItem", "(ILnet/minecraft/nbt/CompoundTag;IIIDDDIZ)Lnet/minecraft/nbt/CompoundTag;"}});
 
+    /** HorizonBridge's methods for what other mods ask of its energy and its tanks, called when the translation has them all: without them, none is offered. */
+    static final List<String[]> SHARES = List.of(
+            new String[] {"sideEnergy", "(IIIIII)I"},
+            new String[] {"sideTanks", "(IIII)Ljava/lang/String;"},
+            new String[] {"sideFluids", "(IIIIIILjava/lang/String;I)I"});
+
     /** HorizonBridge's methods for what else one does with an item of the mod's, called when the translation has them all. */
     static final List<String[]> CARRIED = List.of(
             new String[] {"stackSays", "(ILnet/minecraft/nbt/CompoundTag;Ljava/lang/String;)I"},
@@ -229,7 +235,7 @@ final class BridgeRust {
             String found = translation.functions().get(new JarRust.Id(MEKANISM, g[1], g[2]));
             if (found != null) out.put(g[0], found);
         }
-        for (List<String[]> optional : List.of(LOOKS, SCREENS, USES, CARRIED, ENTITIES, DRAWS)) {
+        for (List<String[]> optional : List.of(LOOKS, SCREENS, USES, SHARES, CARRIED, ENTITIES, DRAWS)) {
             for (String[] l : optional) {
                 String f = translation.functions().get(new JarRust.Id(BRIDGE, l[0], l[1]));
                 if (f != null) out.put(l[0], f);
@@ -869,7 +875,7 @@ final class BridgeRust {
             if (given.length() > 0) given.append("\n    ");
             given.append("{known}(text(").append(Machines.rust(e.getKey())).append("), text(").append(Machines.rust(e.getValue())).append(")).map_err(|e| j::jdescribe(&e))?;");
         }
-        String t = TEMPLATE.replace("{CONFIGS}", CONFIGS).replace("{REACH}", REACH).replace("{SAVES}", SAVES).replace("{CRAFTS}", CRAFTS).replace("{FOUND}", FOUND).replace("{LEVELED}", LEVELED).replace("{ENTITIES}", entities(f)).replace("{THREADS}", THREADS).replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{SCREENS}", screens(f) + "\n\n" + uses(f)).replace("{CARRIED}", CARRYING + carried(f)).replace("{DRAWS}", DRAWN + draws(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
+        String t = TEMPLATE.replace("{CONFIGS}", CONFIGS).replace("{REACH}", REACH + shares(f)).replace("{SAVES}", SAVES).replace("{CRAFTS}", CRAFTS).replace("{FOUND}", FOUND).replace("{LEVELED}", LEVELED).replace("{ENTITIES}", entities(f)).replace("{THREADS}", THREADS).replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{SCREENS}", screens(f) + "\n\n" + uses(f)).replace("{CARRIED}", CARRYING + carried(f)).replace("{DRAWS}", DRAWN + draws(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
                 .replace("{MOD_ID_TEXT}", Machines.rust(info.id())).replace("{MOD_VERSION_TEXT}", Machines.rust(info.version()))
                 .replace("{MOD_NAME_TEXT}", Machines.rust(info.name()));
         for (Map.Entry<String, String> e : f.entrySet()) t = t.replace("{" + e.getKey() + "}", "j::" + e.getValue());
@@ -2606,6 +2612,81 @@ final class BridgeRust {
                 Some(Crafted { result, remains })
             }
             """;
+
+    /** What the module asks for other mods of the energy and the tanks of the mod's blocks (SHARES). */
+    static String shares(Map<String, String> f) {
+        return SHARES.stream().allMatch(s -> f.containsKey(s[0])) ? """
+                /// Whether other mods are offered the energy and the tanks of the mod's blocks.
+                pub const SHARES: bool = true;
+
+                /// What another mod asks of the energy of the mod's block at `pos` through its side (HorizonBridge.sideEnergy): None where it has none, or its Java can't be asked now.
+                pub fn side_energy(pos: At, side: i32, what: i32, amount: u32, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<u32> {
+                    let amount = amount.min(i32::MAX as u32) as i32;
+                    shared(pos, what > 4, move || {sideEnergy}(pos[0], pos[1], pos[2], side, what, amount), world).and_then(|n| u32::try_from(n).ok())
+                }
+
+                /// Its tanks there (HorizonBridge.sideTanks), each its fluid ("-", none; "?", one no other mod is told of), how much of it and the most.
+                pub fn side_tanks(pos: At, side: i32, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Vec<(String, u32, u32)>> {
+                    let ask = move || Ok({sideTanks}(pos[0], pos[1], pos[2], side)?.and_then(|s| j::jbridge_units(&Some(s))).map(|u| String::from_utf16_lossy(&u)));
+                    let told = shared(pos, false, ask, world).flatten()?;
+                    let tank = |line: &str| {
+                        let mut words = line.split(' ');
+                        Some((words.next()?.to_string(), words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+                    };
+                    told.lines().map(tank).collect()
+                }
+
+                /// What another mod asks of them (HorizonBridge.sideFluids).
+                pub fn side_fluids(pos: At, side: i32, what: i32, tank: usize, fluid: &str, amount: u32, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<u32> {
+                    let (fluid, amount) = (fluid.to_string(), amount.min(i32::MAX as u32) as i32);
+                    shared(pos, what > 2, move || {sideFluids}(pos[0], pos[1], pos[2], side, what, tank as i32, text(&fluid), amount), world).and_then(|n| u32::try_from(n).ok())
+                }
+
+                /// That, asked of the Java where that block is: the block entities it made on its way are kept, and the one there saved once something of it changed (`done`).
+                fn shared<T: Send + 'static>(pos: At, done: bool, ask: impl FnOnce() -> j::JR<T> + Send + 'static, world: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<T> {
+                    if waiting() {
+                        return None;
+                    }
+                    let asked = move || {
+                        if LOADED.is_err() {
+                            return None;
+                        }
+                        let _side = Side::enter(1);
+                        let asked = ask();
+                        let mut kept = lock(&KEPT);
+                        adopt(&mut kept);
+                        if let Some(k) = kept.get_mut(&pos) {
+                            k.unsaved |= done;
+                        }
+                        match asked {
+                            Ok(told) => Some(told),
+                            Err(e) => {
+                                said(format!("at {:?}: what a side of it gives other mods stopped in its Java: {}", pos, j::jdescribe(&e)));
+                                None
+                            }
+                        }
+                    };
+                    run_at(pos[3], asked, world).flatten()
+                }
+
+                """ : """
+                /// Other mods are offered neither energy nor tanks of the mod's blocks: the translation hasn't what says them.
+                pub const SHARES: bool = false;
+
+                pub fn side_energy(_: At, _: i32, _: i32, _: u32, _: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<u32> {
+                    None
+                }
+
+                pub fn side_tanks(_: At, _: i32, _: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<Vec<(String, u32, u32)>> {
+                    None
+                }
+
+                pub fn side_fluids(_: At, _: i32, _: i32, _: usize, _: &str, _: u32, _: &mut dyn FnMut(&[u16]) -> Option<Vec<u16>>) -> Option<u32> {
+                    None
+                }
+
+                """;
+    }
 
     /** The part of TEMPLATE about the mod's config files: a constant of its own, each at most 65535 bytes. */
     private static final String REACH = """

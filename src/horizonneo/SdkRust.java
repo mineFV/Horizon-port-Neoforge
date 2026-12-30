@@ -28,8 +28,8 @@ final class SdkRust {
         }
     }
 
-    /** One block entity type: its id, the blocks that make it, the block the mod's Java makes it with when it ticks (null: it doesn't tick here). */
-    record Type(String id, List<String> blocks, String ticker) {}
+    /** One block entity type: its id, the blocks that make it, those of them it ticks for on the server, by the mod's Java. */
+    record Type(String id, List<String> blocks, List<String> ticking) {}
 
     /** A type left out of the package, and why. */
     record LeftOut(String id, String why) {}
@@ -97,17 +97,19 @@ final class SdkRust {
             List<Drops.Drop> drops, Map<String, Integer> bare, ScreenTextures.Read drawn) {
         StringBuilder b = new StringBuilder();
         b.append("// Each block entity type of the mod's, as NeoForge made them in a server (`dump`'s machines file): its id, the\n");
-        b.append("// blocks whose newBlockEntity makes it, and the block the mod's Java makes it with when it ticks on the server (one\n");
-        b.append("// block makes the type, and its ticker runs there); None: it doesn't tick here. Written by horizon-port-neoforge.\n");
+        b.append("// blocks whose newBlockEntity makes it, and those whose block entity ticks on the server, by the mod's Java (none: it\n");
+        b.append("// doesn't tick). Written by horizon-port-neoforge.\n");
         if (!leftOut.isEmpty()) {
             b.append("//\n// Left out, each with why (the game refuses a declaration it can't take, and then doesn't start):\n");
             for (LeftOut l : leftOut) b.append("//   ").append(l.id()).append(": ").append(l.why()).append('\n');
         }
-        b.append("pub const TYPES: &[(&str, &[&str], Option<&str>)] = &[\n");
+        b.append("pub const TYPES: &[(&str, &[&str], &[&str])] = &[\n");
         for (Type t : types) {
             b.append("    (").append(Machines.rust(t.id())).append(", &[");
             for (int i = 0; i < t.blocks().size(); i++) b.append(i == 0 ? "" : ", ").append(Machines.rust(t.blocks().get(i)));
-            b.append("], ").append(t.ticker() == null ? "None" : "Some(" + Machines.rust(t.ticker()) + ")").append("),\n");
+            b.append("], &[");
+            for (int i = 0; i < t.ticking().size(); i++) b.append(i == 0 ? "" : ", ").append(Machines.rust(t.ticking().get(i)));
+            b.append("]),\n");
         }
         b.append("];\n\n");
         b.append("/// Each recipe serializer of the mod's whose recipes the package carries, with its recipe type, as NeoForge had them\n");
@@ -316,6 +318,7 @@ final class SdkRust {
             mod events;
             mod here;
             mod told;
+            mod shares;
             mod leveldat;
             mod looks;
             mod blocks;
@@ -367,16 +370,17 @@ final class SdkRust {
                         }
                         registrar.register_raw_recipe_serializer(serializer, kind);
                     }
-                    for &(id, blocks, ticker) in types::TYPES {
+                    for &(id, blocks, ticks) in types::TYPES {
                         let key = registrar.block_entity_type(id).blocks(blocks).build();
                         let transmitter = blocks.iter().any(|b| types::TRANSMITTERS.iter().any(|t| t.0 == *b));
                         let sided = blocks.iter().any(|b| types::SIDED.iter().any(|s| s.0 == *b) || types::TINTED.iter().any(|t| t.0 == *b));
-                        if let Err(e) = registrar.block_entity_part(&key, Machine { id, block: ticker, transmitter, sided }) {
+                        if let Err(e) = registrar.block_entity_part(&key, Machine { id, ticks, transmitter, sided }) {
                             eprintln!("[{MOD}] {id}: its part couldn't be attached: {e:?}");
                         }
-                        if ticker.is_some() {
+                        if !ticks.is_empty() {
                             registrar.block_entity_capability_before_game(&mod_api::ITEMS, &key, side_items);
                         }
+                        shares::offered(registrar, &key);
                     }
                     for &(block, slots, menu) in types::CONTAINERS {
                         let key = registrar.block_key(block);
@@ -606,6 +610,7 @@ final class SdkRust {
                         ended
                     };
                     written(host, ended);
+                    shares::moved(host);
                     if post {
                         entities::ticked();
                         here::ticked(host);
@@ -1880,6 +1885,9 @@ final class SdkRust {
                         bridge::validate_tickets(controller, tickets, &mut |question: &[u16]| answer(&mut *host, Some(level), dimension.as_deref(), question, false));
                     }
                 }
+                if level.in_place(&*host) {
+                    shares::moved(host);
+                }
                 let mut world = |question: &[u16]| answer(&mut *host, Some(level), dimension.as_deref(), question, false);
                 bridge::level_tick(post, &mut world);
             }
@@ -2026,6 +2034,12 @@ final class SdkRust {
                 }
                 if let Some(about) = question.strip_prefix("store ") {
                     return Some(stored(host, level?, about)?.encode_utf16().collect());
+                }
+                if let Some(about) = question.strip_prefix("power ") {
+                    return Some(shares::powered(host, level?, about)?.encode_utf16().collect());
+                }
+                if let Some(about) = question.strip_prefix("tank ") {
+                    return Some(shares::poured(host, level?, about)?.encode_utf16().collect());
                 }
                 if let Some(about) = question.strip_prefix("craftgrid ") {
                     return Some(craft_grid(host, level, about)?.encode_utf16().collect());
@@ -3626,11 +3640,11 @@ final class SdkRust {
                 if place == "bar" { player.action_bar(host, text).ok() } else { player.tell(host, text).ok() }
             }
 
-            /// A block entity type's Part: the block the mod's Java makes it with, when it ticks on the server, and whether its
-            /// blocks are transmitters (types.rs, TRANSMITTERS), drawn by it.
+            /// A block entity type's Part: the blocks it ticks for on the server, and whether its blocks are transmitters (types.rs,
+            /// TRANSMITTERS), drawn by it.
             struct Machine {
                 id: &'static str,
-                block: Option<&'static str>,
+                ticks: &'static [&'static str],
                 transmitter: bool,
                 /// Whether its blocks' sides, or their coloured faces, are drawn by its data (types.rs, SIDED and TINTED).
                 sided: bool,
@@ -3647,7 +3661,7 @@ final class SdkRust {
                     let block = state.split('[').next()?.to_string();
                     let has = types::CONTAINERS.iter().any(|c| c.0 == block);
                     let fills = types::FILLERS.contains(&block.as_str());
-                    if !has && self.block.is_none() && !fills {
+                    if !has && self.ticks.is_empty() && !fills {
                         return None;
                     }
                     let (pos, uuid) = (event.click.pos, event.click.player);
@@ -3678,7 +3692,7 @@ final class SdkRust {
                 /// A player uses the block with what a hand holds: the mod's own code says what comes of it (BlockState.useItemOn: a bucket
                 /// filled from a tank, a wrench), before the block is used without an item or the item on it (item_used).
                 fn use_item_on(&self, host: &mut dyn ServerHost, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult> {
-                    if self.block.is_none() && !host.block_state_string(event.state).is_some_and(|s| types::FILLERS.contains(&block_of(&s))) {
+                    if self.ticks.is_empty() && !host.block_state_string(event.state).is_some_and(|s| types::FILLERS.contains(&block_of(&s))) {
                         return None;
                     }
                     item_used(host, 0, event.click.player, event.click.hand, event.click.pos, Some(&event.click.hit))
@@ -3730,7 +3744,7 @@ final class SdkRust {
             impl BlockEntityPart for Machine {
                 /// It ticks on the server when its block gives a ticker there (`EntityBlock.getTicker`, as `dump` found it).
                 fn block_entity_ticks(&self, _: &dyn Host, event: &mut BlockEntityTicksEvent<'_>) {
-                    if self.block.is_some() {
+                    if self.ticks.contains(&event.block.split('[').next().unwrap_or_default()) {
                         event.ticks = true;
                     }
                 }
@@ -3773,7 +3787,15 @@ final class SdkRust {
                 /// the Java asks of the world is answered from this level (`answer`), whose dimension is kept for the
                 /// server's tick.
                 fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
-                    let Some(block) = self.block else {
+                    // Of a type several blocks make, the one that stands there.
+                    let there = match self.ticks {
+                        [one] => Some(*one),
+                        ticks => {
+                            let state = host.level(host.dimension()).and_then(|level| level.block_state(&*host, event.pos)).and_then(|state| host.block_state_string(state));
+                            state.and_then(|state| ticks.iter().copied().find(|block| Some(*block) == state.split('[').next()))
+                        }
+                    };
+                    let Some(block) = there else {
                         *event.reply = BlockEntityTickReply::Unchanged;
                         return;
                     };
@@ -3782,6 +3804,7 @@ final class SdkRust {
                     let dimension = host.dimension();
                     let at = bridge::at(dimension, event.pos);
                     let level = host.level(dimension);
+                    shares::moved(host);
                     take_handed(host, at, level, dimension);
                     let slots = event.entity.items.len();
                     let as_left = slots == 0 || slots_kept().get(&at).is_some_and(|kept| same_slots(kept, &event.entity.items));

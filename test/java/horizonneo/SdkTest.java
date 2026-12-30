@@ -25,27 +25,33 @@ final class SdkTest {
         blocks.put("m:cube", Map.of("block_entity", "m:cube", "ticks_on_server", true));
         blocks.put("m:sign", Map.of("block_entity", "m:sign", "ticks_on_server", false));
         blocks.put("m:stone", Map.of());
-        List<SdkRust.Type> types = Machines.sdkTypes(blocks, Map.of("m:cube", "m:cube"));
-        c.same("each type with its blocks, in id order", List.of(new SdkRust.Type("m:cube", List.of("m:cube"), "m:cube"),
-                new SdkRust.Type("m:press_type", List.of("m:big_press", "m:press"), null), new SdkRust.Type("m:sign", List.of("m:sign"), null)), types);
+        List<SdkRust.Type> types = Machines.sdkTypes(blocks, Map.of("m:cube", List.of("m:cube")));
+        c.same("each type with its blocks, in id order", List.of(new SdkRust.Type("m:cube", List.of("m:cube"), List.of("m:cube")),
+                new SdkRust.Type("m:press_type", List.of("m:big_press", "m:press"), List.of()), new SdkRust.Type("m:sign", List.of("m:sign"), List.of())), types);
 
         String table = SdkRust.types(types, List.of(new SdkRust.LeftOut("m:odd", "its block x:y isn't the mod's")), List.of(new SdkRust.Serializer("m:crushing", "m:crushing")));
-        c.yes("a ticking type with its block", table.contains("    (\"m:cube\", &[\"m:cube\"], Some(\"m:cube\")),\n"));
-        c.yes("a type made by two blocks, which doesn't tick here", table.contains("    (\"m:press_type\", &[\"m:big_press\", \"m:press\"], None),\n"));
+        c.yes("a ticking type with its block", table.contains("    (\"m:cube\", &[\"m:cube\"], &[\"m:cube\"]),\n"));
+        c.yes("a type made by two blocks, which doesn't tick here", table.contains("    (\"m:press_type\", &[\"m:big_press\", \"m:press\"], &[]),\n"));
         c.yes("one left out, with why", table.contains("//   m:odd: its block x:y isn't the mod's\n"));
-        c.yes("the table's type", table.contains("pub const TYPES: &[(&str, &[&str], Option<&str>)] = &[\n"));
+        c.yes("the table's type", table.contains("pub const TYPES: &[(&str, &[&str], &[&str])] = &[\n"));
         c.yes("each serializer with its recipe type", table.contains("pub const RECIPE_SERIALIZERS: &[(&str, &str)] = &[\n    (\"m:crushing\", \"m:crushing\"),\n];"));
 
         String lib = SdkRust.lib("m", "Machines", "1.0", "26.3");
         c.yes("the mod's name in its doc", lib.startsWith("//! Machines 1.0 for Horizon, made by horizon-port-neoforge"));
         c.yes("no unsafe code of its own", lib.contains("#![deny(unsafe_code)]"));
         c.yes("its Hooks declare each type for its blocks, with a Part",
-                lib.contains("let key = registrar.block_entity_type(id).blocks(blocks).build();") && lib.contains("registrar.block_entity_part(&key, Machine { id, block: ticker, transmitter, sided })"));
+                lib.contains("let key = registrar.block_entity_type(id).blocks(blocks).build();") && lib.contains("registrar.block_entity_part(&key, Machine { id, ticks, transmitter, sided })"));
         c.yes("what goes wrong said with the mod's id", lib.contains("eprintln!(\"[m] {id}: its part couldn't be attached: {e:?}\");"));
         c.yes("each recipe type declared once, its serializers registered raw",
                 lib.contains("if kinds.insert(kind) {\n                registrar.register_recipe_type(kind);") && lib.contains("registrar.register_raw_recipe_serializer(serializer, kind);"));
         c.yes("the translation private, so that what nothing reaches isn't built", lib.contains("#[allow(dead_code)]\nmod java;"));
-        c.yes("a Part that ticks only with its block", lib.contains("if self.block.is_some() {\n            event.ticks = true;"));
+        c.yes("a Part that ticks for its own blocks alone, by the one that stands there", lib.contains("if self.ticks.contains(&event.block") && lib.contains("ticks.iter().copied().find(|block| Some(*block) == state"));
+        String shares = SharesRust.module("m");
+        c.yes("energy and fluids offered to other mods, by side, and asked of theirs", lib.contains("shares::offered(registrar, &key);") && lib.contains("question.strip_prefix(\"power \")")
+                && lib.contains("question.strip_prefix(\"tank \")") && shares.contains("registrar.block_entity_capability(&mod_api::ENERGY, key, energy);")
+                && shares.contains("registrar.block_entity_capability(&mod_api::FLUIDS, key, fluids);") && shares.contains("namespace: \"m\","));
+        c.yes("what others moved done by the Java once no transaction may take it back", shares.contains("host.transaction_current().is_some()") && lib.contains("shares::moved(host);\n        take_handed("));
+        c.yes("none offered where the translation hasn't what says it", BridgeRust.shares(Map.of()).contains("pub const SHARES: bool = false;"));
         c.yes("the state there as the game serializes it", lib.contains("host.block_state_string(state)?"));
         c.yes("a property set as Level.setBlock does", lib.contains(".set_block_property_with("));
         String told = ToldRust.module("m");
@@ -218,7 +224,7 @@ final class SdkTest {
         c.yes("a click on a slot Horizon's menu has none of, done by the mod's menu", lib.contains("fn menu_button(&self, host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {")
                 && lib.contains("bridge::menu_clicked(uuid, number, carried, ") && lib.contains("*event.carried = if on_cursor.is_empty() { None } else { ItemStack::from_nbt(&*host, &on_cursor) };")
                 && lib.contains("player.give_stack(&mut *host, stack)"));
-        c.yes("for a block whose container names a menu type, or whose block entity ticks here", lib.contains("if !has && self.block.is_none() && !fills {"));
+        c.yes("for a block whose container names a menu type, or whose block entity ticks here", lib.contains("if !has && self.ticks.is_empty() && !fills {"));
         c.yes("a slot that takes none, or as many as the mod's menu slot holds", lib.contains("Some(0) => event.may_place = false,") && lib.contains("Some(n) => event.max_stack = n,"));
         c.yes("its screen as types.rs lays it out", lib.contains("let &(_, size, slots, inventory) = types::SCREENS.iter().find(|s| s.0 == event.block)?;"));
         c.yes("a gauge's energy read back from 8 data slots", lib.contains("if data.len() < 8 {") && lib.contains("Some((read(0), read(4)))"));
@@ -346,7 +352,7 @@ final class SdkTest {
         c.yes("a player's inventory Horizon's screens can't lay out: left out", String.valueOf(read.leftOut().get("m:odd")).contains("player's inventory where Horizon's screens can't"));
         c.yes("slots on top of one another, windows of the mod's: left out", String.valueOf(read.leftOut().get("m:windows")).contains("on top of one another"));
         c.same("the item slots of those without such a menu", Map.of("m:odd", 1, "m:bin", 1, "m:windows", 2, "m:side", 2), read.bare());
-        c.same("kept where the block entity ticks here", Map.of("m:bin", 1), SdkPack.menus(read, List.of(new SdkRust.Type("m:bin_type", List.of("m:bin"), "m:bin"), new SdkRust.Type("m:odd_type", List.of("m:odd"), null)), Set.of("m")).bare());
+        c.same("kept where the block entity ticks here", Map.of("m:bin", 1), SdkPack.menus(read, List.of(new SdkRust.Type("m:bin_type", List.of("m:bin"), List.of("m:bin")), new SdkRust.Type("m:odd_type", List.of("m:odd"), List.of())), Set.of("m")).bare());
         String withMenus = SdkRust.types(types, List.of(), List.of(), read.menus());
         c.yes("each container: its block, slot count and menu type", withMenus.contains("    (\"m:cube\", 2, \"m:cube_menu\"),\n"));
         c.yes("item slots without a menu: how many", SdkRust.types(types, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), SdkPack.ItemLooks.NONE, List.of(), List.of(), List.of(), Map.of("m:bin", 1))
@@ -355,7 +361,7 @@ final class SdkTest {
         c.yes("a slot not shown: None", withMenus.contains("&[None, None, Some([10.0, 10.0])]"));
         c.yes("the gauges", withMenus.contains("pub const GAUGES: &[(&str, [f32; 2])] = &[\n    (\"m:battery\", [55.0, 18.0]),\n];"));
         c.yes("each menu type once", withMenus.contains("pub const MENU_TYPES: &[&str] = &[\n    \"m:cube_menu\",\n    \"m:desk\",\n    \"m:factory_3\",\n    \"m:factory_5\",\n    \"m:miner\",\n    \"m:wide\",\n    \"mekanism:energy_cube\",\n];"));
-        SdkPack.Kept menusKept = SdkPack.menus(read, List.of(new SdkRust.Type("m:cube_type", List.of("m:cube"), "m:cube"), new SdkRust.Type("m:press_type", List.of("m:big_press", "m:press"), null)), Set.of("m"));
+        SdkPack.Kept menusKept = SdkPack.menus(read, List.of(new SdkRust.Type("m:cube_type", List.of("m:cube"), List.of("m:cube")), new SdkRust.Type("m:press_type", List.of("m:big_press", "m:press"), List.of())), Set.of("m"));
         c.same("the menus of the blocks that tick here", List.of("m:cube"), menusKept.menus().stream().map(Menus.Menu::block).toList());
         c.yes("one that doesn't tick here: left out", String.valueOf(menusKept.leftOut().get("m:press")).contains("doesn't tick here"));
         c.yes("one whose type isn't declared: left out", String.valueOf(menusKept.leftOut().get("m:battery")).contains("isn't declared"));
@@ -571,8 +577,8 @@ final class SdkTest {
             SdkPack.writeBlockItems(savedDir, facts);
             Map<String, String> blockItems = SdkPack.blockItems(savedDir.resolve(SdkPack.BLOCK_ITEMS));
             c.same("the mod's blocks' items, air's none", Map.of("m:cube", "m:cube", "m:pipe", "m:pipe_item"), blockItems);
-            c.same("the items of ticking types' blocks the content declares", List.of("m:cube"), SdkPack.placedItems(List.of(new SdkRust.Type("m:cube", List.of("m:cube", "m:pipe"), "m:cube"),
-                    new SdkRust.Type("m:idle", List.of("m:pipe"), null)), blockItems, Set.of("m:cube")));
+            c.same("the items of ticking types' blocks the content declares", List.of("m:cube"), SdkPack.placedItems(List.of(new SdkRust.Type("m:cube", List.of("m:cube", "m:pipe"), List.of("m:cube")),
+                    new SdkRust.Type("m:idle", List.of("m:pipe"), List.of())), blockItems, Set.of("m:cube")));
 
             // The items the content declares: its items, and its blocks but those whose `item` is false.
             Map<String, Path> declaring = new TreeMap<>();

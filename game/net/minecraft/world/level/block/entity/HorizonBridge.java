@@ -1546,6 +1546,52 @@ public final class HorizonBridge {
         return holds;
     }
 
+    /** What any block of the mod's gives through a side of it (Direction's number; -1: none in particular), as NeoForge's own callers ask it: by its place. */
+    private static <T> T given(net.neoforged.neoforge.capabilities.BlockCapability<T, net.minecraft.core.Direction> capability, int x, int y, int z, int side) {
+        return LEVEL.getCapability(capability, new BlockPos(x, y, z), side < 0 ? null : net.minecraft.core.Direction.values()[side]);
+    }
+
+    /**
+     * What another mod asks of its energy there: `what` 0, whether there is any (-1: none); 1, how much it holds; 2, the most; 3, so much given, how much of it would go in; 4, so much taken, how much
+     * would come out; 5 and 6, as 3 and 4, done.
+     */
+    public static int sideEnergy(int x, int y, int z, int side, int what, int amount) {
+        net.neoforged.neoforge.energy.IEnergyStorage energy = given(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.BLOCK, x, y, z, side);
+        if (energy == null) return -1;
+        return switch (what) {
+            case 0 -> 0;
+            case 1 -> energy.getEnergyStored();
+            case 2 -> energy.getMaxEnergyStored();
+            case 3, 5 -> energy.canReceive() ? energy.receiveEnergy(amount, what == 3) : 0;
+            default -> energy.canExtract() ? energy.extractEnergy(amount, what == 4) : 0;
+        };
+    }
+
+    /** Its tanks there, a line for each: its fluid ("-" for none, "?" for one with components, which Horizon's handlers aren't told of), how much, the most it holds. Null: it has none. */
+    public static String sideTanks(int x, int y, int z, int side) {
+        net.neoforged.neoforge.fluids.capability.IFluidHandler handler = given(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK, x, y, z, side);
+        if (handler == null) return null;
+        StringBuilder tanks = new StringBuilder();
+        for (int i = 0, n = handler.getTanks(); i < n; i++) {
+            net.neoforged.neoforge.fluids.FluidStack held = handler.getFluidInTank(i);
+            String name = held.isEmpty() ? "-" : held.isComponentsPatchEmpty() ? net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(held.getFluid()).toString() : "?";
+            tanks.append(name).append(' ').append(held.getAmount()).append(' ').append(handler.getTankCapacity(i)).append('\n');
+        }
+        return tanks.toString();
+    }
+
+    /** What another mod asks of them: `what` 0, whether that fluid may be in `tank`; 1, so much of it given, how much would go in; 2, taken, how much would come out; 3 and 4, as 1 and 2, done. */
+    public static int sideFluids(int x, int y, int z, int side, int what, int tank, String fluid, int amount) {
+        net.neoforged.neoforge.fluids.capability.IFluidHandler handler = given(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK, x, y, z, side);
+        net.minecraft.world.level.material.Fluid kind = net.minecraft.core.registries.BuiltInRegistries.FLUID.get(net.minecraft.resources.ResourceLocation.parse(fluid));
+        if (handler == null || kind == net.minecraft.world.level.material.Fluids.EMPTY || amount <= 0) return 0;
+        net.neoforged.neoforge.fluids.FluidStack stack = new net.neoforged.neoforge.fluids.FluidStack(kind, amount);
+        if (what == 0) return tank < handler.getTanks() && handler.isFluidValid(tank, stack) ? 1 : 0;
+        net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction action = what > 2 ? net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE
+                : net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.SIMULATE;
+        return what % 2 == 1 ? handler.fill(stack, action) : handler.drain(stack, action).getAmount();
+    }
+
     /** The slot looked at: what it holds now is what was seen of it. */
     public static void sawSlot(BlockEntity entity, net.minecraft.world.item.ItemStack[] seen, int slot) {
         seen[slot] = looked(entity).getStackInSlot(slot).copy();

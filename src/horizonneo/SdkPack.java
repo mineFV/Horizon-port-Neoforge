@@ -123,10 +123,9 @@ final class SdkPack {
             for (Object t : Json.array(Json.object(Json.parse(Files.readString(typesFile, StandardCharsets.UTF_8))).get("types"))) {
                 Map<String, Object> m = Json.object(t);
                 String type = Json.text(m, "id");
-                List<String> blocks = new ArrayList<>();
-                for (Object b : Json.array(m.get("blocks"))) if (b instanceof String s) blocks.add(s);
+                List<String> blocks = strings(m.get("blocks"));
                 String problem = claim(type, blocks, owned, declared);
-                if (problem == null) types.add(new SdkRust.Type(type, blocks, Json.text(m, "ticker")));
+                if (problem == null) types.add(new SdkRust.Type(type, blocks, strings(m.get("ticking"))));
                 else leftOut.add(new SdkRust.LeftOut(type, problem));
             }
         } catch (Json.Invalid e) {
@@ -145,6 +144,7 @@ final class SdkPack {
         sources.put(HereRust.FILE, HereRust.module(id).getBytes(StandardCharsets.UTF_8));
         sources.put(LooksRust.FILE, LooksRust.module(id).getBytes(StandardCharsets.UTF_8));
         sources.put(ToldRust.FILE, ToldRust.module(id).getBytes(StandardCharsets.UTF_8));
+        sources.put(SharesRust.FILE, SharesRust.module(id).getBytes(StandardCharsets.UTF_8));
         sources.put(EntitiesRust.FILE, EntitiesRust.text(id).getBytes(StandardCharsets.UTF_8));
         sources.put(SdkRust.LEVEL_DAT, SdkRust.levelDat().getBytes(StandardCharsets.UTF_8));
         copied.put(SdkRust.BRIDGE, bridge);
@@ -321,7 +321,7 @@ final class SdkPack {
             Files.deleteIfExists(partFile);
         }
 
-        long ticking = types.stream().filter(t -> t.ticker() != null).count();
+        long ticking = types.stream().filter(t -> !t.ticking().isEmpty()).count();
         out.println("Packed " + file + " and its folder " + folder + ": an SDK package for Horizon " + commit + " (game " + game + ").");
         out.println("  " + types.size() + " block entity type" + (types.size() == 1 ? "" : "s") + " declared, " + ticking + " ticked by the mod's own Java, translated"
                 + (leftOut.isEmpty() ? "" : "; " + leftOut.size() + " left out (src/types.rs says why)") + "; " + (resources.size() + content2.rewritten().size()) + " content files.");
@@ -379,7 +379,7 @@ final class SdkPack {
         Set<String> ticking = new TreeSet<>(), declared = new TreeSet<>();
         for (SdkRust.Type t : types) {
             declared.addAll(t.blocks());
-            if (t.ticker() != null) ticking.addAll(t.blocks());
+            ticking.addAll(t.ticking());
         }
         List<Menus.Menu> menus = new ArrayList<>();
         Map<String, String> leftOut = new TreeMap<>();
@@ -910,6 +910,12 @@ final class SdkPack {
         return out;
     }
 
+    private static List<String> strings(Object array) {
+        List<String> out = new ArrayList<>();
+        for (Object o : Json.array(array)) if (o instanceof String s) out.add(s);
+        return out;
+    }
+
     /**
      * The items whose placing hands their stack to the block entity they make (lib.rs's Placed part): the items, by
      * sdk/block_items.json, of the blocks of the types that tick here, that the content declares.
@@ -917,8 +923,7 @@ final class SdkPack {
     static List<String> placedItems(List<SdkRust.Type> types, Map<String, String> blockItems, Set<String> known) {
         Set<String> out = new TreeSet<>();
         for (SdkRust.Type t : types) {
-            if (t.ticker() == null) continue;
-            for (String block : t.blocks()) {
+            for (String block : t.ticking()) {
                 String item = blockItems.get(block);
                 if (item != null && known.contains(item)) out.add(item);
             }
