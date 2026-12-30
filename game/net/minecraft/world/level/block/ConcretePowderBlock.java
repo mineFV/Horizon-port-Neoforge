@@ -22,6 +22,6 @@ public class ConcretePowderBlock extends net.minecraft.world.level.block.Falling
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
         if (horizonOther()) return super.getStateForPlacement(p0);
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.ConcretePowderBlock.getStateForPlacement");
+        return net.minecraft.world.level.block.HorizonGameBlocks.stands(this, p0);
     }
 }

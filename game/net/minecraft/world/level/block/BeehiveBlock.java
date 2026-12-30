@@ -37,7 +37,7 @@ public class BeehiveBlock extends net.minecraft.world.level.block.BaseEntityBloc
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
         if (horizonOther()) return super.getStateForPlacement(p0);
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BeehiveBlock.getStateForPlacement");
+        return net.minecraft.world.level.block.HorizonGameBlocks.stands(this, p0);
     }
 
     public net.minecraft.world.level.block.state.BlockState playerWillDestroy(net.minecraft.world.level.Level p0, net.minecraft.core.BlockPos p1, net.minecraft.world.level.block.state.BlockState p2, net.minecraft.world.entity.player.Player p3) {

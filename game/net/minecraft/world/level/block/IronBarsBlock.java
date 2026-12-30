@@ -23,7 +23,7 @@ public class IronBarsBlock extends net.minecraft.world.level.block.CrossCollisio
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
         if (horizonOther()) return super.getStateForPlacement(p0);
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.IronBarsBlock.getStateForPlacement");
+        return net.minecraft.world.level.block.HorizonGameBlocks.stands(this, p0);
     }
 
     protected boolean skipRendering(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.block.state.BlockState p1, net.minecraft.core.Direction p2) {

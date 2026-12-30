@@ -282,7 +282,7 @@ final class SdkRust {
 
             use mod_api::command::{CommandArgumentValue, CommandSource};
             use mod_api::{
-                AffectNeighborsAfterRemovalEvent, AnvilUpdateEvent, AttachmentCodec, AttachmentType, BiomeSearch, BlockDropsEvent, BlockEntityDrawContext, BlockEntityItemError,
+                AffectNeighborsAfterRemovalEvent, AnvilUpdateEvent, BlockPos, PlacementContext, AttachmentCodec, AttachmentType, BiomeSearch, BlockDropsEvent, BlockEntityDrawContext, BlockEntityItemError,
                 BlockEntityPart, BlockEntityRef, BlockEntityRenderBoundingBoxEvent, BlockSide, ResourceHandler, Transaction, BlockEntitySubmitEvent, BakeModelLoaderEvent, CameraPoseEvent, Command, EntityInteractEvent, EntityInteractSpecificEvent, ItemTooltipEvent, LivingDropsEvent, MenuClickedEvent, ItemModelUpdateEvent, RegisterCommandsEvent, RegisterItemModelsEvent, RegisterModelLoadersEvent, RegisterSpecialModelRendererEvent, RunModCommandEvent, DispenseItemEvent, Dispensed, PlayerBreakSpeedEvent, ServerTickRateChangedEvent, InputKeyEvent, KeyAction, ClientInformationUpdatedEvent, MainHand, AttributeModifier, AttributeOperation, BreakBlockEvent, CanPerformActionEvent, EquipmentSlotGroup, HurtEnemyEvent, InventoryTickEvent, ItemAttributeModifierEvent,
                 ItemInteractMobEvent, LivingEntityUseItemFinishEvent, LivingEntityUseItemStartEvent, OnUseTickEvent, ReleaseUsingEvent, UseAnimation, UseAnimationEvent, UseDurationEvent, ChunkLoadEvent, ChunkSentEvent, ChunkUnloadEvent, ComputeFogColorEvent, RenderFogEvent, ClientResourcesReloadedEvent, RegisterEntityRenderersEvent,
                 RegisterRenderPipelinesEvent, RenderLevelStageEvent, BlockEntityTickEvent, BlockEntityTickReply, BlockEntityTicksEvent,
@@ -595,6 +595,7 @@ final class SdkRust {
                     };
                     read_burning(&*host);
                     if post {
+                        says::placed_none();
                         says::healed(host);
                     } else {
                         from_players(host);
@@ -2035,6 +2036,9 @@ final class SdkRust {
                 if let Some(about) = question.strip_prefix("store ") {
                     return Some(stored(host, level?, about)?.encode_utf16().collect());
                 }
+                if let Some(about) = question.strip_prefix("stands ") {
+                    return Some(stands(host, level?, about)?.encode_utf16().collect());
+                }
                 if let Some(about) = question.strip_prefix("power ") {
                     return Some(shares::powered(host, level?, about)?.encode_utf16().collect());
                 }
@@ -3302,6 +3306,32 @@ final class SdkRust {
                 Some(moved.unwrap_or_else(|tried| tried).to_string())
             }
 
+            /// How Horizon's own would put a block of the mod's there, by the game's block it is declared like (HorizonGameBlocks.stands: "stands BLOCK X Y Z FACE", where it was clicked, whether from
+            /// inside, how the player is turned, whether they crouch, whether what was clicked gives way, what they hold): its state, "-" when it wouldn't go there.
+            fn stands(host: &mut dyn ServerHost, level: LevelRef, about: &str) -> Option<String> {
+                let words: Vec<&str> = about.split(' ').collect();
+                let [block, x, y, z, face, hx, hy, hz, inside, yaw, pitch, crouching, replaces, item] = words[..] else {
+                    return None;
+                };
+                let key = host.block_state_id(block)?.block();
+                let pos: [i32; 3] = [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?];
+                let face = face.parse::<usize>().ok()?;
+                let to = *[[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]].get(face)?;
+                let face = *FACES.get(face)?;
+                let item = Identifier::try_from(item.to_string()).ok().and_then(|id| host.item_key(&id));
+                let mut context = PlacementContext::new(BlockPos { x: pos[0], y: pos[1], z: pos[2] }, face, item);
+                let clicked = if replaces == "true" { pos } else { [pos[0] - to[0], pos[1] - to[1], pos[2] - to[2]] };
+                context.hit_pos = BlockPos { x: clicked[0], y: clicked[1], z: clicked[2] };
+                context.hit = [hx.parse().ok()?, hy.parse().ok()?, hz.parse().ok()?];
+                context.inside = inside == "true";
+                context.yaw = yaw.parse().ok()?;
+                context.pitch = pitch.parse().ok()?;
+                context.sneaking = crouching == "true";
+                context.replace_clicked = replaces == "true";
+                let state = level.state_for_placement(host, key, &context).ok()?;
+                Some(state.and_then(|state| host.block_state_string(state)).map_or("-".to_string(), without_arms))
+            }
+
             /// A stack a player throws before them ("drop uuid thrown snbt", `thrown` whether it is known to be theirs): whether it was.
             fn drop_stack(host: &mut dyn ServerHost, about: &str) -> Option<bool> {
                 let (uuid, rest) = about.split_once(' ')?;
@@ -3571,6 +3601,7 @@ final class SdkRust {
             /// 2 the item on it, 3 in the air): the mod's Java does it, given them as they are and all they have, and what it changed
             /// of that is written back. None where it can't say: Horizon's own goes on.
             fn item_used(host: &mut dyn ServerHost, how: i32, player: u128, hand: Hand, at: [i32; 3], hit: Option<&BlockHit>) -> Option<InteractionResult> {
+                says::placed_none();
                 let who = host.player(player)?;
                 let dimension = host.dimension();
                 let level = host.level(dimension)?;

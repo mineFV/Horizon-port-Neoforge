@@ -29,7 +29,7 @@ public class RepeaterBlock extends net.minecraft.world.level.block.DiodeBlock {
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
         if (horizonOther()) return super.getStateForPlacement(p0);
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.RepeaterBlock.getStateForPlacement");
+        return net.minecraft.world.level.block.HorizonGameBlocks.stands(this, p0);
     }
 
     public void animateTick(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.util.RandomSource p3) {

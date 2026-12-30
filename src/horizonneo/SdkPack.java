@@ -264,6 +264,14 @@ final class SdkPack {
                 why.add(n + " can't be read: " + e.getMessage());
             }
         }
+        // What a block or an item is declared like is named as Horizon's game names it: one it hasn't would keep the game from starting.
+        Set<String> declaring = new TreeSet<>(resources.keySet());
+        declaring.addAll(made.keySet());
+        declaring.removeIf(n -> !n.matches("data/[^/]+/horizon/(block|item)/.+\\.json"));
+        for (String n : declaring) {
+            String text = made.containsKey(n) ? new String(made.get(n), StandardCharsets.UTF_8) : Files.readString(resources.get(n), StandardCharsets.UTF_8), now = ServerTags.renamed(text);
+            if (!now.equals(text)) made.put(n, now.getBytes(StandardCharsets.UTF_8));
+        }
         why.addAll(contentProblems(resources, owned));
         Set<String> folded = new HashSet<>();
         Set<String> names = new LinkedHashSet<>();
@@ -667,7 +675,9 @@ final class SdkPack {
             new String[] {"getBlockPathType", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Mob;)Lnet/minecraft/world/level/pathfinder/PathType;"},
             new String[] {"getExpDrop", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/item/ItemStack;)I"},
             new String[] {"rotate", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/Rotation;)Lnet/minecraft/world/level/block/state/BlockState;"},
-            new String[] {"canSurvive", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z"});
+            new String[] {"canSurvive", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z"},
+            // (which way it faces as it is put down: says.rs, state_for_placement)
+            new String[] {"getStateForPlacement", "(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/level/block/state/BlockState;"});
     static final int SKIPS = 1 << 4, SHINES = 1 << 7;
 
     /** What a block of the mod's does when the game has it do something (blocks.rs); each a bit of ItemLooks.does, by any of its methods. */

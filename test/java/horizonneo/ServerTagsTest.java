@@ -110,6 +110,8 @@ final class ServerTagsTest {
         } finally {
             Checks.delete(dir);
         }
+        c.same("an id the game changed, wherever a file names it", "{\"template\":\"minecraft:iron_chain\",\"sounds\":\"minecraft:chain_command_block\"}",
+                ServerTags.renamed("{\"template\":\"minecraft:chain\",\"sounds\":\"minecraft:chain_command_block\"}"));
         System.exit(c.done());
     }
 }

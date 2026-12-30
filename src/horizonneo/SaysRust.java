@@ -412,7 +412,8 @@ final class SaysRust {
             impl BlockPart for Says {
                 /// The state it is put there in, as its own code gave it when its item was used (Block.getStateForPlacement: which way it faces).
                 fn state_for_placement(&self, _: &dyn LevelHost, event: &mut StateForPlacementEvent<'_>) -> Option<Option<BlockState>> {
-                    let (at, state) = lock(&PLACED).take()?;
+                    // Asked more than once for one block put down (whether it may go there, then as it goes): the answer holds until something else is used (placed_none).
+                    let (at, state) = (*lock(&PLACED))?;
                     let there = event.context.pos;
                     (at == [there.x, there.y, there.z] && state.block() == event.state.block()).then_some(Some(state))
                 }
@@ -558,6 +559,11 @@ final class SaysRust {
 
             pub fn places(host: &dyn Host, at: [i32; 3], state: &str) {
                 *lock(&PLACED) = host.block_state_id(&crate::ours(state)).map(|state| (at, state));
+            }
+
+            /// What was used is done with.
+            pub fn placed_none() {
+                *lock(&PLACED) = None;
             }
 
             /// The mod's blocks that are turned their own way, as Horizon knows them; each of their states that is another once turned, by a quarter, a half and three quarters.

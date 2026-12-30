@@ -48,7 +48,7 @@ public class AmethystClusterBlock extends net.minecraft.world.level.block.Amethy
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {
         if (horizonOther()) return super.getStateForPlacement(p0);
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.AmethystClusterBlock.getStateForPlacement");
+        return net.minecraft.world.level.block.HorizonGameBlocks.stands(this, p0);
     }
 
     protected net.minecraft.world.level.material.FluidState getFluidState(net.minecraft.world.level.block.state.BlockState p0) {

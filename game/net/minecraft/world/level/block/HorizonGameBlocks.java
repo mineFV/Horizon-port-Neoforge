@@ -281,6 +281,21 @@ public final class HorizonGameBlocks {
         return state;
     }
 
+    /**
+     * The state one of the game's classes puts a block in as it is placed (Block.getStateForPlacement: which way a door opens, how a fence joins), for a mod's block of that class: Horizon's own says it, by
+     * the game's block the mod's is declared like. Null: it doesn't go there. Refused where no world answers (a client's).
+     */
+    public static BlockState stands(Block block, net.minecraft.world.item.context.BlockPlaceContext context) {
+        net.minecraft.core.BlockPos at = context.getClickedPos();
+        net.minecraft.world.phys.Vec3 hit = context.getClickLocation();
+        net.minecraft.world.entity.player.Player player = context.getPlayer();
+        String told = HorizonWorld.ask(context.getLevel(), "stands " + block.horizonId() + " " + at.getX() + " " + at.getY() + " " + at.getZ() + " " + context.getClickedFace().ordinal() + " " + hit.x + " " + hit.y + " " + hit.z
+                + " " + context.isInside() + " " + context.getRotation() + " " + (player == null ? 0 : player.getXRot()) + " " + context.isSecondaryUseActive() + " " + context.replacingClickedOnBlock()
+                + " " + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(context.getItemInHand().getItem()));
+        if (told == null || told.isEmpty()) throw net.minecraft.HorizonRefused.of(block.getClass().getName() + ".getStateForPlacement, as the game's class has it");
+        return told.equals("-") ? null : state(told);
+    }
+
     /** The states of a block of the game's as Horizon says them now: one made while no world answered gets its own; as it was while none does. */
     static synchronized void restate(Block block) {
         String said = HorizonWorld.states(String.valueOf(block.horizonId()));

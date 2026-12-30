@@ -132,6 +132,26 @@ final class DeclarationsTest {
         } finally {
             Checks.delete(dir);
         }
+        // One the carry declared like a door of the game's, which slides: its own shapes, those of its collision apart; another like it left as it is.
+        Path shaped = Files.createTempDirectory("reshape-test-");
+        try {
+            List<Object> thin = List.of(List.of(0.0, 0.0, 0.0, 1.0, 1.0, 0.25)), middle = List.of(List.of(0.0, 0.0, 0.5, 1.0, 1.0, 0.75));
+            Map<String, Object> closed = state(0, false, Map.of(), thin, thin, false), open = state(0, false, Map.of(), thin, thin, false);
+            Map<String, Object> door = Map.of("properties", Map.of("open", List.of("true", "false")), "default", "open=false", "states", Map.of("open=false", closed, "open=true", open));
+            Map<String, Object> slides = Map.of("properties", Map.of("open", List.of("true", "false")), "default", "open=false",
+                    "states", Map.of("open=false", state(0, false, Map.of(), middle, middle, false), "open=true", state(0, false, Map.of(), middle, List.of(), false)));
+            Path folder = Files.createDirectories(shaped.resolve("data/m/horizon/block"));
+            for (String name : List.of("slides", "same")) Files.writeString(folder.resolve(name + ".json"), "{\"template\":\"minecraft:oak_door\"}", StandardCharsets.UTF_8);
+            c.same("the one whose shapes are its own", java.util.Set.of("m:slides"),
+                    Declarations.reshape(Map.of("blocks", Map.of("minecraft:oak_door", door, "m:slides", slides, "m:same", door)), shaped, List.of()));
+            Map<String, Object> written = read(folder.resolve("slides.json"));
+            c.same("its outline, one for all its states", "{default=[[0, 0, 0.5, 1, 1, 0.75]]}", String.valueOf(roundNumbers(written.get("shapes"))));
+            c.yes("its collision, none once open", String.valueOf(roundNumbers(written.get("collision_shapes"))).contains("true=[]"));
+            c.same("the other as it was", "{template=minecraft:oak_door}", String.valueOf(read(folder.resolve("same.json"))));
+        } finally {
+            Port.delete(shaped);
+        }
+
         System.exit(c.done());
     }
 

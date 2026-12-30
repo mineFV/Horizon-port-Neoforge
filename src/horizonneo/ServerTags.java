@@ -43,6 +43,12 @@ final class ServerTags {
     /** The ids Minecraft changed since 1.21.1 (horizon-port-pack's RENAMED_IDS, carry.rs at a21f8a3). */
     private static final Map<String, String> RENAMED = Map.of("minecraft:chain", "minecraft:iron_chain");
 
+    /** A file's text, those ids in it as they are now. */
+    static String renamed(String text) {
+        for (Map.Entry<String, String> e : RENAMED.entrySet()) text = text.replace("\"" + e.getKey() + "\"", "\"" + e.getValue() + "\"");
+        return text;
+    }
+
     /** One jar's tags: by registry then id, each file's JSON; and the files of a form this doesn't read. */
     private record Tags(Map<String, Map<String, Map<String, Object>>> tags, Set<String> unread) {}
 

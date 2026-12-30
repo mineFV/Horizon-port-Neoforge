@@ -324,6 +324,56 @@ final class Declarations {
         return null;
     }
 
+    /**
+     * The blocks the carry declared like one of the game's, which its class and its states are those of, given the shapes the facts have of them where those are others (a door that slides, a platform in
+     * a plank's place): the carry says so, and leaves the game's. Which ones.
+     */
+    static java.util.Set<String> reshape(Map<String, Object> facts, Path carried, Collection<String> own) throws IOException {
+        Map<String, Object> all = Json.object(facts.get("blocks"));
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        for (Map.Entry<String, Object> e : new TreeMap<>(all).entrySet()) {
+            String id = e.getKey();
+            int colon = id.indexOf(':');
+            Path at = carried.resolve("data").resolve(id.substring(0, colon)).resolve("horizon/block").resolve(id.substring(colon + 1) + ".json");
+            if (own.contains(id) || !Files.isRegularFile(at)) continue;
+            Map<String, Object> file;
+            try {
+                file = new LinkedHashMap<>(Json.object(Json.parse(Files.readString(at, StandardCharsets.UTF_8))));
+            } catch (Json.Invalid wrong) {
+                throw new IOException(at + " isn't JSON: " + wrong.getMessage());
+            }
+            Map<String, Object> b = Json.object(e.getValue()), states = Json.object(b.get("states")), like = ordered(Json.object(Json.object(all.get(String.valueOf(file.get("template")))).get("states")));
+            if (like.isEmpty() || states.isEmpty() || file.containsKey("shapes") || file.containsKey("collision_shapes")) continue;
+            Map<String, Object> mine = ordered(states);
+            if (!like.keySet().containsAll(mine.keySet())) continue;
+            boolean outline = differ(mine, like, "outline"), collision = differ(mine, like, "collision");
+            if (!outline && !collision) continue;
+            Map<String, List<String>> properties = new LinkedHashMap<>();
+            Json.object(b.get("properties")).forEach((name, values) -> properties.put(name, Json.array(values).stream().map(String::valueOf).toList()));
+            Map<List<List<Double>>, List<List<Double>>> fewer = new java.util.HashMap<>();
+            String first = String.valueOf(b.get("default"));
+            if (outline) file.put("shapes", java.util.Objects.requireNonNullElse(shapes(states, properties, first, "outline", fewer, new ArrayList<>()), Map.of("default", CUBE)));
+            // A declared outline would be its collision too.
+            if (collision || outline && !sameShapes(states, "collision", "outline")) {
+                file.put("collision_shapes", java.util.Objects.requireNonNullElse(shapes(states, properties, first, "collision", fewer, new ArrayList<>()), Map.of("default", CUBE)));
+            }
+            Files.writeString(at, Json.write(file), StandardCharsets.UTF_8);
+            out.add(id);
+        }
+        return out;
+    }
+
+    /** A block's states by their values in the names' order, whatever order the facts give them in. */
+    private static Map<String, Object> ordered(Map<String, Object> states) {
+        Map<String, Object> out = new TreeMap<>();
+        states.forEach((state, facts) -> out.put(java.util.Arrays.stream(state.split(",")).sorted().collect(java.util.stream.Collectors.joining(",")), facts));
+        return out;
+    }
+
+    private static boolean differ(Map<String, Object> states, Map<String, Object> like, String shape) {
+        return states.entrySet().stream().anyMatch(s -> !boxes(Json.array(Json.object(s.getValue()).get(shape))).equals(boxes(Json.array(Json.object(like.get(s.getKey())).get(shape)))));
+    }
+
     /** How many boxes Horizon takes for a shape. */
     private static final int BOXES = 16;
 
