@@ -1218,6 +1218,9 @@ What a text does when it is clicked and what it shows under the mouse (2026-12-3
 Five events more (2026-12-30; events.rs, HorizonTold): a stack's whole tooltip, what one who dies leaves, a block hit, an item used in the air, a being used. What the first two hold is a list the mod changes: what of it the mod leaves is told by its
 place, so that nothing of Horizon's own is lost on the way. Of a block hit, Horizon takes one answer for the block and the digging: a click whose digging the mod refuses is refused whole.
 
+Another mod's block (2026-12-30): its energy and its tanks, asked of Horizon's own handlers (HorizonBlockEnergy, HorizonBlockFluids: "power", "tank"), whatever made that mod. Horizon's handlers don't say whether they take or give at all: one that is full, or empty, might.
+A fluid with components goes neither in nor out. What a block entity tells the clients as it changes goes by its own packet (getUpdatePacket, onDataPacket), as its chunk's by getUpdateTag. What a fence never joins (Block.isExceptionForConnection); one neighbour told (Level.neighborChanged).
+
 What isn't here, and what it costs: BlockPos's getCenter and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),
 TagType, ResourceLocation's codecs and its readers (StringReader), ByIdMap.sparse. A call to one isn't translated; and when a virtual call through a wider type (Object, List...) may reach
