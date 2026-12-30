@@ -26,6 +26,10 @@ final class EndermenTest {
         yes("the mod's own", blocks.equals(Set.of("m:wall", "m:glass")));
         yes("a tag among them said", notes.size() == 1 && notes.get(0).contains("#m:walls"));
         yes("the table", Endermen.table(blocks).contains("pub const BARE: &[&str] = &[\n    \"m:glass\",\n    \"m:wall\",\n];"));
+        // Nothing is left behind.
+        try (java.util.stream.Stream<Path> all = Files.walk(folder)) {
+            for (Path one : all.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(one);
+        }
         System.exit(failed > 0 ? 1 : 0);
     }
 
