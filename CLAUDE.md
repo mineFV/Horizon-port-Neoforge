@@ -89,7 +89,7 @@ Elsewhere: `HORIZON_TOOLS` (or `--horizon-tools`) names the tools' folder.
 bash build.sh                 # build/horizon-port-neoforge.jar; warnings are errors
 bash test/run-test.sh         # builds, writes the fixture, runs everything; ends with "Everything passed."
 java -jar build/horizon-port-neoforge.jar --help
-scripts/port.sh Mod.jar       # what a person runs: fetches Horizon's source and a NeoForge server into work/, then dump, port and pack
+scripts/port.sh Mod.jar [Library.jar ...]   # what a person runs: fetches Horizon's source and a NeoForge server into work/, then dump, port and pack
 ```
 
 The tool's commands: `metadata`, `analyze`, `dump`, `port`, `pack`, `standins` (the game's stand-ins against a server's classes and answers), `translate` (`--server`: a NeoForge server's libraries, for the game's supertypes; `--blockers`: `blockers.md`, which missing pieces alone would bring the most methods in, an estimate: choose the next stand-ins by it, not by translation.md's first reasons). The tests that
@@ -131,6 +131,7 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
 | `Main` | The command line |
 | `ModJar`, `ModsToml`, `NeoForgeFrontend`, `ModInfo` | Reading `META-INF/neoforge.mods.toml` |
 | `ClassData`, `Analyzer`, `Analysis`, `BusFacts` | `analyze`: listeners, registries, configs, Mixins, read from class files without decompiling |
+| `Join` | `join`: several mods in one jar, as NeoForge lets a jar hold several, which `dump`, `port` and `pack` then take as any other (2026-12-30). Each is loaded in its turn (`ModsToml.loading`; `jexport_mod`; HorizonBridge.capabilities goes over ModList.horizonMods), its content carried apart (`Join.apart`: Horizon's tool takes one mod's) and put together under the package's `namespaces`. A mod can call the libraries joined with it; small mods carry the library model once. Three in one package answer as NeoForge's, block by block; eight of 2,183 blocks make one |
 | `Port`, `Porting` | `port`: the whole conversion, in a temporary folder that is always deleted; PORTING.md, what the bundle says of itself |
 | `Declarations` | Blocks the carry left out, declared from the facts on a plain template with state properties of their own |
 | `Content`, `HorizonTools` | The jar's data and assets as a content mod, through Horizon's own tools |
@@ -895,6 +896,10 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
 - **Play one plan in both games** (2026-12-30; essais/tools: same.sh, same.py): each block of a mod put down every way, in rows and corners, used, powered, its support taken, then its machines at work tick for tick, first in a NeoForge server by a
   fake player, then in Horizon by the player, their answers compared. Two minutes a mod, nothing written for it; the first three mods of a pack showed that a block entity type made by seven blocks never ticked, which no test had. A server's level with nobody in it stops
   its block entities after 300 ticks, and mods' networks live by the server's own tick events: the plan's keeps it awake and fires them.
+- **A block's own state as it is put down is asked more than once** (2026-12-30; says.rs, state_for_placement): Horizon asks it to see whether the block may go there, then as it goes. Answered the first time alone, every block of eight mods faced north. What answers a hook
+  once must hold for as long as the thing asked about lasts.
+- **A block on the game's own template keeps the game's shapes unless told** (Declarations.reshape): the carry says "shapes differ" and leaves them; a door that slides couldn't be clicked shut. What one of the game's classes does beside (how a door stands as it is placed) is Horizon's own to say
+  for a mod's class above it (HorizonGameBlocks.stands).
 - **Two mods in one game are two programs**: what one asks of the other goes through Horizon. Anything NeoForge lets mods share (energy, fluids, items, tags, recipes) needs both its ways written, and a test with two packages.
 - **What a mod's report says is left may be its author's alone** (2026-12-30): of what refused in eight small mods of a pack, nearly all was the making of their own files (GatherDataEvent, recipes' and models' builders), which no game runs. Without it, 43 of 483
   mods lacked nothing, and 211 a tenth at most. Translate the closest and read why each instruction refuses (essais/tools: pack_try.sh, pack_why.py) before writing what a count of names asks for.
