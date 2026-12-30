@@ -20,7 +20,7 @@ final class SaysRust {
             use std::sync::{Mutex, MutexGuard, OnceLock};
 
             use mod_api::{
-                AnalogOutputEvent, BlockKey, BlockPart, BlockPathTypeEvent, BlockSignalEvent, BlockState, ClientHost, CloneItemStackEvent, Compound, DamageItemEvent, Direction, EndermanAngerEvent, EquipmentSlot, ExplosionResistanceEvent,
+                AnalogOutputEvent, BlockKey, BlockPart, BlockPathTypeEvent, BlockSignalEvent, BlockState, ClientHost, CloneItemStackEvent, Compound, DamageItemEvent, Direction, EndermanAngerEvent, EquipmentSlot, ExplosionResistanceEvent, FireOddsEvent,
                 Hand, HasAnalogOutputEvent, Host, HostBlockStates, HostSide, IsNotReplaceableByPickActionEvent, ItemDecorationsEvent, IsPathfindableEvent, IsPiglinCurrencyEvent, IsSignalSourceEvent, ItemStack, LeftClickBlockEvent, LevelDimension, LevelHost, LightEmissionEvent,
                 LivingDamagePostEvent, LivingIncomingDamageEvent, LivingDeathEvent, LivingRef, MakesPiglinsNeutralEvent, PathComputationType, PathType, PlayerBreakSpeedEvent, PlayerHarvestCheckEvent, PlayerRef, RotateEvent, ServerHost, ShouldCauseBlockBreakResetEvent,
                 ShouldCauseReequipAnimationEvent, ShouldRedstoneWireConnectToEvent, StateForPlacementEvent, StructureRotation, Tag, WorldgenHost,
@@ -416,6 +416,14 @@ final class SaysRust {
                     let (at, state) = (*lock(&PLACED))?;
                     let there = event.context.pos;
                     (at == [there.x, there.y, there.z] && state.block() == event.state.block()).then_some(Some(state))
+                }
+
+                /// How it burns (getFireSpreadSpeed, getFlammability): as the mod said, or not at all; its template's own odds aren't its. Asked for each state once: hundreds of times a fire's tick.
+                fn fire_odds(&self, host: &dyn LevelHost, event: &mut FireOddsEvent) -> Option<(i32, i32)> {
+                    static KNOWN: Looked<Option<i32>> = Looked::new();
+                    let state = text_of(host, event.state)?;
+                    let odds = KNOWN.get(state.clone(), || number(bridge::event("block_burns", of_block(&state, [0; 3]), &mut |question: &[u16]| crate::read(host, question))))?;
+                    Some((odds / 1000, odds % 1000))
                 }
 
                 /// Whether comparators read it (hasAnalogOutputSignal), and what they do (getAnalogOutputSignal).

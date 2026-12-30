@@ -2036,6 +2036,14 @@ final class SdkRust {
                 if let Some(about) = question.strip_prefix("store ") {
                     return Some(stored(host, level?, about)?.encode_utf16().collect());
                 }
+                if let Some(about) = question.strip_prefix("survives ") {
+                    let words: Vec<&str> = about.splitn(4, ' ').collect();
+                    let [x, y, z, state] = words[..] else {
+                        return None;
+                    };
+                    let state = host.block_state_id(&ours(state))?;
+                    return Some(level?.can_survive(&*host, [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?], state).ok()?.to_string().encode_utf16().collect());
+                }
                 if let Some(about) = question.strip_prefix("stands ") {
                     return Some(stands(host, level?, about)?.encode_utf16().collect());
                 }

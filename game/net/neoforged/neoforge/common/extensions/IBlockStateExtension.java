@@ -33,6 +33,16 @@ public interface IBlockStateExtension {
         return state.getBlock().getWeakChanges(state, level, pos);
     }
 
+    default int getFlammability(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction face) {
+        net.minecraft.world.level.block.state.BlockState state = (net.minecraft.world.level.block.state.BlockState) this;
+        return state.getBlock().getFlammability(state, level, pos, face);
+    }
+
+    default int getFireSpreadSpeed(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction face) {
+        net.minecraft.world.level.block.state.BlockState state = (net.minecraft.world.level.block.state.BlockState) this;
+        return state.getBlock().getFireSpreadSpeed(state, level, pos, face);
+    }
+
     default boolean isFlammable(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction face) {
         net.minecraft.world.level.block.state.BlockState state = (net.minecraft.world.level.block.state.BlockState) this;
         return state.getBlock().isFlammable(state, level, pos, face);

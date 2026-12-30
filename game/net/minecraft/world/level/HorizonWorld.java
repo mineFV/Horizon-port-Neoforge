@@ -649,11 +649,13 @@ public final class HorizonWorld {
         return sky && dimensionType(level).hasSkyLight() && pos.getY() >= heights(level)[0] ? 15 : 0;
     }
 
-    /** The game time of Horizon's world ("time": its ticks, as Horizon counts the game's). */
+    private static volatile long lastTime = -1;
+
+    /** The game time of Horizon's world ("time": its ticks, as Horizon counts the game's); where the world can only be looked at (a block's shape asked for), as it was last told, this tick or the one before. */
     public static long gameTime() {
         String answer = ask("time");
-        if (answer == null) throw new IllegalStateException("no world answers for the time");
-        return Long.parseLong(answer);
+        if (answer == null && lastTime < 0) throw new IllegalStateException("no world answers for the time");
+        return answer == null ? lastTime : (lastTime = Long.parseLong(answer));
     }
 
     /** Whether the chunk at chunk coordinates is in Horizon's world ("loaded x z": "true" or "false"). */

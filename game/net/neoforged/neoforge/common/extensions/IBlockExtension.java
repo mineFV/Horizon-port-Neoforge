@@ -103,9 +103,19 @@ public interface IBlockExtension {
         if (state.getBlock().horizonOther() && String.valueOf(state.getBlock().horizonId()).equals("minecraft:tnt")) net.minecraft.world.level.HorizonWorld.lightTnt(level, pos, igniter);
     }
 
-    /** Observed on each state of the game's (HorizonFire); a mod's own burns when it says so. */
+    /** The odds it goes by once it burns (observed on each state of the game's: HorizonFire); a mod's own as it said them. */
+    default int getFlammability(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction direction) {
+        return net.minecraft.world.level.block.HorizonFire.burnsBy(state);
+    }
+
+    /** The odds it takes fire by. */
+    default int getFireSpreadSpeed(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction direction) {
+        return net.minecraft.world.level.block.HorizonFire.ignites(state);
+    }
+
+    /** Whether it goes by any (observed on each state of the game's); a mod's own burns when it says so. */
     default boolean isFlammable(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction direction) {
-        return net.minecraft.world.level.block.HorizonFire.burns(state);
+        return state.getFlammability(level, pos, direction) > 0;
     }
 
     /** Whether a soil bears a plant, whatever the plant says: none of the game's own says (compared: probe/PlantProbe). */

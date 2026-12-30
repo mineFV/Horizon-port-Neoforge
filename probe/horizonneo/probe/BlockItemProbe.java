@@ -429,6 +429,24 @@ final class BlockItemProbe {
      */
     static void joined() {
         p("block exceptions", () -> Block.isExceptionForConnection(LEAVES.get().defaultBlockState()));
+        // How the mod's own burns: not at all, then by the odds it gave; the state and the level aren't looked at.
+        p("block burns", () -> {
+            var state = LEAVES.get().defaultBlockState();
+            var fire = (net.minecraft.world.level.block.FireBlock) net.minecraft.world.level.block.Blocks.FIRE;
+            net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(1, 2, 3);
+            net.minecraft.core.Direction up = net.minecraft.core.Direction.UP;
+            String before = state.getFireSpreadSpeed(null, at, up) + " " + state.getFlammability(null, at, up) + " " + state.isFlammable(null, at, up);
+            fire.setFlammable(LEAVES.get(), 7, 9);
+            var wet = state.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true);
+            String after = before + ", " + state.getFireSpreadSpeed(null, at, up) + " " + state.getFlammability(null, at, up) + " " + state.isFlammable(null, at, up) + ", wet " + wet.getFireSpreadSpeed(null, at, up) + " "
+                    + wet.getFlammability(null, at, up) + " " + wet.isFlammable(null, at, up);
+            try {
+                fire.setFlammable(net.minecraft.world.level.block.Blocks.AIR, 1, 1);
+                return after + " taken";
+            } catch (IllegalArgumentException e) {
+                return after + " " + e.getMessage();
+            }
+        });
     }
 
     /** Whether a change is heard through a solid block (NeoForge's getWeakChanges): a block of the mod's, its own, the game's, each asked with nothing around. */

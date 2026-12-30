@@ -296,6 +296,13 @@ public final class HorizonGameBlocks {
         return told.equals("-") ? null : state(told);
     }
 
+    /** Whether one of the game's classes lets a block stay where it is (BlockBehaviour.canSurvive: a door on what bears it), for a mod's block of that class: Horizon's own says it, as `stands`. */
+    public static boolean survives(BlockState state, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos) {
+        String told = HorizonWorld.ask(level, "survives " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " " + text(state));
+        if (told == null || told.isEmpty()) throw net.minecraft.HorizonRefused.of(state.getBlock().getClass().getName() + ".canSurvive, as the game's class has it");
+        return told.equals("true");
+    }
+
     /** The states of a block of the game's as Horizon says them now: one made while no world answered gets its own; as it was while none does. */
     static synchronized void restate(Block block) {
         String said = HorizonWorld.states(String.valueOf(block.horizonId()));

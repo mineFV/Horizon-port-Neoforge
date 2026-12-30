@@ -678,6 +678,8 @@ final class SdkPack {
             new String[] {"canSurvive", "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z"},
             // (which way it faces as it is put down: says.rs, state_for_placement)
             new String[] {"getStateForPlacement", "(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/level/block/state/BlockState;"});
+    /** The last but one, for every block of the mod's: how it burns is its Java's to say (says.rs, fire_odds), or it would burn as its template does. */
+    static final int BURNS = 1 << 14;
     static final int SKIPS = 1 << 4, SHINES = 1 << 7;
 
     /** What a block of the mod's does when the game has it do something (blocks.rs); each a bit of ItemLooks.does, by any of its methods. */
@@ -802,7 +804,7 @@ final class SdkPack {
             if (namespace(e.getKey()).equals("minecraft") || !(e.getValue() instanceof Map<?, ?> b) || !(b.get("class") instanceof List<?> chain) || chain.isEmpty()) continue;
             int used = 0;
             for (int i = 0; i < BLOCK_USES.size(); i++) if (declares(classes, String.valueOf(chain.get(0)).replace('.', '/'), BLOCK_USES.get(i)[0], BLOCK_USES.get(i)[1])) used |= 1 << i;
-            if (used != 0) blocks.put(e.getKey(), used);
+            blocks.put(e.getKey(), used | BURNS);
             int done = does(classes, chain, template(content, e.getKey(), all));
             if (done != 0) does.put(e.getKey(), done);
         }

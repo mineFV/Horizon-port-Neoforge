@@ -109,6 +109,9 @@ final class HorizonSays {
                 yield new CompoundTag();
             }
             case "block_compared" -> yes(state.hasAnalogOutputSignal());
+            // How it burns: the odds it takes fire by, and those it goes by, in thousands and units.
+            case "block_burns" -> number(Math.clamp(state.getFireSpreadSpeed(level, pos, net.minecraft.core.Direction.UP), 0, 999) * 1000
+                    + Math.clamp(state.getFlammability(level, pos, net.minecraft.core.Direction.UP), 0, 999));
             case "block_output" -> number(state.getAnalogOutputSignal(level, pos));
             case "block_connects" -> yes(state.canRedstoneConnectTo(level, pos, side(about, "side")));
             case "block_powers" -> yes(state.isSignalSource());

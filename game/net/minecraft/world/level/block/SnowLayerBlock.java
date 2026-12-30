@@ -34,7 +34,7 @@ public class SnowLayerBlock extends net.minecraft.world.level.block.Block {
 
     protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {
         if (horizonOther()) return super.canSurvive(p0, p1, p2);
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.SnowLayerBlock.canSurvive");
+        return net.minecraft.world.level.block.HorizonGameBlocks.survives(p0, p1, p2);
     }
 
     public net.minecraft.world.level.block.state.BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext p0) {

@@ -44,7 +44,7 @@ public class BubbleColumnBlock extends net.minecraft.world.level.block.Block imp
 
     protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {
         if (horizonOther()) return super.canSurvive(p0, p1, p2);
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.BubbleColumnBlock.canSurvive");
+        return net.minecraft.world.level.block.HorizonGameBlocks.survives(p0, p1, p2);
     }
 
     protected void entityInside(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.Level p1, net.minecraft.core.BlockPos p2, net.minecraft.world.entity.Entity p3) {

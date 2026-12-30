@@ -30,7 +30,7 @@ public class GrindstoneBlock extends net.minecraft.world.level.block.FaceAttache
 
     protected boolean canSurvive(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.LevelReader p1, net.minecraft.core.BlockPos p2) {
         if (horizonOther()) return super.canSurvive(p0, p1, p2);
-        throw net.minecraft.HorizonRefused.of("net.minecraft.world.level.block.GrindstoneBlock.canSurvive");
+        return net.minecraft.world.level.block.HorizonGameBlocks.survives(p0, p1, p2);
     }
 
     protected net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(net.minecraft.world.level.block.state.BlockState p0, net.minecraft.world.level.BlockGetter p1, net.minecraft.core.BlockPos p2, net.minecraft.world.phys.shapes.CollisionContext p3) {
