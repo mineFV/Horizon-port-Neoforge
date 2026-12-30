@@ -5,7 +5,7 @@ import net.neoforged.neoforgespi.language.IModInfo;
 import org.apache.maven.artifact.versioning.ArtifactVersion;
 import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 
-/** Not NeoForge's: the mod's container as the bridge makes it, from its neoforge.mods.toml, with its event bus. */
+/** Not NeoForge's: a mod's container as the bridge makes it, from its neoforge.mods.toml, with its event bus. */
 public final class HorizonModContainer extends ModContainer {
     private final IEventBus bus;
 
@@ -13,6 +13,8 @@ public final class HorizonModContainer extends ModContainer {
         super(new Info(modId, displayName, new DefaultArtifactVersion(version)));
         this.bus = bus;
         ModList.get().horizonAdd(this);
+        // Its constructor, which runs next, finds it as its own.
+        horizonActive(this);
     }
 
     @Override

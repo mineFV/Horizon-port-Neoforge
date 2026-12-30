@@ -86,6 +86,62 @@ final class Toml {
         return out;
     }
 
+    // ---- writing ----
+
+    /** A document of these tables, as `parse` reads it back: a table's values first, then its tables and its arrays of tables. */
+    static String write(Map<String, Object> root) {
+        StringBuilder b = new StringBuilder();
+        write(b, "", root);
+        return b.toString();
+    }
+
+    private static void write(StringBuilder b, String path, Map<String, Object> table) {
+        for (Map.Entry<String, Object> e : table.entrySet()) if (!section(e.getValue())) b.append(name(e.getKey())).append(" = ").append(value(e.getValue())).append('\n');
+        for (Map.Entry<String, Object> e : table.entrySet()) {
+            if (!section(e.getValue())) continue;
+            String at = path.isEmpty() ? name(e.getKey()) : path + "." + name(e.getKey());
+            if (e.getValue() instanceof Map<?, ?>) {
+                b.append("\n[").append(at).append("]\n");
+                write(b, at, table(e.getValue()));
+            }
+            for (Map<String, Object> one : tables(e.getValue())) {
+                b.append("\n[[").append(at).append("]]\n");
+                write(b, at, one);
+            }
+        }
+    }
+
+    /** Whether it is written under a header of its own: a table, or an array of nothing but tables. */
+    private static boolean section(Object value) {
+        return value instanceof Map<?, ?> || value instanceof List<?> list && !list.isEmpty() && tables(value).size() == list.size();
+    }
+
+    private static String name(String key) {
+        return key.matches("[A-Za-z0-9_-]+") ? key : value(key);
+    }
+
+    private static String value(Object value) {
+        if (value instanceof List<?> list) return list.stream().map(Toml::value).collect(java.util.stream.Collectors.joining(", ", "[", "]"));
+        if (value instanceof Map<?, ?>) return table(value).entrySet().stream().map(e -> name(e.getKey()) + " = " + value(e.getValue())).collect(java.util.stream.Collectors.joining(", ", "{", "}"));
+        if (!(value instanceof String text)) return String.valueOf(value);
+        StringBuilder b = new StringBuilder("\"");
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            switch (c) {
+                case '"' -> b.append("\\\"");
+                case '\\' -> b.append("\\\\");
+                case '\n' -> b.append("\\n");
+                case '\r' -> b.append("\\r");
+                case '\t' -> b.append("\\t");
+                default -> {
+                    if (c < ' ' || c == 127) b.append(String.format("\\u%04x", (int) c));
+                    else b.append(c);
+                }
+            }
+        }
+        return b.append('"').toString();
+    }
+
     // ---- the file ----
 
     private void document() throws Problem {

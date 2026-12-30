@@ -21,16 +21,13 @@ final class NeoForgeFrontend {
         return toml;
     }
 
-    /** The jar's mod is its first [[mods]] entry; a jar that lists more says so in the warnings. */
+    /** The jar's mod is its first [[mods]] entry, whose package the others go in with it (a jar `join` made, or one made so). */
     ModInfo info() {
         ModsToml.Mod mod = toml.mods().get(0);
         List<String> warnings = new ArrayList<>(toml.warnings());
-        if (toml.mods().size() > 1) {
-            warnings.add(ModsToml.PATH + " lists " + toml.mods().size() + " mods: only the first, `" + mod.modId() + "`, is converted");
-        }
         if (toml.declaredLicense() == null && !toml.license().isBlank()) {
             warnings.add(ModsToml.PATH + ": `license` is a build placeholder nobody filled in (`" + toml.license().strip() + "`), so no licence is declared");
         }
-        return new ModInfo(mod.modId(), mod.displayName(), mod.version(), mod.description(), toml.mixins().stream().map(ModsToml.MixinConfig::config).toList(), warnings);
+        return new ModInfo(mod.modId(), mod.displayName(), mod.version(), mod.description(), toml.loading().stream().map(m -> new ModInfo.Loaded(m.modId(), m.displayName(), m.version())).toList(), toml.mixins().stream().map(ModsToml.MixinConfig::config).toList(), warnings);
     }
 }

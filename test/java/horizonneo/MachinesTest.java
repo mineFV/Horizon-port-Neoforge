@@ -139,7 +139,7 @@ final class MachinesTest {
 
     /** What is known of a mod by its id alone. */
     static ModInfo info(String id) {
-        return new ModInfo(id, id, "0", null, List.of(), List.of());
+        return new ModInfo(id, id, "0", null, List.of(new ModInfo.Loaded(id, id, "0")), List.of(), List.of());
     }
 
     /** A translation that has every method the bridge calls. */

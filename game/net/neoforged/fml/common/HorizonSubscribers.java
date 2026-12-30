@@ -56,8 +56,11 @@ public final class HorizonSubscribers {
         }
     }
 
-    /** How many @Mod classes the jar has for a client alone (`dist = Dist.CLIENT`). */
+    /** How many @Mod classes the jar has for a client alone (`dist = Dist.CLIENT`), in the order their mods are loaded. */
     public static native int clientMods();
+
+    /** The mod the i-th of them is of (its annotation's value). */
+    public static native String clientModId(int i);
 
     /** The i-th of them made, its class initialized first, its constructor given what it asks for of the mod's bus, its container and the side. */
     public static native void clientMod(int i, IEventBus bus, ModContainer container);

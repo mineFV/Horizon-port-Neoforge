@@ -122,22 +122,50 @@ final class Content {
             return none("failed", summary, "what horizon-port-pack wrote about the jar can't be read (" + e.getMessage() + ")");
         }
 
-        Path from = out;
+        Path carried = out.resolve("carry");
+        boolean several = false;
         Oracle oracle = null;
-        if (facts != null) {
-            from = pipeline(jar, tools, facts, work.resolve("pipeline"));
-            try {
-                report = Json.object(Json.parse(Files.readString(from.resolve("carry-report.json"), StandardCharsets.UTF_8)));
-            } catch (Json.Invalid e) {
-                return none("failed", summary, "what horizon-port-pack wrote about the carry can't be read (" + e.getMessage() + ")");
+        Map<String, String> leftOut;
+        if (facts == null) {
+            leftOut = leftOut(out.resolve("outside"), report, bundle);
+        } else {
+            // The pipeline carries one mod's: a jar that holds several is given it once for each, with that one's files alone, and what comes of them is put together.
+            List<ModJar> each = Join.apart(jar, Files.createDirectory(work.resolve("apart")));
+            Map<String, ClassData> classes = JarRust.classes(jar);
+            Map<String, String> unknown = new TreeMap<>();
+            Map<String, List<String>> differences = new TreeMap<>();
+            leftOut = new TreeMap<>();
+            for (int i = 0; i < each.size(); i++) {
+                Path from = pipeline(each.get(i), tools, facts, work.resolve("pipeline" + i));
+                try {
+                    report = Json.object(Json.parse(Files.readString(from.resolve("carry-report.json"), StandardCharsets.UTF_8)));
+                } catch (Json.Invalid e) {
+                    return none("failed", summary, "what horizon-port-pack wrote about the carry can't be read (" + e.getMessage() + ")");
+                }
+                Oracle of = oracle(report, from.getFileName().toString());
+                Path its = from.resolve("carry");
+                if (Files.isDirectory(its)) of = declareLeftOut(facts, its, from.resolve("outside"), report, of, classes);
+                unknown.putAll(of.unknown());
+                differences.putAll(of.differences());
+                leftOut.putAll(leftOut(from.resolve("outside"), report, bundle));
+                // Each is a content mod, checked as one: the tools' own rules are for one mod's declarations, and what holds several is Horizon's to check as it is built.
+                if (each.size() > 1 && Files.isDirectory(its)) {
+                    Built built = build(tools, its);
+                    if (built.refused() != null) {
+                        return new Result("failed", null, null, 0, summary, ports, skipped, List.of(), List.of(), leftOut, each.get(i).name() + ": " + built.refused(), null);
+                    }
+                    Files.copy(built.file(), bundle.resolve(built.file().getFileName().toString()), StandardCopyOption.REPLACE_EXISTING);
+                    delete(its.resolve("target"));
+                }
+                if (i == 0) carried = its;
+                else if (Files.isDirectory(its)) join(its, carried);
+                several = each.size() > 1;
             }
-            oracle = oracle(report, from.getFileName().toString());
+            oracle = new Oracle(unknown, differences);
         }
-        Path carried = from.resolve("carry");
-        if (facts != null && Files.isDirectory(carried)) oracle = declareLeftOut(facts, carried, from.resolve("outside"), report, oracle, JarRust.classes(jar));
+        Path manifest = carried.resolve("horizon-mod.toml");
         List<Path> files = Files.isDirectory(carried) ? files(carried) : List.of();
-        int count = (int) files.stream().filter(f -> !f.equals(carried.resolve("horizon-mod.toml"))).count();
-        Map<String, String> leftOut = leftOut(from.resolve("outside"), report, bundle);
+        int count = (int) files.stream().filter(f -> !f.equals(manifest)).count();
         if (count == 0) {
             return new Result("none", null, null, 0, summary, ports, skipped, List.of(), List.of(), leftOut,
                     summary != null && !Files.isDirectory(carried) ? "horizon-port-pack carried nothing over: " + summary
@@ -153,6 +181,31 @@ final class Content {
                     "not packed: it declares " + guessed + ", each copying a vanilla one that is Horizon's guess. `--allow-approximate` packs it as it is");
         }
 
+        String name;
+        if (several) {
+            name = from(carried) + ".hmod";
+        } else {
+            Built built = build(tools, carried);
+            if (built.refused() != null) {
+                delete(carried.resolve("target"));
+                copy(carried, bundle.resolve(TODO_FOLDER));
+                return new Result("failed", null, TODO_FOLDER, count, summary, ports, skipped, declared, undeclared, leftOut, built.refused(), oracle);
+            }
+            name = built.file().getFileName().toString();
+            Files.copy(built.file(), bundle.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+            delete(carried.resolve("target"));
+        }
+        copy(carried, bundle.resolve(FOLDER));
+        return new Result("packed", name, FOLDER, count, summary, ports, skipped, declared, undeclared, leftOut,
+                "packed and checked by `cargo horizon-mod`" + (guessed == null ? "; it declares no block or item, so nothing in it is a guess"
+                        : facts != null ? "; it declares " + guessed + ", each from the mod's facts in NeoForge"
+                        : "; it declares " + guessed + ", each copying a vanilla one that is Horizon's guess, as `--allow-approximate` asked"), oracle);
+    }
+
+    /** What `cargo horizon-mod` made of a content mod's folder: its file, checked, or why it refused. */
+    private record Built(Path file, String refused) {}
+
+    private static Built build(HorizonTools tools, Path carried) throws IOException {
         HorizonTools.Run build = tools.horizonMod(List.of("build"), carried, SECONDS);
         Path packed = null;
         Path target = carried.resolve("target").resolve("horizon-mod");
@@ -162,24 +215,53 @@ final class Content {
                 if (made.size() == 1) packed = made.get(0);
             }
         }
-        String refused = packed == null ? "cargo horizon-mod build refused it: " + last(build.err().isBlank() ? build.out() : build.err()) : null;
-        if (packed != null) {
-            HorizonTools.Run checked = tools.horizonMod(List.of("check", packed.toString()), carried, SECONDS);
-            if (checked.exit() != 0) refused = "cargo horizon-mod check refused the file: " + last(checked.err().isBlank() ? checked.out() : checked.err());
+        if (packed == null) return new Built(null, "cargo horizon-mod build refused it: " + last(build.err().isBlank() ? build.out() : build.err()));
+        HorizonTools.Run checked = tools.horizonMod(List.of("check", packed.toString()), carried, SECONDS);
+        return checked.exit() == 0 ? new Built(packed, null) : new Built(packed, "cargo horizon-mod check refused the file: " + last(checked.err().isBlank() ? checked.out() : checked.err()));
+    }
+
+    /** The id a content mod's manifest gives it. */
+    private static String from(Path carried) throws IOException {
+        try {
+            return Toml.text(Toml.parse(Files.readString(carried.resolve("horizon-mod.toml"), StandardCharsets.UTF_8)).root(), "id");
+        } catch (Toml.Problem e) {
+            throw new IOException("horizon-mod.toml, as horizon-port-pack wrote it, " + e.getMessage());
         }
-        if (refused != null) {
-            delete(carried.resolve("target"));
-            copy(carried, bundle.resolve(TODO_FOLDER));
-            return new Result("failed", null, TODO_FOLDER, count, summary, ports, skipped, declared, undeclared, leftOut, refused, oracle);
+    }
+
+    /** What was carried of another of the jar's mods, put in with the first's: its files, and its id among the package's namespaces. */
+    private static void join(Path from, Path to) throws IOException {
+        Path manifest = to.resolve("horizon-mod.toml");
+        if (!Files.isRegularFile(manifest)) {
+            copy(from, to);
+            return;
         }
-        String name = packed.getFileName().toString();
-        Files.copy(packed, bundle.resolve(name), StandardCopyOption.REPLACE_EXISTING);
-        delete(carried.resolve("target"));
-        copy(carried, bundle.resolve(FOLDER));
-        return new Result("packed", name, FOLDER, count, summary, ports, skipped, declared, undeclared, leftOut,
-                "packed and checked by `cargo horizon-mod`" + (guessed == null ? "; it declares no block or item, so nothing in it is a guess"
-                        : facts != null ? "; it declares " + guessed + ", each from the mod's facts in NeoForge"
-                        : "; it declares " + guessed + ", each copying a vanilla one that is Horizon's guess, as `--allow-approximate` asked"), oracle);
+        for (Path file : files(from)) {
+            Path name = from.relativize(file), there = to.resolve(name.toString());
+            if (name.toString().equals("horizon-mod.toml")) continue;
+            Files.createDirectories(there.getParent());
+            if (!Files.exists(there)) Files.copy(file, there);
+        }
+        try {
+            String text = Files.readString(manifest, StandardCharsets.UTF_8);
+            Map<String, Object> own = Toml.parse(text).root(), other = Toml.parse(Files.readString(from.resolve("horizon-mod.toml"), StandardCharsets.UTF_8)).root();
+            java.util.Set<String> all = new java.util.TreeSet<>(Toml.texts(own.get("namespaces")));
+            all.add(Toml.text(other, "id"));
+            all.addAll(Toml.texts(other.get("namespaces")));
+            all.remove(Toml.text(own, "id"));
+            String line = "namespaces = " + all.stream().map(n -> "\"" + n + "\"").collect(java.util.stream.Collectors.joining(", ", "[", "]"));
+            boolean said = own.get("namespaces") != null;
+            StringBuilder b = new StringBuilder();
+            for (String l : text.split("\n", -1)) {
+                if (said && l.startsWith("namespaces = ")) l = line;
+                b.append(b.length() == 0 ? "" : "\n").append(l);
+                // Beside its other lines, before any table of its.
+                if (!said && l.startsWith("id = ")) b.append('\n').append(line);
+            }
+            Files.writeString(manifest, b.toString(), StandardCharsets.UTF_8);
+        } catch (Toml.Problem e) {
+            throw new IOException("horizon-mod.toml, as horizon-port-pack wrote it, " + e.getMessage());
+        }
     }
 
     // ---- with the mod's facts: Horizon's pipeline ----
@@ -252,6 +334,14 @@ final class Content {
             both.addAll(b);
             return both;
         }));
+
+        // What the carry said of the shapes it left as its template's is mended.
+        for (String id : Declarations.reshape(f, carried, made.declared())) {
+            differences.computeIfPresent(id, (k, all) -> {
+                List<String> left = all.stream().filter(what -> !what.startsWith("shapes differ from ")).toList();
+                return left.isEmpty() ? null : left;
+            });
+        }
 
         // A recipe kept out only because its result wasn't declared goes back once it is.
         for (Object o : Json.array(report.get("recipes_unregistered"))) {

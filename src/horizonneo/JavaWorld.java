@@ -90,8 +90,10 @@ final class JavaWorld {
     /** The jar's services files (META-INF/services): each service's providers, as listed, by internal name. */
     final Map<String, List<String>> services = new TreeMap<>();
 
-    /** The jar's one @Mod class a server makes, "" for none (JarRust.modClass); null until it is asked. */
-    String modClass;
+    /** The jar's mods, in the order NeoForge loads them; empty when its metadata isn't given. */
+    List<String> mods = List.of();
+    /** The jar's @Mod classes a server makes, by their mod, in that order (JarRust.serverMods); null until they are looked for. */
+    Map<String, List<String>> serverMods;
     /** The jar's @Mod classes for a client alone (JarRust.clientMods); null until they are looked for. */
     List<String> clientMods;
 

@@ -2,7 +2,7 @@ package net.neoforged.fml;
 
 import java.util.function.Supplier;
 
-/** The stand-in for FML's ModLoadingContext: which mod is being loaded, the one there is here (observed: LoadProbe). */
+/** The stand-in for FML's ModLoadingContext: which mod is being loaded, the first of the package outside its loading (observed, with one: LoadProbe). */
 public class ModLoadingContext {
     private static final ModLoadingContext CONTEXT = new ModLoadingContext();
     private ModContainer active;
@@ -18,7 +18,9 @@ public class ModLoadingContext {
     }
 
     public ModContainer getActiveContainer() {
-        return active != null ? active : ModList.get().horizonOwn();
+        if (active != null) return active;
+        ModContainer now = HorizonModContainer.horizonActive();
+        return now != null ? now : ModList.get().horizonOwn();
     }
 
     public String getActiveNamespace() {

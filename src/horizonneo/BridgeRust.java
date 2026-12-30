@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
  * Horizon's side of the bridge (CLAUDE.md "Step (d)", decision 4): the Rust module a bundle's block-entity tick calls.
@@ -26,7 +27,7 @@ final class BridgeRust {
             new String[] {"bus", "()Lnet/neoforged/bus/api/IEventBus;"},
             new String[] {"container", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lnet/neoforged/bus/api/IEventBus;)Lnet/neoforged/fml/ModContainer;"},
             new String[] {"known", "(Ljava/lang/String;Ljava/lang/String;)V"},
-            new String[] {"capabilities", "(Lnet/neoforged/bus/api/IEventBus;Z)V"},
+            new String[] {"capabilities", "(Z)V"},
             new String[] {"here", "(Ljava/lang/String;)V"},
             new String[] {"dist", "(Z)V"},
             new String[] {"to", "(Ljava/lang/String;)V"},
@@ -221,7 +222,7 @@ final class BridgeRust {
      */
     static Map<String, String> functions(JarRust.Result translation, List<String> missing) {
         Map<String, String> out = new TreeMap<>();
-        if (!translation.rust().contains("pub fn jexport_mod(")) missing.add("the mod's own object (its one @Mod class, whose constructor is translated)");
+        if (!translation.rust().contains("pub fn jexport_mod(")) missing.add("the mod's own object (its @Mod class, whose constructor is translated)");
         for (String[] m : NEEDED) {
             String f = translation.functions().get(new JarRust.Id(BRIDGE, m[0], m[1]));
             if (f == null) missing.add("HorizonBridge." + m[0]);
@@ -876,8 +877,7 @@ final class BridgeRust {
             given.append("{known}(text(").append(Machines.rust(e.getKey())).append("), text(").append(Machines.rust(e.getValue())).append(")).map_err(|e| j::jdescribe(&e))?;");
         }
         String t = TEMPLATE.replace("{CONFIGS}", CONFIGS).replace("{REACH}", REACH + shares(f)).replace("{SAVES}", SAVES).replace("{CRAFTS}", CRAFTS).replace("{FOUND}", FOUND).replace("{LEVELED}", LEVELED).replace("{ENTITIES}", entities(f)).replace("{THREADS}", THREADS).replace("{GLUE}", glue(f)).replace("{LOOKS}", looks(f)).replace("{SCREENS}", screens(f) + "\n\n" + uses(f)).replace("{CARRIED}", CARRYING + carried(f)).replace("{DRAWS}", DRAWN + draws(f)).replace("{CONFIG_FILES}", String.valueOf(configFiles)).replace("{GIVEN}", given).replace("{JAVA}", java).replace("{MOD}", info.id())
-                .replace("{MOD_ID_TEXT}", Machines.rust(info.id())).replace("{MOD_VERSION_TEXT}", Machines.rust(info.version()))
-                .replace("{MOD_NAME_TEXT}", Machines.rust(info.name()));
+                .replace("{MODS}", info.mods().stream().map(m -> "(" + Machines.rust(m.id()) + ", " + Machines.rust(m.version()) + ", " + Machines.rust(m.name()) + ")").collect(Collectors.joining(", ")));
         for (Map.Entry<String, String> e : f.entrySet()) t = t.replace("{" + e.getKey() + "}", "j::" + e.getValue());
         // Last, so that nothing in it is taken for a placeholder.
         return t.replace("{NBT}", nbt);
@@ -2956,8 +2956,11 @@ final class BridgeRust {
                 j::jbridge_string(&s.encode_utf16().collect::<Vec<u16>>())
             }
 
-            /// The mod, loaded once as NeoForge loads it (its object made, given its event bus): its registrations
-            /// happen then. What went wrong, if anything.
+            /// The package's mods, in the order NeoForge loads them: each its id, its version, its name.
+            const MODS: &[(&str, &str, &str)] = &[{MODS}];
+
+            /// The mod, loaded once as NeoForge loads it (its object made, given its event bus), each of them in turn: its
+            /// registrations happen then. What went wrong, if anything.
             /// Whether Horizon hands the mod its config files (`native_register_configs` and `native_config_loading`
             /// wired): else its configs are loaded as new ones, each value its default, with the mod.
             const CONFIG_FILES: bool = {CONFIG_FILES};
@@ -2970,10 +2973,12 @@ final class BridgeRust {
                 let _side = Side::enter(2);
                 {dist}(ON_CLIENT.load(std::sync::atomic::Ordering::Relaxed)).map_err(|e| j::jdescribe(&e))?;
                 {GIVEN}
-                let bus = {bus}().map_err(|e| j::jdescribe(&e))?;
-                let container = {container}(text({MOD_ID_TEXT}), text({MOD_VERSION_TEXT}), text({MOD_NAME_TEXT}), bus.clone()).map_err(|e| j::jdescribe(&e))?;
-                j::jexport_mod(bus.clone(), container).map_err(|e| j::jdescribe(&e))?;
-                let done = {capabilities}(bus, !CONFIG_FILES).map_err(|e| j::jdescribe(&e));
+                for (i, (id, version, name)) in MODS.iter().enumerate() {
+                    let bus = {bus}().map_err(|e| j::jdescribe(&e))?;
+                    let container = {container}(text(id), text(version), text(name), bus.clone()).map_err(|e| j::jdescribe(&e))?;
+                    j::jexport_mod(i, bus, container).map_err(|e| j::jdescribe(&e))?;
+                }
+                let done = {capabilities}(!CONFIG_FILES).map_err(|e| j::jdescribe(&e));
                 // What the mod made as it loaded stays: its registries, its blocks, its codecs.
                 j::jsettle();
                 done
@@ -3471,7 +3476,7 @@ final class BridgeRust {
                         Ok(Tag::Compound(done)) => done,
                         Ok(_) => return None,
                         Err(e) => {
-                            said(format!("an item used at {:?} ({}) stopped in the mod's Java, Horizon's own goes on: {}", at, how, j::jdescribe(&e)));
+                            said(format!("an item used ({}) stopped in the mod's Java, Horizon's own goes on: {}", how, j::jdescribe(&e)));
                             return None;
                         }
                     };

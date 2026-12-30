@@ -27,13 +27,13 @@ public final class HorizonLanguage extends Language {
     private HorizonLanguage() {}
 
     /** A tick of the client's: its language's files, when it isn't the one it was. */
-    public static void client(String mod) {
+    public static void client(java.util.List<net.neoforged.fml.HorizonModContainer> mods) {
         String now = net.minecraft.world.level.HorizonWorld.text("language.code");
         if (now == null || !now.startsWith("=") || now.equals(INSTANCE.code)) return;
         java.util.List<String> files = new java.util.ArrayList<>();
         for (String code : new String[] {"en_us", now.substring(1).toLowerCase(java.util.Locale.ROOT)}) {
-            for (String namespace : new String[] {"minecraft", mod}) {
-                String file = net.minecraft.world.level.HorizonAsk.ask("asset " + namespace + ":lang/" + code + ".json");
+            for (int i = -1; i < mods.size(); i++) {
+                String file = net.minecraft.world.level.HorizonAsk.ask("asset " + (i < 0 ? "minecraft" : mods.get(i).getModId()) + ":lang/" + code + ".json");
                 if (file != null && !files.contains(file)) files.add(file);
             }
         }

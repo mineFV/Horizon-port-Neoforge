@@ -4,12 +4,12 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The stand-in for NeoForge's ModList: the mods loaded beside this one. In its translation, the mod itself, the game and
+ * The stand-in for NeoForge's ModList: the mods loaded beside this one. In its translation, those of its jar (one, or several put in one: the tool's `join`), the game and
  * NeoForge: another mod ported to Horizon runs in a translation of its own, which this one doesn't see.
  */
 public class ModList {
     private static final ModList LIST = new ModList();
-    private ModContainer own;
+    private final java.util.List<HorizonModContainer> mods = new java.util.ArrayList<>();
 
     private ModList() {}
 
@@ -17,25 +17,35 @@ public class ModList {
         return LIST;
     }
 
-    void horizonAdd(ModContainer container) {
-        own = container;
+    void horizonAdd(HorizonModContainer container) {
+        mods.add(container);
     }
 
-    /** The mod's own container, the bridge's. Not the game's API. */
+    /** The first mod's own container, the bridge's. Not the game's API. */
     public ModContainer horizonOwn() {
-        return own;
+        return mods.isEmpty() ? null : mods.get(0);
     }
 
-    /** What FML's scan of the mods' jars found: the mod's own alone, no other being here (observed: the game's and NeoForge's have none of a mod's annotations). */
+    /** Each of the package's mods, in the order they are loaded, the bridge's. Not the game's API. */
+    public java.util.List<HorizonModContainer> horizonMods() {
+        return mods;
+    }
+
+    private HorizonModContainer named(String modId) {
+        for (HorizonModContainer mod : mods) if (mod.getModId().equals(modId)) return mod;
+        return null;
+    }
+
+    /** What FML's scan of the mods' jars found: the package's mods' alone, no other being here (observed: the game's and NeoForge's have none of a mod's annotations). */
     public java.util.List<net.neoforged.neoforgespi.language.ModFileScanData> getAllScanData() {
         return java.util.List.of(net.neoforged.neoforgespi.language.HorizonScan.own());
     }
 
     public boolean isLoaded(String modId) {
-        return Set.of("minecraft", "neoforge").contains(modId) || own != null && own.getModId().equals(modId);
+        return Set.of("minecraft", "neoforge").contains(modId) || named(modId) != null;
     }
 
     public Optional<? extends ModContainer> getModContainerById(String modId) {
-        return own != null && own.getModId().equals(modId) ? Optional.of(own) : Optional.empty();
+        return Optional.ofNullable(named(modId));
     }
 }

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Turns a NeoForge mod's jar into a package for Horizon: scripts/port.sh path/to/Mod.jar
+# Turns a NeoForge mod's jar into a package for Horizon: scripts/port.sh path/to/Mod.jar [Library.jar ...]
+# Several make one package, named by the first: a mod with those it needs, or small mods together.
 # It fetches what it needs into work/ (Horizon's source, a NeoForge server), reads the mod in that server, translates it
 # and makes its package. What was fetched, built or read once isn't again. It asks before two things: accepting
 # Minecraft's EULA, which that server needs, and building the mod into the game, which is native code, not sandboxed.
@@ -104,6 +105,14 @@ print(mod["id"], *other)
   mkdir -p "$OUT"
 }
 
+# Several in one jar, as NeoForge lets a jar hold several mods.
+join_mods() {
+  [ ${#GIVEN[@]} -gt 1 ] || return 0
+  JAR="$WORK/joined.jar"
+  rm -f "$JAR"
+  java -jar "$TOOL_JAR" join "${GIVEN[@]}" --out "$JAR"
+}
+
 get_server() {
   step "3/6 A NeoForge server"
   if [ -n "${SERVER:-}" ]; then
@@ -173,16 +182,22 @@ build_into_game() {
 }
 
 main() {
-  if [ $# -ne 1 ]; then
-    echo "usage: scripts/port.sh path/to/Mod.jar" >&2
+  if [ $# -lt 1 ]; then
+    echo "usage: scripts/port.sh path/to/Mod.jar [Library.jar ...]" >&2
     exit 2
   fi
-  [ -f "$1" ] || fail "there is no file $1"
-  [[ "$1" == *.jar ]] || fail "$1 isn't a .jar"
-  JAR="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+  local one
+  GIVEN=()
+  for one in "$@"; do
+    [ -f "$one" ] || fail "there is no file $one"
+    [[ "$one" == *.jar ]] || fail "$one isn't a .jar"
+    GIVEN+=("$(cd "$(dirname "$one")" && pwd)/$(basename "$one")")
+  done
+  JAR="${GIVEN[0]}"
   check_needs
   mkdir -p "$WORK"
   get_tools
+  join_mods
   read_mod
   get_server
   read_in_neoforge

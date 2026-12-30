@@ -109,10 +109,11 @@ public final class HorizonBridge {
     private HorizonBridge() {}
 
     /**
-     * The mod's event bus, which its constructor is given: registering on it has nothing to do here (DeferredRegister).
-     * Asked first, so the mod's loading begins: no tag holds anything until it is over (HorizonTags).
+     * A mod's event bus, which its constructor is given: registering on it has nothing to do here (DeferredRegister).
+     * Asked first, so the loading of the first begins: no tag holds anything until it is over (HorizonTags).
      */
     public static net.neoforged.bus.api.IEventBus bus() {
+        if (own() != null) return new net.neoforged.bus.api.HorizonEventBus();
         net.minecraft.tags.HorizonTags.unbound(true);
         net.minecraft.core.HorizonRegistry.horizonLists(new net.minecraft.core.HorizonGameWhole());
         // Horizon's stacks are Minecraft 26.3's.
@@ -143,52 +144,84 @@ public final class HorizonBridge {
      * 2026-12-17) is passed by and said once for each reason, the others run (posted): what it would have done is missing,
      * the rest is there. RegisterTicketControllersEvent comes after the capabilities.
      */
-    public static void capabilities(net.neoforged.bus.api.IEventBus bus, boolean loadConfigs) {
-        if (own() != null) {
-            net.neoforged.fml.common.HorizonSubscribers.register(own().getModId(), bus,
+    public static void capabilities(boolean loadConfigs) {
+        net.neoforged.fml.HorizonModContainer.horizonActive(null);
+        for (net.neoforged.fml.HorizonModContainer mod : mods()) {
+            net.neoforged.fml.common.HorizonSubscribers.register(mod.getModId(), mod.getEventBus(),
                     e -> com.mojang.logging.LogUtils.getLogger().warn("@EventBusSubscriber: " + e.getMessage()));
         }
-        net.neoforged.fml.ModContainer before = net.neoforged.fml.HorizonModContainer.horizonActive(own());
         try {
-            bus.post(net.neoforged.neoforge.registries.HorizonRegistries.newRegistryEvent());
+            told(net.neoforged.neoforge.registries.HorizonRegistries.newRegistryEvent());
             for (net.neoforged.neoforge.registries.RegisterEvent event : net.neoforged.neoforge.registries.HorizonRegistries.registerEvents()) {
-                bus.post(event);
+                told(event);
                 if (event.getRegistry() instanceof net.minecraft.core.HorizonRegistry<?> filled) filled.horizonFill();
             }
-            posted(bus, new net.neoforged.neoforge.registries.DataPackRegistryEvent.NewRegistry(), "DataPackRegistryEvent.NewRegistry");
+            sent(new net.neoforged.neoforge.registries.DataPackRegistryEvent.NewRegistry(), "DataPackRegistryEvent.NewRegistry");
             // Observed, with those that follow (essais' explore ModEvents): before the configs are read.
             java.util.Map<net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.LivingEntity>, net.minecraft.world.entity.ai.attributes.AttributeSupplier> living = new java.util.HashMap<>();
-            posted(bus, new net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent(living), "EntityAttributeCreationEvent");
+            sent(new net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent(living), "EntityAttributeCreationEvent");
             net.minecraft.world.entity.ai.attributes.DefaultAttributes.horizonCreated(living);
-            if (loadConfigs && own() != null) own().horizonLoadConfigs();
-            if (own() != null) {
-                net.neoforged.fml.DeferredWorkQueue queue = new net.neoforged.fml.DeferredWorkQueue("Common Setup");
-                work(bus, new net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent(own(), queue), queue);
-            }
-            bus.post(net.neoforged.neoforge.capabilities.HorizonCapabilities.event());
-            posted(bus, net.neoforged.neoforge.common.world.chunk.HorizonTickets.event(), "RegisterTicketControllersEvent");
-            posted(bus, HorizonDataMaps.event(), "RegisterDataMapTypesEvent");
-            posted(bus, new net.neoforged.neoforge.event.ModifyDefaultComponentsEvent(), "ModifyDefaultComponentsEvent");
-            if (own() != null) {
-                net.neoforged.fml.DeferredWorkQueue queue = new net.neoforged.fml.DeferredWorkQueue("Enqueue IMC");
-                work(bus, new net.neoforged.fml.event.lifecycle.InterModEnqueueEvent(own(), queue), queue);
-                queue = new net.neoforged.fml.DeferredWorkQueue("Process IMC");
-                work(bus, new net.neoforged.fml.event.lifecycle.InterModProcessEvent(own(), queue), queue);
-            }
-            posted(bus, new net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent(), "RegisterPayloadHandlersEvent");
+            for (net.neoforged.fml.HorizonModContainer mod : mods()) if (loadConfigs) mod.horizonLoadConfigs();
+            work("Common Setup", (mod, queue) -> new net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent(mod, queue));
+            told(net.neoforged.neoforge.capabilities.HorizonCapabilities.event());
+            sent(net.neoforged.neoforge.common.world.chunk.HorizonTickets.event(), "RegisterTicketControllersEvent");
+            sent(HorizonDataMaps.event(), "RegisterDataMapTypesEvent");
+            sent(new net.neoforged.neoforge.event.ModifyDefaultComponentsEvent(), "ModifyDefaultComponentsEvent");
+            work("Enqueue IMC", (mod, queue) -> new net.neoforged.fml.event.lifecycle.InterModEnqueueEvent(mod, queue));
+            work("Process IMC", (mod, queue) -> new net.neoforged.fml.event.lifecycle.InterModProcessEvent(mod, queue));
+            sent(new net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent(), "RegisterPayloadHandlersEvent");
         } finally {
-            net.neoforged.fml.HorizonModContainer.horizonActive(before);
             net.minecraft.tags.HorizonTags.unbound(false);
         }
     }
 
-    /** An event sent, then the work its listeners left run; work that throws is said (DeferredWorkQueue), the rest ran. */
-    private static void work(net.neoforged.bus.api.IEventBus bus, net.neoforged.fml.event.lifecycle.ParallelDispatchEvent event, net.neoforged.fml.DeferredWorkQueue queue) {
-        posted(bus, event, event.description());
+    /** Each of the package's mods, in the order NeoForge loads them. */
+    private static java.util.List<net.neoforged.fml.HorizonModContainer> mods() {
+        return net.neoforged.fml.ModList.get().horizonMods();
+    }
+
+    /** An event given to each mod's bus in turn, that mod the active one; what a listener refuses stops it. */
+    private static void told(net.neoforged.bus.api.Event event) {
+        for (net.neoforged.fml.HorizonModContainer mod : mods()) {
+            net.neoforged.fml.ModContainer before = net.neoforged.fml.HorizonModContainer.horizonActive(mod);
+            try {
+                mod.getEventBus().post(event);
+            } finally {
+                net.neoforged.fml.HorizonModContainer.horizonActive(before);
+            }
+        }
+    }
+
+    /** The same, a listener that refuses passed by (posted). */
+    private static void sent(net.neoforged.bus.api.Event event, String name) {
+        for (net.neoforged.fml.HorizonModContainer mod : mods()) {
+            net.neoforged.fml.ModContainer before = net.neoforged.fml.HorizonModContainer.horizonActive(mod);
+            try {
+                posted(mod.getEventBus(), event, name);
+            } finally {
+                net.neoforged.fml.HorizonModContainer.horizonActive(before);
+            }
+        }
+    }
+
+    /** An event of the loading's, each mod's own, then the work their listeners left run; work that throws is said (DeferredWorkQueue), the rest ran. */
+    private static void work(String name,
+            java.util.function.BiFunction<net.neoforged.fml.ModContainer, net.neoforged.fml.DeferredWorkQueue, net.neoforged.fml.event.lifecycle.ParallelDispatchEvent> each) {
+        net.neoforged.fml.DeferredWorkQueue queue = new net.neoforged.fml.DeferredWorkQueue(name);
+        for (net.neoforged.fml.HorizonModContainer mod : mods()) {
+            net.neoforged.fml.ModContainer before = net.neoforged.fml.HorizonModContainer.horizonActive(mod);
+            try {
+                net.neoforged.fml.event.lifecycle.ParallelDispatchEvent event = each.apply(mod, queue);
+                name = event.description();
+                posted(mod.getEventBus(), event, name);
+            } finally {
+                net.neoforged.fml.HorizonModContainer.horizonActive(before);
+            }
+        }
         try {
             queue.runTasks();
         } catch (RuntimeException e) {
-            for (Throwable failed : e.getSuppressed()) com.mojang.logging.LogUtils.getLogger().warn(event.description() + ": its work stopped, the rest ran: " + net.minecraft.HorizonRefused.why(failed));
+            for (Throwable failed : e.getSuppressed()) com.mojang.logging.LogUtils.getLogger().warn(name + ": its work stopped, the rest ran: " + net.minecraft.HorizonRefused.why(failed));
         }
     }
 
@@ -312,27 +345,40 @@ public final class HorizonBridge {
 
     // ---- the mod's config files (Horizon's native_register_configs and native_config_loading) ----
 
+    /** The mods' configs, each mod's in their order. */
+    private static java.util.List<net.neoforged.fml.config.ModConfig> configs() {
+        java.util.List<net.neoforged.fml.config.ModConfig> all = new java.util.ArrayList<>();
+        for (net.neoforged.fml.HorizonModContainer mod : mods()) all.addAll(mod.horizonConfigs());
+        return all;
+    }
+
     public static int configCount() {
-        return own() == null ? 0 : own().horizonConfigs().size();
+        return configs().size();
     }
 
     /** A config's kind, as its file's name has it: "common", "client", "server" or "startup". */
     public static String configKind(int i) {
-        return own().horizonConfigs().get(i).getType().extension();
+        return configs().get(i).getType().extension();
     }
 
     public static String configFile(int i) {
-        return own().horizonConfigs().get(i).getFileName();
+        return configs().get(i).getFileName();
     }
 
     /** The text NeoForge writes for a new file of that config. */
     public static String configText(int i) {
-        return own().horizonDefaultText(configFile(i));
+        String file = configFile(i);
+        for (net.neoforged.fml.HorizonModContainer mod : mods()) {
+            String text = mod.horizonDefaultText(file);
+            if (text != null) return text;
+        }
+        return null;
     }
 
     /** A config's file read (again, when reloading): false when the mod has no config of that file. */
     public static boolean configLoad(String file, String text, boolean reloading) {
-        return own() != null && own().horizonLoadConfig(file, text, reloading);
+        for (net.neoforged.fml.HorizonModContainer mod : mods()) if (mod.horizonLoadConfig(file, text, reloading)) return true;
+        return false;
     }
 
     public static Level level() {
@@ -1049,7 +1095,8 @@ public final class HorizonBridge {
         clientMade = true;
         for (int i = 0; i < net.neoforged.fml.common.HorizonSubscribers.clientMods(); i++) {
             try {
-                net.neoforged.fml.common.HorizonSubscribers.clientMod(i, own().getEventBus(), own());
+                String of = net.neoforged.fml.common.HorizonSubscribers.clientModId(i);
+                for (net.neoforged.fml.HorizonModContainer mod : mods()) if (mod.getModId().equals(of)) net.neoforged.fml.common.HorizonSubscribers.clientMod(i, mod.getEventBus(), mod);
             } catch (UnsupportedOperationException | LinkageError e) {
                 com.mojang.logging.LogUtils.getLogger().warn("the mod's object of the client's side couldn't be made: " + net.minecraft.HorizonRefused.why(e));
             }
@@ -1061,19 +1108,26 @@ public final class HorizonBridge {
         net.minecraft.client.gui.screens.HorizonScreens.registered(screens -> {
             if (own() == null) return;
             clientMods();
-            String mod = own().getModId();
-            net.neoforged.fml.common.HorizonSubscribers.client(mod, own().getEventBus(), new net.neoforged.neoforge.client.event.RegisterMenuScreensEvent(screens));
-            net.minecraft.client.HorizonClient.looks(event -> client(mod, event));
+            net.neoforged.neoforge.client.event.RegisterMenuScreensEvent all = new net.neoforged.neoforge.client.event.RegisterMenuScreensEvent(screens);
+            for (net.neoforged.fml.HorizonModContainer mod : mods()) net.neoforged.fml.common.HorizonSubscribers.client(mod.getModId(), mod.getEventBus(), all);
+            net.minecraft.client.HorizonClient.looks(event -> client(event));
         });
         return true;
     }
 
     /** An event of the client's for what the mod's screens are drawn with: what its listeners do besides (its renderers in the world) may refuse, and is said. */
-    private static void client(String mod, net.neoforged.bus.api.Event event) {
+    private static void client(net.neoforged.bus.api.Event event) {
+        for (net.neoforged.fml.HorizonModContainer mod : mods()) client(mod, event);
+    }
+
+    private static void client(net.neoforged.fml.HorizonModContainer mod, net.neoforged.bus.api.Event event) {
+        net.neoforged.fml.ModContainer before = net.neoforged.fml.HorizonModContainer.horizonActive(mod);
         try {
-            net.neoforged.fml.common.HorizonSubscribers.client(mod, own().getEventBus(), event);
+            net.neoforged.fml.common.HorizonSubscribers.client(mod.getModId(), mod.getEventBus(), event);
         } catch (UnsupportedOperationException | LinkageError e) {
             com.mojang.logging.LogUtils.getLogger().warn(event.getClass().getSimpleName() + ": a listener of the mod's client stopped: " + net.minecraft.HorizonRefused.why(e));
+        } finally {
+            net.neoforged.fml.HorizonModContainer.horizonActive(before);
         }
     }
 
@@ -1109,22 +1163,21 @@ public final class HorizonBridge {
         // Asked for by whichever comes first, an icon drawn or the world: its setup, which gives its listeners, happens once.
         clientLoaded = true;
         clientMods();
-        String mod = own().getModId();
         net.neoforged.fml.DeferredWorkQueue queue = new net.neoforged.fml.DeferredWorkQueue("Client setup");
-        client(mod, new net.neoforged.fml.event.lifecycle.FMLClientSetupEvent(own(), queue));
+        for (net.neoforged.fml.HorizonModContainer mod : mods()) client(mod, new net.neoforged.fml.event.lifecycle.FMLClientSetupEvent(mod, queue));
         try {
             queue.runTasks();
         } catch (RuntimeException e) {
             for (Throwable failed : e.getSuppressed()) com.mojang.logging.LogUtils.getLogger().warn("Client setup: its work stopped, the rest ran: " + net.minecraft.HorizonRefused.why(failed));
         }
-        net.minecraft.client.HorizonClient.load(event -> client(mod, event));
+        net.minecraft.client.HorizonClient.load(event -> client(event));
         return net.minecraft.client.HorizonClient.drawn();
     }
 
     /** What the mod's listeners add to a tab of the creative inventory, the game's or a mod's, in their order: "stacks", each as it is saved. */
     static CompoundTag tabContents(String tab, boolean permissions) {
         net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event = net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent.horizonOf(tab, permissions);
-        if (own() != null) posted(own().getEventBus(), event, "BuildCreativeModeTabContentsEvent");
+        sent(event, "BuildCreativeModeTabContentsEvent");
         net.minecraft.nbt.ListTag stacks = new net.minecraft.nbt.ListTag();
         for (net.minecraft.world.item.ItemStack stack : event.horizonAdded()) if (!stack.isEmpty()) stacks.add(stack.save(REGISTRIES));
         CompoundTag out = new CompoundTag();
@@ -1135,8 +1188,7 @@ public final class HorizonBridge {
     /** The mod's keys, a line each (HorizonClient.keys). */
     public static String clientKeys() {
         if (own() == null) return "";
-        String mod = own().getModId();
-        return net.minecraft.client.HorizonClient.keys(event -> client(mod, event));
+        return net.minecraft.client.HorizonClient.keys(event -> client(event));
     }
 
     /** What the mod draws over that player's body, whose client it is, the arms of their skin `slim` or not (HorizonWorn.worn). */
@@ -1155,8 +1207,7 @@ public final class HorizonBridge {
     /** What the mod draws over the world, a line each (HorizonClient.layers). */
     public static String clientLayers() {
         if (own() == null) return "";
-        String mod = own().getModId();
-        return net.minecraft.client.HorizonClient.layers(event -> client(mod, event));
+        return net.minecraft.client.HorizonClient.layers(event -> client(event));
     }
 
     /** All of it drawn now on that player's client (HorizonClient.hud). */
@@ -1194,8 +1245,7 @@ public final class HorizonBridge {
     /** A block entity of the mod's drawn by its own renderer, in that light: what it draws is written down (HorizonDrawing). */
     public static boolean clientBlock(BlockEntity blockEntity, float partialTick, int light) {
         if (own() != null && (net.neoforged.neoforge.network.registration.HorizonPayloads.away || CLIENTS.contains(blockEntity.getBlockState().getBlock()))) {
-            String mod = own().getModId();
-            net.minecraft.client.HorizonClient.colours(event -> client(mod, event));
+            net.minecraft.client.HorizonClient.colours(event -> client(event));
             int[] tints = net.minecraft.client.HorizonClient.tints(blockEntity);
             net.minecraft.client.gui.HorizonDrawing.world(net.minecraft.client.gui.HorizonDrawing.WORLD_TINT, null, null, null, null, tints == null ? new int[0] : tints);
         }
@@ -1297,8 +1347,7 @@ public final class HorizonBridge {
     /** The colours the mod gives the faces of that one's block (HorizonClient.tints), where a player's game runs: its client's code is there to say them. */
     private static int[] tints(BlockEntity entity) {
         if (own() == null || !net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) return null;
-        String mod = own().getModId();
-        net.minecraft.client.HorizonClient.colours(event -> client(mod, event));
+        net.minecraft.client.HorizonClient.colours(event -> client(event));
         if (CLIENTS.contains(entity.getBlockState().getBlock())) return null;
         try {
             return net.minecraft.client.HorizonClient.tints(entity);
@@ -1985,8 +2034,7 @@ public final class HorizonBridge {
     public static boolean itemDrawn(CompoundTag tag, String item, int height) {
         net.minecraft.world.item.ItemStack stack = item.isEmpty() ? net.minecraft.world.item.ItemStack.parseOptional(REGISTRIES, tag)
                 : net.minecraft.client.HorizonItemLooks.filled(new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(item))), height);
-        String mod = own() == null ? "" : own().getModId();
-        return !stack.isEmpty() && net.minecraft.client.HorizonItemLooks.draw(stack, event -> client(mod, event));
+        return !stack.isEmpty() && net.minecraft.client.HorizonItemLooks.draw(stack, event -> client(event));
     }
 
     /** The faces of the model the mod's own code gives a stack, left to be taken (HorizonDrawing); false: its model is its file's. */

@@ -116,7 +116,16 @@ final class JarRust {
 
     /** bridged: whether a bridge is written over it (JavaWorld). */
     static Result translate(ModJar jar, Map<String, ClassData> model, Map<String, ClassData> outside, boolean refuseWhenRun, boolean bridged) throws IOException {
-        return translate(classes(jar), model, outside, services(jar), carried(jar), order(jar), refuseWhenRun, bridged);
+        return translate(classes(jar), model, outside, services(jar), carried(jar), order(jar), refuseWhenRun, bridged, mods(jar));
+    }
+
+    /** The ids of the jar's mods, in the order NeoForge loads them; none when its metadata can't be read. */
+    static List<String> mods(ModJar jar) {
+        try {
+            return jar.modsToml() == null ? List.of() : ModsToml.read(jar.modsToml(), jar.jarVersion()).loading().stream().map(ModsToml.Mod::modId).toList();
+        } catch (ModsToml.Invalid e) {
+            return List.of();
+        }
     }
 
     /** The jar's classes in the order of its entries, by internal name (as `classes` reads them). */
@@ -229,16 +238,17 @@ final class JarRust {
 
     static Result translate(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside, Map<String, List<String>> services,
             Set<String> carried, boolean refuseWhenRun) {
-        return translate(jar, model, outside, services, carried, List.of(), refuseWhenRun, true);
+        return translate(jar, model, outside, services, carried, List.of(), refuseWhenRun, true, List.of());
     }
 
-    /** order: the jar's classes in the order of its entries (`order`), for FML's @EventBusSubscriber classes. */
+    /** order: the jar's classes in the order of its entries (`order`), for FML's @EventBusSubscriber classes. mods: the ids of its mods, in the order they are loaded (`mods`). */
     static Result translate(Map<String, ClassData> jar, Map<String, ClassData> model, Map<String, ClassData> outside, Map<String, List<String>> services,
-            Set<String> carried, List<String> order, boolean refuseWhenRun, boolean bridged) {
+            Set<String> carried, List<String> order, boolean refuseWhenRun, boolean bridged, List<String> mods) {
         JavaWorld world = new JavaWorld(jar, Library.named(Library.kinds(Library.glue(model, jar), jar), jar), outside);
         world.services.putAll(services);
         world.carried.addAll(carried);
         world.order.addAll(order);
+        world.mods = List.copyOf(mods);
         world.refuseWhenRun = refuseWhenRun;
         world.bridged = bridged;
         // With refuseWhenRun: the methods written though they can't be translated (refusing when called), and the
@@ -432,18 +442,30 @@ final class JarRust {
     private static final Id SIDE = new Id(BridgeRust.BRIDGE, "side", "()" + DIST);
 
     /**
-     * What Horizon's side of the bridge (BridgeRust) calls that Java can't name: `jexport_mod`, which makes the mod's
+     * What Horizon's side of the bridge (BridgeRust) calls that Java can't name: `jexport_mod`, which makes a mod's
      * object as NeoForge does when it loads the mod (its class initialized, then its constructor run, given the mod's
-     * event bus and its container, as it asks). Written when the jar has one @Mod class whose constructor is translated.
+     * event bus and its container, as it asks), or objects, where several classes are that mod's; nothing for one that has none. Which mod: by the order they are loaded in. Written when the jar has a
+     * @Mod class and the constructors of all of them are translated.
      */
     static String exports(JavaWorld world, Writing w, Map<Id, String> names) {
-        Id made = modConstructor(world, names::containsKey);
-        if (made == null) return "";
-        return "\n/// The mod's object (" + made.owner().replace('/', '.') + "), made as NeoForge makes it when it loads the mod: its class\n"
-                + "/// initialized, then its constructor run, given what it asks for of its event bus and its container. What the\n/// bridge calls first.\n"
-                + "#[allow(dead_code)]\npub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {\n"
-                + "    let _ = (&bus, &container);\n"
-                + "    " + making(world, w, names, made).replace("\n", "\n    ") + "\n    Ok(o)\n}\n";
+        Map<String, List<String>> mods = serverMods(world);
+        List<Id> made = modConstructors(world, names::containsKey);
+        if (made.isEmpty() || made.size() < mods.values().stream().mapToInt(List::size).sum()) return "";
+        StringBuilder arms = new StringBuilder(), all = new StringBuilder();
+        int which = 0, next = 0;
+        for (List<String> classes : mods.values()) {
+            if (!classes.isEmpty()) arms.append("        ").append(which).append(" => {\n");
+            for (int k = 0; k < classes.size(); k++, next++) {
+                all.append(all.length() == 0 ? "" : ", ").append(classes.get(k).replace('/', '.'));
+                arms.append("            ").append(making(world, w, names, made.get(next)).replace("\n", "\n            ")).append('\n');
+            }
+            if (!classes.isEmpty()) arms.append("        }\n");
+            which++;
+        }
+        return "\n/// A mod's object (" + all + "), made as NeoForge makes it when it loads the mod: its class\n"
+                + "/// initialized, then its constructor run, given what it asks for of its event bus and its container. What the\n/// bridge calls first, for each mod in its turn.\n"
+                + "#[allow(dead_code)]\npub fn jexport_mod(which: usize, bus: Ref, container: Ref) -> JR<()> {\n"
+                + "    let _ = (&bus, &container);\n    match which {\n" + arms + "        _ => {}\n    }\n    Ok(())\n}\n";
     }
 
     /** The lines that make `o`, an object of a @Mod class, by that constructor, from `bus` and `container`. */
@@ -456,12 +478,22 @@ final class JarRust {
                 + names.get(made) + "(&o" + (args.isEmpty() ? "" : ", " + String.join(", ", args)) + ")?;";
     }
 
-    /** The jar's one @Mod class a server makes; "" when it has none, or several. */
-    static String modClass(JavaWorld world) {
-        if (world.modClass != null) return world.modClass;
-        // A @Mod class whose dist doesn't hold the dedicated server isn't made on a server (Mekanism's MekanismClient, dist = CLIENT): NeoForge makes only the others.
-        List<String> mods = mods(world, "DEDICATED_SERVER");
-        return world.modClass = mods.size() == 1 ? mods.get(0) : "";
+    /**
+     * The jar's @Mod classes a server makes, by the mod each names, in the order the mods are loaded (JavaWorld.mods; those no metadata lists after them), each mod's in their names' order. A @Mod class
+     * whose dist doesn't hold the dedicated server isn't made on a server (Mekanism's MekanismClient, dist = CLIENT): NeoForge makes only the others.
+     */
+    static Map<String, List<String>> serverMods(JavaWorld world) {
+        if (world.serverMods != null) return world.serverMods;
+        Map<String, List<String>> all = new LinkedHashMap<>();
+        for (String id : world.mods) all.put(id, new ArrayList<>());
+        for (String c : mods(world, "DEDICATED_SERVER")) all.computeIfAbsent(modOf(world, c), k -> new ArrayList<>()).add(c);
+        return world.serverMods = all;
+    }
+
+    /** The mod a @Mod class names. */
+    private static String modOf(JavaWorld world, String c) {
+        String id = world.cls(c).annotation(MOD).text("value");
+        return id == null ? "" : id;
     }
 
     private static List<String> mods(JavaWorld world, String side) {
@@ -478,15 +510,22 @@ final class JarRust {
         if (world.clientMods == null) {
             List<String> mods = mods(world, "CLIENT");
             mods.removeAll(mods(world, "DEDICATED_SERVER"));
+            mods.sort(java.util.Comparator.comparingInt(c -> { int i = world.mods.indexOf(modOf(world, c)); return i < 0 ? Integer.MAX_VALUE : i; }));
             world.clientMods = mods;
         }
         return world.clientMods;
     }
 
-    /** The constructor that makes the mod's object (`exports`), of those `there` are; null when it can't be made. */
-    static Id modConstructor(JavaWorld world, java.util.function.Predicate<Id> there) {
-        String mod = modClass(world);
-        return mod.isEmpty() ? null : constructor(world, mod, there);
+    /** The constructors that make the mods' objects (`exports`), of those `there` are: fewer than the classes when one can't be made. */
+    static List<Id> modConstructors(JavaWorld world, java.util.function.Predicate<Id> there) {
+        List<Id> out = new ArrayList<>();
+        for (List<String> classes : serverMods(world).values()) {
+            for (String c : classes) {
+                Id made = constructor(world, c, there);
+                if (made != null) out.add(made);
+            }
+        }
+        return out;
     }
 
     /** NeoForge gives a @Mod class's constructor what it asks for among the bus, the container and the side, in any order. */
@@ -726,9 +765,8 @@ final class JarRust {
             arrays.add("[C");
         }
         if (world.concrete(MethodRust.CLASS)) classes.add(MethodRust.CLASS);
-        // The mod's object, which the bridge makes (exports): no method of the mod's does, and its own are called on it.
-        Id mod = modConstructor(world, needs::containsKey);
-        if (mod != null) classes.add(mod.owner());
+        // The mods' objects, which the bridge makes (exports): no method of the mod's does, and their own are called on them.
+        for (Id mod : modConstructors(world, needs::containsKey)) classes.add(mod.owner());
         for (String client : clientMods(world)) if (constructor(world, client, needs::containsKey) != null) classes.add(client);
         boolean services = false;
         for (List<Need> list : needs.values()) {
@@ -826,7 +864,7 @@ final class JarRust {
      */
     private static boolean poisonable(JavaWorld world, String instance) {
         // The mod's object: the bridge makes it, no method does.
-        if (instance.equals(modClass(world)) || clientMods(world).contains(instance)) return false;
+        if (serverMods(world).values().stream().anyMatch(all -> all.contains(instance)) || clientMods(world).contains(instance)) return false;
         String owner = instance.startsWith(JavaWorld.LAMBDA) ? instance.substring(JavaWorld.LAMBDA.length(), instance.indexOf('#')) : instance;
         if (world.jar.contains(owner) || (world.cls(owner) != null && Library.standIn(owner))) return true;
         // The model's own classes too (java.*), but those the runtime makes itself (no method of it is their maker): a
@@ -1554,16 +1592,18 @@ final class JarRust {
                 }
                 i++;
             }
-            StringBuilder clients = new StringBuilder();
+            StringBuilder clients = new StringBuilder(), clientIds = new StringBuilder();
             List<String> clientMods = clientMods(world);
             for (int k = 0; k < clientMods.size(); k++) {
                 Id made = constructor(world, clientMods.get(k), functions::containsKey);
+                clientIds.append(k == 0 ? "" : ", ").append(MethodRust.rustText(modOf(world, clientMods.get(k))));
                 clients.append("        ").append(k).append(" => ");
                 if (made != null) clients.append("{\n            ").append(making(world, this, functions, made).replace("\n", "\n            ")).append("\n            Ok(())\n        }\n");
                 else clients.append("Err(jexception(JID_UNSUPPORTED, Some(").append(MethodRust.rustText(clientMods.get(k).replace('/', '.') + ": what its constructor asks for isn't given here, or it isn't translated (horizon-port-neoforge)")).append("))),\n");
             }
             return "\n// ---- the jar's @SubscribeEvent methods and @EventBusSubscriber classes ----\n"
                     + "\n/// How many @Mod classes it has for a client alone; and one of them made, as the mod's own object is.\n#[allow(dead_code)]\nconst JCLIENT_MODS: i32 = " + clientMods.size() + ";\n"
+                    + "/// The mod each is of.\n#[allow(dead_code)]\nconst JCLIENT_MOD_IDS: &[&str] = &[" + clientIds + "];\n"
                     + "#[allow(dead_code, unused_variables)]\nfn jclient_mod(i: i32, bus: &Ref, container: &Ref) -> JR<()> {\n    match i {\n" + clients + "        _ => Ok(()),\n    }\n}\n"
                     + "\n/// The ids of the @SubscribeEvent methods a class declares, in its class file's order.\n#[allow(dead_code)]\nfn jsubscribers(c: u32) -> &'static [i32] {\n    match c {\n"
                     + ofClass + "        _ => &[],\n    }\n}\n"

@@ -111,8 +111,7 @@ public class CreativeModeTab {
         HorizonTabStacks given = new HorizonTabStacks(displayName);
         displayItemsGenerator.accept(parameters, given);
         net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event = net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent.horizonOf(id.toString(), parameters.hasPermissions());
-        net.neoforged.fml.ModContainer mod = net.neoforged.fml.ModList.get().horizonOwn();
-        if (mod != null) mod.getEventBus().post(event);
+        for (net.neoforged.fml.HorizonModContainer mod : net.neoforged.fml.ModList.get().horizonMods()) mod.getEventBus().post(event);
         for (ItemStack stack : event.horizonAdded()) given.add(stack);
         displayItems = given.tab;
         searchItems = given.search;

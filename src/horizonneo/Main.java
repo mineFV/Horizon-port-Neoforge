@@ -79,6 +79,14 @@ public final class Main {
             case "dump" -> {
                 return dump(Line.read(args, Set.of("--server", "--horizon-src", "--out", "--python"), Set.of()), out, err);
             }
+            case "join" -> {
+                Line line = Line.read(args, Set.of("--out"), Set.of());
+                if (line.plain().size() < 2) throw new Usage("`join` takes the mods' jars, the package's own first: two at least");
+                if (!line.has("--out")) throw new Usage("`join` needs --out <the jar to write>");
+                List<ModJar> jars = new ArrayList<>();
+                for (String one : line.plain()) jars.add(ModJar.open(Path.of(one)));
+                return Join.run(jars, Path.of(line.options().get("--out")), out);
+            }
             case "pack" -> {
                 return pack(Line.read(args, Set.of("--sdk", "--out"), Set.of()), out);
             }
@@ -376,6 +384,13 @@ public final class Main {
                   out/<mod id>). --neoforge-jar: NeoForge's own jars, read for the bus each event
                   is posted on; without them a bus is given only where the mod's code or
                   NeoForge's documentation tells it.
+
+              join <mod.jar> <other.jar>... --out JAR
+                  Several mods in one jar, as NeoForge lets a jar hold several: a mod with the
+                  libraries it calls, or small mods that then carry the library model once.
+                  `dump`, `port` and `pack` take it as any other, and make one package of them
+                  all, under the first one's id. A tag, a language or a service two of them have
+                  under one name is joined; a class they don't agree on is refused.
 
               port <mod.jar> [--facts FILE] [--server FOLDER] [--refuse-when-run] [--out DIR]
                    [--horizon-src FOLDER | --horizon-tools DIR] [--allow-approximate] [--neoforge-jar JAR[:JAR...]]

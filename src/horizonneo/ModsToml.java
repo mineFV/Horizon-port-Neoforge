@@ -52,6 +52,29 @@ record ModsToml(
     }
 
     /**
+     * The mods in the order NeoForge loads them: each after those of the jar it says it goes after (a dependency's `ordering`, whether it is required or not), otherwise as the file lists them. Two that
+     * go after each other, which NeoForge refuses to load, stay as they are listed.
+     */
+    List<Mod> loading() {
+        List<Mod> out = new ArrayList<>();
+        for (Mod m : mods) load(m, out, new java.util.HashSet<>());
+        return out;
+    }
+
+    private void load(Mod mod, List<Mod> out, java.util.Set<String> asked) {
+        if (out.contains(mod) || !asked.add(mod.modId())) return;
+        for (Mod other : mods) {
+            boolean first = false;
+            for (Dependency d : dependencies) {
+                first |= d.of().equals(mod.modId()) && d.modId().equals(other.modId()) && d.ordering().equals("AFTER");
+                first |= d.of().equals(other.modId()) && d.modId().equals(mod.modId()) && d.ordering().equals("BEFORE");
+            }
+            if (first) load(other, out, asked);
+        }
+        out.add(mod);
+    }
+
+    /**
      * The licence the file declares, or null when it gives none to go by: missing, blank, or a build
      * placeholder (`${mod_license}`) that nobody filled in. A placeholder's name must never be read as
      * a licence.

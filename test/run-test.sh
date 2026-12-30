@@ -163,7 +163,7 @@ H=test/fixture/horizon-src
 
 echo; echo "== unit tests"
 javac --release 21 -Xlint:all -Werror -cp build/classes -d "$B/classes" test/java/horizonneo/*.java
-for t in TomlTest JsonTest MetadataTest ClassDataTest LibraryTest AnalyzerTest ReportTest ContentTest DumpTest DeclarationsTest MachinesTest BlockersTest SdkTest DropsTest BoxesTest CellsTest EntitiesTest ScreensTest ServerTagsTest WorldgenTest MovedTest AdvancementsTest ItemContentTest TintedTest ItemModelsTest ObjTest FluidsTest VibrationsTest TagRemovalsTest EndermenTest ArmsTest AdjustedTest; do
+for t in TomlTest JoinTest JsonTest MetadataTest ClassDataTest LibraryTest AnalyzerTest ReportTest ContentTest DumpTest DeclarationsTest MachinesTest BlockersTest SdkTest DropsTest BoxesTest CellsTest EntitiesTest ScreensTest ServerTagsTest WorldgenTest MovedTest AdvancementsTest ItemContentTest TintedTest ItemModelsTest ObjTest FluidsTest VibrationsTest TagRemovalsTest EndermenTest ArmsTest AdjustedTest; do
   # Their arguments, for the tests that read them: the first mod's classes, its jar, the stand-ins' jar, the second mod's jar.
   java -cp "build/classes:$B/classes" "horizonneo.$t" "$B/mod" "$J" "$B/jars/neoforge-stubs.jar" "$B/jars/oddities.jar" || failures=$((failures + 1))
 done
@@ -1052,18 +1052,24 @@ javac --release 21 -cp "$BR/classes:build/model:$BR/stubs" -d "$BR/classes" $(fi
 cp -r testmod/counter/resources/. "$BR/jar/"
 jar --create --file "$B/jars/counter.jar" -C "$BR/jar" . -C "$BR/classes" com
 is_file "$B/jars/counter.jar"
+# Another that needs it (testmod/second), put in one jar with it.
+mkdir -p "$BR/second" "$BR/second-jar"; javac --release 21 -cp "$BR/classes:build/model:$BR/stubs" -d "$BR/second" $(find testmod/second/src -name '*.java')
+cp -r testmod/second/resources/. "$BR/second-jar/"
+jar --create --file "$B/jars/second.jar" -C "$BR/second-jar" . -C "$BR/second" com
+exits 0 tool join "$B/jars/counter.jar" "$B/jars/second.jar" --out "$B/jars/both.jar"
+says "$OUT" "Joined counter, second in "
 
 echo; echo "== bridge"
 # It is translated with Horizon's side of the bridge (--bridge); where rustc is, that bridge compiled against a stand-in for
 # Horizon's NBT (test/bridge/) and run as Horizon's block-entity tick runs it: the mod's own Java counts the ticks and saves them.
-exits 0 tool translate "$B/jars/counter.jar" --out "$BR/out" --bridge super::java
+exits 0 tool translate "$B/jars/both.jar" --out "$BR/out" --bridge super::java
 # All but Counter.chance, which calls Math.random: the model refuses it, its method reference refusing when run.
-says "$OUT" "counter.jar: 354 of 355 methods translated from their bytecode"
+says "$OUT" "both.jar: 363 of 364 methods translated from their bytecode"
 says "$BR/out/translated.rs" "const JCLIENT_MODS: i32 = 1;"
 says "$OUT" "bridge.rs, Horizon's side of the bridge, which reaches the translation as super::java."
-says "$BR/out/translated.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
+says "$BR/out/translated.rs" "pub fn jexport_mod(which: usize, bus: Ref, container: Ref) -> JR<()> {"
 # The mod's object is its @Mod class for a server's side: its client's @Mod class (dist = CLIENT) isn't made there.
-says "$BR/out/translated.rs" "/// The mod's object (com.example.counter.Counter), made as NeoForge makes it when it loads the mod: its class"
+says "$BR/out/translated.rs" "/// A mod's object (com.example.counter.Counter, com.example.second.Second), made as NeoForge makes it when it loads the mod: its class"
 says "$BR/out/bridge.rs" "use super::java as j;"
 # The game's fluid ids, observed in a server, are given to the stand-ins before the mod loads (ItemStack.parse needs the items', from the facts).
 says "$BR/out/bridge.rs" 'text("minecraft:empty,minecraft:flowing_lava,minecraft:flowing_water,minecraft:lava,minecraft:water")'
@@ -1074,7 +1080,9 @@ if command -v rustc > /dev/null; then
      && TRANSLATED_DIR="$PWD/$BR/out" rustc --edition 2024 --extern horizon_world="$BR/libhorizon_world.rlib" -o "$BR/check" test/bridge/bridge_check.rs >> "$BR/rustc.txt" 2>&1; then
     echo "  ok: the bridge compiles (edition 2024, as Horizon's)"
     lacks "$BR/rustc.txt" "warning"
-    $WITHIN "$BR/check" > "$BR/ran.txt" 2> "$BR/said.txt"
+    $WITHIN "$BR/check" > "$BR/ran.txt" 2> "$BR/said-all.txt"
+    # What the second mod says as it loads is looked at by itself.
+    grep -v '^\[WARN\] second: ' "$BR/said-all.txt" > "$BR/said.txt" || true
     # A new block entity: 45 ticks, 2 seconds; Horizon's own key kept; the capabilities registered once, by the mod's
     # listener given as a method reference (HorizonEventBus.post, the lambda's event class), after the items' RegisterEvent
     # came once, the counter's item made by then (HorizonBridge.capabilities fires them in NeoForge's order).
@@ -1290,6 +1298,11 @@ broken: slots in its item Some([0]); it takes {"counter:start":{note:"holding 2"
     # One who plays from another game: told of a block entity as the tick it was put there in ends, once more each time its block changed (lit six times or put out), of none of a chunk they haven't, and
     # not once they left.
     says "$BR/ran.txt" 'told elsewhere: 9 !news'
+    # Two mods of one jar, loaded one after the other, each with its own bus and container, and the active one as its own code runs.
+    says "$BR/said-all.txt" "second: made as second, the active one second; the counter loaded true, on another bus true; a third false"
+    says "$BR/said-all.txt" "second: heard as second, the counter's items there true"
+    says "$BR/said-all.txt" "second: set up as second, beside counter:counter"
+    says "$BR/said-all.txt" "second: its work as second"
     # Energy and fluids between two mods, each a program of its own: what a side of the mod's block gives others (some through its top, none beside), and what its Java asks of another mod's below it.
     says "$BR/ran.txt" 'its energy: beside none, on top 0, 0 of 1000'
     says "$BR/ran.txt" '500 given: 200 tried, 200 done; 100 taken: 50 tried, 50 done; 150 left'
@@ -1402,7 +1415,7 @@ if [ -x "$TOOLS/horizon-port-pack" ] && [ -x "$TOOLS/cargo-horizon-mod" ]; then
   says "$OUT" 'Content: counter.hmod'
   for f in sdk/java.rs sdk/bridge.rs sdk/types.json sdk/recipes.json sdk/configs.json content/horizon-mod.toml report/translation.md; do is_file "$BR/ported/$f"; done
   no_file "$BR/ported/mixins"
-  says "$BR/ported/sdk/java.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
+  says "$BR/ported/sdk/java.rs" "pub fn jexport_mod(which: usize, bus: Ref, container: Ref) -> JR<()> {"
   says "$BR/ported/sdk/bridge.rs" "use crate::java as j;"
   says "$BR/ported/PORTING.md" "| \`sdk/\` | The mod's Java translated to Rust (\`java.rs\`)"
   says "$BR/ported/PORTING.md" 'java -jar horizon-port-neoforge.jar pack <this folder> --sdk'
@@ -1414,7 +1427,7 @@ if [ -x "$TOOLS/horizon-port-pack" ] && [ -x "$TOOLS/cargo-horizon-mod" ]; then
   says "$OUT" "Packed $PWD/$BR/ported/sdk/counter.hmod and its folder $PWD/$BR/ported/sdk/counter: an SDK package"
   says "$OUT" "1 block entity type declared, 1 ticked by the mod's own Java, translated"
   says "$BR/ported/sdk/counter/src/types.rs" '("counter:counter", &["counter:counter"], &["counter:counter"]),'
-  says "$BR/ported/sdk/counter/src/java.rs" "pub fn jexport_mod(bus: Ref, container: Ref) -> JR<Ref> {"
+  says "$BR/ported/sdk/counter/src/java.rs" "pub fn jexport_mod(which: usize, bus: Ref, container: Ref) -> JR<()> {"
 else
   echo "  (skipped: from the jar to the package, for want of Horizon's two tools)"
 fi
@@ -1506,6 +1519,7 @@ case "$*" in
   *metadata*) [ -z "${FAKE_NOT_A_MOD:-}" ] || { echo "horizon-port-neoforge: that isn't a NeoForge mod" >&2; exit 1; }
     printf '{"id": "%s", "dependencies": [{"modId": "neoforge", "versionRange": "[21.1,)"}%s]}\n' "${FAKE_ID:-compass}" "${FAKE_MINECRAFT:+, {\"modId\": \"minecraft\", \"versionRange\": \"$FAKE_MINECRAFT\"\}}" ;;
   *--install-server*) d=$(opt --install-server "$@"); mkdir -p "$d/libraries"; echo '#eula=true' > "$d/eula.txt"; [ "${FAKE_FAIL:-}" != installer ] || exit 1 ;;
+  *" join "*) echo joined > "$(opt --out "$@")" ;;
   *" dump "*) f=$(opt --out "$@"); echo '{}' > "$f"; [ "${FAKE_FAIL:-}" != dump ] || exit 1; echo '{}' > "${f%.json}.machines.json" ;;
   *" port "*) d=$(opt --out "$@"); [ ! -e "$d" ] || { echo "$d is already there" >&2; exit 1; }; [ "${FAKE_FAIL:-}" != port ] || exit 1; mkdir -p "$d/sdk" ;;
   *" pack "*) s=$(opt --sdk "$@"); [ -f "$s/sdk.json" ] || { echo "no sdk.json in $s" >&2; exit 1; }; b=$(opt pack "$@"); mkdir -p "$b/sdk/compass"; echo hmod > "$b/sdk/compass.hmod" ;;
@@ -1541,7 +1555,7 @@ one() { : > "$CALLS"; local set=(X=); while [ "$1" != -- ]; do set+=("$1"); shif
 typed() { : > "$CALLS"; local answer=$1 set=(X=); shift; while [ "$1" != -- ]; do set+=("$1"); shift; done; shift; in_one "${set[@]}" python3 "$O/typed.py" "$answer" bash "$O/a repo/scripts/port.sh" "$@"; }
 W="$O/a repo/work" JAR="$O/my mods/Pocket Compass.jar" SDK=native/sdk/a397caeaceaf33013856fcc42e439022effa5edb NF="$O/a repo/work/neoforge-21.1.266"
 exits 2 one --
-exits 2 one -- "$JAR" more
+exits 1 one -- "$JAR" more
 exits 1 one -- "$O/my mods/none.jar"
 exits 1 one -- "$O/bin/git"
 no_text "$CALLS"
@@ -1579,6 +1593,14 @@ lacks "$CALLS" " dump "
 lacks "$CALLS" "launcher native-build"
 says "$CALLS" " port "
 says "$OUT" "$W/mods/compass/bundle/sdk/compass.hmod"
+# Two are joined first, and the jar of both goes the same way.
+echo library > "$O/my mods/Library.jar"
+exits 0 one -- "$JAR" "$O/my mods/Library.jar"
+says "$CALLS" "join $JAR $O/my mods/Library.jar --out $W/joined.jar"
+says "$CALLS" "dump $W/joined.jar "
+says "$CALLS" "port $W/joined.jar "
+exits 0 one -- "$JAR"
+lacks "$CALLS" " join "
 # Another jar of the same mod is read again, whatever its date, and so is the first once that one's reading stopped halfway.
 echo 'another version' > "$JAR"; touch -d '2020-01-01' "$JAR"
 exits 1 one FAKE_FAIL=dump -- "$JAR"

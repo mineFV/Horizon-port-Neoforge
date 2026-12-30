@@ -131,7 +131,7 @@ final class MetadataTest {
         c.same("Mixin configs", List.of("pocketcompass.mixins.json", "pocketcompass.compat.mixins.json"), info.mixinConfigs());
         ModInfo two = NeoForgeFrontend.read(jar("license = \"MIT\"\n[[mods]]\nmodId = \"first\"\n[[mods]]\nmodId = \"second\"\n", null)).info();
         c.same("a jar with two mods: the first is the jar's mod", "first", two.id());
-        c.yes("... and the warnings say so", two.warnings().stream().anyMatch(w -> w.contains("lists 2 mods: only the first, `first`, is converted")));
+        c.same("... and the others go in with it", List.of("first", "second"), two.mods().stream().map(ModInfo.Loaded::id).toList());
         ModInfo placeholder = NeoForgeFrontend.read(jar("license = \"${mod_license}\"\n[[mods]]\nmodId = \"m\"\n", null)).info();
         c.yes("a placeholder licence is no licence, and the warnings say why", placeholder.warnings().stream().anyMatch(w -> w.contains("build placeholder nobody filled in (`${mod_license}`)")));
         c.refuses("a jar without the file", "has no META-INF/neoforge.mods.toml", () -> NeoForgeFrontend.read(jar(null, null)));

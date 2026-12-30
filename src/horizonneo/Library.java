@@ -541,6 +541,13 @@ final class Library {
                         jclient_mod(i, bus, container)
                     }
                     """)),
+            Map.entry("net/neoforged/fml/common/HorizonSubscribers.clientModId(I)Ljava/lang/String;", new Native("jnative_horizon_subscriber_client_mod_id", """
+                    /// HorizonSubscribers.clientModId: the mod the i-th of them is of.
+                    #[allow(dead_code)]
+                    fn jnative_horizon_subscriber_client_mod_id(i: i32) -> JR<Ref> {
+                        Ok(jstring(usize::try_from(i).ok().and_then(|i| JCLIENT_MOD_IDS.get(i)).copied().unwrap_or_default()))
+                    }
+                    """)),
             Map.entry("net/neoforged/fml/common/HorizonSubscribers.count()I", new Native("jnative_horizon_bus_subscriber_count", """
                     /// HorizonSubscribers.count: how many @EventBusSubscriber classes the jar has.
                     #[allow(dead_code)]
