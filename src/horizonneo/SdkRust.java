@@ -598,7 +598,7 @@ final class SdkRust {
                         TIME.store(time, std::sync::atomic::Ordering::Relaxed);
                     }
                     if post {
-                        says::placed_none();
+                        says::placed_none(host);
                         says::healed(host);
                     } else {
                         from_players(host);
@@ -3616,7 +3616,7 @@ final class SdkRust {
             /// 2 the item on it, 3 in the air): the mod's Java does it, given them as they are and all they have, and what it changed
             /// of that is written back. None where it can't say: Horizon's own goes on.
             fn item_used(host: &mut dyn ServerHost, how: i32, player: u128, hand: Hand, at: [i32; 3], hit: Option<&BlockHit>) -> Option<InteractionResult> {
-                says::placed_none();
+                says::placed_none(host);
                 let who = host.player(player)?;
                 let dimension = host.dimension();
                 let level = host.level(dimension)?;
@@ -3645,7 +3645,7 @@ final class SdkRust {
                     // Its block is put there, which is Horizon's own to do, in the state the mod's own says (says.rs, state_for_placement).
                     5 => {
                         if let Some((at, state)) = used.places {
-                            says::places(&*host, at, &state);
+                            says::places(host, level, at, &state);
                         }
                         return None;
                     }

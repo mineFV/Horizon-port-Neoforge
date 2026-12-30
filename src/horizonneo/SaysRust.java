@@ -20,8 +20,8 @@ final class SaysRust {
             use std::sync::{Mutex, MutexGuard, OnceLock};
 
             use mod_api::{
-                AnalogOutputEvent, BlockKey, BlockPart, BlockPathTypeEvent, BlockSignalEvent, BlockState, ClientHost, CloneItemStackEvent, Compound, DamageItemEvent, Direction, EndermanAngerEvent, EquipmentSlot, ExplosionResistanceEvent, FireOddsEvent,
-                Hand, HasAnalogOutputEvent, Host, HostBlockStates, HostSide, IsNotReplaceableByPickActionEvent, ItemDecorationsEvent, IsPathfindableEvent, IsPiglinCurrencyEvent, IsSignalSourceEvent, ItemStack, LeftClickBlockEvent, LevelDimension, LevelHost, LightEmissionEvent,
+                AnalogOutputEvent, BlockKey, BlockPart, BlockPathTypeEvent, BlockSignalEvent, BlockState, BlockUpdateFlags, ClientHost, CloneItemStackEvent, Compound, DamageItemEvent, Direction, EndermanAngerEvent, EquipmentSlot, ExplosionResistanceEvent, FireOddsEvent,
+                Hand, HasAnalogOutputEvent, Host, HostBlockStates, HostSide, IsNotReplaceableByPickActionEvent, ItemDecorationsEvent, IsPathfindableEvent, IsPiglinCurrencyEvent, IsSignalSourceEvent, ItemStack, LeftClickBlockEvent, LevelDimension, LevelHost, LevelRef, LightEmissionEvent,
                 LivingDamagePostEvent, LivingIncomingDamageEvent, LivingDeathEvent, LivingRef, MakesPiglinsNeutralEvent, PathComputationType, PathType, PlayerBreakSpeedEvent, PlayerHarvestCheckEvent, PlayerRef, RotateEvent, ServerHost, ShouldCauseBlockBreakResetEvent,
                 ShouldCauseReequipAnimationEvent, ShouldRedstoneWireConnectToEvent, StateForPlacementEvent, StructureRotation, Tag, WorldgenHost,
             };
@@ -565,13 +565,39 @@ final class SaysRust {
             /// The block a player's item is about to put somewhere, where and in which state.
             static PLACED: Mutex<Option<([i32; 3], BlockState)>> = Mutex::new(None);
 
-            pub fn places(host: &dyn Host, at: [i32; 3], state: &str) {
+            /// What flowed there, gone before it comes.
+            static PARTED: Mutex<Option<(&str, [i32; 3], BlockState)>> = Mutex::new(None);
+
+            /// Horizon asks a mod in which state its block goes, but not where a fluid flows (where one stands still, it does): what flows there goes first,
+            /// which nobody is told of, the block coming at once.
+            pub fn places(host: &mut dyn ServerHost, level: LevelRef, at: [i32; 3], state: &str) {
                 *lock(&PLACED) = host.block_state_id(&crate::ours(state)).map(|state| (at, state));
+                let Some(there) = level.block_state(&*host, at) else {
+                    return;
+                };
+                // A fluid's block has its level alone, 0 where it is a source.
+                let flows = host.block_state_string(there).is_some_and(|s| s.split_once("[level=").is_some_and(|(_, level)| level != "0]" && !level.contains(',')));
+                if let (true, Some(air)) = (flows, host.block_state_id("minecraft:air")) {
+                    if let Ok(true) = level.set_block(host, at, air, BlockUpdateFlags::KNOWN_SHAPE) {
+                        *lock(&PARTED) = Some((host.dimension(), at, there));
+                    }
+                }
             }
 
-            /// What was used is done with.
-            pub fn placed_none() {
+            /// What was used is done with: what flowed where its block was to go is there again if none came.
+            pub fn placed_none(host: &mut dyn ServerHost) {
                 *lock(&PLACED) = None;
+                let Some((dimension, at, flowed)) = lock(&PARTED).take() else {
+                    return;
+                };
+                let Some(level) = host.level(dimension) else {
+                    return;
+                };
+                if level.block_state(&*host, at).and_then(|s| host.block_state_string(s)).is_some_and(|s| s == "minecraft:air") {
+                    if let Err(e) = level.set_block(host, at, flowed, BlockUpdateFlags::CLIENTS | BlockUpdateFlags::KNOWN_SHAPE) {
+                        bridge::said(format!("what flowed at {at:?} couldn't be put back: {e:?}"));
+                    }
+                }
             }
 
             /// The mod's blocks that are turned their own way, as Horizon knows them; each of their states that is another once turned, by a quarter, a half and three quarters.

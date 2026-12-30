@@ -897,7 +897,8 @@ carry a mod's content over are skipped, with a note, without Horizon's tools.
   fake player, then in Horizon by the player, their answers compared. Two minutes a mod, nothing written for it; the first three mods of a pack showed that a block entity type made by seven blocks never ticked, which no test had. A server's level with nobody in it stops
   its block entities after 300 ticks, and mods' networks live by the server's own tick events: the plan's keeps it awake and fires them.
 - **A block's own state as it is put down is asked more than once** (2026-12-30; says.rs, state_for_placement): Horizon asks it to see whether the block may go there, then as it goes. Answered the first time alone, every block of eight mods faced north. What answers a hook
-  once must hold for as long as the thing asked about lasts.
+  once must hold for as long as the thing asked about lasts. Nor does it ask at all where a fluid flows (level 1 to 15; a source is fine): what flows there goes just before the block comes (`places`), and is put back if none came. Found by 24 placings of 7,921, always the same: each had
+  water left by the cell next to it. When the same few answers differ each time, look at what is next to them.
 - **A block on the game's own template keeps the game's shapes unless told** (Declarations.reshape): the carry says "shapes differ" and leaves them; a door that slides couldn't be clicked shut. What one of the game's classes does beside (how a door stands as it is placed) is Horizon's own to say
   for a mod's class above it (HorizonGameBlocks.stands).
 - **Two mods in one game are two programs**: what one asks of the other goes through Horizon. Anything NeoForge lets mods share (energy, fluids, items, tags, recipes) needs both its ways written, and a test with two packages.
