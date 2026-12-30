@@ -6,15 +6,15 @@ behaves as it does on NeoForge.
 
 <!-- progress -->
 ```
-████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   9.8 %  18,878 of 193,370 methods
+████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   9.8 %  18,938 of 193,370 methods
 
-The game and its client  █████░░░░░░░░░░░░░░░  23.5 %  10,947 of  46,485
-NeoForge                 ██████░░░░░░░░░░░░░░  29.7 %   1,771 of   5,961
+The game and its client  █████░░░░░░░░░░░░░░░  23.7 %  11,003 of  46,485
+NeoForge                 ██████░░░░░░░░░░░░░░  29.8 %   1,775 of   5,961
 Open libraries           █░░░░░░░░░░░░░░░░░░░   4.4 %   6,160 of 140,924
 ```
 
 Measured on 2026-12-30, it counts every public or protected method a NeoForge 1.21.1 mod can call, in the game, NeoForge
-and the eight open libraries shipped with them, and whether this repository's own version of it answers; 1,434 more are
+and the eight open libraries shipped with them, and whether this repository's own version of it answers; 1,378 more are
 there but say they aren't modelled yet, and aren't counted. A mod calls few of them, which is why it can be played long
 before 100 %: Mekanism calls 3,137 different ones, 97 % written, Iron Furnaces 340, 98 %. A mod's own methods are
 translated from its bytecode and not counted here (Mekanism's 24,149: all of them).
