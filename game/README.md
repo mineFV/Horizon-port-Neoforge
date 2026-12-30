@@ -1210,7 +1210,13 @@ their depth as items have.
 
 What mods ask as they load (2026-12-29; LoadProbe): a config made in every way its builder has, by its class (configure), lists that may be empty or not, ends the wrong way round refused; a creative tab made and filled by the mod's own code
 (CreativeModeTab: in the game Horizon draws the tabs, from what `dump` read of them); the features a thing needs (none of the game's any but every world's); a value put in a registry by Registry.register, its holders by number and by chance; the loader's
-own context, process and list of files (FMLLoader, LoadingModList, ModLoadingContext); Apache commons' pairs; Util's small tools; I18n.
+own context, process and list of files (FMLLoader, LoadingModList, ModLoadingContext); Apache commons' pairs; Util's small tools; I18n; NeoForge's common tags, all of them, by their ids; log4j's loggers, which write as slf4j's do here, its levels and
+its markers (2026-12-30).
+
+What a text does when it is clicked and what it shows under the mouse (2026-12-30): written to Horizon as Minecraft writes them since 1.21.5 (HorizonText), an item by its id and count alone.
+
+Five events more (2026-12-30; events.rs, HorizonTold): a stack's whole tooltip, what one who dies leaves, a block hit, an item used in the air, a being used. What the first two hold is a list the mod changes: what of it the mod leaves is told by its
+place, so that nothing of Horizon's own is lost on the way. Of a block hit, Horizon takes one answer for the block and the digging: a click whose digging the mod refuses is refused whole.
 
 What isn't here, and what it costs: BlockPos's getCenter and codecs, Direction's getRotation and
 codecs, MutableBlockPos's other setters, NBT's codecs (NbtOps), its readers and writers (DataOutput, visitors),
